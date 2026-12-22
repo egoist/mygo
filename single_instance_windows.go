@@ -11,110 +11,76 @@ import (
 	"strings"
 	"syscall"
 	"unsafe"
-
-	win "golang.org/x/sys/windows"
 )
 
-// sioAFUnixGetPeerPID is SIO_AF_UNIX_GETPEERPID from <afunix.h>:
-// _WSAIOR(IOC_VENDOR, 256) == IOC_OUT (0x40000000) | IOC_VENDOR (0x18000000) | 256.
-const sioAFUnixGetPeerPID = 0x58000100
-
-// singleInstanceSocket returns a short per-user Unix socket path on Windows.
-// Unix socket paths are limited to about 100 UTF-8 bytes; when the user's
-// temporary folder is too long (for example with a long or non-ASCII username),
-// 8.3 short paths and LocalAppData fallbacks are tried instead of "/tmp".
+// singleInstanceSocket returns a short socket path in the user's own
+// temporary folder, which other users cannot reach. Unix socket paths are
+// limited to about 100 bytes: where that folder's path is too long, as
+// under a long or non-ASCII user name, its 8.3 short path, then the
+// user's local app data folder (its parent, as the system lays them out)
+// and its short path, serve instead; with none short enough it fails, and
+// the app runs without the lock. The file's name is that of older MyGos,
+// from os.Getuid, which is -1 on Windows, so that versions find each
+// other where they did: old is "".
 func singleInstanceSocket(name string) (path, old string, err error) {
-	hash := singleInstanceHash(name)
-	userTag := singleInstanceHash("sid\n" + currentWindowsUserKey())[:8]
-	file := "m-" + userTag + "-" + hash + ".sock"
-
-	tempDir := os.TempDir()
-	localAppData, _ := win.KnownFolderPath(win.FOLDERID_LocalAppData, 0)
-	userProfile, _ := win.KnownFolderPath(win.FOLDERID_Profile, 0)
-
-	if tempDir != "" && (isWithinWindowsDir(tempDir, localAppData) || isWithinWindowsDir(tempDir, userProfile)) {
-		if legacy := filepath.Join(tempDir, "mygo--1-"+hash+".sock"); len(legacy) < 100 {
-			old = legacy
-		}
-	}
-
-	var candidates []string
-	addCandidate := func(dir string) {
+	file := "mygo--1-" + singleInstanceHash(name) + ".sock"
+	var dirs []string
+	add := func(dir string) {
 		if dir == "" {
 			return
 		}
-		dir = filepath.Clean(dir)
-		candidates = append(candidates, dir)
-		if short := windowsShortPath(dir); short != "" && short != dir {
-			candidates = append(candidates, short)
+		dirs = append(dirs, dir)
+		if short := shortPath(dir); short != "" && !strings.EqualFold(short, dir) {
+			dirs = append(dirs, short)
 		}
 	}
-
-	addCandidate(tempDir)
-	if localAppData != "" {
-		localTemp := filepath.Join(localAppData, "Temp")
-		_ = os.MkdirAll(localTemp, 0o700)
-		addCandidate(localTemp)
-		addCandidate(localAppData)
+	add(os.TempDir())
+	if local, err := os.UserCacheDir(); err == nil { // %LocalAppData%
+		add(local)
 	}
-
-	seen := map[string]struct{}{}
-	for _, dir := range candidates {
-		key := strings.ToLower(dir)
-		if _, ok := seen[key]; ok {
-			continue
-		}
-		seen[key] = struct{}{}
-		p := filepath.Join(dir, file)
-		if len(p) >= 100 {
-			continue
-		}
-		if fi, statErr := os.Stat(dir); statErr == nil && fi.IsDir() {
-			return p, old, nil
+	for _, dir := range dirs {
+		if p := filepath.Join(dir, file); len(p) < 100 {
+			if info, err := os.Stat(dir); err == nil && info.IsDir() {
+				return p, "", nil
+			}
 		}
 	}
-	return "", "", fmt.Errorf("no Windows temporary directory short enough for Unix socket %q", file)
+	return "", "", fmt.Errorf("no folder of the user's has a path short enough for a socket: %s", os.TempDir())
 }
 
-func currentWindowsUserKey() string {
-	if tu, err := win.GetCurrentProcessToken().GetTokenUser(); err == nil && tu != nil && tu.User.Sid != nil {
-		return tu.User.Sid.String()
-	}
-	return strings.ToLower(os.Getenv("USERNAME"))
-}
-
-func windowsShortPath(dir string) string {
-	p, err := win.UTF16PtrFromString(dir)
+// shortPath returns the 8.3 short path of dir, or "" where it has none.
+func shortPath(dir string) string {
+	p, err := syscall.UTF16PtrFromString(dir)
 	if err != nil {
 		return ""
 	}
-	var buf [win.MAX_PATH]uint16
-	n, err := win.GetShortPathName(p, &buf[0], uint32(len(buf)))
-	if err != nil || n == 0 {
-		return ""
-	}
-	if int(n) >= len(buf) {
-		big := make([]uint16, n+1)
-		n, err = win.GetShortPathName(p, &big[0], uint32(len(big)))
-		if err != nil || n == 0 || int(n) >= len(big) {
+	buf := make([]uint16, syscall.MAX_PATH)
+	for {
+		n, err := syscall.GetShortPathName(p, &buf[0], uint32(len(buf)))
+		switch {
+		case err != nil || n == 0:
 			return ""
+		case int(n) < len(buf):
+			return syscall.UTF16ToString(buf[:n])
 		}
-		return win.UTF16ToString(big[:n])
+		buf = make([]uint16, n) // n counts the terminating NUL here
 	}
-	return win.UTF16ToString(buf[:n])
 }
 
-func isWithinWindowsDir(path, root string) bool {
-	if path == "" || root == "" {
-		return false
-	}
-	rel, err := filepath.Rel(strings.ToLower(filepath.Clean(root)), strings.ToLower(filepath.Clean(path)))
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
-}
+const (
+	// sioAFUnixGetPeerPID is SIO_AF_UNIX_GETPEERPID of afunix.h:
+	// _WSAIOR(IOC_VENDOR, 256).
+	sioAFUnixGetPeerPID = 0x58000100
+	// processQueryLimitedInformation is PROCESS_QUERY_LIMITED_INFORMATION.
+	processQueryLimitedInformation = 0x1000
+)
 
-// peerUser verifies that the process at the other end of conn runs as the
-// same Windows user SID as the current process. Returning os.Getuid() (-1)
-// satisfies peerRefused(conn, os.Getuid()); a different user returns an error.
+// peerUser returns os.Getuid() when the process at the other end of conn
+// runs as this process's Windows user, and an error naming its user when
+// it runs as another. Where Windows does not tell, as builds of Windows
+// 10 without SIO_AF_UNIX_GETPEERPID, or of a process this one may not
+// look into, as the user's own elevated one, it returns
+// errors.ErrUnsupported: the folder of the socket keeps other users out.
 func peerUser(conn net.Conn) (int, error) {
 	sc, ok := conn.(syscall.Conn)
 	if !ok {
@@ -124,58 +90,47 @@ func peerUser(conn net.Conn) (int, error) {
 	if err != nil {
 		return -1, err
 	}
-	var (
-		pid      uint32
-		outLen   uint32
-		ioctlErr error
-	)
+	var pid, n uint32
+	var ioctlErr error
 	if err := raw.Control(func(fd uintptr) {
-		ioctlErr = win.WSAIoctl(
-			win.Handle(fd),
-			sioAFUnixGetPeerPID,
-			nil, 0,
-			(*byte)(unsafe.Pointer(&pid)), uint32(unsafe.Sizeof(pid)),
-			&outLen,
-			nil, 0,
-		)
+		ioctlErr = syscall.WSAIoctl(syscall.Handle(fd), sioAFUnixGetPeerPID, nil, 0,
+			(*byte)(unsafe.Pointer(&pid)), uint32(unsafe.Sizeof(pid)), &n, nil, 0)
 	}); err != nil {
 		return -1, err
 	}
-	if ioctlErr != nil {
-		if errors.Is(ioctlErr, win.WSAENOPROTOOPT) || errors.Is(ioctlErr, win.WSAEOPNOTSUPP) {
-			return -1, errors.ErrUnsupported
-		}
-		return -1, ioctlErr
+	// afunix.sys writes the pid but may leave the count of bytes at 0.
+	if ioctlErr != nil || pid == 0 {
+		return -1, errors.ErrUnsupported
 	}
-	// afunix.sys writes the peer PID into pid but leaves cbBytesReturned at 0
-	// (https://github.com/microsoft/WSL/issues/4676). Accept 0 or sizeof(pid)
-	// as long as pid is non-zero.
-	if (outLen != 0 && outLen != uint32(unsafe.Sizeof(pid))) || pid == 0 {
-		return -1, fmt.Errorf("SIO_AF_UNIX_GETPEERPID returned invalid peer PID (pid=%d, outLen=%d)", pid, outLen)
-	}
-
-	proc, err := win.OpenProcess(win.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	peer, err := processUser(pid)
 	if err != nil {
-		return -1, err
+		return -1, errors.ErrUnsupported
 	}
-	defer win.CloseHandle(proc)
-
-	var peerToken win.Token
-	if err := win.OpenProcessToken(proc, win.TOKEN_QUERY, &peerToken); err != nil {
-		return -1, err
-	}
-	defer peerToken.Close()
-
-	peerInfo, err := peerToken.GetTokenUser()
+	self, err := processUser(uint32(os.Getpid()))
 	if err != nil {
-		return -1, err
+		return -1, errors.ErrUnsupported
 	}
-	selfInfo, err := win.GetCurrentProcessToken().GetTokenUser()
-	if err != nil {
-		return -1, err
-	}
-	if !peerInfo.User.Sid.Equals(selfInfo.User.Sid) {
-		return -1, fmt.Errorf("its process runs as Windows user %s", peerInfo.User.Sid.String())
+	if peer != self {
+		return -1, fmt.Errorf("its process runs as Windows user %s", peer)
 	}
 	return os.Getuid(), nil
+}
+
+// processUser returns the SID of the user the process pid runs as.
+func processUser(pid uint32) (string, error) {
+	h, err := syscall.OpenProcess(processQueryLimitedInformation, false, pid)
+	if err != nil {
+		return "", err
+	}
+	defer syscall.CloseHandle(h)
+	var t syscall.Token
+	if err := syscall.OpenProcessToken(h, syscall.TOKEN_QUERY, &t); err != nil {
+		return "", err
+	}
+	defer t.Close()
+	u, err := t.GetTokenUser()
+	if err != nil {
+		return "", err
+	}
+	return u.User.Sid.String()
 }
