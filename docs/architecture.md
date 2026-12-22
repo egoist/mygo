@@ -1262,7 +1262,9 @@ exclude `ios` and `android`, which their constraints otherwise include.
   inside them (`platform.InsetSurface`, `ui`'s `setInsets`, the scroll
   containers ending at the bottom going on under the inset there:
   `extendUnderBottom`; views read them with `Context.SafeArea`), pages inside
-  the bars on Android and as WKWebView insets them on iOS.
+  the bars on Android and as WKWebView insets them on iOS. On Android a web
+  view in native UI, which the content keeps clear of the bars or scrolls out
+  of the window, only keeps above the keyboard.
 - **Pages.** WKWebView takes the app's schemes as `WKURLSchemeHandler`s
   and the bridge's messages through `messageHandlers.mygo`, as on macOS.
   Android's WebView loads no custom scheme: as WebView2, it is served the
@@ -1348,7 +1350,12 @@ exclude `ios` and `android`, which their constraints otherwise include.
   (`gl.Window.Detach`), keeping the context with its programs, atlases and
   textures; the first frame on the next ANativeWindow makes an EGL surface
   for it with the saved configuration and makes the same context current
-  (`Attach`), and draws whole, in milliseconds. Making the context and
+  (`Attach`), and draws whole, in milliseconds. Later frames draw only
+  what changed where EGL keeps the surface's buffer across a swap (a
+  configuration with `EGL_SWAP_BEHAVIOR_PRESERVED_BIT`, the surface's
+  `EGL_SWAP_BEHAVIOR` set to `EGL_BUFFER_PRESERVED`: `gl.Window.Preserved`,
+  `gl.Renderer.Partial`), and elsewhere whole, or not at all when the
+  scene is the last one's (`gl.Renderer.Unchanged`). Making the context and
   compiling the shaders again took a second or more, past the second
   Android's `SurfaceSyncGroup` waits for the window's first draw, which
   showed black as the app came back (#2055). A renderer that cannot
