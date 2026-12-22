@@ -56,7 +56,7 @@ func (d *DiffState) prepare() {
 	viewB := &edB.view
 	key := diffPrepared{version: d.model.version, expandV: d.expandV, layout: d.Layout, context: d.context(), anns: annotationsKey(d.Annotations),
 		wrapsA: viewA.heights.wraps.version, wrapsB: viewB.heights.wraps.version, lh: viewB.lineHeight, wrap: d.Wrap,
-		expAll: d.ExpandUnchanged, inline: d.Inline, nOld: viewA.text.LineCount(), nNew: viewB.text.LineCount(), editable: d.Editable,
+		expAll: d.ExpandUnchanged, inline: d.Inline, nOld: viewA.text.LineCount(), nNew: viewB.text.LineCount(), editable: d.editable(),
 		unaligned: d.unaligned()}
 	if d.prepared == key {
 		return
@@ -682,7 +682,7 @@ func (v *view) wrapLineNow(i int, scratch *wrapScratch) {
 func (d *DiffState) shownLines(text rope.Text, old bool) int {
 	n := text.LineCount()
 	switch {
-	case d.Editable:
+	case d.editable():
 		return n
 	case d.noLines(text, old):
 		return 0
@@ -739,7 +739,7 @@ func (d *DiffState) markEnds() {
 // either way. An empty text has no line to mark.
 func (d *DiffState) noNewlineAtEnd(text rope.Text, old bool) bool {
 	switch {
-	case d.Editable || text.Len() == 0:
+	case d.editable() || text.Len() == 0:
 		return false
 	case d.partial != nil && old:
 		return d.partial.oldNoEOL
