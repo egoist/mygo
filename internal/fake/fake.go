@@ -2293,6 +2293,13 @@ func (s *Surface) Frames() int {
 	return s.frames
 }
 
+// FrameSize returns the size of the last frame presented, in pixels.
+func (s *Surface) FrameSize() (int, int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.pixW, s.pixH
+}
+
 // Pixel returns the color of a pixel of the last frame, as BGRA.
 func (s *Surface) Pixel(x, y int) [4]byte {
 	s.mu.Lock()

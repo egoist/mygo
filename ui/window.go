@@ -598,15 +598,23 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 		} else if h.gpu != nil {
 			h.gpu.Release()
 		}
-		if ev.Kind == platform.SurfaceLowMemory {
-			h.releaseParked()
-		} else {
-			h.renewed = true
-		}
 		h.gpu = nil
 		h.gpuTried, h.retryAt = false, time.Time{}
 		e.markAll(dirtyPaint)
-		e.prev.Reset(0, 0, scene.Color{})
+		if ev.Kind == platform.SurfaceLowMemory {
+			// What the next frame paints again, as all of it repaints: the
+			// software frame buffer, the scenes and what they hold, the
+			// SVGs drawn and what painting paths reuses.
+			h.releaseParked()
+			h.soft.Release()
+			h.last = nil
+			e.cur, e.prev = &scene.Scene{}, &scene.Scene{}
+			e.pictures, e.picturesBy = nil, nil
+			e.paths = nil
+		} else {
+			h.renewed = true
+			e.prev.Reset(0, 0, scene.Color{})
+		}
 		h.requestFrame()
 		return false
 	case platform.SurfaceHidden, platform.SurfaceShown:

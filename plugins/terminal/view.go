@@ -94,6 +94,10 @@ func View(t *Terminal) ui.Element {
 			t.dropFiles(files)
 		}
 	})
+	// The scrollback moves by pixels on the frame clock while it moves
+	// (smooth.go).
+	v.frames = ui.OnFrame(v.frame)
+	v.frames.Stop()
 	root.Children(func() {
 		ui.For(v.rowList, func(y int) int { return y }, func(y int) {
 			el := ui.Box().BaseStyle(cover).Draw(func(p *ui.Painter, r ui.Rect) { v.drawRow(p, y, r) })
@@ -393,8 +397,21 @@ type view struct {
 	openingPath bool
 	// copying is the selection a release ended with Options.CopyOnSelect,
 	// copied once t.mu is released, as opening is.
-	copying    string
-	scrolled   float32 // vertical scrolling not yet a whole row
+	copying  string
+	scrolled float32 // vertical scrolling not yet a whole row, for OnScroll
+	// smooth moves the scrollback on the frame clock (frames), and pull
+	// is how far it pulls the content down past the viewport's top row,
+	// in DIPs, under a row (smooth.go); painted is the pull the rows last
+	// painted at. above is the row above the viewport, from rsAbove, a
+	// render state of the viewport a row up, while aboveOK.
+	smooth     smoothScroll
+	frames     *ui.FrameLoop
+	pull       float32
+	paintedAt  float32
+	pullBottom bool
+	rsAbove    *vt.RenderState
+	above      rowCache
+	aboveOK    bool
 	scrolledX  float32 // horizontal, while a program takes the mouse
 	zoomed     float32 // wheel with the zoom modifier not yet a notch
 	scrollZoom bool    // a touchpad scroll gesture zooms, from how it began
@@ -522,6 +539,7 @@ func (v *view) paintRoot(p *ui.Painter, r ui.Rect) {
 	if !t.opts.Transparent || v.colors.Background != rgb(v.theme.Background) {
 		p.Fill(r, color(v.colors.Background), 0)
 	}
+	v.drawAbove(p, r)
 	if t.opts.PaddingColor != PaddingBackground {
 		ox, oy, cw, ch, _ := v.grid(r)
 		v.extendPadding(p, r, ox, oy, cw, ch)
@@ -537,6 +555,8 @@ func (v *view) grid(r ui.Rect) (ox, oy, cw, ch, base float32) {
 	// The grid starts at a whole pixel of the display.
 	ox = (float32(math.Round(float64(r.X*s))) + float32(v.ox)) / s
 	oy = (float32(math.Round(float64(r.Y*s))) + float32(v.oy)) / s
+	// Pulled down past the top row, in whole device pixels.
+	oy += float32(math.Round(float64(v.pull*s))) / s
 	return ox, oy, cw, ch, float32(v.baseline) / s
 }
 
@@ -701,6 +721,11 @@ func (v *view) update(now time.Time, all bool) {
 		t.held = false
 		v.heldAt = time.Time{}
 	}
+	if !v.smooth.moving() {
+		// At rest: the pull goes with the alternate screen, or when the
+		// viewport went to the bottom from above it (stepScroll).
+		v.stepScroll(t.term, now)
+	}
 	held := t.held
 	if !held {
 		t.stateForUpdate().BeginUpdate(t.term)
@@ -714,6 +739,7 @@ func (v *view) update(now time.Time, all bool) {
 		v.readImages(t.term)
 	}
 	reportSelection := !held && t.opts.OnSelectionChange != nil
+	above := v.pull > 0 && v.beginAbove(t.term)
 	t.mu.Unlock()
 	rs := t.rs
 	if !held {
@@ -732,6 +758,12 @@ func (v *view) update(now time.Time, all bool) {
 	v.updateRows(rs, prev, every, cols, rows)
 	rs.Clean()
 	t.rmu.Unlock()
+	aboveChanged := false
+	if above {
+		v.aboveOK, aboveChanged = v.endAbove(cols)
+	} else {
+		v.aboveOK = false
+	}
 	// Close takes both locks. If the callback closed the terminal, its
 	// redraw will clear the view. Don't report a link from the old grid.
 	if onResize != nil {
@@ -769,6 +801,18 @@ func (v *view) update(now time.Time, all bool) {
 				}
 			}
 		}
+	}
+	if v.pull != v.paintedAt {
+		// Pulled by another distance, every row moves, and the row above
+		// the viewport shows as far as the pull (paintRoot).
+		v.paintedAt = v.pull
+		for y := range v.lines {
+			repaint(y)
+		}
+		v.root.Repaint()
+		v.overlay.Repaint()
+	} else if aboveChanged {
+		v.root.Repaint()
 	}
 	// The cursor's rows, the old and the new, when it looks otherwise.
 	v.blinkOff = false
@@ -1095,6 +1139,12 @@ func (v *view) release() {
 		v.gesture.Free(v.t.term)
 		v.gesture = nil
 	}
+	if v.rsAbove != nil {
+		v.rsAbove.Free()
+		v.rsAbove = nil
+	}
+	v.aboveOK = false
+	v.settleScroll()
 }
 
 // caret returns where input methods compose: the cursor's cell.
@@ -1481,6 +1531,7 @@ func (v *view) scrollBack(a Action) bool {
 	}
 	_, rows := t.term.Size()
 	page := max(rows-1, 1)
+	v.settleScroll()
 	switch a {
 	case ActionScrollPageUp:
 		t.term.ScrollBy(-page)
@@ -1509,6 +1560,7 @@ func (v *view) clearScreen() bool {
 	}
 	t.clearSelectionLocked()
 	t.term.ScrollToBottom()
+	v.settleScroll()
 	t.mu.Unlock()
 	if on := t.opts.OnClear; on != nil && on(ClearScreen) {
 		v.invalidate()
@@ -1641,6 +1693,7 @@ func (v *view) encodeKey(k vt.KeyEvent, press bool) bool {
 	t.in.push(append([]byte(nil), b...))
 	if press {
 		t.term.ScrollToBottom()
+		v.settleScroll()
 		t.clearSelectionLocked()
 	}
 	return true
@@ -1671,6 +1724,7 @@ func (v *view) sendText(text string) {
 	t.mu.Lock()
 	if t.term != nil {
 		t.term.ScrollToBottom()
+		v.settleScroll()
 		t.clearSelectionLocked()
 	}
 	t.mu.Unlock()
@@ -1799,7 +1853,7 @@ func (v *view) cellAt(x, y float32) (col, row int) {
 		return 0, 0
 	}
 	col = int(math.Floor(float64((x*v.scale - float32(v.ox)) / float32(v.cellW))))
-	row = int(math.Floor(float64((y*v.scale - float32(v.oy)) / float32(v.cellH))))
+	row = int(math.Floor(float64((y*v.scale - float32(v.oy) - v.pull*v.scale) / float32(v.cellH))))
 	return max(0, min(col, v.cols-1)), max(0, min(row, v.rows-1))
 }
 
@@ -1810,6 +1864,12 @@ func (v *view) pointerEvent(ev ptrEvent) bool {
 	v.pointer = [2]float32{ev.x, ev.y}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if ev.kind == ui.PointerPress && (v.pull != 0 || v.smooth.moving()) {
+		// A press stops the scrollback on the rows it shows, once the press
+		// is mapped to the cell drawn under it (cellAt counts the pull):
+		// what it selects, or drags, goes on at whole rows.
+		defer v.settleScroll()
+	}
 	if t.term == nil || v.cellW == 0 {
 		return false
 	}
@@ -2111,6 +2171,7 @@ func (v *view) scrollbarEvent(ev ptrEvent) bool {
 // dragScrollbar scrolls the scrollback so that the thumb's top is barGrab
 // above y; t.mu is held.
 func (v *view) dragScrollbar(y float32) {
+	v.settleScroll()
 	term := v.t.term
 	sb := term.Scrollbar()
 	if sb.Total <= sb.Len {
@@ -2372,15 +2433,31 @@ func (v *view) scroll(ev ui.ScrollEvent) bool {
 		delta = ev.DX
 		acc = &v.scrolledX
 	}
-	*acc += m.rows(delta, ch, ev.Precise, runtime.GOOS) * ch
+	d := m.rows(delta, ch, ev.Precise, runtime.GOOS) * ch
+	*acc += d
 	rows := int(*acc / ch)
 	*acc -= float32(rows) * ch
-	if rows == 0 {
+	if !horizontal && v.wheelScrollsBack(ev.Mods) {
+		// OnScroll runs unlocked: it may call the terminal's methods, as
+		// Feed. It sees the whole rows the scrollback moves, which moves
+		// by pixels on the frame clock otherwise (smooth.go).
+		if on := t.opts.OnScroll; on != nil && rows != 0 && on(rows) {
+			return true
+		}
+		if d == 0 {
+			// The fingers lifted from a touchpad (GTK's stop event):
+			// nothing scrolls, and a notch's glide goes on as it was.
+			return true
+		}
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		if t.term == nil {
+			return false
+		}
+		v.smoothInput(ev, d)
 		return true
 	}
-	// OnScroll runs unlocked: it may call the terminal's methods, as Feed.
-	// A sideways wheel is the program's, never a scroll of the scrollback.
-	if on := t.opts.OnScroll; on != nil && !horizontal && v.wheelScrollsBack(ev.Mods) && on(rows) {
+	if rows == 0 {
 		return true
 	}
 	t.mu.Lock()
