@@ -312,9 +312,9 @@ or zig, for every platform, writes the files to publish into
 their names, URLs and SHA-256 into `mygo-plugin.json`. Swift builds on a
 Mac, universal, as a `.tar.gz` with the frameworks it brings
 (`darwin-universal`), which needs Xcode: the Command Line Tools build
-this Mac's architecture alone, with `-target host`. Platforms that do not build here (Rust's and
-Swift's macOS libraries off a Mac) are listed at the end and left as they
-were. Flags go before the directory. `mygo dev` and `mygo build` build the
+this Mac's architecture alone, with `-target host`. Platforms that do
+not build here (Rust's and Swift's macOS libraries off a Mac) are listed
+at the end and left as they were. Flags go before the directory. `mygo dev` and `mygo build` build the
 modules and libraries of the app's own packages themselves; this
 publishes those of a package for the apps of others, and for machines
 without the languages' tools.
