@@ -341,7 +341,6 @@ func TestPopoverSwallowOutsideKeepsModalOpen(t *testing.T) {
 	}
 }
 
-
 // TestALayerGoesToItsExitWithWhatItHolds: a tip or a popover's panel
 // whose own Exit fades it out takes what it holds along, as an element
 // leaving in the view does, where what it held left at once and the
