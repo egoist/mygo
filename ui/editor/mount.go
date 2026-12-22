@@ -845,12 +845,19 @@ func (ed *editor) rowKey(line int, g lineGeometry) uint64 {
 			h.int(w.start)
 			h.int(w.end)
 		}
-		if ds, ok := ed.o.decor.(*diffSide); ok && ds.unified {
+		if ds, ok := ed.o.decor.(*diffSide); ok {
 			above, below := v.heights.blocksOf(line)
 			for _, blks := range [][]block{above, below} {
 				for i := range blks {
-					if blks[i].kind == blockDeleted {
-						ds.hashDeleted(h, &blks[i])
+					b := &blks[i]
+					h.int(int(b.kind))
+					h.f32(b.height)
+					switch b.kind {
+					case blockSpacer:
+						// Blank or hatched.
+						h.int(b.from)
+					case blockDeleted:
+						ds.hashDeleted(h, b)
 					}
 				}
 			}
