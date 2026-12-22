@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/text/unicode/norm"
 )
@@ -19,7 +20,7 @@ import (
 func invisibleTest(t *testing.T, text string, opts func(*State)) *editorTest {
 	t.Helper()
 	ct := newEditorTest(t, "", text)
-	ct.st.Theme = &Theme{Background: ui.RGB(255, 255, 255), Text: ui.RGB(0, 0, 0), Warning: ui.RGB(255, 0, 0)}
+	ct.st.Theme = &Theme{Background: style.RGB(255, 255, 255), Text: style.RGB(0, 0, 0), Warning: style.RGB(255, 0, 0)}
 	ct.st.NoActiveLine, ct.st.NoIndentGuides = true, true
 	if opts != nil {
 		opts(ct.st)
@@ -45,7 +46,7 @@ func (ct *editorTest) outlined(a, b int) bool {
 		rects = []ui.Rect{{X: r.X - cw, Y: r.Y, W: 2 * cw, H: r.H}}
 	}
 	for _, r := range rects {
-		if hasColor(ct.tt, red, r.X-1, r.X+r.W+1, r.Y, r.Y+r.H) {
+		if hasColor(ct.tt.Tester, red, r.X-1, r.X+r.W+1, r.Y, r.Y+r.H) {
 			return true
 		}
 	}
@@ -56,7 +57,7 @@ func (ct *editorTest) outlined(a, b int) bool {
 // characters from offset a to b show, by the text engine's selection.
 func (ct *editorTest) drew(is func(color.RGBA) bool, a, b int) bool {
 	for _, r := range ct.glyphRects(a, b) {
-		if hasColor(ct.tt, is, r.X, r.X+r.W, r.Y, r.Y+r.H) {
+		if hasColor(ct.tt.Tester, is, r.X, r.X+r.W, r.Y, r.Y+r.H) {
 			return true
 		}
 	}
@@ -220,7 +221,7 @@ func TestByteOrderMarkAtTheStart(t *testing.T) {
 // A line in another font boxes them too.
 func TestStyledLineOutlinesInvisibleCharacters(t *testing.T) {
 	ct := invisibleTest(t, "a\u200bb", nil)
-	ct.st.SetLineStyles([]LineStyle{{Line: 0, Font: ui.Font{Size: 20}}})
+	ct.st.SetLineStyles([]LineStyle{{Line: 0, Font: Font{Size: 20}}})
 	ct.tt.Frame()
 	if !ct.outlined(1, 1+len("\u200b")) {
 		t.Fatal("the zero-width space of a styled line is not outlined")
@@ -235,11 +236,11 @@ func TestDiffOutlinesInvisibleCharacters(t *testing.T) {
 		for _, off := range []bool{false, true} {
 			d := &DiffState{Old: NewBuffer("x := \"abc\u202edef\"\n"), New: NewBuffer("y\n"), Layout: layout,
 				NoBackground: true, Inline: DiffInlineNone, NoInvisibleCharacters: off,
-				Theme: &Theme{Background: ui.RGB(255, 255, 255), Text: ui.RGB(0, 0, 0), Warning: ui.RGB(255, 0, 0),
-					Deleted: ui.RGB(0, 0, 255), Added: ui.RGB(0, 0, 255), Modified: ui.RGB(0, 0, 255)}}
-			tt := ui.NewTester(func(c *ui.Context) { DiffView(c, d).Fill() }, 600, 200)
+				Theme: &Theme{Background: style.RGB(255, 255, 255), Text: style.RGB(0, 0, 0), Warning: style.RGB(255, 0, 0),
+					Deleted: style.RGB(0, 0, 255), Added: style.RGB(0, 0, 255), Modified: style.RGB(0, 0, 255)}}
+			tt := newTester(func() { DiffView(d).Style(fillStyle) }, 600, 200)
 			tt.Frame()
-			if red := hasColor(tt, red, 0, -1, 0, 0); red == off {
+			if red := hasColor(tt.Tester, red, 0, -1, 0, 0); red == off {
 				t.Fatalf("%v, NoInvisibleCharacters %v: red drawn %v", layout, off, red)
 			}
 			v := &d.eds[0].view
@@ -296,6 +297,8 @@ func TestPaintingBoxesTakesWorkInView(t *testing.T) {
 	ct := invisibleTest(t, strings.Repeat("ab\x1b\u00a0", 6000), nil)
 	v := &ct.st.ed.view
 	v.markSteps = 0
+	// The rows paint again, as when the theme changes.
+	ct.st.ed.lookGen++
 	ct.st.Select(1, 1)
 	ct.tt.Frame()
 	if v.markSteps == 0 || v.markSteps > 2*pieceBytes {
@@ -327,7 +330,7 @@ func TestInlaysAndReplacementsReorderNothing(t *testing.T) {
 // start there shows from the box.
 func TestDiagnosticFromInsideABox(t *testing.T) {
 	text := "ab\u200bcd"
-	ct := invisibleTest(t, text, func(st *State) { st.Theme.Error = ui.RGB(0, 0, 255) })
+	ct := invisibleTest(t, text, func(st *State) { st.Theme.Error = style.RGB(0, 0, 255) })
 	ct.st.SetDiagnostics(ct.st.Buffer.Version(), []Diagnostic{{Start: 3, End: 5, Severity: SeverityError}})
 	ct.tt.Frame()
 	if !ct.drew(blue, 2, 5) {
@@ -355,19 +358,20 @@ func TestCaretAcrossABox(t *testing.T) {
 
 // A selection and a find match of a boxed character cover its box.
 func TestSelectionAndMatchCoverTheBox(t *testing.T) {
-	text := "x\nab\u200bcd"
+	// Below the find bar, which shows over the first lines.
+	text := "x\n\n\n\n\nab\u200bcd"
 	at := strings.Index(text, "\u200b")
 	covered := func(ct *editorTest) bool { return ct.drew(blue, at, at+len("\u200b")) }
-	ct := invisibleTest(t, text, func(st *State) { st.Theme.Selection = ui.RGB(0, 0, 255) })
+	ct := invisibleTest(t, text, func(st *State) { st.Theme.Selection = style.RGB(0, 0, 255) })
 	ct.st.Select(at, at+len("\u200b"))
 	ct.tt.Frame()
 	if !covered(ct) {
 		t.Fatal("the selection does not cover the box")
 	}
 	ct = invisibleTest(t, text, func(st *State) {
-		st.Theme.Match, st.Theme.CurrentMatch = ui.RGB(0, 0, 255), ui.RGB(0, 0, 255)
+		st.Theme.Match, st.Theme.CurrentMatch = style.RGB(0, 0, 255), style.RGB(0, 0, 255)
 		// The match is selected too: a selection all but clear.
-		st.Theme.Selection = ui.RGBA(0, 255, 0, 0.01)
+		st.Theme.Selection = style.RGBA(0, 255, 0, 0.01)
 		st.Theme.InactiveSelection = st.Theme.Selection
 	})
 	ct.st.Find("\u200b")
@@ -476,11 +480,12 @@ func (ct *editorTest) glyphRects(a, b int) []ui.Rect {
 	return rects
 }
 
-// A box beside right-to-left text is a column wide, in view, and covers
-// none of the letters around it. Where the text engine gives the
-// character no room of its own, as Core Text does to the whitespace
-// ending a right-to-left line, it is still a column wide and in view,
-// over the letter beside it.
+// A box beside right-to-left text shows, in view, and covers none of the
+// letters around it. It is as wide as the text engine makes the space it
+// shows as, which takes the font of the letters beside it (a narrow one
+// beside Arabic), or, where the engine gives the character no room of its
+// own, as Core Text does to the whitespace ending a right-to-left line, a
+// column over the letter beside it.
 func TestBoxesBesideRightToLeftText(t *testing.T) {
 	for _, coreText := range []bool{false, true} {
 		t.Run(map[bool]string{false: "native", true: "Core Text"}[coreText], func(t *testing.T) {
@@ -491,9 +496,9 @@ func TestBoxesBesideRightToLeftText(t *testing.T) {
 				ct := invisibleTest(t, line, nil)
 				cw := ct.st.ed.view.charWidth
 				r0, _ := ct.st.Rect(0)
-				left, right, ok := redSpan(ct.tt, r0.Y, r0.Y+r0.H)
-				if start := ct.st.TextX(); !ok || right-left < cw-1 || left < start-2 {
-					t.Errorf("%+q: the box spans %v to %v, want a column, %v, from the text's start, %v", line, left, right, cw, start)
+				left, right, ok := redSpan(ct.tt.Tester, r0.Y, r0.Y+r0.H)
+				if start := ct.st.TextX(); !ok || right-left < 2 || right-left > cw+1 || left < start-2 {
+					t.Errorf("%+q: the box spans %v to %v, want at least 2 DIPs and at most a column, %v, from the text's start, %v", line, left, right, cw, start)
 				}
 				if coreText && !strings.HasSuffix(line, "x") {
 					continue
@@ -504,7 +509,7 @@ func TestBoxesBesideRightToLeftText(t *testing.T) {
 					letters = append(letters, ct.glyphRects(len(line)-1, len(line))...)
 				}
 				for _, g := range letters {
-					if hasColor(ct.tt, red, g.X+2, g.X+g.W-2, g.Y, g.Y+g.H) {
+					if hasColor(ct.tt.Tester, red, g.X+2, g.X+g.W-2, g.Y, g.Y+g.H) {
 						t.Errorf("%+q: the box covers the letter at %v, %v wide", line, g.X, g.W)
 					}
 				}

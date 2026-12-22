@@ -7,10 +7,13 @@ import (
 	"math"
 	"math/rand/v2"
 	"os"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"golang.org/x/image/font/gofont/gomono"
 )
 
 func TestCoreTextSyntheticItalic(t *testing.T) {
@@ -123,6 +126,28 @@ func TestCoreTextItalicFallbackSpans(t *testing.T) {
 				want := float64(0)
 				if g.Cluster >= 2 {
 					want = obliqueSkew
+				}
+				if got := ct.fontGetMatrix(g.Font.native).c; got != want {
+					t.Fatalf("%s %q cluster %d: skew %v, want %v", family, text, g.Cluster, got, want)
+				}
+			}
+		}
+	}
+}
+
+// An upright span in an italic text of a font without an italic face, as
+// a CJK one, is not slanted: its runes stay upright, the others slanted,
+// in one font Core Text would shape as one run.
+func TestCoreTextUprightFallbackSpans(t *testing.T) {
+	s := newSystem()
+	for _, family := range []string{"Helvetica", "PingFang SC"} {
+		for _, text := range []string{"中文中文", "😀文中文"} {
+			l := s.Layout(Params{Text: text, Style: Style{Family: family, Size: 32, Italic: true},
+				Spans: EncodeSpans([]Span{{End: 2}, {End: 4, Upright: true}})})
+			for _, g := range l.Lines[0].Glyphs {
+				want := obliqueSkew
+				if g.Cluster >= 2 || g.Font.color {
+					want = 0
 				}
 				if got := ct.fontGetMatrix(g.Font.native).c; got != want {
 					t.Fatalf("%s %q cluster %d: skew %v, want %v", family, text, g.Cluster, got, want)
@@ -405,7 +430,7 @@ func TestCoreTextNumbers(t *testing.T) {
 		for _, number := range numbers {
 			text := []rune(number)
 			e.resetScratch()
-			lines := e.shapeNumber(text, style, nil, 0, false)
+			lines := e.shapeASCII(text, style, nil, 0, false)
 			if lines == nil {
 				t.Fatalf("%q in %+v was not put together", number, style)
 			}
@@ -414,15 +439,15 @@ func TestCoreTextNumbers(t *testing.T) {
 			}
 		}
 	}
-	for _, f := range e.numbers {
+	for _, f := range e.ascii {
 		if f.disagreed {
 			t.Error("a font disagreed with Core Text")
 		}
 	}
 }
 
-// What is not a number, wraps, or takes more than its characters' glyphs is
-// left to Core Text, and a font it disagrees with stays with it.
+// What is not printable ASCII, wraps, or takes more than its characters' glyphs
+// is left to Core Text, and a font it disagrees with stays with it.
 func TestCoreTextNumbersLeftOut(t *testing.T) {
 	s := newSystem()
 	s.mu.Lock()
@@ -436,8 +461,8 @@ func TestCoreTextNumbersLeftOut(t *testing.T) {
 		width float32
 		rtl   bool
 	}{
-		{text: "12a", style: style},
-		{text: "12:30", style: style},
+		{text: "café", style: style},
+		{text: "12\t30", style: style},
 		{text: "١٢٣", style: style},
 		{text: "123", style: style, rtl: true},
 		{text: "123", style: style, spans: []Span{{End: 1, Weight: 700}}},
@@ -445,10 +470,10 @@ func TestCoreTextNumbersLeftOut(t *testing.T) {
 		{text: "123", style: Style{Size: 13, Features: "tnum"}},
 		{text: "123", style: Style{Size: 13, Lang: "tr"}},
 		{text: "123456", style: style, width: 5},
-		{text: strings.Repeat("1", maxNumber+1), style: style},
+		{text: strings.Repeat("1", maxASCII+1), style: style},
 	} {
 		e.resetScratch()
-		if e.shapeNumber([]rune(c.text), c.style, c.spans, c.width, c.rtl) != nil {
+		if e.shapeASCII([]rune(c.text), c.style, c.spans, c.width, c.rtl) != nil {
 			t.Errorf("%q in %+v (width %v, RTL %v) was put together", c.text, c.style, c.width, c.rtl)
 		}
 	}
@@ -457,13 +482,13 @@ func TestCoreTextNumbersLeftOut(t *testing.T) {
 	e.resetScratch()
 	want := e.shapeText(text, style, nil, 0, false, false)
 	wantX := want[0].runs[0].glyphs[1].X
-	if e.shapeNumber(text, style, nil, 0, false) == nil {
+	if e.shapeASCII(text, style, nil, 0, false) == nil {
 		t.Fatal("42 was not put together")
 	}
-	f := e.numbers[numberKey{e.ctFont(style), false}]
-	f.pairs[numberSlots['4']-1][numberSlots['2']-1].advance += 5
+	f := e.ascii[numberKey{e.ctFont(style), false}]
+	f.pairs['4'-asciiFirst]['2'-asciiFirst].advance += 5
 	e.resetScratch()
-	got := e.shapeNumber(text, style, nil, 0, false)
+	got := e.shapeASCII(text, style, nil, 0, false)
 	if !f.disagreed {
 		t.Error("a number wrong by 5 did not count as a disagreement")
 	}
@@ -471,7 +496,7 @@ func TestCoreTextNumbersLeftOut(t *testing.T) {
 		t.Errorf("the second digit of a number that disagrees is at %v, Core Text puts it at %v", x, wantX)
 	}
 	e.resetScratch()
-	if e.shapeNumber(text, style, nil, 0, false) != nil {
+	if e.shapeASCII(text, style, nil, 0, false) != nil {
 		t.Error("a font that disagreed still has numbers put together")
 	}
 }
@@ -810,4 +835,107 @@ func shapedWithWindows(t *testing.T, text []rune, style Style, spans []Span, wid
 	e := s.engine().(*coreText)
 	e.resetScratch()
 	return cloneLines(e.shape(text, style, spans, width, false, wholeWords))
+}
+
+// Alternate cached base attributes with temporary tracking/kerning attributes:
+// neither may contaminate the other, including their language and direction,
+// and a cache hit does not rebuild attribute keys or allocate a language tag.
+func TestCoreTextCachedAttributes(t *testing.T) {
+	s := newSystem()
+	for _, lang := range []string{"en", "zh-Hans", "ja"} {
+		for _, rtl := range []bool{false, true} {
+			base := Params{Text: "直骨 AV fi 123", Style: Style{Size: 14, Lang: lang}, RTL: rtl}
+			want := s.Shape(base)
+			for _, style := range []Style{
+				{Size: 14, Lang: lang, LetterSpacing: 2},
+				{Size: 14, Lang: lang, Features: "kern=0"},
+				base.Style,
+			} {
+				p := base
+				p.Style = style
+				warm := s.Shape(p)
+				e := s.eng.(*coreText)
+				for _, attrs := range e.attrs {
+					ct.release(attrs)
+				}
+				clear(e.attrs)
+				fresh := s.Shape(p)
+				if !reflect.DeepEqual(warm, fresh) {
+					t.Fatalf("cached attributes changed layout: lang %s rtl %v style %+v", lang, rtl, style)
+				}
+			}
+			if got := s.Shape(base); !reflect.DeepEqual(got, want) {
+				t.Fatal("temporary attributes contaminated the base layout")
+			}
+		}
+	}
+
+	// On a cached base hit with a language tag, newTypesetter must reuse the
+	// cached dictionary directly without rebuilding keys or allocating a
+	// temporary language tag (so it allocates no more than a lang-less hit).
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e := s.engine().(*coreText)
+	st := Style{Size: 14, Lang: "zh-Hans"}
+	font := e.ctFont(st)
+	runes := []rune("直骨 AV")
+	u16 := make([]uint16, len(runes))
+	for i, r := range runes {
+		u16[i] = uint16(r)
+	}
+	if ts := e.newTypesetter(font, u16, runes, st, nil, false, ""); ts != 0 {
+		ct.release(ts)
+	}
+	if ts := e.newTypesetter(font, u16, runes, st, nil, false, st.Lang); ts != 0 {
+		ct.release(ts)
+	}
+	e.keys = e.keys[:0]
+	allocsNoLang := testing.AllocsPerRun(50, func() {
+		if ts := e.newTypesetter(font, u16, runes, st, nil, false, ""); ts != 0 {
+			ct.release(ts)
+		}
+	})
+	allocsLang := testing.AllocsPerRun(50, func() {
+		if ts := e.newTypesetter(font, u16, runes, st, nil, false, st.Lang); ts != 0 {
+			ct.release(ts)
+		}
+	})
+	if len(e.keys) != 0 {
+		t.Fatalf("cache hit rebuilt %d attribute keys, want 0", len(e.keys))
+	}
+	if allocsLang > allocsNoLang {
+		t.Fatalf("cached lang hit allocated %.1f times vs %.1f without lang", allocsLang, allocsNoLang)
+	}
+}
+
+// Core Text reads a registered font's data where the app keeps it, as
+// DirectWrite does (TestDWriteRegisterKeepsFontDataInPlace): a copy of
+// it in a CFData took the font's size again outside Go's heap, for as
+// long as the app ran. The CFData Core Text reads points at the data,
+// which stays pinned, and text still lays out with the font. Go Mono is
+// monospaced, so "iiiiiiii" is as wide as "mmmmmmmm" only in it.
+func TestCoreTextRegisterKeepsFontDataInPlace(t *testing.T) {
+	const family = "MyGo Test In Place Mono"
+	data := slices.Clone(gomono.TTF) // on the heap, which register pins
+	s := newSystem()
+	if err := s.RegisterFont(data, family); err != nil {
+		t.Fatal(err)
+	}
+	width := func(text string) float32 {
+		return s.Layout(Params{Text: text, Style: Style{Size: 20, Family: family}}).Lines[0].Width
+	}
+	if i, m := width("iiiiiiii"), width("mmmmmmmm"); i < m-0.5 || i > m+0.5 {
+		t.Errorf("text does not use the registered font: %v wide, %v in it", i, m)
+	}
+	pinnedFonts.mu.Lock()
+	pinned := pinnedFonts.pinned[&data[0]]
+	pinnedFonts.mu.Unlock()
+	if !pinned {
+		t.Error("the font's data is not pinned")
+	}
+	d := cfFontData(data)
+	defer ct.release(d)
+	if p, n := ct.dataGetBytePtr(d), ct.dataGetLength(d); p != &data[0] || n != len(data) {
+		t.Errorf("the CFData holds %d bytes at %p; want the font's %d at %p: it copied them", n, p, len(data), &data[0])
+	}
 }

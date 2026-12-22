@@ -7,6 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -38,13 +39,19 @@ func (v *view) showsAsIs(s string, first bool) bool {
 	if !v.invisibles {
 		return strings.IndexByte(s, '\t') < 0
 	}
+	return !boxesIn(s, first, true)
+}
+
+// boxesIn reports whether a line's text s, at the text's start when
+// first, has invisible characters to box, or, with tabs, tabs.
+func boxesIn(s string, first, tabs bool) bool {
 	for i := 0; i < len(s); {
 		switch c := s[i]; {
 		case c >= 0xe0 && c < 0xf0 && i+2 < len(s) && s[i+1]&0xc0 == 0x80 && s[i+2]&0xc0 == 0x80:
 			// A character of three bytes, as most of CJK text's, passed
 			// over whole: its continuation bytes start none.
 			if mayBeInvisibleAt(s, i) && invisibleAt(s, i, first) > 0 {
-				return false
+				return true
 			}
 			i += 3
 		case c >= 0x20 && c < 0x7f:
@@ -52,16 +59,18 @@ func (v *view) showsAsIs(s string, first bool) bool {
 			for i+8 <= len(s) && printable8(s[i:]) {
 				i += 8
 			}
+		case c == '\t' && !tabs:
+			i++
 		case c < 0x80:
 			// Tab, the other controls and DEL.
-			return false
+			return true
 		case c >= 0xc0 && i+1 < len(s) && mayBeInvisibleAt(s, i) && invisibleAt(s, i, first) > 0:
-			return false
+			return true
 		default:
 			i++
 		}
 	}
-	return true
+	return false
 }
 
 // printable8 reports whether the first eight bytes of s are printable
@@ -329,21 +338,21 @@ func inFlag(s string, i int) bool {
 }
 
 // paintInvisibles outlines in c the boxes of the invisible characters
-// and the odd spaces of row, in the pieces of it in view.
-func (v *view) paintInvisibles(p *ui.Painter, l *lineLayout, row *rowLayout, ox, y float32, c ui.Color) {
+// and the odd spaces of row, in the pieces of it from minX to maxX, as
+// paintRow paints its text.
+func (v *view) paintInvisibles(p *ui.Painter, l *lineLayout, row *rowLayout, ox, y, minX, maxX float32, c style.Color) {
 	if l.segs == nil && len(l.spaces) == 0 {
 		return
 	}
-	clip := p.Visible()
 	for pi := range row.pieces {
 		pc := &row.pieces[pi]
-		px := ox + row.indent + pc.x
-		if px+pc.width < clip.X-64 || px > clip.X+clip.W+64 {
+		px := ox + row.indent + pc.x + row.gapsBefore(l.disp, pc.from)
+		if px+pc.width+row.gapsBefore(l.disp, pc.to) < minX-64 || px > maxX+64 {
 			continue
 		}
-		v.boxes = v.boxesIn(l, pc, v.boxes[:0])
+		v.boxes = v.boxesIn(l, row, pc, v.boxes[:0])
 		for _, b := range v.boxes {
-			p.Stroke(ui.Rect{X: px + b.X, Y: y + 1, W: b.W, H: l.rowHeight - 2}, c, 2, 1)
+			p.Border(ui.Rect{X: px + b.X, Y: y + 1, W: b.W, H: l.rowHeight - 2}, c, 1, 2)
 		}
 	}
 }
@@ -363,7 +372,7 @@ type markRunes struct {
 // to the whitespace ending a right-to-left line, it is a column wide from
 // its caret, toward the line's end but within the piece: over the letter
 // beside it rather than out of view.
-func (v *view) boxesIn(l *lineLayout, pc *rowPiece, dst []ui.Rect) []ui.Rect {
+func (v *view) boxesIn(l *lineLayout, row *rowLayout, pc *rowPiece, dst []ui.Rect) []ui.Rect {
 	marks := v.markScratch[:0]
 	at, runes := pc.from, 0
 	v.marksIn(l, pc.from, pc.to, func(a, b int) {
@@ -379,7 +388,7 @@ func (v *view) boxesIn(l *lineLayout, pc *rowPiece, dst []ui.Rect) []ui.Rect {
 	if len(marks) == 0 {
 		return dst
 	}
-	lay := v.piece(l, pc)
+	lay := v.spaced(l, row, pc)
 	for li := range lay.Lines {
 		gs := lay.Lines[li].Glyphs
 		for i := 0; i < len(gs); {
