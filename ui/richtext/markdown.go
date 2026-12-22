@@ -18,10 +18,7 @@ import (
 // are written the same way.
 func (t Text) Markdown() string {
 	var b strings.Builder
-	var paras []Paragraph
-	for _, p := range t.Paragraphs() {
-		paras = append(paras, p)
-	}
+	paras := t.collectParagraphs()
 	// numbers counts the items of the numbered lists open, by level, and
 	// cols has the columns where the text of their latest items starts,
 	// in the quotation listQuote.
