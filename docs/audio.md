@@ -143,6 +143,7 @@ box. Import a format's package for its side effect, as with package
 |---|---|---|
 | `audio` | WAV | built in |
 | `audio/vorbis` | Ogg Vorbis | [jfreymuth/oggvorbis](https://github.com/jfreymuth/oggvorbis) |
+| `audio/opus` | Ogg Opus (.opus) and Opus in MP4 | [tphakala/go-opus](https://github.com/tphakala/go-opus) |
 | `audio/mp3` | MP3 | [tphakala/go-mp3](https://github.com/tphakala/go-mp3) |
 | `audio/aiff` | AIFF and uncompressed AIFF-C | built in |
 | `audio/flac` | FLAC, in MP4 too | [mewkiz/flac](https://github.com/mewkiz/flac) |
@@ -151,6 +152,11 @@ box. Import a format's package for its side effect, as with package
 
 A file that starts with an ID3 tag, as MP3s do and some FLAC and AAC
 files, is of the format that follows it.
+
+Import `audio/opus` and `audio/vorbis` together to play both kinds of
+Ogg file. The first packet tells them apart. Opus decodes at 48 kHz.
+In Ogg, `Seek` and `Position` count from the first sample after the
+pre-skip, and the last page's granule position trims the end.
 
 Prefer Ogg Vorbis for music that loops: MP3 files begin and end with the
 encoder's padding, a few milliseconds of silence that a loop plays too,
@@ -232,9 +238,9 @@ music.Play()
 
 Package `audio/mp4` reads the container: a whole .m4a, or one cut into
 fragments, as a stream for DASH is (.m4s), whose packets are in a header
-of their own each, after the movie header. Codecs decode the packets:
-Apple Lossless is built in, and `audio/aac` and `audio/flac` add AAC and
-FLAC in MP4, importing `audio/mp4` themselves:
+of their own each, after the movie header. Apple Lossless is built in.
+For AAC, FLAC or Opus, import `audio/aac`, `audio/flac` or `audio/opus`
+respectively. Each imports `audio/mp4`.
 
 ```go
 import _ "github.com/egoist/mygo/audio/aac" // .m4a of AAC, and .aac
@@ -255,13 +261,11 @@ for; AAC's decodes the packet before too, whose sound overlaps it.
 `mp4.ReadTrack` describes a file's sound track from its movie header,
 without decoding it, for a music library scanning files: its codec, its
 configuration, how long it plays, and whether a codec registered decodes
-it (`Decodable`). `mp4.RegisterCodec` adds a codec of your own, by the
-type of its sample entry:
+it (`Decodable`). `mp4.RegisterCodec` adds a codec by the type of its
+sample entry. For example, `audio/opus` registers its decoder this way.
 
 ```go
-mp4.RegisterCodec("Opus", func(config []byte) (mp4.Codec, error) {
-	return newOpusCodec(config) // config is the boxes within the sample entry: dOps
-})
+mp4.RegisterCodec("Opus", opus.NewCodec) // reads dOps from the sample entry
 ```
 
 HE-AAC (AAC+, with SBR) does not decode: its files fail to open, and
