@@ -485,6 +485,9 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		e.pointerTime, e.tiltX, e.tiltY, e.twist = ev.Time, ev.TiltX, ev.TiltY, ev.Twist
 		e.lastTouch = ev.Touch
 	}
+	if ev.Touch && e.touch == nil && touchOnDemand != nil {
+		touchOnDemand(e)
+	}
 	if ev.Touch && e.touch != nil && ev.Kind >= platform.PointerMove && ev.Kind <= platform.PointerLeave && e.touch.pointer(&ev) {
 		// What a finger does beyond a press (touch.go): it pans, flings
 		// and long-presses.

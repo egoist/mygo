@@ -100,6 +100,7 @@ el := ui.Box().Measure(func(maxW, maxH float32) (w, h float32) {
 对于在用户滚动时自行创建、定位和移除子元素的容器，例如管理大文件可见行的 `ui/editor`，实现 `ui.Placer`（`ContentSize() (w, h float32)` 和 `Place(w, h float32)`），并用 `Element.Placer(p)` 附加它：
 
 - 在 `Place` 中，用 `child.MeasureWithin(maxW, maxH)` 确定子元素的尺寸，用 `child.Place(x, y, w, h)` 放置它们，并用 `child.Remove()` 丢弃离开视口的子元素。
+- `Place` 写入的信号在同一帧内布局读取它的元素：它在元素之外改变的，在 `Place` 返回后布局；在元素之内改变的（`Place` 已经放置过），让元素在同一帧内再放置一次子元素。把空间的尺寸写进子元素样式读取的信号是可以的，不过用 `child.Place` 把尺寸交给子元素更省：它不需要第二轮。
 - 放置器需要重新放置子元素而不重新布局祖先时，调用 `el.Relayout()`。
 - 如果元素在外层滚动容器中按内容确定尺寸，在 `Place` 中调用 `el.Shown()`；可见部分变化时，引擎会再次调用 `Place`。`el.Reveal(rect)` 滚动外围的滚动容器，使某个子矩形进入视图。
 
@@ -113,7 +114,7 @@ el := ui.Box().Measure(func(maxW, maxH float32) (w, h float32) {
 
 ## 辅助功能和输入
 
-为自定义控件设置 [`Role`](accessibility.md#角色)、`Label` 以及 `Checked`/`Disabled` 状态，或者附加 `Element.Access` 和 `Element.AccessChildren` 提供更丰富的描述。用 `Focusable`、`OnClick`、`OnPointer`、`OnPointerMove`、`OnKey`、`OnKeyUp`、`OnScroll`、`OnHover` 和 `OnFocus` 处理输入（见[输入](input.md)）。
+为自定义控件设置 [`Role`](accessibility.md#角色)、`Label` 以及 `Checked`/`Disabled` 状态和[其他状态与范围](accessibility.md)；自己管理文本或绘制了没有元素的部分的控件，再用 `Element.AccessText` 和 `Element.AccessChildren`（[自定义描述](accessibility.md#自定义描述)）。用 `Focusable`、`OnClick`、`OnPointer`、`OnPointerMove`、`OnKey`、`OnKeyUp`、`OnScroll`、`OnHover` 和 `OnFocus` 处理输入（见[输入](input.md)）。
 
 ## 焦点环和禁用外观
 

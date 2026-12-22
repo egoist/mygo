@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/l10n"
-	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -197,6 +196,9 @@ type editor struct {
 	// texts are MyGo's strings in the window's language, as of the last
 	// frame.
 	texts l10n.Messages
+	// step is what the command running calls the step of undo its edits
+	// make, as l10n's undoStep selects it (naming); "" for typing.
+	step string
 
 	sels   []sel
 	nextID int
@@ -259,7 +261,7 @@ type editor struct {
 	hbarY float32
 	shown [2]int // the first and last lines the last frame showed
 	// accessLinesFn is accessLines, made once rather than every frame.
-	accessLinesFn func(parent *platform.AccessNode, add func(platform.AccessNode))
+	accessLinesFn func(add func(ui.AccessChild))
 	// shownY is the part of the content the window showed as it was last
 	// placed, and pad the height of the view it showed in, for an editor
 	// as high as its content.
@@ -770,12 +772,23 @@ func (ed *editor) hiddenSpans() []lineSpan {
 // hiddenLines returns every line that shows no rows: those folds hide,
 // those a diff collapses and those replacements hide, merged.
 func (ed *editor) hiddenLines() []lineSpan {
-	hidden := append(ed.hiddenScratch[:0], ed.hiddenSpans()...)
+	folds := ed.hiddenSpans()
+	repls := ed.view.replacedLines()
+	if ds, ok := ed.o.decor.(*diffSide); ok {
+		if len(folds) == 0 && len(repls) == 0 {
+			if dh := ds.hidden(); spansMerged(dh) {
+				return dh
+			}
+		}
+	} else if len(repls) == 0 {
+		return folds
+	}
+	hidden := append(ed.hiddenScratch[:0], folds...)
 	if ds, ok := ed.o.decor.(*diffSide); ok {
 		hidden = mergeSpans(append(hidden, ds.hidden()...))
 	}
-	if r := ed.view.replacedLines(); len(r) > 0 {
-		hidden = mergeSpans(append(hidden, r...))
+	if len(repls) > 0 {
+		hidden = mergeSpans(append(hidden, repls...))
 	}
 	ed.hiddenScratch = hidden
 	return hidden

@@ -65,7 +65,8 @@ framework safely. Read it before changing anything under `internal/`.
 ├── plugin.go           Plugin and Use: services bound as "plugin:<name>"
 ├── channel.go          Channel[T]: values streamed to a call's page
 ├── typescript.go       GenerateTypeScript / WriteTypeScript (uses internal/tsgen)
-├── protocol.go         custom schemes served by http.Handler, FileServer
+├── protocol.go         custom schemes: requests, CORS, downloads (handlers in protocol/)
+├── frontend_files.go   the frontend's file server, without net/http
 ├── frontend.go         the app's frontend: relative URLs, devUrl, mygo://localhost
 ├── menu.go             Menu/MenuItem model, roles, native item updates
 ├── cookies.go          Cookies: the pages' cookies, checked, keyed by name, domain and path, filtered by CookieFilter
@@ -79,7 +80,7 @@ framework safely. Read it before changing anything under `internal/`.
 ├── single_instance.go  RequestSingleInstanceLock: a lock file, command lines over a Unix socket
 ├── dev.go signal_*.go  IsDev, the `mygo dev` ready signal, quitting on SIGINT/SIGTERM
 ├── backend_*.go        picks the backend per GOOS
-├── apptest/            an app's own tests on internal/fake: Run for TestMain, dialogs answered, effects recorded
+├── apptest/            an app's own tests on internal/fake: Run for TestMain, Install for headless App.Run, dialogs answered, effects recorded
 ├── internal/
 │   ├── platform/       the contract every backend implements
 │   ├── darwin/         macOS: AppKit + WKWebView through the Objective-C runtime
@@ -160,6 +161,7 @@ framework safely. Read it before changing anything under `internal/`.
 │                       mygo-plugin.json: finding, loading and binding them
 ├── transfer/           immutable data items, representations, lazy providers and drag effects
 ├── netproxy/           the proxy of the system's settings, for Go's HTTP clients
+├── protocol/           custom schemes served by net/http handlers, FileServer
 ├── native/             the runtime of native modules: Go interfaces implemented in Swift, Kotlin, Rust or Zig
 ├── audio/              sound: players, the mixer, the output of each platform, WAV;
 │                       audio/vorbis and audio/mp3 decode Ogg Vorbis and MP3,
@@ -1064,9 +1066,8 @@ gained one field, `SurfaceNative.Canvas`.
   `single_instance.go`, `window_state.go` and `random.go` have twins
   (`_js.go`) that keep their API and do nothing, or report that there is
   no page, without the packages they need: net/http, net, crypto,
-  encoding/json, internal/tsgen with go/parser, internal/update. Only
-  `Protocol.Handle`, `HandleFunc` and `FileServer`, which take net/http's
-  types, are missing there. `Bind` binds nothing, so nothing calls
+  encoding/json, internal/tsgen with go/parser, internal/update. Package
+  `protocol`'s handlers serve nothing there. `Bind` binds nothing, so nothing calls
   `reflect.Value.Method`, which would make the linker keep every exported
   method of every type in an interface. `internal/platform` takes an
   `http.Header` as its type, `map[string][]string`, so that ui does not
@@ -1261,7 +1262,9 @@ exclude `ios` and `android`, which their constraints otherwise include.
   inside them (`platform.InsetSurface`, `ui`'s `setInsets`, the scroll
   containers ending at the bottom going on under the inset there:
   `extendUnderBottom`; views read them with `Context.SafeArea`), pages inside
-  the bars on Android and as WKWebView insets them on iOS.
+  the bars on Android and as WKWebView insets them on iOS. On Android a web
+  view in native UI, which the content keeps clear of the bars or scrolls out
+  of the window, only keeps above the keyboard.
 - **Pages.** WKWebView takes the app's schemes as `WKURLSchemeHandler`s
   and the bridge's messages through `messageHandlers.mygo`, as on macOS.
   Android's WebView loads no custom scheme: as WebView2, it is served the
@@ -1347,7 +1350,12 @@ exclude `ios` and `android`, which their constraints otherwise include.
   (`gl.Window.Detach`), keeping the context with its programs, atlases and
   textures; the first frame on the next ANativeWindow makes an EGL surface
   for it with the saved configuration and makes the same context current
-  (`Attach`), and draws whole, in milliseconds. Making the context and
+  (`Attach`), and draws whole, in milliseconds. Later frames draw only
+  what changed where EGL keeps the surface's buffer across a swap (a
+  configuration with `EGL_SWAP_BEHAVIOR_PRESERVED_BIT`, the surface's
+  `EGL_SWAP_BEHAVIOR` set to `EGL_BUFFER_PRESERVED`: `gl.Window.Preserved`,
+  `gl.Renderer.Partial`), and elsewhere whole, or not at all when the
+  scene is the last one's (`gl.Renderer.Unchanged`). Making the context and
   compiling the shaders again took a second or more, past the second
   Android's `SurfaceSyncGroup` waits for the window's first draw, which
   showed black as the app came back (#2055). A renderer that cannot
@@ -1433,6 +1441,21 @@ exclude `ios` and `android`, which their constraints otherwise include.
 - **Files** are watched with inotify on Android (`internal/inotify`, as
   on desktop Linux) and kqueue on iOS (`internal/kqueue`; see "Watching
   files").
+- **Website data** (`sitedata.go`, the host's `WebsiteData.swift` and
+  `SiteData.kt`): the calls carry a store's number, 0 for the default one,
+  and `SiteDataDone` answers them. iOS keeps a `WKWebsiteDataStore` per
+  session (`dataStoreForIdentifier:`, `nonPersistent()`), set on its web
+  views' configuration, and does as macOS: every cookie of the
+  `WKHTTPCookieStore`, matched with the URL in Go, `Set` through
+  Foundation's parser of a Set-Cookie header, `Clear` and
+  `ClearBrowsingData` with `removeData(ofTypes:)`. Android's
+  `CookieManager` is the process's one store, so `NewDataStore` is
+  unsupported there; it lists the cookies of a URL alone, with their
+  attributes (`CookieManagerCompat.getCookieInfo`), `Set` and `Delete`
+  (an expired cookie of the same key) go through `setCookie` of a
+  Set-Cookie line Go writes, and `Clear` is `removeAllCookies`. Go reads
+  every listing as Set-Cookie lines (`parseCookieLine`), which the iOS
+  host writes as Chromium's are.
 - **Packaging** is the CLI's (`cmd/mygo/ios.go`, `android.go`): for iOS,
   swiftc compiles the embedded host and links it with the Go archive,
   actool compiles the icon, and the bundle gets the build keys App Store
@@ -1836,7 +1859,7 @@ that as `platform.ErrNavigated`, the error Eval returns either way.
 
 Every page gets the runtime, but only trusted pages may call Go: the
 frontend (`mygo:` and the `mygo dev` server), custom-scheme pages
-(`Protocol.Handle`), `file:` and `about:` pages, loopback `http(s)` dev
+(`protocol.Handle`), `file:` and `about:` pages, loopback `http(s)` dev
 servers in development, and origins listed in `PageOptions.TrustedOrigins`
 (`"*"` trusts everything). The decision is
 recomputed on every committed navigation. Untrusted calls are rejected
@@ -2369,11 +2392,17 @@ not trigger another build.
 
 ## Custom protocols
 
-`Protocol.Handle(scheme, http.Handler)` lets pages load `<scheme>://localhost/…`
-like a web origin (fetch, ES modules, relative URLs). `Protocol.serve` runs the
-handler on a goroutine with a `schemeWriter`: headers and body are buffered
-and handed to the main thread in 256 KiB chunks (and on `Flush`), the content
-type is sniffed when missing, panics become 500 responses. Backends that
+`protocol.Handle(scheme, http.Handler)` (package `protocol`) lets pages load
+`<scheme>://localhost/…` like a web origin (fetch, ES modules, relative URLs).
+Package `mygo` imports no net/http, so that apps that handle no scheme link
+none of it (about 1 MB with the crypto it brings): package `protocol` keeps
+the handlers and sets the hooks of `internal/schemeserve` when imported,
+which hand it a request and a writer of types without net/http, and it
+adapts them to `*http.Request` and `http.ResponseWriter`.
+`serveSchemeRequest` runs the handler on a goroutine with a `schemeWriter`:
+headers and body are buffered and handed to the main thread in 256 KiB
+chunks (and on `Flush`), the content type is sniffed when missing
+(`http.DetectContentType` through the hook), panics become 500 responses. Backends that
 implement `platform.SchemeBodyWriter` take the body on the handler's
 goroutine instead, where they may block it, and the chunk buffer is reused.
 Backends turn responses into native ones:
@@ -2407,8 +2436,8 @@ Backends turn responses into native ones:
   what follows (#1502).
 
 Schemes are registered per webview at creation time, so call
-`Protocol.Handle` before creating windows. `FileServer(fsys)` serves an
-`fs.FS` with an index.html fallback for client-side routing.
+`protocol.Handle` before creating windows. `protocol.FileServer(fsys)` serves
+an `fs.FS` with an index.html fallback for client-side routing.
 
 ## The frontend (`frontend.go`)
 
@@ -2419,8 +2448,11 @@ as in Tauri:
 - during `mygo dev`, the dev server: `MYGO_DEV_URL`, from `devUrl` of the
   configuration (only honored when `IsDev`);
 - otherwise `mygo://localhost/`. The `mygo` scheme is registered with every
-  webview and, unless the app handles it with `Protocol.Handle`, serves the
-  files given to `SetFrontend`. `mygo build` calls `SetFrontend` from a
+  webview and, unless the app handles it with `protocol.Handle`, serves the
+  files given to `SetFrontend`, with a file server of its own without
+  net/http (`frontend_files.go`): content types by extension or sniffed,
+  index.html for directories and unknown paths without an extension, and a
+  single byte range. `mygo build` calls `SetFrontend` from a
   generated file that embeds `frontendDist` (see CLI), so app code has no
   `//go:embed` and development builds need no built frontend. During
   `mygo dev` without a dev server it serves `MYGO_FRONTEND_DIST` from disk,
@@ -2643,10 +2675,15 @@ as in Tauri:
   bundles are stapled, but the bundle a user copied from a disk image of
   an older mygo is not, as `buildDMG` stapled the app after copying it
   into the image.
-  Patches are bsdiff's
-  (`bsdiff.go`, with the qsufsort suffix array of `suffix.go`), their
-  three streams compressed apart so that they are read from the delta
-  file in place. `Update.Install` takes the delta whose `from` is the
+  `mygo build` reads the new app once and makes up to three deltas at
+  a time. It downloads each archive into the staging directory, checks
+  its size and signature, then reads the old files from the tar stream.
+  The deltas share the new files' compressed bytes. Compression stops
+  when a patch wins and resumes if another delta needs more of the file.
+  Patches follow bsdiff (`bsdiff.go`). A hash index of the 8 bytes at
+  every position of the old file lets chunks of the new one match in
+  parallel. The three streams are compressed apart so they can be read
+  from the delta file in place. `Update.Install` takes the delta whose `from` is the
   running version, makes the new app next to the old one through
   `os.Root`s, and fails on any file that does not match, then downloads
   the archive; the delta also names the versions it updates and makes.
@@ -2684,7 +2721,12 @@ as in Tauri:
   archive and deltas in place of `httpGet`. The configured feed is itself
   a source (`feedSource`), so parsing, sizes, signatures, staging and the
   swap are the same either way; `Enabled` still needs a build with
-  `updates`, for the public key.
+  `updates`, for the public key. `httpGet` is `internal/updatehttp`'s
+  `Get`, which `updater_start.go` sets in builds with updates (the tag
+  `mygo_updates`) alone, so that other apps link no net/http: it requires
+  HTTPS, follows the system's proxy (`netproxy`) or the client of
+  `updater.SetHTTPClient` (`plugins/updater`), retries a transient failure
+  and gives up on headers or a body that stop arriving.
 - File associations (`fileAssociations` in the configuration) are declared by the
   packages (see the table below) and their extensions linked into the
   binary; like deep links, files of those extensions among the launch
@@ -3521,24 +3563,31 @@ closed window is retained.
   handler makes the first finger the mouse), and on Windows the surface
   takes a finger's `WM_POINTER` messages (`GetPointerType` `PT_TOUCH`,
   `fingerMessage` in `pointer.go`), of which `DefWindowProc` would make
-  the mouse. Both give them to `platform.TouchGesture`
+  the mouse. Linux gives them to `platform.TouchGesture`
   (`internal/platform/touch.go`), which turns them into what the mouse
   and a touchpad do: a tap clicks where it landed, held still half a
-  second it right-clicks, as Windows's press and hold; a finger moving
-  past 8 DIPs scrolls (`Precise`) the content under it along with it,
-  and two fingers zoom (`PointerZoom`) between them and scroll as their
-  midpoint moves. On Linux button and motion events from a touchscreen
-  are dropped once the area has had touches; on Windows the taken
-  messages make none. Windows leaves to `DefWindowProc` a finger landing
-  on an embedded web view, which gets the mouse it makes, and one
-  landing on a drag region of a title bar the content draws, whose press
-  moves the window (`StartDrag`), which a tap, pressing only as the
-  finger lifts, could not: the surface asks the content as the finger
-  lands (`platform.DragRegionAt`), which answers as `pointerDown` would
-  find a press there (`engine.dragRegionAt`), but no for a drag region
-  in or of a scroll container that can scroll, which the finger scrolls.
-  A Windows finger's `WM_POINTERCAPTURECHANGED` ends it as a cancel
-  does.
+  second it right-clicks; a finger moving past 8 DIPs scrolls
+  (`Precise`) the content under it along with it, and two fingers zoom
+  (`PointerZoom`) between them and scroll as their midpoint moves.
+  Windows sends them as phones and browsers do: the first finger is the
+  pointer, its `PointerDown`, `PointerMove` and `PointerUp` marked
+  `Touch: true`, and two zoom (`PointerZoom`), ending the first's press
+  as canceled. ui follows them with its touch engine (`ui/touch.go`),
+  which pans, flings and long-presses, and leaves a slider to scrub; a
+  window makes it as the first finger lands (`touchOnDemand`, set in
+  `ui/touch_windows.go`), so that macOS and Linux apps link none of it
+  and Windows windows keep the desktop's ways until a finger comes. On
+  Linux button and motion events from a touchscreen are dropped once the
+  area has had touches; on Windows the taken messages make none. Windows
+  leaves to `DefWindowProc` a finger landing on an embedded web view,
+  which gets the mouse it makes, and one landing on a drag region of a
+  title bar the content draws, whose press moves the window
+  (`StartDrag`): the surface asks the content as the finger lands
+  (`platform.DragRegionAt`), which answers as `pointerDown` would find a
+  press there (`engine.dragRegionAt`), but no for a drag region in or of
+  a scroll container that can scroll, which the finger scrolls. A
+  Windows finger's `WM_POINTERCAPTURECHANGED` ends its press as
+  canceled (`PointerUp` with `Canceled`, then `PointerLeave`).
 - **Assistive technology.** Once it asks for a surface's content, the
   backend sends `AccessibilityOn`, and after each frame the engine
   describes the window (`ui/access.go`) as a `platform.AccessTree`: nodes
@@ -3602,11 +3651,21 @@ closed window is retained.
   AT-SPI, from a connection of their own to the accessibility bus, as
   Orca does.
   An element may add nodes of its own inside its node
-  (`AccessChildren`, internal to the module as `Access` is), after its
-  node and before the elements inside it, as the lines of a diff, built
-  only with the tree: their IDs are no element's, so actions on them do
-  nothing, and `Tester` reads their roles from the node's
-  (`roleOfNode`). A text field says where its lines in view are
+  (`Element.AccessChildren`, public: `ui.AccessChild` is a key, a role,
+  a label, a value, a description and a box relative to the element),
+  after its node and before the elements inside it, as the lines of a
+  diff, built only with the tree: their IDs mix the element's with the
+  child's key (`childAccessID`, the high bit set, as no element's), so
+  actions on them do nothing. A widget keeping its own text tells it
+  with `Element.AccessText` (`ui.AccessText`: value, selection in
+  runes, placeholder, runs, line boxes relative to the element), which
+  `ui/editor` and `ui/richtext` use too; both convert at the boundary to
+  `platform.AccessNode`, which stays internal (it is the backends' wire
+  format: parent indices, IDs, actions, web views). Inside `ui`, widgets
+  describe their node with the unexported `Element.access`; the module's
+  own tests reach the node through `internal/uihook` (`Access`,
+  `AccessTree`), and apps' tests read `Tester.AccessAll`. A text field
+  says where its lines in view are
   (`AccessNode.LineBoxes`, by their index in `Value`), from which
   `platform.RangeBounds` finds where a range of UTF-16 units shows;
   lines end after their line feeds, as `platform.LineOfUnit` and
@@ -4482,7 +4541,7 @@ closed window is retained.
   - *Subpackages* (`ui/editor`, `ui/richtext`, `ui/markdown`, `ui/syntax`,
     `ui/chart`, `ui/command`, `ui/mobile`, `ui/video`, `ui/shader`): built on
     `ui`'s public API and minimal opt-in hooks (`Element.Measure`, `Placer`,
-    `TextClient`/`TextInputClient`, `Element.Access`/`AccessChildren`,
+    `TextClient`/`TextInputClient`, `Element.AccessText`/`AccessChildren`,
     `Element.Effect`). `ui/editor` (and `internal/diff`) uses `Placer` to
     materialize only visible line rows over `internal/rope` with incremental
     `ui/syntax` highlighting and translated scroll replay; `ui/richtext` lays
@@ -4910,17 +4969,21 @@ closed window is retained.
   into a color atlas, and subpixel glyphs, the coverage of each pixel's
   red, green and blue, into the color atlas as well. Text looks as each
   platform's own toolkit draws it, pixel for pixel, which tests against
-  AppKit, Direct2D and GTK 3 labels showed:
+  AppKit, Direct2D and GTK 3 labels showed (on Linux, with the options
+  GTK 4 gives its labels, below):
   - *Placement.* `System.Glyph` takes a glyph's pen position and places
     it as the engine does: Core Graphics' subpixel quantization, which
     AppKit leaves on, at `min(5, ⌈100/(3·px)⌉)` positions a pixel for
     glyphs of `px` pixels an em, left of the pen; DirectWrite's six
     positions a pixel for ClearType, eight in natural, four in natural
     symmetric and two in downsampled rendering, whole pixels in GDI and
-    aliased rendering, the nearest to the pen; GTK's whole pixels, as Pango rounds glyph
+    aliased rendering, the nearest to the pen; GTK 4's four positions a
+    pixel, the nearest to the pen, as GSK draws hinted glyphs, or whole
+    pixels where metrics are hinted, as Pango then rounds glyph
     positions. `System.Baseline` snaps baselines likewise: down to the
     next pixel on macOS (Core Graphics floors in its y-up space),
-    to the nearest on Windows, up on Linux. A glyph off its line's
+    to the nearest on Windows and on Linux, as GSK rounds where it draws
+    glyphs, but up where metrics are hinted, as GTK 3. A glyph off its line's
     baseline (`Glyph.Y`), as a mark that shaping puts above or below its
     base (OpenType's mark positioning) or a span's glyphs that
     `BaselineShift` moves, sits on a baseline of its own, snapped alike.
@@ -4950,12 +5013,19 @@ closed window is retained.
     (`scene.TextParams`, Windows Terminal's reproduction of Direct2D's
     shaders), and half again as much contrast for the families Direct2D
     finds too thin for antialiasing, such as Courier New.
-  - *Linux.* Pango takes GTK's font options, which package ui reads from
-    `gtk-xft-*` (`platform.Theme.FontRendering`, given to
-    `System.SetFontRendering` with the interface font): the desktop's
-    antialiasing, subpixel order and hint style, with metrics hinted to
-    whole pixels and glyph positions rounded, as a GTK 3 label has them.
-    Subpixel antialiasing draws subpixel glyphs.
+  - *Linux.* Pango takes the font options GTK 4 gives its labels, which
+    package ui reads from GTK's settings (`platform.Theme.FontRendering`,
+    given to `System.SetFontRendering` with the interface font). Where
+    `gtk-font-rendering` is automatic, GTK's default since 4.16, they are
+    grayscale antialiasing, slight hinting and unhinted metrics with glyph
+    positions left fractional, so text measures in fractions of a DIP as
+    on the other platforms (#4137); where it is manual, and on GTK 4.14,
+    they are the desktop's `gtk-xft-*` antialiasing, subpixel order and
+    hint style, with metrics hinted to whole pixels and glyph positions
+    rounded as `gtk-hint-font-metrics` says (GTK 4.14 hints them at scale
+    1), as a GTK 3 label has them. Without GTK's settings (a `ui.Tester`),
+    text takes the automatic options. Subpixel antialiasing draws subpixel
+    glyphs.
   - *Decorations.* `System.Decorate` places underlines and strikethroughs
     as the platform does: Core Text's own geometry for AppKit, snapped in
     points, an underline as low and thick as the fonts under it want,
@@ -4965,8 +5035,10 @@ closed window is retained.
     point; Direct2D's, an underline at the font's offset rounded to whole
     pixels from the snapped baseline, a strikethrough from the baseline as
     laid out, with edges where its eight samples across and down a pixel
-    put them; GTK's, at Pango's metrics in whole pixels, the underline
-    along a run's ink and advances, the strikethrough along its ink.
+    put them; GTK's, at Pango's metrics rounded to whole pixels, as GSK
+    fills the rectangles PangoRenderer gives it, the underline along a
+    run's ink and advances, the strikethrough along its ink; dotted
+    underlines' dots on whole pixels.
     `LineStyle` overrides the font: a thickness (`DecorationThickness`)
     around the line's middle, and an underline's offset
     (`UnderlineOffset`, CSS's `text-underline-offset`), its top that many
@@ -5862,7 +5934,7 @@ closed window is retained.
   an in-memory `testHost` with a virtual clock that moves only via `Advance`
   (or `Frame`, which steps 16 ms after running posted work and due timers),
   never wall-clock time. It drives pointer, keyboard, text, IME composition,
-  scroll, menu, command, drag/drop, and touch events, reads `Access()`, and
+  scroll, menu, command, drag/drop, and touch events, reads `AccessAll()`, and
   renders frames on the CPU via `Image()`. Because tests check work by counts
   rather than durations, `Tester.Stats()` returns `ui.Stats` (`Frames`,
   `Made`, `Measured`, `Arranged`, `Shaped`, `Painted`, `Reused`, `Moved`,
@@ -6313,12 +6385,15 @@ make it work, and phones a fourth:
   an `Assets.car`, as it is or compiled from an Icon Composer `.icon` by
   `xcrun actool`), signed with
   `macos.signingIdentity` (hardened runtime and timestamp for real
-  identities, ad hoc by default). The prebuilt app extensions of
-  `macos.extensions` go in `Contents/PlugIns` (`macos_extensions.go`)
-  once their identifiers start with the app's, and keep the entitlements
-  they were signed with, as macOS loads them only in the App Sandbox:
-  `appCodesigning` signs each item of `Contents/PlugIns` with `--deep`
-  and `--preserve-metadata=entitlements`, then the app without `--deep`,
+  identities, ad hoc by default). The prebuilt extensions of
+  `macos.extensions` go in `Contents/PlugIns` (an `.appex`) or
+  `Contents/Library/SystemExtensions` (a `.systemextension`)
+  (`macos_extensions.go`) once their identifiers start with the app's,
+  and keep the entitlements they were signed with, as macOS loads an app
+  extension only in the App Sandbox and a system extension only with what
+  its profile grants: `appCodesigning` signs each item of both folders
+  with `--deep` and `--preserve-metadata=entitlements`, then the app
+  without `--deep`,
   which would give them, and the code `signNestedCode` signed in
   `Contents/Frameworks`, the app's entitlements. `mygo dev` leaves them
   out (`devConfig`). `darwin/universal` combines both
@@ -6575,7 +6650,7 @@ Native library and shader generation commands are listed in [AGENTS.md](../AGENT
 | suite | command | covers |
 |---|---|---|
 | core | `go test .` | lifecycle, quit, documents, IPC, channels, events, Eval, protocol, frontend URLs and serving, menus, trust, single instance, dev ready signal (fake backend); `go test -run '^$' -bench .` measures the Go side of IPC and custom schemes |
-| app tests | `go test ./apptest` | `apptest`, which runs an app's own tests on the fake backend, through a tiny mail app: dialogs answered in order and canceled without an answer, with their windows; notifications in order, clicked; the badge; URLs opened; windows created; `Reset` |
+| app tests | `go test ./apptest` | `apptest`, which runs an app's own tests on the fake backend, through a tiny mail app: dialogs answered in order and canceled without an answer, with their windows; notifications in order, clicked; the badge; URLs opened; windows created; `Reset`; `Install` running `App.Run` headlessly with 60 Hz frames driven over `plugins/automation` |
 | generator | `go test ./internal/tsgen` | TS output, json/v2 rules, source lookup; type-checks the output with `tsc` when `bun install` was run |
 | CLI | `go test ./cmd/mygo` | config, Info.plist, icons, universal binaries, template, dev launch/ready/stop (the test binary plays the app), watcher and `go list` inputs, the console's output (replayed as a terminal shows it), resources (platform directories, universal pairs, exclusions, staging, conflicts, dev placement; builds for every OS), frontend embedding (compiles an app with the overlay), `.DS_Store` against a dmgbuild golden file, a real DMG (`hdiutil`); builds and tools are skipped with `-short` |
 | runtime | `bun run test` | the injected runtime, `mygo-runtime` and the plugins' packages (against a fake Go side on the real runtime, `plugins/fake-go.ts`) |
@@ -6603,10 +6678,14 @@ like a real program.
 An app's own tests do the same through package `apptest`, which wraps
 `internal/fake` rather than exporting it, so that the fake stays free to
 change: its API speaks `mygo`'s types (`OpenDialogOptions`,
-`MessageResult`, `NotificationOptions`, `*Window`). `apptest.Run` makes
-the fake the backend through `internal/appbackend`, which holds the
-`sync.Once` and the variable that `backend()` reads: `mygo` calls nothing
-of `apptest`, so apps link what they linked before. It answers dialogs
+`MessageResult`, `NotificationOptions`, `*Window`). `apptest.Install` and
+`apptest.Run` make the fake the backend through `internal/appbackend`, which
+holds the `sync.Once` and the variable that `backend()` reads: `mygo` calls
+nothing of `apptest`, so apps link what they linked before. Both enable
+demand-driven 60 Hz frame ticking (`fake.Backend.FrameRate`) so windows of
+native UI draw requested frames and settle cleanly without a display server;
+`Install` leaves the app's own `App.Run` and quit behavior intact so built
+binaries can run headlessly under `plugins/automation`. It answers dialogs
 through the fake's `OnOpenDialog`, `OnSaveDialog` and `OnMessageBox`, and
 finds a dialog's `*Window` by the order in which the fake made native
 windows and `App.OnWindowCreated` reported them, as one function
@@ -6886,7 +6965,10 @@ rules, which took counter-native back to 8.9 MB after it had grown from
   the feature's package.
 - *Heavy packages and data stay where they are needed*: in a subpackage
   or a plugin (`ui/editor`, `ui/markdown`, `plugins/watch`) rather than in
-  `mygo` or `ui`, and out of `init`. Importing net/http alone adds 2.3 MB.
+  `mygo` or `ui`, and out of `init`. Importing net/http alone adds 2.3 MB:
+  no package that every app imports may import it, even for a type
+  (package `protocol` and `internal/updatehttp` hold MyGo's HTTP, and
+  `internal/publicsuffix` is x/net's without its `cookiejar` list).
   Data read on first use is linked whole, so split a table that a shared
   path reads in part, as CLDR's numbers and dates are; embed what the
   running app reads, not what tools read (`internal/l10n` embeds its
@@ -6958,10 +7040,15 @@ gh release create nsis-3.13 nsis-3.13.zip --latest=false --title "NSIS 3.13" \
 The tag starts no workflow, and the Go module proxy ignores it.
 
 npm authenticates the workflow as a trusted publisher of each package
-(`release.yml` of this repository, set in the package's settings on npm),
-which npm allows only for packages that exist: the first release uses an
-`NPM_TOKEN` secret of the repository instead. `bun scripts/publish.ts
---dry-run` shows what would be published.
+(`release.yml` of this repository), with no token. npm allows that only for
+packages that exist, so a new package (a new plugin's) needs a maintainer
+before its first release: publish its current version by hand from the
+last tag (`npm publish --access public` in its folder, after `bun run
+build`), then trust the workflow with `npm trust github <name> --file
+release.yml --repo egoist/mygo --allow-publish -y` (both ask for a 2FA
+code; give it as `npm_config_otp`). A package without a trusted publisher
+fails the publish job with a 404, and the packages after it still go out.
+`bun scripts/publish.ts --dry-run` shows what would be published.
 
 ## Adding a feature
 
@@ -7030,6 +7117,7 @@ which npm allows only for packages that exist: the first release uses an
 | `Theme.SetGTKCSS` | nothing | a `GtkCssProvider` for the default screen at `GTK_STYLE_PROVIDER_PRIORITY_USER`, replaced by the next sheet that parses | nothing |
 | a press the system cancels in native UI (`InputEvent.Canceled`, `PressCanceled`) | a context menu shown while a button is down, whose loop takes the release | `GDK_GRAB_BROKEN` of the pointer, as a menu or another window takes the grab; a touch's `GDK_TOUCH_CANCEL` taps nothing | a finger's canceled `WM_POINTERUP` or `WM_POINTERCAPTURECHANGED` taps nothing; `WM_CAPTURECHANGED` (and so `WM_CANCELMODE`) while a button is down; `WM_POINTERUP` with `POINTER_MESSAGE_FLAG_CANCELED` |
 | pointer device, pressure, time and pen angles of native UI (`InputEvent.Pointer`, `Pressure`, `Time`, `TiltX`, `TiltY`, `Twist`) | a mouse event's `subtype`: a tablet's pen (`NSEventSubtypeTabletPoint`, with `pressure`, `tilt`, whose y is turned over, and `rotation`, or `TabletProximity`) or a touch; `tabletPoint:` events, a pen pressing or leaning otherwise between moves, are moves where the pointer is; `NSEvent.timestamp` | the event's source device (`gdk_event_get_source_device`): a pen or eraser, or a touchscreen, its pressure, tilt and rotation axes (`gdk_event_get_axis`); the area's own touches are fingers; `gdk_event_get_time` | a pen's `WM_POINTER` messages, left to `DefWindowProc` to make mouse messages of, give its samples (`GetPointerPenInfo`), with those Windows merged into one (`GetPointerPenInfoHistory`). Its moves go to the content once `DefWindowProc` had the message, but those after a press or a release wait (`surface.pen`) for its mouse message, which comes late, a press after several moves: `GetMessageExtraInfo` (`MI_WP_SIGNATURE`) tells a pen's or a finger's. A finger's the surface takes, with its pressure (`GetPointerTouchInfo`), but for one landing on an embedded web view or a drag region, whose mouse messages tell a finger's. The time is `PerformanceCount`, or a mouse's `GetMessageTime` |
+| a touchpad's and a wheel's scrolling in native UI (`ScrollEvent`) | the event's `scrollingDeltaX/Y`, precise for a touchpad, lines of 40 DIPs for a wheel; the phases and the momentum after the lift (`momentumPhase`) are the system's | on Wayland a touchpad's deltas, in the surface's pixels (`GDK_SCROLL_UNIT_SURFACE`), scroll 2.5 times as far, and after the fingers lift (`axis_stop`, GDK's scroll that stops) the backend coasts on in `Momentum` scrolls from the speed of their last 150 ms, slowing as exp(-4t), from the tick callback, until it rests, nothing takes it, or another scroll, a press or a touch comes (`kinetic.go`): GTK's `GtkScrolledWindow` numbers, as Wayland leaves coasting to the client. A wheel's notch is 50 DIPs, gliding; X11 gives a touchpad's deltas in the wheel's unit, 50 DIPs each, with no phase and no coasting, as GTK has none there | a precision touchpad's through DirectManipulation, which follows the fingers and adds the system's inertia as `Momentum`; a wheel's `WHEEL_DELTA` by the system's lines (`SPI_GETWHEELSCROLLLINES`) of 33 DIPs |
 | cursors of native UI without a system cursor | `CursorWait`, `CursorHelp`, `CursorZoomIn`, `CursorZoomOut`, `CursorAllScroll` and `CursorCell` from AppKit's private class methods (`_waitCursor`, `_helpCursor`, …, looked up with `respondsToSelector:`), `CursorProgress` its `busyButClickableCursor`, else the nearest public cursor or the arrow | the CSS names from the cursor theme, then GDK's X cursors, then the nearest (`cursorFallbacks`) | `CursorZoomIn`, `CursorZoomOut` and `CursorCell` drawn (`CreateCursor`, `cursorMasks`), the others `IDC_APPSTARTING`, `IDC_WAIT`, `IDC_HELP`, `IDC_SIZEALL`, `IDC_NO` |
 | traffic lights, Dock | yes | ignored | ignored |
 | hidden title bar | AppKit's traffic lights over a full-size content view | GTK's title buttons in header bars over the page, per `gtk-decoration-layout`; none where a tiling Wayland compositor decorates windows | caption buttons drawn in a layered child window, through DirectComposition over a material, light or dark per window (`SetWindowButtonsTheme`); snap layouts; a top edge that resizes |
@@ -7054,6 +7142,7 @@ which npm allows only for packages that exist: the first release uses an
 | `Page.GPUProcessID` | WebKit's GPU process, which plays the page's sound, `-[WKWebView _gpuProcessIdentifier]` (private, looked up with `respondsToSelector:`); 0 until WebKit starts it | 0: WebKitGTK has no API for it | the GPU process of the environment, the `COREWEBVIEW2_PROCESS_KIND_GPU` entry of `ICoreWebView2Environment8`'s `GetProcessInfos`, queried for each call; 0 on runtimes without it |
 | a page's sound (`IsAudible`, `SetAudioMuted`) | private `-[WKWebView _isPlayingAudio]`, key-value observed, and `_mediaMutedState` / `_setPageMuted:` with the `_WKMediaAudioMuted` bit, the capture bits kept; looked up with `respondsToSelector:`, not audible and not muted where WebKit doesn't answer | `webkit_web_view_is_playing_audio` and `notify::is-playing-audio`; `webkit_web_view_set_is_muted` / `get_is_muted` (2.30+, bound when present) | `ICoreWebView2_8`'s `IsDocumentPlayingAudio`, `IsDocumentPlayingAudioChanged` and `IsMuted`, queried for each call; a mute set before the web view is made is put in `setUp`, before its first navigation |
 | `BackgroundThrottling: ThrottlingOff` | `inactiveSchedulingPolicy` `WKInactiveSchedulingPolicyNone` (macOS 14+) and the private `_hiddenPageDOMTimerThrottlingEnabled`, `_hiddenPageCSSAnimationSuspensionEnabled`, `_pageVisibilityBasedProcessSuppressionEnabled` off, on a copy of the preferences when `window.open()` handed over the opener's; the private `-[WKWebView _setWindowOcclusionDetectionEnabled:NO]`; all looked up with `respondsToSelector:` | the web view's settings' `HiddenPageDOMTimerThrottling` and `HiddenPageCSSAnimationSuspension` features off (`webkit_settings_set_feature_enabled`, 2.42+, bound on first use); hidden and minimized pages still stop drawing | `--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows` in the environment options' `AdditionalBrowserArguments` when the page that starts the environment asks (later ones are logged); an embedded web view's controller still goes invisible with its host, which takes its page off the desktop |
+| `PageOptions.HighRefreshRate` | disables WebKit's `PreferPageRenderingUpdatesNear60FPSEnabled` on `WKPreferences` before creating the `WKWebView`, through the private `+[WKPreferences _features]` / `-[WKPreferences _setEnabled:forFeature:]` (or `_experimentalFeatures` on older macOS), looked up with `respondsToSelector:` and omitted in `mygo_appstore` builds; copied on `window.open()` so children don't mutate the opener's preferences, and never called unless a page opts in | disables WebKitGTK's `PreferPageRenderingUpdatesNear60FPS` feature (`webkit_settings_set_feature_enabled`, 2.42+, bound on first use) | none: WebView2 already follows the display's refresh rate |
 | a page's capture (`CaptureState`, `SetCaptureState`) | `WKWebView`'s `cameraCaptureState` and `microphoneCaptureState` (macOS 12+) and private `_displayCaptureState` (macOS 13+), key-value observed, and their setters `set…CaptureState:completionHandler:` (nil handler), looked up with `respondsToSelector:`; `SetAudioMuted`'s `_setPageMuted:` has one bit for the camera and the microphone, so with only one of them muted the other is unmuted again after it | `webkit_web_view_get_camera_capture_state` and its microphone and display siblings with their `notify::` signals and setters (2.34+, bound when present); `webkit_web_view_set_is_muted` drops the capture mutes, which `SetAudioMuted` sets again | none: `CaptureNone`, setting does nothing |
 | `Autoplay: AutoplayAllow` | `WKWebViewConfiguration`'s `mediaTypesRequiringUserActionForPlayback` `WKAudiovisualMediaTypeNone`; a `window.open()` window that doesn't ask gets the default of a new configuration back on the opener's copy | `webkit_policy_decision_use_with_policies` on every main-frame navigation, with `webkit_website_policies_new_with_policies` `autoplay` `WEBKIT_AUTOPLAY_ALLOW` (2.30+, bound when present; its variadic name/value pairs bound for one pair, as `g_object_set`): WebKitGTK decides autoplay from the navigation's policies, `WEBKIT_AUTOPLAY_ALLOW_WITHOUT_SOUND` by default, which `media-playback-requires-user-gesture` (off by default) does not lift | `--autoplay-policy=no-user-gesture-required` in the environment options' `AdditionalBrowserArguments` when the page that starts the environment asks (later ones are logged); then every page plays without a gesture |
 | idle pages (`SetMemoryTarget`, `Suspend`, `Resume`) | none: the target does nothing, `Suspend` reports `ErrUnsupported` | none, as on macOS | `ICoreWebView2_19`'s `put_MemoryUsageTargetLevel`, applied once the web view is made; `ICoreWebView2_3`'s `TrySuspend`, `Resume` and `get_IsSuspended`, queried for each call (`ErrUnsupported` on older runtimes). `TrySuspend` needs an invisible controller, which a window's page keeps even hidden: `Suspend` makes it invisible while the window (or a web view's host) is hidden, and `WM_SHOWWINDOW`, `Resume` or a failed suspension make it visible again, which resumes the page |
@@ -7077,6 +7166,7 @@ which npm allows only for packages that exist: the first release uses an
 | replacing a document's file | `-[NSFileManager replaceItemAtURL:withItemAtURL:…]` (permissions, dates, extended attributes, ACLs, identity) | rename after `chmod` and `lchown` to the target's | `ReplaceFileW`, retried on sharing violations; when it stops halfway, having removed the target, the replacement is renamed into place |
 | recent documents | `noteNewRecentDocumentURL:` / `clearRecentDocuments:` of the shared `NSDocumentController` (the Dock menu) | `gtk_recent_manager_add_item`, removing the items of `g_get_application_name()` | `SHAddToRecentDocs` (`SHARD_PATHW`), `IApplicationDestinations::RemoveAllDestinations`; the process keeps the AppUserModelID the shell derives from its path, which the installer's shortcuts have too |
 | jump list | ignored | ignored | `ICustomDestinationList`, committed whole from what `App.JumpList` keeps: the Recent category, `AddUserTasks` with an `IShellLinkW` per task (`PKEY_Title`, description, working directory, arguments quoted with `syscall.EscapeArg`), `CommitList` |
+| share sheet (`Window.Share`, through `platform.Sharer`, which only it asserts) | `NSSharingServicePicker` of NSStrings and NSURLs, shown from the anchor in the content view | none: `ErrUnsupported` | `IDataTransferManagerInterop` of the window: `ShowShareUIForWindow`, with an agile `DataRequested` delegate that fills the `DataPackage` (title, `SetText`, `SetWebLink`, `SetStorageItemsReadOnly` of an `IIterable<IStorageItem>` MyGo implements, of StorageFiles and StorageFolders made on an MTA thread first) |
 | Dock menu | `applicationDockMenu:` | ignored | ignored |
 | PrintToPDF | `printOperationWithPrintInfo:` save job (`NSJobSavingURL`), fit to width; the core rewrites the radicals the text names to the ideographs the fonts draw (`pdf_text.go`) | `WebKitPrintOperation` to GTK's "Print to File" | DevTools `Page.printToPDF` |
 | power events | NSWorkspace sleep/wake, `com.apple.screenIsLocked` distributed notifications | logind `PrepareForSleep` (system bus), screen saver `ActiveChanged` (GNOME, freedesktop) | `WM_POWERBROADCAST`, `WM_WTSSESSION_CHANGE` |

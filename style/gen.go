@@ -142,8 +142,10 @@ the element at least as wide as the scrollport, and wider as its
 content needs, as CSS's min-width: 100%.`},
 	{"MinHeight", "MinHeight", "len", `bounds the element's height from below. In a parent that scrolls
 down, a percentage is of what the parent shows, as MinWidth's.`},
-	{"MaxWidth", "MaxWidth", "len", `bounds the element's width from above.`},
-	{"MaxHeight", "MaxHeight", "len", `bounds the element's height from above.`},
+	{"MaxWidth", "MaxWidth", "len", `bounds the element's width from above. In a parent that scrolls
+sideways, a percentage is of what the parent shows, as MinWidth's.`},
+	{"MaxHeight", "MaxHeight", "len", `bounds the element's height from above. In a parent that scrolls
+down, a percentage is of what the parent shows, as MinHeight's.`},
 	{"Gap", "Gap", "num", `is the room between the children: along the direction, between the
 lines of a Wrap, and between the columns and the rows of a grid.`},
 	{"GapX", "GapX", "num", `is the room between the children horizontally, over Gap: a row's
