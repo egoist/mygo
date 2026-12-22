@@ -3,8 +3,6 @@ package editor
 import (
 	"strings"
 	"testing"
-
-	"github.com/egoist/mygo/ui"
 )
 
 // EndGroup ends the step typing goes into: what is typed next is a step
@@ -55,8 +53,8 @@ func TestEditJoinedIsUndoneWithTheStepBefore(t *testing.T) {
 	ct := newEditorTest(t, "", "<a></a|>")
 	b := ct.st.Buffer
 	typing := false
-	ct.st.OnInput = func(ev ui.InputEvent) bool {
-		typing = ev.Kind == ui.InputText
+	ct.st.OnInput = func(ev InputEvent) bool {
+		typing = ev.Kind == InputText
 		return false
 	}
 	b.OnEdit(func(_, _ Snapshot, _ []Change) {

@@ -5,15 +5,17 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/internal/text"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // newScrollTest makes an editor of text in a window 600 by 400, with
 // the keyboard, and renders its first frame.
-func newScrollTest(text string) (*State, *ui.Tester) {
+func newScrollTest(text string) (*State, *tester) {
 	st := &State{Buffer: NewBuffer(text)}
-	tt := ui.NewTester(func(c *ui.Context) {
-		View(c, st).Fill().AutoFocus()
+	tt := newTester(func() {
+		focus(View(st).Style(fillStyle))
 	}, 600, 400)
 	tt.Frame()
 	return st, tt
@@ -21,7 +23,7 @@ func newScrollTest(text string) (*State, *ui.Tester) {
 
 // scrolledRight scrolls the editor of st all the way right, failing when
 // it does not scroll sideways.
-func scrolledRight(t *testing.T, st *State, tt *ui.Tester) {
+func scrolledRight(t *testing.T, st *State, tt *tester) {
 	t.Helper()
 	if _, horizontal := st.ed.scrollbars(); !horizontal {
 		t.Fatal("setup: expected a horizontal scrollbar")
@@ -48,8 +50,8 @@ func fits(t *testing.T, st *State) {
 // one takes the horizontal scroll bar and offset away.
 func TestHorizontalScrollbarAfterShortening(t *testing.T) {
 	st := &State{Buffer: NewBuffer(strings.Repeat("x", 500))}
-	tt := ui.NewTester(func(c *ui.Context) {
-		View(c, st).Fill()
+	tt := newTester(func() {
+		View(st).Style(fillStyle)
 	}, 600, 400)
 	tt.Frame()
 
@@ -100,7 +102,7 @@ func TestHorizontalScrollClampsToNarrowerLine(t *testing.T) {
 
 // longOutOfView is a text whose second line is wide and the others
 // short, the wide line scrolled out of view.
-func longOutOfView(t *testing.T) (*State, *ui.Tester) {
+func longOutOfView(t *testing.T) (*State, *tester) {
 	t.Helper()
 	st, tt := newScrollTest("first\n" + strings.Repeat("x", 500) + strings.Repeat("\nshort", 300))
 	st.SetScrollY(st.LineTop(150))
@@ -181,9 +183,11 @@ func TestHorizontalScrollBetweenEditAndFrame(t *testing.T) {
 func TestHorizontalScrollAfterTabSize(t *testing.T) {
 	st, tt := newScrollTest(strings.Repeat("\t", 60) + "x")
 	st.TabSize = 8
+	st.Refresh()
 	tt.Frame()
 	scrolledRight(t, st, tt)
 	st.TabSize = 1
+	st.Refresh()
 	tt.Frame()
 	fits(t, st)
 }
@@ -254,10 +258,11 @@ func TestHorizontalScrollEditCost(t *testing.T) {
 	at := st.Buffer.Offset(Pos{Line: 1010})
 	st.Select(at, at)
 	tt.Frame()
+	laid := st.ed.view.laidOut
 	tt.Type("z")
 	shown := st.ed.shown[1] - st.ed.shown[0] + 1
-	if n := len(st.ed.view.lines.m); n > shown+1 {
-		t.Errorf("%d lines laid out after an edit, with %d in view", n, shown)
+	if n := st.ed.view.laidOut - laid; n > 1 {
+		t.Errorf("%d lines laid out after an edit, with %d in view: want the line edited", n, shown)
 	}
 	if w := st.ed.contentWidth(); w != widest {
 		t.Errorf("content %v wide after an edit of a narrow line, want %v", w, widest)
@@ -330,25 +335,6 @@ func TestShiftWheelScrollsSideways(t *testing.T) {
 	}
 }
 
-// With its lines wrapped, an editor has nothing to scroll sideways: Shift
-// and the wheel go on to the containers around it, which may.
-func TestShiftWheelPassesOnWhenWrapped(t *testing.T) {
-	st := &State{Buffer: NewBuffer(strings.Repeat(strings.Repeat("x", 500)+"\n", 100)), SoftWrap: true}
-	outer := &ui.ScrollState{}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.ScrollHorizontal(c).TrackScroll(outer).Size(600, 400).Children(func() {
-			View(c, st).Size(1200, 400)
-		})
-	}, 600, 400)
-	tt.Frame()
-	tt.HoldModifiers(ui.Shift)
-	tt.Scroll(250, 200, 0, 60)
-	tt.Frame()
-	if st.ed.scrollY != 0 || outer.X == 0 {
-		t.Errorf("Shift and the wheel scrolled the editor to %v and its container to %v, want 0 and more", st.ed.scrollY, outer.X)
-	}
-}
-
 func TestScrollXAndSetScrollX(t *testing.T) {
 	st, tt := newScrollTest(strings.Repeat("x", 500))
 	maxX := st.ed.maxScrollX()
@@ -357,6 +343,9 @@ func TestScrollXAndSetScrollX(t *testing.T) {
 	}
 	if got := st.ScrollX(); got != 0 {
 		t.Fatalf("initial ScrollX = %v, want 0", got)
+	}
+	if got := st.MaxScrollX(); got != maxX {
+		t.Fatalf("MaxScrollX = %v, want %v", got, maxX)
 	}
 
 	st.SetScrollX(120)
@@ -405,15 +394,15 @@ func TestSetScrollXSyncWithReplacementSettles(t *testing.T) {
 		Start: 7,
 		End:   10,
 		Width: 20,
-		Content: func(c *ui.Context, box ui.Element, _ Replacement) {
-			box.Children(func() { ui.Text(c, "X") })
+		Content: func(box ui.Element, _ Replacement) {
+			box.Children(func() { ui.Text("X") })
 		},
 	}})
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newTester(func() {
 		builds++
 		dst.SetScrollX(1000)
-		View(c, dst).Fill()
+		View(dst).Style(fillStyle)
 	}, 600, 400)
 	tt.Frame()
 	if tt.FramePending() {
@@ -437,13 +426,13 @@ func TestSetScrollXOnShrinkInSameFrame(t *testing.T) {
 				Start: 7,
 				End:   10,
 				Width: 20,
-				Content: func(c *ui.Context, box ui.Element, _ Replacement) {
-					box.Children(func() { ui.Text(c, "X") })
+				Content: func(box ui.Element, _ Replacement) {
+					box.Children(func() { ui.Text("X") })
 				},
 			}})
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			View(c, st).Fill()
+		tt := newTester(func() {
+			View(st).Style(fillStyle)
 		}, 1200, 400)
 		tt.Frame()
 		if st.ed.maxScrollX() != 0 {
@@ -463,11 +452,11 @@ func TestSetScrollXOnShrinkInSameFrame(t *testing.T) {
 	// Anchored overlays (popups, completions, hovers) rebuild when paint
 	// restores scrollX after a same-frame shrink.
 	st := &State{Buffer: NewBuffer(strings.Repeat("a", 120))}
-	st.ShowPopup(40, func(c *ui.Context, panel ui.Element) {
-		panel.Children(func() { ui.Text(c, "popup-anchor") })
+	st.ShowPopup(40, func(panel ui.Element) {
+		panel.Children(func() { ui.Text("popup-anchor") })
 	})
-	tt := ui.NewTester(func(c *ui.Context) {
-		View(c, st).Fill()
+	tt := newTester(func() {
+		View(st).Style(fillStyle)
 	}, 1200, 400)
 	tt.Frame()
 	before, ok := tt.Find("popup-anchor")
@@ -500,8 +489,8 @@ func TestSetScrollXKeepsVerticalReveal(t *testing.T) {
 			b.WriteString("short\n")
 		}
 		st := &State{Buffer: NewBuffer(b.String()), SoftWrap: wrap}
-		tt := ui.NewTester(func(c *ui.Context) {
-			View(c, st).Fill()
+		tt := newTester(func() {
+			View(st).Style(fillStyle)
 		}, 600, 400)
 		tt.Frame()
 
@@ -549,8 +538,8 @@ func TestSetScrollXUnmeasuredAndBufferSwitch(t *testing.T) {
 func TestSetScrollXBeforeFirstFrameAndWrapped(t *testing.T) {
 	st := &State{Buffer: NewBuffer(strings.Repeat("x", 500))}
 	st.SetScrollX(120)
-	tt := ui.NewTester(func(c *ui.Context) {
-		View(c, st).Fill()
+	tt := newTester(func() {
+		View(st).Style(fillStyle)
 	}, 600, 400)
 	tt.Frame()
 	if got := st.ScrollX(); got != 120 {
@@ -559,8 +548,8 @@ func TestSetScrollXBeforeFirstFrameAndWrapped(t *testing.T) {
 
 	short := &State{Buffer: NewBuffer("short")}
 	short.SetScrollX(120)
-	ttShort := ui.NewTester(func(c *ui.Context) {
-		View(c, short).Fill()
+	ttShort := newTester(func() {
+		View(short).Style(fillStyle)
 	}, 600, 400)
 	ttShort.Frame()
 	if got := short.ScrollX(); got != 0 {
@@ -571,5 +560,100 @@ func TestSetScrollXBeforeFirstFrameAndWrapped(t *testing.T) {
 	wrapped.SetScrollX(120)
 	if got := wrapped.ScrollX(); got != 0 {
 		t.Fatalf("SoftWrap SetScrollX = %v, want 0", got)
+	}
+}
+
+// With its lines wrapped, an editor has nothing to scroll sideways: Shift
+// and the wheel go on to the containers around it, which may.
+func TestShiftWheelPassesOnWhenWrapped(t *testing.T) {
+	st := &State{Buffer: NewBuffer(strings.Repeat(strings.Repeat("x", 500)+"\n", 100)), SoftWrap: true}
+	tt := newTester(func() {
+		ui.Box().Style(style.Overflow(style.ScrollX), style.Width(600), style.Height(400)).Children(func() {
+			View(st).Style(style.Width(1200), style.Height(400), style.NoShrink(true))
+		})
+	}, 600, 400)
+	tt.Frame()
+	before := st.ed.root.Bounds().X
+	tt.HoldModifiers(ui.Shift)
+	tt.Scroll(250, 200, 0, 60)
+	tt.HoldModifiers(0)
+	tt.Frame()
+	if x := st.ed.root.Bounds().X; st.ed.scrollY != 0 || x == before {
+		t.Errorf("Shift and the wheel scrolled the editor to %v and its container by %v, want 0 and more", st.ed.scrollY, before-x)
+	}
+}
+
+// MaxScrollX is 0 for lines that fit, for lines that wrap, and before
+// the editor is laid out.
+func TestMaxScrollXFitsAndWraps(t *testing.T) {
+	if got := (&State{Buffer: NewBuffer(strings.Repeat("x", 500))}).MaxScrollX(); got != 0 {
+		t.Fatalf("before a frame, MaxScrollX = %v, want 0", got)
+	}
+	if st, _ := newScrollTest("short"); st.MaxScrollX() != 0 {
+		t.Fatalf("a short line: MaxScrollX = %v, want 0", st.MaxScrollX())
+	}
+	st, tt := newScrollTest(strings.Repeat("x ", 500))
+	if st.MaxScrollX() <= 0 {
+		t.Fatalf("setup: a long line's MaxScrollX = %v", st.MaxScrollX())
+	}
+	st.SoftWrap = true
+	tt.Frame()
+	if got := st.MaxScrollX(); got != 0 {
+		t.Fatalf("wrapped: MaxScrollX = %v, want 0", got)
+	}
+}
+
+// Carets out of view still measure their lines. A long line's last piece
+// may shape wider than the advances that laid it out; a shaped line's
+// layout must also stay in the shape cache for the next frame.
+func TestHorizontalScrollMeasuresOffscreenCarets(t *testing.T) {
+	const tail = "独特的HanLatin宽度"
+	long := strings.Repeat("x", pieceBytes) + tail
+	st, _ := newScrollTest(strings.Repeat("ordinary\n", 180) + long + "\nuniquely shaped ASCII caret")
+	ed := &st.ed
+	v := &ed.view
+	if ed.shown[1] >= 180 {
+		t.Fatal("setup: the long line is in view")
+	}
+	l := v.line(180)
+	p := &l.rows[0].pieces[len(l.rows[0].pieces)-1]
+	if p.l != nil || l.disp[p.from:p.to] != tail {
+		t.Fatal("setup: expected an unshaped final piece")
+	}
+	width, scroll := l.width, st.MaxScrollX()
+	warm := v.line(181).rows[0].pieces[0].l
+	if warm == nil {
+		t.Fatal("setup: expected a shaped ASCII line")
+	}
+	// Simulate the extra Han/Latin spacing of a text engine.
+	useShaper(t, func(sys *text.System, params text.Params) *text.Layout {
+		lay := sys.Shape(params)
+		if params.Text == tail {
+			out := *lay
+			out.Width += 2000
+			return &out
+		}
+		return lay
+	})
+	var sels []Selection
+	for n := 1; n <= maxScrollbarCarets; n++ {
+		off := v.text.LineStart(n)
+		sels = append(sels, Selection{off, off})
+	}
+	for _, n := range []int{180, 181} {
+		off := v.text.LineEnd(n)
+		sels = append(sels, Selection{off, off})
+	}
+	// The primary caret remains visible.
+	st.SetSelections(append(sels, Selection{})...)
+	ed.caretsOn = true
+	v.shaped.endFrame()
+	v.shaped.endFrame()
+	ed.overlayKey()
+	if p.l == nil || l.width <= width || st.MaxScrollX() <= scroll {
+		t.Fatalf("offscreen line width %v → %v, scroll limit %v → %v", width, l.width, scroll, st.MaxScrollX())
+	}
+	if v.shaped.cur[shapeKey{warm.Params.Text, warm.Params.Spans}] != warm {
+		t.Fatal("offscreen ASCII caret did not retain its shape")
 	}
 }

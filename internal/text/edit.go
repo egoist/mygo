@@ -32,8 +32,8 @@ func (l *Layout) clusterAt(line *Line, i int) (editCluster, int) {
 		c.left = min(c.left, g.X)
 		c.right = max(c.right, g.X+g.Advance)
 	}
-	if l.caretPadding != nil && line.padding > 0 && c.runes > 0 {
-		c.padLeft, c.padRight = l.caretPadding(line, i, next)
+	if l.extra != nil && l.extra.caretPadding != nil && line.padding > 0 && c.runes > 0 {
+		c.padLeft, c.padRight = l.extra.caretPadding(line, i, next)
 	}
 	return c, next
 }
@@ -46,7 +46,7 @@ func (l *Layout) EnablePaddedCarets() {
 	if !padded(spans) {
 		return
 	}
-	l.caretPadding = func(line *Line, at, next int) (left, right float32) {
+	l.getExtra().caretPadding = func(line *Line, at, next int) (left, right float32) {
 		b := lineBox{spans, line.Start, line.End, line.RTL}
 		g := line.Glyphs[at]
 		k := spanIndex(spans, g.Cluster)
@@ -103,17 +103,70 @@ func (c editCluster) edge(at int) float32 {
 // split the cluster evenly. It caches them in the line, so a layout's
 // caret methods must be used from one goroutine at a time.
 func (l *Layout) lineCarets(line *Line) []float32 {
-	if line.carets != nil {
-		return line.carets
+	if line.caret != nil && line.caret.carets != nil {
+		return line.caret.carets
 	}
 	n := line.End - line.Start + 1
 	carets := make([]float32, n)
-	set := make([]bool, n)
+	var setBuf [256]bool
+	var set []bool
+	if n <= len(setBuf) {
+		set = setBuf[:n]
+	} else {
+		set = make([]bool, n)
+	}
+	up, down, first, prev := true, true, true, 0
+	flat := len(line.Glyphs) > 0
+	var flatRTL bool
+	var flatStart, flatEnd int
+	var prevRight float32
 	// A cluster's start takes precedence over the end of the cluster
 	// before it, which differ in bidirectional text.
 	for g := 0; g < len(line.Glyphs); {
 		c, next := l.clusterAt(line, g)
 		g = next
+		if !first {
+			if c.start < prev {
+				up = false
+			}
+			if c.start > prev {
+				down = false
+			}
+		}
+		if flat {
+			if c.runes <= 0 || c.start < line.Start || c.start+c.runes > line.End || !(c.right >= c.left) || c.padLeft < 0 || c.padRight < 0 {
+				flat = false
+			} else {
+				cLeft, cRight := c.edge(0), c.edge(c.runes)
+				if c.rtl {
+					cLeft, cRight = cRight, cLeft
+				}
+				if !(cRight >= cLeft) {
+					flat = false
+				} else if first {
+					flatRTL = c.rtl
+					flatStart, flatEnd = c.start, c.start+c.runes
+					prevRight = cRight
+				} else if c.rtl != flatRTL || cLeft != prevRight {
+					flat = false
+				} else if !flatRTL {
+					if c.start != flatEnd {
+						flat = false
+					} else {
+						flatEnd = c.start + c.runes
+						prevRight = cRight
+					}
+				} else {
+					if c.start+c.runes != flatStart {
+						flat = false
+					} else {
+						flatStart = c.start
+						prevRight = cRight
+					}
+				}
+			}
+		}
+		first, prev = false, c.start
 		if c.runes <= 0 {
 			continue
 		}
@@ -140,20 +193,40 @@ func (l *Layout) lineCarets(line *Line) []float32 {
 			set[i] = true
 		}
 	}
-	line.carets = carets
+	if line.caret == nil {
+		line.caret = &lineCaret{}
+	}
+	line.caret.carets = carets
+	line.caret.up, line.caret.down = up, down
+	line.caret.flat = flat
+	line.caret.glyphStart, line.caret.glyphEnd = flatStart, flatEnd
 	return carets
 }
 
 // LineAt returns the index of the line holding rune index, the start of
 // the next line at a soft line break.
 func (l *Layout) LineAt(index int) int {
-	for i := range l.Lines {
-		line := &l.Lines[i]
-		if index < line.End || (index == line.End && (i == len(l.Lines)-1 || l.Lines[i+1].Start > index)) {
-			return i
+	n := len(l.Lines)
+	if n <= 8 {
+		for i := range l.Lines {
+			line := &l.Lines[i]
+			if index < line.End || (index == line.End && (i == n-1 || l.Lines[i+1].Start > index)) {
+				return i
+			}
+		}
+		return n - 1
+	}
+	lo, hi := 0, n-1
+	for lo < hi {
+		mid := int(uint(lo+hi) >> 1)
+		line := &l.Lines[mid]
+		if index < line.End || (index == line.End && l.Lines[mid+1].Start > index) {
+			hi = mid
+		} else {
+			lo = mid + 1
 		}
 	}
-	return len(l.Lines) - 1
+	return lo
 }
 
 // Caret returns the position of the caret before rune index: its x, the
@@ -174,6 +247,7 @@ func (l *Layout) Caret(index int) (x, y, h float32) {
 func (l *Layout) IndexAt(x, y float32) int { return l.PositionAt(x, y).Index }
 
 // Selection returns the rectangles covering the runes from start to end.
+// Like AppendSelection, it is for one goroutine at a time.
 func (l *Layout) Selection(start, end int) []Rect { return l.SelectionOn(start, end, false) }
 
 // SelectionOn is Selection for a layout of a paragraph of a longer text,
@@ -192,7 +266,9 @@ func (l *Layout) SelectionVisual(start, end int, on bool) []Rect {
 }
 
 // AppendSelection appends the rectangles of SelectionVisual to dst, for
-// callers that keep them frame after frame.
+// callers that keep them frame after frame. It caches each line's cluster
+// order in the line's caret cache, so call it from one goroutine at a
+// time, like the caret methods.
 func (l *Layout) AppendSelection(dst []Rect, start, end int, on bool) []Rect {
 	if start > end {
 		start, end = end, start
@@ -200,33 +276,145 @@ func (l *Layout) AppendSelection(dst []Rect, start, end int, on bool) []Rect {
 	if on {
 		end = len(l.Runes) + 1
 	}
+	if start >= end {
+		return dst
+	}
 	out := dst
 	var buf [16]Rect
-	for li := range l.Lines {
+	firstLine := 0
+	if len(l.Lines) > 8 {
+		lo, hi := 0, len(l.Lines)
+		for lo < hi {
+			mid := int(uint(lo+hi) >> 1)
+			if l.Lines[mid].End >= start {
+				hi = mid
+			} else {
+				lo = mid + 1
+			}
+		}
+		firstLine = lo
+	} else {
+		for firstLine < len(l.Lines) && l.Lines[firstLine].End < start {
+			firstLine++
+		}
+	}
+	if out == nil && firstLine+1 < len(l.Lines) && l.Lines[firstLine].Start < end && l.Lines[firstLine+1].Start < end {
+		lo, hi := firstLine+1, len(l.Lines)
+		for lo < hi {
+			mid := int(uint(lo+hi) >> 1)
+			if l.Lines[mid].Start >= end {
+				hi = mid
+			} else {
+				lo = mid + 1
+			}
+		}
+		out = make([]Rect, 0, lo-firstLine)
+	}
+	for li := firstLine; li < len(l.Lines); li++ {
 		line := &l.Lines[li]
+		if line.Start >= end {
+			break
+		}
 		// A range can include the newline at End, so keep that boundary's
 		// line even when none of its glyphs are selected.
-		if line.End < start || line.Start >= end {
+		if line.End < start {
+			continue
+		}
+		carets := l.lineCarets(line)
+		lc := line.caret
+		hasNewline := start <= line.End && end > line.End && (li < len(l.Lines)-1 && l.Lines[li+1].Start > line.End || li == len(l.Lines)-1 && on)
+		if lc.flat && !hasNewline {
+			a, z := max(start, lc.glyphStart), min(end, lc.glyphEnd)
+			if a < z {
+				x0, x1 := carets[a-line.Start], carets[z-line.Start]
+				if x0 > x1 {
+					x0, x1 = x1, x0
+				}
+				if w := x1 - x0; w > 0 {
+					if n := len(out); n > len(dst) && out[n-1].Y == line.Y && out[n-1].X+out[n-1].W >= x0-0.01 {
+						out[n-1].W = max(out[n-1].X+out[n-1].W, x1) - out[n-1].X
+					} else {
+						out = append(out, Rect{x0, line.Y, w, line.Height})
+					}
+				}
+			}
 			continue
 		}
 		pieces := buf[:0]
-		for i := 0; i < len(line.Glyphs); {
-			c, next := l.clusterAt(line, i)
-			i = next
-			a, z := max(start, c.start), min(end, c.start+c.runes)
-			if a >= z {
-				continue
+		if lc.flat {
+			a, z := max(start, lc.glyphStart), min(end, lc.glyphEnd)
+			if a < z {
+				x0, x1 := carets[a-line.Start], carets[z-line.Start]
+				if x0 > x1 {
+					x0, x1 = x1, x0
+				}
+				if w := x1 - x0; w > 0 {
+					pieces = append(pieces, Rect{x0, line.Y, w, line.Height})
+				}
 			}
-			x0, x1 := c.edge(a-c.start), c.edge(z-c.start)
-			r := Rect{min(x0, x1), line.Y, abs(x1 - x0), line.Height}
-			// Clusters following each other join as they come, as most do.
-			if n := len(pieces); n > 0 && pieces[n-1].X+pieces[n-1].W >= r.X-0.01 && pieces[n-1].X <= r.X+0.01 {
-				pieces[n-1].W = max(pieces[n-1].X+pieces[n-1].W, r.X+r.W) - pieces[n-1].X
-				continue
+		} else {
+			// Seek to the range's first glyph where the line's clusters run
+			// one way, so the scan covers only the range's glyphs. Skipped
+			// glyphs cannot overlap the range: before it ascending (their
+			// clusters end at or before start), past it descending (theirs
+			// begin at or after end). This rests on line() partitioning a
+			// line's runes into sequential cluster intervals (each ends at
+			// or before the next begins; an ellipsis glyph's zero runes sit
+			// at its cut), as it does for every shaped line.
+			i := 0
+			if lc.up {
+				if start > line.Start {
+					lo, hi := 0, len(line.Glyphs)
+					for lo < hi {
+						mid := int(uint(lo+hi) >> 1)
+						g := line.Glyphs[mid]
+						if g.Cluster+g.Runes > start {
+							hi = mid
+						} else {
+							lo = mid + 1
+						}
+					}
+					i = lo
+				}
+			} else if lc.down && end < line.End {
+				lo, hi := 0, len(line.Glyphs)
+				for lo < hi {
+					mid := int(uint(lo+hi) >> 1)
+					if line.Glyphs[mid].Cluster < end {
+						hi = mid
+					} else {
+						lo = mid + 1
+					}
+				}
+				i = lo
 			}
-			pieces = append(pieces, r)
+			for i < len(line.Glyphs) {
+				c, next := l.clusterAt(line, i)
+				i = next
+				// Past the range in cluster order, no later glyph overlaps
+				// it: ascending clusters only grow, descending only shrink.
+				if lc.up {
+					if c.start >= end {
+						break
+					}
+				} else if lc.down && c.runes > 0 && c.start+c.runes <= start {
+					break
+				}
+				a, z := max(start, c.start), min(end, c.start+c.runes)
+				if a >= z {
+					continue
+				}
+				x0, x1 := c.edge(a-c.start), c.edge(z-c.start)
+				r := Rect{min(x0, x1), line.Y, abs(x1 - x0), line.Height}
+				// Clusters following each other join as they come, as most do.
+				if n := len(pieces); n > 0 && pieces[n-1].X+pieces[n-1].W >= r.X-0.01 && pieces[n-1].X <= r.X+0.01 {
+					pieces[n-1].W = max(pieces[n-1].X+pieces[n-1].W, r.X+r.W) - pieces[n-1].X
+					continue
+				}
+				pieces = append(pieces, r)
+			}
 		}
-		if start <= line.End && end > line.End && (li < len(l.Lines)-1 && l.Lines[li+1].Start > line.End || li == len(l.Lines)-1 && on) {
+		if hasNewline {
 			x, width := line.X+line.Width, l.Params.Style.FontSize()/3
 			if line.RTL {
 				x = line.X - width
@@ -249,6 +437,9 @@ func (l *Layout) AppendSelection(dst []Rect, start, end int, on bool) []Rect {
 				out = append(out, r)
 			}
 		}
+	}
+	if dst == nil && len(out) == 0 {
+		return nil
 	}
 	return out
 }
@@ -279,10 +470,28 @@ func (b *Boundaries) Reset(runes []rune) {
 	b.graphemes = b.graphemes[:0]
 	b.seg.Init(runes)
 	it := b.seg.GraphemeIterator()
+	prev := 0
 	for it.Next() {
-		b.graphemes = append(b.graphemes, it.Grapheme().Offset)
+		off := it.Grapheme().Offset
+		// The segmenter forgets an emoji before a ZWJ when an emoji
+		// sequence comes right before it ("👩‍👩‍👧👨‍💻" breaks inside
+		// "👨‍💻"): a break after a ZWJ is checked again from the
+		// grapheme before (UAX #29 GB11).
+		if off > 0 && runes[off-1] == '\u200D' && oneGrapheme(runes[prev:off+1]) {
+			continue
+		}
+		b.graphemes = append(b.graphemes, off)
+		prev = off
 	}
 	b.graphemes = append(b.graphemes, len(runes))
+}
+
+// oneGrapheme reports whether runes are a single grapheme.
+func oneGrapheme(runes []rune) bool {
+	var seg segmenter.Segmenter
+	seg.Init(runes)
+	it := seg.GraphemeIterator()
+	return it.Next() && !it.Next()
 }
 
 // GraphemeOffsets returns a copy of the grapheme starts and text's end for

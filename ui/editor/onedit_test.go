@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -39,7 +40,7 @@ func TestOnEditHearsTheEditors(t *testing.T) {
 	ct := newEditorTest(t, "", "ab|")
 	b := ct.st.Buffer
 	other := &State{Buffer: b}
-	tt2 := ui.NewTester(func(c *ui.Context) { View(c, other).Fill().AutoFocus() }, 600, 400)
+	tt2 := newTester(func() { focus(View(other).Style(fillStyle)) }, 600, 400)
 	tt2.Frame()
 	other.SetSelections(Selection{Anchor: 0, Head: 0})
 	tt2.Frame()
@@ -255,13 +256,12 @@ func TestOnEditHearsCompletionsAndReplacing(t *testing.T) {
 	ct.st.OnCompletion = func(r CompletionRequest) {
 		ct.st.ShowCompletions(r.Offset-len(r.Prefix), []Completion{{Label: "alpha"}, {Label: "alpine"}})
 	}
-	ct.st.RenderCompletions = func(c *ui.Context, panel ui.Element, m *CompletionMenu) {
-		panel.Children(func() {
-			for i, it := range m.Items() {
-				m.Item(i).Children(func() { ui.Text(c, "→ "+it.Label) })
-			}
-		})
+	ct.st.RenderCompletions = func(panel ui.Element, m *CompletionMenu) {
+		for i, it := range m.Items() {
+			m.Item(i).Children(func() { ui.Text("→ " + it.Label) })
+		}
 	}
+	ct.tt.Frame()
 	ct.typ("al")
 	told, _ := onEditTexts(t, ct.st.Buffer)
 	if err := ct.tt.Click("→ alpine"); err != nil {
@@ -272,17 +272,13 @@ func TestOnEditHearsCompletionsAndReplacing(t *testing.T) {
 	}
 
 	ct = newEditorTest(t, "", "|cat cat cat")
-	ct.st.RenderFindBar = func(c *ui.Context, bar ui.Element, f *FindBar) {
-		*f.Replacement() = "dog"
-		bar.Row().Children(func() {
-			if ui.Button(c, "One").Clicked() {
-				f.Replace()
-			}
-			if ui.Button(c, "Every").Clicked() {
-				f.ReplaceAll()
-			}
-		})
+	ct.st.RenderFindBar = func(bar ui.Element, f *FindBar) {
+		f.Replacement().Set("dog")
+		bar.Style(style.Direction(style.Horizontal))
+		ui.Button("One").OnClick(f.Replace)
+		ui.Button("Every").OnClick(f.ReplaceAll)
 	}
+	ct.tt.Frame()
 	ct.st.Find("cat")
 	ct.tt.Frame()
 	told, _ = onEditTexts(t, ct.st.Buffer)
@@ -315,38 +311,22 @@ func TestOnEditOffFromAnother(t *testing.T) {
 	}
 }
 
-// Reset with the text and line endings the buffer has makes no version
-// and tells nothing, as an Edit changing nothing. Other endings alone make
-// a version with no changes, saved, so that a version always writes the
-// same bytes.
-func TestResetSameTextTellsNothing(t *testing.T) {
+// Reset is a version, as a file loaded anew, told with the lines it
+// changed: none when the text is the same, as a reload that found the
+// file as it was.
+func TestOnEditHearsReset(t *testing.T) {
 	b := NewBuffer("a\nb")
 	v := b.Version()
-	before := b.Snapshot()
 	told, _ := onEditTexts(t, b)
-	b.Reset("a\nb")
-	if b.Version() != v || len(*told) != 0 {
-		t.Fatalf("same text: version %d, was %d; told %q", b.Version(), v, *told)
-	}
 	var changes []Change
 	b.OnEdit(func(_, _ Snapshot, cs []Change) { changes = cs })
-	b.Reset("a\r\nb")
+	b.Reset("a\nb")
 	if b.Version() != v+1 || strings.Join(*told, ",") != "a\nb" || len(changes) != 0 {
-		t.Fatalf("other endings: version %d, was %d; told %q with %v", b.Version(), v, *told, changes)
-	}
-	var was, now strings.Builder
-	before.WriteTo(&was)
-	b.Snapshot().WriteTo(&now)
-	if was.String() != "a\nb" || now.String() != "a\r\nb" || b.Modified() {
-		t.Fatalf("writes %q then %q, modified %v", was.String(), now.String(), b.Modified())
-	}
-	b.Reset("a\r\nb")
-	if b.Version() != v+1 {
-		t.Fatalf("the same endings again: version %d, want %d", b.Version(), v+1)
+		t.Fatalf("same text: version %d, was %d; told %q with %v", b.Version(), v, *told, changes)
 	}
 	b.Reset("a\nbc")
-	if b.Version() != v+2 || strings.Join(*told, ",") != "a\nb,a\nbc" {
-		t.Fatalf("a new text: version %d, told %q", b.Version(), *told)
+	if b.Version() != v+2 || strings.Join(*told, ",") != "a\nb,a\nbc" || len(changes) != 1 {
+		t.Fatalf("a new text: version %d, told %q with %v", b.Version(), *told, changes)
 	}
 }
 
@@ -356,11 +336,11 @@ func TestOnEditHearsTheContextMenu(t *testing.T) {
 	for _, item := range [][]string{{"Cut"}, {"Transform", "Upper Case"}} {
 		ct := newEditorTest(t, "", "hello")
 		told, _ := onEditTexts(t, ct.st.Buffer)
-		ct.tt.RightClickAt(300, 200)
+		ct.tt.RightClickAt(ui.Point{X: 300, Y: 200})
 		if err := ct.tt.ChooseMenuItem("Select All"); err != nil {
 			t.Fatal(err)
 		}
-		ct.tt.RightClickAt(300, 200)
+		ct.tt.RightClickAt(ui.Point{X: 300, Y: 200})
 		if err := ct.tt.ChooseMenuItem(item...); err != nil {
 			t.Fatal(err)
 		}
