@@ -52,6 +52,16 @@ if buf.Modified() {
 
 偏移量以 UTF-8 字节计，`Pos` 是从 0 开始的行号和字节列号：`Pos` 和 `Offset` 在两者之间转换，`Line`、`Slice` 和 `String` 读取文本。`Set` 以可撤销的编辑替换文本，`Reset` 替换文本而不留历史。
 
+每个撤销步骤都有一个名称，供“编辑”菜单显示“撤销键入”，如同 NSUndoManager 的操作名称：`UndoName` 和 `RedoName` 返回它，没有名称的步骤返回 ""。编辑器用窗口的语言为它自己做出的步骤命名（键入、粘贴、剪切、移动行、缩进、替换、补全……）。应用用 `NameStep` 为自己的步骤命名，在 `Transact` 中或在 `Edit` 之后调用：
+
+```go
+buf.Transact(func() {
+	buf.NameStep("Rename Symbol")
+	buf.Edit(edits...)
+})
+undo.SetLabel("Undo " + buf.UndoName())
+```
+
 `EditRemote` 在撤销历史之外应用在别处做出的编辑（例如来自另一台设备或一次合并）。撤销和重做继续作用于缓冲区自己在这些编辑之上的步骤：
 
 ```go
@@ -134,7 +144,7 @@ st.OnInput = func(ev editor.InputEvent) bool {
 
 ## 选项
 
-- `SoftWrap` 在编辑器的宽度或 `WrapColumn` 处换行；CJK 换行遵守开标点和闭标点的规则。
+- `SoftWrap` 在编辑器的宽度或 `WrapColumn` 处换行；CJK 换行遵守开标点和闭标点的规则。`WrapIndent` 决定一行折出的后续各行从哪里开始：与该行同样缩进（`WrapIndentSame`，默认）、顶格（`WrapIndentNone`）或再缩进一级（`WrapIndentDeeper`）。
 - `LineNumbers`（`LineNumbersOn`、`LineNumbersRelative`、`LineNumbersOff`）、`GutterDigits`（为零时取 3）、`GutterPadding`（行号栏与文本之间的间距：为零时有行号栏取 4 DIP、没有时取 8 DIP，为负时没有间距）、`GutterMarks` 和 `OnGutterClick`。
 - 在 `View` 中，`Theme.ActiveLineGutter` 为光标所在行及其折行的行号栏填充背景。即使启用 `DiffState.Editable`，`DiffView` 也使用差异视图的行号栏样式。`Theme.GutterBorder` 沿行号栏右边缘的内侧绘制分隔线，取代最外层缩进引导线。两种颜色默认透明。
 - `LineBackgrounds` 和 `TextBackgrounds` 在文本和选区下方填充整行或字节区段；`st.Version()` 变化时重新计算它们。
@@ -158,14 +168,55 @@ st.OnInput = func(ev editor.InputEvent) bool {
 - `NoScrollbarCarets` 隐藏垂直滚动条上的光标位置标记，保留滚动条滑块及更改、搜索和诊断标记。
 - `Font`（`editor.Font`）和 `LineHeight`（默认是 13 DIP 的等宽字体，1.5 倍行高）。
 - `CursorShape`（`CursorBar`、`CursorBlock`、`CursorUnderline`、`CursorNone`）。
+- `SmoothCaret` 让获得焦点的光标在按键移动到附近位置时平滑过渡。编辑、拖动选区、滚动跳转或系统开启减少动态效果时，光标立即定位。
 - `DiffBase`（`*editor.Buffer`）在行号栏中显示新增、修改和删除的标记（Cmd+F8 跳到下一处更改，Cmd+Alt+Z 还原更改）。
+- `ChangeColumn` 在 `DiffBase` 尚未设置时也保留标记所在的那一列，这样文件打开后才读到基准时，文字不会移动。
 - `ContextMenu func(m *ui.Menu)` 向上下文菜单追加自定义项。
 
 ## 语言与高亮
 
 `LanguageFor`、`LanguageForText`（检查 shebang）、`LanguageNamed` 和 `Languages` 来自 `ui/syntax` 包（由 `ui/editor` 重新导出）。内置了 35 种以上的语言，包括 Go、JavaScript、TypeScript、JSON、Python、Rust、C、C++、Java、Kotlin、Scala、Swift、Dart、C#、shell、YAML、TOML、SQL、R、Ruby、Lua、PHP、CSS、HTML、ERB、Svelte、XML、Markdown、diff、Dockerfile、Makefile、Protobuf、GraphQL、Zig、Nix、Jinja 和 HCL。
 
-用 `editor.TokenizerFunc` 定义自定义语言：
+### 自定义语言
+
+用注释、字符串、单词和运算符描述你自己的语言，`editor.NewLexer` 就会生成它的分词器，大多数内置语言用的也是这个分词器：
+
+```go
+tokenizer, err := editor.NewLexer(editor.LexerRules{
+	LineComments:  []string{"--"},
+	BlockComments: [][2]string{{"--[[", "]]"}},
+	Strings: []editor.StringRule{
+		{Open: "[[", Close: "]]", Multiline: true},
+		{Open: `"`, Close: `"`, Escape: '\\'},
+		{Open: "'", Close: "'", Escape: '\\'},
+	},
+	Words: map[string]editor.TokenKind{
+		"function": editor.TokenKeyword,
+		"local":    editor.TokenKeyword,
+		"end":      editor.TokenKeyword,
+		"nil":      editor.TokenConstant,
+	},
+	Calls:     true, // name( is a function
+	Operators: "+-*/%^#=<>~:",
+})
+if err != nil {
+	return err
+}
+lang := &editor.Language{
+	Name:           "Lua",
+	Extensions:     []string{".lua"},
+	LineComment:    "--",
+	Brackets:       []editor.BracketPair{{Open: "(", Close: ")"}, {Open: "{", Close: "}"}},
+	IncreaseIndent: regexp.MustCompile(`\b(then|do|else|function\b.*\))\s*$`),
+	DecreaseIndent: regexp.MustCompile(`^\s*(end|else|elseif|until)\b`),
+	Tokenizer:      tokenizer,
+}
+st.Buffer.SetLanguage(lang)
+```
+
+`LexerRules` 还支持插值、字符串前缀、嵌套注释、注解和不区分大小写的关键字。这些规则是普通数据，因此应用可以用自己的格式从用户添加的文件中读取它们：遇到无法遵循的规则，`NewLexer` 会返回错误。`LanguageFor` 和 `Languages` 只认识内置语言，所以请先用你自己的语言匹配文件。只有当应用查找内置语言，或显示补丁或 Markdown 时，内置语言才会链接进应用。
+
+对于规则无法描述的语言，用 `editor.TokenizerFunc` 编写分词器：
 
 ```go
 lang := &editor.Language{
@@ -325,6 +376,15 @@ th := editor.DefaultTheme(ui.Current().Theme())
 th.Tokens[editor.TokenKeyword] = editor.TokenStyle{Color: s.RGB(0xc6, 0x78, 0xdd), Bold: true}
 st.Theme = th
 ```
+
+除 `Color`、`Bold`、`Italic` 外，`TokenStyle` 还能给标记加 `Underline`（下划线）或 `Strikethrough`（删除线），换用另一个 `Font` 字体族（如正文里的行内代码），按 `SizeScale` 缩放行的字号，并用 `BaselineShift` 抬高或降低（上标、下标）：
+
+```go
+th.Tokens[editor.TokenCode].Font = "monospace"
+th.Tokens[editor.TokenDeleted].Strikethrough = true
+```
+
+装饰线画在排好的文字之上，只改它们（或 `Color`）不会重新排版。行高保持不变：要放大整行（如标题），用 `SetLineStyles`。
 
 ### 栏与浮层
 

@@ -120,6 +120,31 @@ config := ui.NewAsync[struct{}, Config](nil, func(ctx context.Context, _ struct{
 An async value is made in a view, a `Show` branch, a `For` row or a
 `Dynamic`, as signals are; made outside a window, `NewAsync` panics.
 
+### Values from a cache or subscription
+
+When a cache already manages the work, `ui.NewAsyncSource` gives you an
+async value to read and a source to update it. Resolve a cache hit before
+the first read and `Loading` shows the content on the first frame.
+
+```go
+name, source := ui.NewAsyncSource[string]()
+if v, ok := cache.Lookup(id); ok {
+	source.Resolve(v)
+}
+source.OnRetry(func() { cache.Refresh(id) })
+ui.OnCleanup(cache.Subscribe(id, source.Resolve, source.Reject))
+ui.Loading(func() { ui.Text("Loading…") }, func() { ui.Text(name) })
+```
+
+Here `Subscribe` delivers updates on the main thread and returns a function
+to unsubscribe. From another goroutine, use `Context.Post`. The cache is
+responsible for discarding superseded results.
+
+`source.SetPending()` keeps the last value visible and makes `IsPending`
+true until `Resolve` or `Reject`. Before the first value or after an error,
+readers wait instead. `ui.Refresh(name)` and `Errored`'s reset both call
+the function set with `OnRetry`.
+
 ## Loading
 
 `ui.Loading(fallback, content)` makes `content`, and shows `fallback` in its
@@ -242,6 +267,37 @@ func todosView(st *ui.Store[Model]) {
   else of the row runs. The row's own `Update` writes its item. (`ui.For`
   over `st.Get` shows the items as values, and makes a row anew when its
   item changes.)
+
+### Zero values
+
+A zero `ui.Store` and a zero `ui.Signal` are ready to use, holding the
+zero value, as a `sync.Mutex` is. A model the app keeps by pointer can
+hold them as fields, and a test's struct literal (`&App{}`) gives a
+working model with no constructor and no accessor that makes them on
+first use:
+
+```go
+type App struct {
+	todos ui.Store[[]Todo]
+	hover ui.Signal[bool]
+}
+
+a := &App{}
+ui.ForStore(&a.todos, todoID, todoRow)
+a.todos.Update(func(l *[]Todo) { *l = append(*l, t) })
+a.hover.Set(true)
+```
+
+Every `Set` of a zero `Signal` wakes its readers, as with
+`NewSignalFunc(v, nil)`, an equal one too: a signal whose `Set` of an
+equal value wakes nothing is `NewSignal`'s, which compares with `==`
+(comparing in every signal's `Set` would grow every app). A zero
+`Store` compares its parts as `NewStore`'s do. Reads of a zero store
+write nothing to it; its first `Update` or `Field`, on the UI's
+goroutine as every write is, finds how its type compares. Readers and
+parts link to the address of a store or signal, so neither must be
+copied once used (`go vet` reports a copy of a store, as of a mutex).
+Keep the struct holding them by pointer.
 
 How a part tells that it changed depends on its type. A type holding no
 pointer, slice, map, interface, channel or func, as `Todo` above, is

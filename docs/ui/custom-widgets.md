@@ -129,6 +129,12 @@ file — implement `ui.Placer` (`ContentSize() (w, h float32)` and
 - Inside `Place`, size children with `child.MeasureWithin(maxW, maxH)`,
   place them with `child.Place(x, y, w, h)`, and discard children that
   left the viewport with `child.Remove()`.
+- A signal `Place` sets lays out what reads it in the same frame: what it
+  changes outside the element lays out after `Place` returns, and what it
+  changes inside, which `Place` already placed, has the element place its
+  children again in the same frame. Setting the room's size in a signal
+  that the children's styles read is fine, though handing the size to the
+  children with `child.Place` is cheaper: it needs no second round.
 - Call `el.Relayout()` when the placer needs to place its children again
   without relaying out ancestors.
 - Call `el.Shown()` inside `Place` if the element is sized to its content
@@ -156,8 +162,10 @@ input methods (IME):
 ## Accessibility and input
 
 Give custom widgets a [`Role`](accessibility.md#roles), a `Label`, and
-`Checked`/`Disabled` states, or attach `Element.Access` and
-`Element.AccessChildren` for richer descriptions. Handle input with
+`Checked`/`Disabled` states, the states and ranges of
+[their own](accessibility.md), and, for one that keeps its own text or
+draws parts with no element, `Element.AccessText` and
+`Element.AccessChildren` ([custom descriptions](accessibility.md#custom-descriptions)). Handle input with
 `Focusable`, `OnClick`, `OnPointer`, `OnPointerMove`, `OnKey`, `OnKeyUp`,
 `OnScroll`, `OnHover` and `OnFocus` (see [Input](input.md)).
 
@@ -227,7 +235,7 @@ A base of one element returns it; a base of several returns its parts
 | `TreeBase(roots, key, children, row)` | the tree, whose `row` makes the whole row |
 | `MenuBase(open)`, `ContextMenuBase(target, open)` | `Trigger`, and `Popup(fn)` with `Item()`, `CheckItem(checked)`, `RadioItem(selected, value)`, `Separator()`, `Group(fn)`, `Submenu()`; an item's `KeepOpen()` |
 | `SelectBase(selected)` | `Trigger`, and `Popup(fn)` with `Item(value)` |
-| `ComboboxBase(text)` | `Input`, and `Popup(fn)` with `Item(value)` and `Empty(fn)` (see [combobox](combobox.md#headless)) |
+| `ComboboxBase(text)` | `Input`, and `Popup(fn)` or `Inline(fn)` with `Item(value)` and `Empty(fn)` (see [combobox](combobox.md#headless)) |
 | `PopoverBase(anchor, open, fn)`, `DialogBase(open, fn)`, `TooltipBase(anchor, text, fn)`, `PreviewCardBase(trigger, fn)`, `ToastViewportBase(viewport, toast)` | see [overlays](overlays.md#headless-overlays) |
 
 `Element.MenuBase(open)` makes an element the app made, as a split

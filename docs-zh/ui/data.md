@@ -83,6 +83,24 @@ config := ui.NewAsync[struct{}, Config](nil, func(ctx context.Context, _ struct{
 
 异步值与信号一样，在视图、`Show` 分支、`For` 行或 `Dynamic` 中创建；在窗口之外创建时，`NewAsync` 会 panic。
 
+### 来自缓存或订阅的值
+
+当缓存已经负责获取数据时，`ui.NewAsyncSource` 返回一个供读取的异步值和一个用来更新它的数据源。命中缓存时，在首次读取前调用 `Resolve`，`Loading` 就会在第一帧显示内容。
+
+```go
+name, source := ui.NewAsyncSource[string]()
+if v, ok := cache.Lookup(id); ok {
+	source.Resolve(v)
+}
+source.OnRetry(func() { cache.Refresh(id) })
+ui.OnCleanup(cache.Subscribe(id, source.Resolve, source.Reject))
+ui.Loading(func() { ui.Text("Loading…") }, func() { ui.Text(name) })
+```
+
+这里的 `Subscribe` 在主线程上送来更新，并返回一个取消订阅的函数。从其他 goroutine 更新时，请使用 `Context.Post`。缓存负责丢弃已被新请求取代的结果。
+
+`source.SetPending()` 保留上一个值，并让 `IsPending` 返回 true，直到调用 `Resolve` 或 `Reject`。首次获得值之前或出错后，读取者会等待结果。`ui.Refresh(name)` 和 `Errored` 的 `reset` 都会调用 `OnRetry` 设置的函数。
+
 ## Loading
 
 `ui.Loading(fallback, content)` 创建 `content`，在内容就绪之前在原处显示 `fallback`：直到其中每个在异步值的第一个值之前读取了它的绑定、监视、副作用和条件都有了值。内容只创建一次，并在后备内容后面保持存活、隐藏；它等待的最后一个值到来时显示出来。
@@ -162,6 +180,24 @@ func todosView(st *ui.Store[Model]) {
 - **`Field(fn)`** 返回值的一部分的 store：一个字段、一个元素，或指针指向的值。它的读取者只跟随这一部分，它的 `Update` 把这一部分写回 store。接收模型一部分的组件，接收它的 `Field`。
 - **`Select(fn)`** 返回 `fn` 从值派生出的内容的记忆值，只有它变化时才唤醒读取者（`==` 不能比较的值用 `SelectFunc`）。`Get` 读取整个值并跟随；`Peek` 读取一次。
 - **在切片的 store 上用 `ui.ForStore`**，只要键不变就保留每一行，并把条目的 store 交给它。`Update` 改变一个条目时，它所在行的 store 唤醒读取了变化部分的绑定，行的其他部分都不运行。行自己的 `Update` 写入它的条目。（在 `st.Get` 上用 `ui.For` 把条目作为值显示，条目变化时重新创建它的行。）
+
+### 零值
+
+零值的 `ui.Store` 和零值的 `ui.Signal` 可以直接使用，持有零值，就像 `sync.Mutex` 一样。应用通过指针持有的模型可以把它们作为字段，测试中的结构体字面量（`&App{}`）就是一个可用的模型，既不需要构造函数，也不需要在首次使用时创建它们的访问器：
+
+```go
+type App struct {
+	todos ui.Store[[]Todo]
+	hover ui.Signal[bool]
+}
+
+a := &App{}
+ui.ForStore(&a.todos, todoID, todoRow)
+a.todos.Update(func(l *[]Todo) { *l = append(*l, t) })
+a.hover.Set(true)
+```
+
+零值 `Signal` 的每次 `Set` 都会唤醒它的读取者，与 `NewSignalFunc(v, nil)` 相同，值相等也一样：`Set` 相等的值时什么也不唤醒的，是 `NewSignal` 创建的信号，它用 `==` 比较（在每个信号的 `Set` 中比较会让每个应用都变大）。零值 `Store` 比较各部分的方式与 `NewStore` 创建的 store 相同。读取零值 store 不会向它写入任何东西；它的第一次 `Update` 或 `Field` 确定它的类型如何比较，与所有写入一样在 UI 的 goroutine 上进行。读取者和部分链接到 store 或信号的地址，所以两者在使用后都不能复制（`go vet` 会报告对 store 的复制，就像对 mutex 的复制）。通过指针持有包含它们的结构体。
 
 一部分如何判断自己变化了，取决于它的类型。不包含指针、切片、map、接口、通道或函数的类型（如上面的 `Todo`）用 `==` 比较（指向这种类型的指针按它指向的值比较），因此读取它在变化之前不花任何代价。其他部分（如模型本身）在每次到达它们的 `Update` 时都可能已经变化：它们的读取者会运行，而它们的 `Select` 只在值变化时才唤醒。通过行的 store 的 `Select` 读取行，而不是通过整个模型的，这样一行的变化只运行这一行的绑定。
 
