@@ -489,6 +489,9 @@ func TestUnhintedMetricsByDefault(t *testing.T) {
 		return l.Width, l.Height, advances
 	}
 	s := newSystem()
+	if _, ok := s.engine().(*pangoEngine); !ok {
+		t.Skip("Pango is not available")
+	}
 	if err := s.RegisterFont(goregular.TTF, family); err != nil {
 		t.Fatal(err)
 	}
@@ -529,6 +532,9 @@ func TestUnhintedMetricsByDefault(t *testing.T) {
 func TestUnderlineMetricsAndDecorate(t *testing.T) {
 	const family = "MyGo Test Underline"
 	s := newSystem()
+	if _, ok := s.engine().(*pangoEngine); !ok {
+		t.Skip("Pango is not available")
+	}
 	if err := s.RegisterFont(goregular.TTF, family); err != nil {
 		t.Fatal(err)
 	}
