@@ -24,7 +24,7 @@ var typedMethods = map[string]map[string]bool{
 	"Handle":           set("Split", "SplitPercent", "SplitVertical", "SplitVerticalPercent"),
 	"InputMethod":      set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
 	"Keyboard":         set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
-	"Label":            set("MultiSelect", "ShortcutRecorder", "TokenField"),
+	"Label":            set("MultiSelect", "ShortcutRecorder", "Split", "SplitPercent", "SplitVertical", "SplitVerticalPercent", "TokenField"),
 	"Length":           set("OneTimeCodeInput"),
 	"Limits":           set("Split", "SplitPercent", "SplitVertical", "SplitVerticalPercent"),
 	"LimitsFunc":       set("Split", "SplitPercent", "SplitVertical", "SplitVerticalPercent"),
