@@ -244,7 +244,7 @@ names what to install.
 into every container. The
 frames reach it through a pipe; MyGo still draws them. H.264 is libx264's
 CRF 18 unless `Bitrate` is set.
-On Windows with an NVIDIA GPU, H.264 and HEVC into MP4 or QuickTime are
+On 64-bit x86 Windows with an NVIDIA GPU, H.264 and HEVC into MP4 or QuickTime are
 encoded by the GPU itself (NVENC, its P4 preset, BT.709), from the
 textures the frames are drawn into with no copy back to memory, and ffmpeg
 only muxes what it encoded with the sound; elsewhere, and for what NVENC
