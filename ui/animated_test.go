@@ -436,6 +436,70 @@ func TestLoopWithoutAnimations(t *testing.T) {
 	}
 }
 
+// What repeats for ever rests while the page it was made in is hidden, as
+// a Router keeps the pages left: the window asks for no more frames. It
+// goes on once the page shows, at where the time puts it. What ends plays
+// to its end, hidden or not.
+func TestRepeatsRestWhileHidden(t *testing.T) {
+	r := NewRouter("/turning")
+	var x, once *Animated
+	var tl *Timeline
+	tt := NewTester(func() {
+		r.View(func(p *Route) {
+			if !p.Match("/turning") {
+				Text("Still")
+				return
+			}
+			Box().Children(func() {
+				x = Loop(400*time.Millisecond, Linear)
+				tl = NewTimeline(TimelineOptions{Repeat: RepeatForever})
+				tl.Tween(Tween{To: 1, Duration: 400 * time.Millisecond, Ease: Linear})
+				once = NewAnimated(0, Animation{Duration: 2 * time.Second, Ease: Linear})
+			})
+		})
+	}, 100, 100)
+	advance(tt, 84*time.Millisecond) // 100 ms in
+	closeFloat(t, x.Peek(), 0.25)
+	from, at := tt.Now(), tl.Time()
+	once.Set(1)
+	r.Push("/still")
+	tt.Advance(time.Second)
+	if !tt.Animating() || once.Settled() {
+		t.Fatal("an animation that ends did not go on in a hidden page")
+	}
+	tt.Advance(2 * time.Second)
+	if !once.Settled() {
+		t.Fatal("an animation that ends did not get there in a hidden page")
+	}
+	resting(t, tt)
+	r.Back()
+	tt.Advance(time.Second)
+	if !tt.Animating() || !tt.FrameRequested() {
+		t.Fatal("what repeats rests in the page shown again")
+	}
+	since := tt.Now().Sub(from)
+	turns := func(d time.Duration) float32 {
+		return float32((d % (400 * time.Millisecond)).Seconds() / 0.4)
+	}
+	closeFloat(t, x.Peek(), turns(100*time.Millisecond+since))
+	closeFloat(t, float32(tl.Time().Seconds()/0.4), turns(at+since))
+
+	// What Reduce Motion held plays again as it ends: in a hidden page it
+	// rests still.
+	tt.SetReduceMotion(true)
+	tt.Advance(100 * time.Millisecond)
+	r.Push("/still")
+	tt.Advance(time.Second)
+	tt.SetReduceMotion(false)
+	tt.Advance(time.Second)
+	resting(t, tt)
+	r.Back()
+	tt.Advance(100 * time.Millisecond)
+	if !tt.Animating() || x.Settled() || tl.Settled() {
+		t.Fatal("what Reduce Motion held does not play in the page shown again")
+	}
+}
+
 // An animated value goes with its component: a branch shown no more
 // stops its frames.
 func TestAnimatedGoesWithItsComponent(t *testing.T) {

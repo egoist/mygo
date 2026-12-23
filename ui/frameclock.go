@@ -35,6 +35,12 @@ type FrameLoop struct {
 	fn      func(Frame) bool
 	running bool
 	gone    bool
+	// in is the element the loop was made in, 0 outside a view, and
+	// repeats says that what it moves repeats for ever: it rests while in
+	// is hidden (resting).
+	in      nodeID
+	gen     uint32
+	repeats bool
 	// last is when the loop last ran, or started.
 	last time.Time
 	// held runs once the desktop asks for less motion no more, for what
@@ -76,6 +82,33 @@ func OnFrame(fn func(f Frame) bool) *FrameLoop {
 // it starts.
 func newFrameLoop(e *engine, fn func(Frame) bool) *FrameLoop {
 	return &FrameLoop{e: e, fn: fn}
+}
+
+// newRepeatLoop is newFrameLoop for what may repeat for ever (repeats),
+// made in c.
+func newRepeatLoop(c *Context, fn func(Frame) bool) *FrameLoop {
+	l := newFrameLoop(c.e, fn)
+	if c.parent != 0 {
+		l.in, l.gen = c.parent, c.e.n(c.parent).gen
+	}
+	return l
+}
+
+// resting reports whether the loop waits for the element it was made in
+// to show, as in a page a Router keeps hidden: what repeats for ever
+// would ask for frames that show nothing for as long. What ends goes on,
+// as the app may wait for its end. Showing the element makes a frame,
+// from which the loop goes on, its Delta counting the time it rested.
+func (l *FrameLoop) resting() bool {
+	if !l.repeats || !l.e.alive(l.in, l.gen) {
+		return false
+	}
+	for id := l.in; id != 0; id = l.e.n(id).parent {
+		if l.e.n(id).flags&flagHidden != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // Start runs the loop again from the next frame, unless it runs, the
@@ -171,7 +204,9 @@ type frameLoops struct {
 	held []*FrameLoop
 }
 
-func (ls *frameLoops) running() bool { return len(ls.list) > 0 }
+func (ls *frameLoops) running() bool {
+	return slices.ContainsFunc(ls.list, func(l *FrameLoop) bool { return !l.resting() })
+}
 
 func (ls *frameLoops) dispose() {
 	for len(ls.list) > 0 {
@@ -207,7 +242,7 @@ func (ls *frameLoops) run(now time.Time) {
 	ls.scratch = append(ls.scratch[:0], ls.list...)
 	ls.e.handle(func() {
 		for _, l := range ls.scratch {
-			if !l.running {
+			if !l.running || l.resting() {
 				continue
 			}
 			d := max(now.Sub(l.last), 0)

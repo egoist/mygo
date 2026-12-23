@@ -96,7 +96,8 @@ func NewTimeline(o TimelineOptions) *Timeline {
 		panic("ui.NewTimeline called outside a window: make timelines while a view is made or while the window's handlers and effects run")
 	}
 	t := &Timeline{e: c.e, o: o, paused: o.Paused, head: NewSignal(time.Duration(0)).OwnedWrite(), done: NewSignal(false).OwnedWrite()}
-	t.loop = newFrameLoop(c.e, t.step)
+	t.loop = newRepeatLoop(c, t.step)
+	t.loop.repeats = o.Repeat == RepeatForever
 	reactive.OnCleanup(t.loop.dispose)
 	t.cue()
 	return t

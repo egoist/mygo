@@ -72,7 +72,7 @@ func NewAnimated(v float32, a Animation) *Animated {
 	}
 	x := &Animated{e: c.e, a: a, cur: a, val: NewSignal(v).OwnedWrite(), rest: NewSignal(true).OwnedWrite()}
 	x.tr.jump([]float64{float64(v)}, c.e.time())
-	x.loop = newFrameLoop(c.e, x.step)
+	x.loop = newRepeatLoop(c, x.step)
 	reactive.OnCleanup(x.loop.dispose)
 	return x
 }
@@ -318,6 +318,7 @@ func (x *Animated) settle(v float32, now time.Time) {
 // moving starts or stops the value's frames.
 func (x *Animated) moving(on bool) {
 	x.rest.Set(!on)
+	x.loop.repeats = x.seq != nil && x.seq.options.Repeat == RepeatForever
 	if on {
 		x.loop.Start()
 	} else {
@@ -401,7 +402,10 @@ type Keyframe struct {
 }
 
 // RepeatForever repeats a sequence of Keyframes, or a Timeline, for as
-// long as it lasts (KeyframeOptions.Repeat, TimelineOptions.Repeat).
+// long as it lasts (KeyframeOptions.Repeat, TimelineOptions.Repeat). While
+// the element it was made in is hidden, as a page a Router keeps, it holds
+// still, asking for no frames, and goes on from where the time puts it as
+// the element shows again.
 const RepeatForever = -1
 
 // KeyframeOptions say how a sequence of keyframes plays.

@@ -253,7 +253,7 @@ pulse := ui.Keyframes([]ui.Keyframe{
 })
 ```
 
-`ui.Loop(period, ease)` 在其组件存续期间反复从 0 走到 1。旋转指示器用 `spin := ui.Loop(time.Second, ui.Linear)`，转动 `360 * spin.Get()` 度。`c.DisableAnimations()` 不会让循环或任何永远重复的序列停下：它们没有可以立即到达的目标。
+`ui.Loop(period, ease)` 在其组件存续期间反复从 0 走到 1。旋转指示器用 `spin := ui.Loop(time.Second, ui.Linear)`，转动 `360 * spin.Get()` 度。`c.DisableAnimations()` 不会让循环或任何永远重复的序列停下：它们没有可以立即到达的目标。永远重复的动画（循环、关键帧或时间线）在创建它的元素隐藏时会停住，例如在路由器保留的页面里，窗口也不会为它请求新的帧；元素再次显示时，它从时间推算出的位置继续。
 
 ### 时间线
 

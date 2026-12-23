@@ -416,7 +416,10 @@ pulse := ui.Keyframes([]ui.Keyframe{
 its component lasts. A spinner turns by `360 * spin.Get()` degrees with
 `spin := ui.Loop(time.Second, ui.Linear)`. `c.DisableAnimations()` does
 not stop a loop, nor any sequence repeating for ever: it has no target to
-go to at once.
+go to at once. What repeats for ever, a loop, keyframes or a timeline,
+holds still while the element it was made in is hidden, as in a page a
+router keeps, and the window asks for no frames for it. It goes on from
+where the time puts it as the element shows again.
 
 ### Timelines
 
