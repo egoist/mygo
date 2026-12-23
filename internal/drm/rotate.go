@@ -3,6 +3,7 @@
 package drm
 
 import (
+	"encoding/binary"
 	"image"
 	"math"
 	"unsafe"
@@ -118,7 +119,7 @@ func blit(dst []byte, dstStride int, src []byte, srcStride int, g geometry, r im
 			copy(row, src[py*srcStride+4*p.Min.X:])
 		}
 	case 180:
-		blit180(pixelSlice(dst), dstStride/4, pixelSlice(src), srcStride/4, g, p)
+		blit180(dst, dstStride, src, srcStride, g, p)
 	case 90:
 		blit90(pixelSlice(dst), dstStride/4, pixelSlice(src), srcStride/4, g, p)
 	case 270:
@@ -126,26 +127,45 @@ func blit(dst []byte, dstStride int, src []byte, srcStride int, g geometry, r im
 	}
 }
 
-func blit180(dst []uint32, dstStep int, src []uint32, srcStep int, g geometry, p image.Rectangle) {
+// blit180 reverses rows two pixels at a time using 64-bit loads/stores and
+// 32-bit word rotations while writing sequentially to dst.
+func blit180(dst []byte, dstStride int, src []byte, srcStride int, g geometry, p image.Rectangle) {
 	w := p.Dx()
 	sx0 := g.panelW - p.Max.X
 	for py := p.Min.Y; py < p.Max.Y; py++ {
 		sy := g.panelH - 1 - py
-		drow := dst[py*dstStep+p.Min.X : py*dstStep+p.Max.X]
-		srow := src[sy*srcStep+sx0 : sy*srcStep+sx0+w]
-		_ = drow[w-1]
-		for i := range w {
-			drow[i] = srow[w-1-i]
+		drow := dst[py*dstStride+4*p.Min.X : py*dstStride+4*p.Max.X]
+		srow := src[sy*srcStride+4*sx0 : sy*srcStride+4*(sx0+w)]
+		di, si := 0, len(srow)
+		for ; si >= 32; di, si = di+32, si-32 {
+			s := srow[si-32 : si]
+			d := drow[di : di+32]
+			v3 := binary.NativeEndian.Uint64(s[24:32])
+			v2 := binary.NativeEndian.Uint64(s[16:24])
+			v1 := binary.NativeEndian.Uint64(s[8:16])
+			v0 := binary.NativeEndian.Uint64(s[0:8])
+			binary.NativeEndian.PutUint64(d[0:8], v3>>32|v3<<32)
+			binary.NativeEndian.PutUint64(d[8:16], v2>>32|v2<<32)
+			binary.NativeEndian.PutUint64(d[16:24], v1>>32|v1<<32)
+			binary.NativeEndian.PutUint64(d[24:32], v0>>32|v0<<32)
+		}
+		for ; si >= 8; di, si = di+8, si-8 {
+			v := binary.NativeEndian.Uint64(srow[si-8 : si])
+			binary.NativeEndian.PutUint64(drow[di:di+8], v>>32|v<<32)
+		}
+		if si == 4 {
+			copy(drow[di:di+4], srow[0:4])
 		}
 	}
 }
 
-// blit90 processes 8 destination rows per pass so each strided source row
-// yields 8 contiguous pixels from the same cache line while keeping writes to
-// the write-combined destination buffer strictly sequential.
+// blit90 walks 8 destination rows in lockstep so each source load consumes
+// 32 contiguous bytes while keeping writes to the write-combined destination
+// buffer strictly sequential.
 func blit90(dst []uint32, dstStep int, src []uint32, srcStep int, g geometry, p image.Rectangle) {
 	w := p.Dx()
 	py := p.Min.Y
+	base := unsafe.Pointer(unsafe.SliceData(src))
 	for ; py+8 <= p.Max.Y; py += 8 {
 		d0 := dst[(py+0)*dstStep+p.Min.X : (py+0)*dstStep+p.Max.X]
 		d1 := dst[(py+1)*dstStep+p.Min.X : (py+1)*dstStep+p.Max.X]
@@ -159,17 +179,24 @@ func blit90(dst []uint32, dstStep int, src []uint32, srcStep int, g geometry, p 
 		at := (g.panelW-1-p.Min.X)*srcStep + py
 		_ = src[at+7]
 		_ = src[at-(w-1)*srcStep]
-		for i := range w {
-			s := (*[8]uint32)(unsafe.Pointer(&src[at]))
-			d0[i] = s[0]
-			d1[i] = s[1]
-			d2[i] = s[2]
-			d3[i] = s[3]
-			d4[i] = s[4]
-			d5[i] = s[5]
-			d6[i] = s[6]
-			d7[i] = s[7]
-			at -= srcStep
+		i := 0
+		for ; i+1 < w; i += 2 {
+			a := (*[8]uint32)(unsafe.Add(base, uintptr(at)*4))
+			b := (*[8]uint32)(unsafe.Add(base, uintptr(at-srcStep)*4))
+			d0[i], d0[i+1] = a[0], b[0]
+			d1[i], d1[i+1] = a[1], b[1]
+			d2[i], d2[i+1] = a[2], b[2]
+			d3[i], d3[i+1] = a[3], b[3]
+			d4[i], d4[i+1] = a[4], b[4]
+			d5[i], d5[i+1] = a[5], b[5]
+			d6[i], d6[i+1] = a[6], b[6]
+			d7[i], d7[i+1] = a[7], b[7]
+			at -= 2 * srcStep
+		}
+		if i < w {
+			a := (*[8]uint32)(unsafe.Add(base, uintptr(at)*4))
+			d0[i], d1[i], d2[i], d3[i] = a[0], a[1], a[2], a[3]
+			d4[i], d5[i], d6[i], d7[i] = a[4], a[5], a[6], a[7]
 		}
 	}
 	for ; py < p.Max.Y; py++ {
@@ -185,6 +212,7 @@ func blit90(dst []uint32, dstStep int, src []uint32, srcStep int, g geometry, p 
 func blit270(dst []uint32, dstStep int, src []uint32, srcStep int, g geometry, p image.Rectangle) {
 	w := p.Dx()
 	py := p.Min.Y
+	base := unsafe.Pointer(unsafe.SliceData(src))
 	for ; py+8 <= p.Max.Y; py += 8 {
 		d0 := dst[(py+0)*dstStep+p.Min.X : (py+0)*dstStep+p.Max.X]
 		d1 := dst[(py+1)*dstStep+p.Min.X : (py+1)*dstStep+p.Max.X]
@@ -199,17 +227,24 @@ func blit270(dst []uint32, dstStep int, src []uint32, srcStep int, g geometry, p
 		at := p.Min.X*srcStep + sx
 		_ = src[at]
 		_ = src[at+(w-1)*srcStep+7]
-		for i := range w {
-			s := (*[8]uint32)(unsafe.Pointer(&src[at]))
-			d0[i] = s[7]
-			d1[i] = s[6]
-			d2[i] = s[5]
-			d3[i] = s[4]
-			d4[i] = s[3]
-			d5[i] = s[2]
-			d6[i] = s[1]
-			d7[i] = s[0]
-			at += srcStep
+		i := 0
+		for ; i+1 < w; i += 2 {
+			a := (*[8]uint32)(unsafe.Add(base, uintptr(at)*4))
+			b := (*[8]uint32)(unsafe.Add(base, uintptr(at+srcStep)*4))
+			d0[i], d0[i+1] = a[7], b[7]
+			d1[i], d1[i+1] = a[6], b[6]
+			d2[i], d2[i+1] = a[5], b[5]
+			d3[i], d3[i+1] = a[4], b[4]
+			d4[i], d4[i+1] = a[3], b[3]
+			d5[i], d5[i+1] = a[2], b[2]
+			d6[i], d6[i+1] = a[1], b[1]
+			d7[i], d7[i+1] = a[0], b[0]
+			at += 2 * srcStep
+		}
+		if i < w {
+			a := (*[8]uint32)(unsafe.Add(base, uintptr(at)*4))
+			d0[i], d1[i], d2[i], d3[i] = a[7], a[6], a[5], a[4]
+			d4[i], d5[i], d6[i], d7[i] = a[3], a[2], a[1], a[0]
 		}
 	}
 	for ; py < p.Max.Y; py++ {
