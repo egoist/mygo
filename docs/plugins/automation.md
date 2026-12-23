@@ -496,8 +496,10 @@ Whoever opens the socket drives the app as its user would, and runs
 scripts in its pages: keep the plugin out of the builds you ship.
 `mygo-automation` is a client of the socket like any other: it adds no
 listener, and reaches only apps that listen. Importing the plugin enables
-automation in desktop builds with the inspector. Keep the import behind
-a build tag. Builds without the inspector leave it out whatever they import.
+automation in desktop builds with the inspector; release builds of
+`mygo build` (and `go build -tags mygo_noinspector`) leave it out
+whatever they import. Put the import behind a build tag if you ship
+builds that keep the inspector.
 
 Discovery records live in `mygo-automation` under
 `$XDG_RUNTIME_DIR` on Linux (the user cache if unset), `~/Library/Caches`

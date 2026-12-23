@@ -326,7 +326,7 @@ Do not probe first with --help or --version. Only if the command is missing, ins
 
 ## 安全
 
-任何打开套接字的人都能像应用的用户一样驱动应用，并在其页面中运行脚本：不要把插件放进对外发布的构建版本中。`mygo-automation` 与其他客户端一样只是套接字的客户端：它不添加监听器，只连接正在监听的应用。在带有检查器的桌面构建中，导入插件就会启用自动化。用构建标签限制导入范围。不含检查器的构建无论导入了什么都会把它排除。
+任何打开套接字的人都能像应用的用户一样驱动应用，并在其页面中运行脚本：不要把插件放进对外发布的构建版本中。`mygo-automation` 与其他客户端一样只是套接字的客户端：它不添加监听器，只连接正在监听的应用。在带有检查器的桌面构建中，导入插件就会启用自动化；`mygo build` 的发布版本构建（以及 `go build -tags mygo_noinspector`）无论导入了什么都会把它排除。如果你发布的构建保留了检查器，可以用构建标签限制导入范围。
 
 发现记录位于 `mygo-automation` 目录中，其上级目录在 Linux 上为 `$XDG_RUNTIME_DIR`（未设置时使用用户缓存目录），在 macOS 上为 `~/Library/Caches`，在 Windows 上为 `%LOCALAPPDATA%`。套接字通常与记录放在一起。如果 macOS 或 Linux 上的路径过长，只有套接字会改用 `/tmp/mygo-automation-<uid>`。在 Unix 上，所用目录必须属于当前用户，权限为 `0700`，记录文件的权限为 `0600`。在 Windows 上，如果目录向当前用户、LocalSystem 和 Administrators 以外的账户或组授予访问权限，发现功能会拒绝使用该目录。只有应用会创建目录。应用退出时会删除自己的记录。`list` 和 `open --pid` 都会向监听器核对 PID 和启动时间，并清理过期记录。
 
