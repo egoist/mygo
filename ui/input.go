@@ -1121,12 +1121,13 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 	if lf := e.liftFocus; lf.on {
 		e.liftFocus.on = false
 		if !canceled {
-			// After the click, unless it moved the focus itself.
-			defer func() {
-				if e.focused == lf.from && (lf.id == 0 || e.n(lf.id).flags&flagRemoved == 0) {
-					e.setFocus(lf.id, false)
-				}
-			}()
+			// Before the click, as a mouse's press does, for its OnClick
+			// to find what was composed in the text input's value. The
+			// keyboard hears of it only after this event, the click with
+			// it.
+			if e.focused == lf.from && (lf.id == 0 || e.n(lf.id).flags&flagRemoved == 0) {
+				e.setFocus(lf.id, false)
+			}
 		}
 	}
 	if p != e.pointer && (e.pressed != 0 || e.gesture != nil || e.barDrag.id != 0) {

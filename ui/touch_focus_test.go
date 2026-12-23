@@ -137,3 +137,38 @@ func TestMousePressMovesFocusAsItGoesDown(t *testing.T) {
 		t.Fatal("the mouse's press left the focus in the message")
 	}
 }
+
+// A finger tapping a button while an on-screen keyboard still composes a
+// word in a text input clicks it with the word in the input's value, and
+// after the input's OnFocus(false), as a mouse does.
+func TestTouchTapCommitsComposing(t *testing.T) {
+	for _, finger := range []bool{false, true} {
+		v := NewSignal("")
+		var sent, blurred string
+		tt := NewTester(func() {
+			TextInput(v).Label("Message").OnFocus(func(in bool) {
+				if !in {
+					blurred = v.Peek()
+				}
+			})
+			Button("Send").OnClick(func() { sent = v.Peek() + ", blurred with " + blurred })
+		}, 300, 200)
+		tt.Click("Message")
+		tt.Type("hello ")
+		tt.Compose("world", 5)
+		if finger {
+			send, _ := tt.Find("Send")
+			tt.FingerDown(send.Center())
+			if v.Peek() != "hello " || !tt.h.input.Active {
+				t.Errorf("the finger down: value %q, input active %v; want the word still composed", v.Peek(), tt.h.input.Active)
+			}
+			tt.FingerUp(send.Center())
+		} else {
+			tt.Click("Send")
+		}
+		if want := "hello world, blurred with hello world"; sent != want || v.Peek() != "hello world" {
+			t.Errorf("finger %v: sent %q, want %q; the field holds %q", finger, sent, want, v.Peek())
+		}
+		tt.Close()
+	}
+}
