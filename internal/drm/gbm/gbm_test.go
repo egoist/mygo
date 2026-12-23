@@ -13,7 +13,6 @@ import (
 	"unsafe"
 
 	"github.com/egoist/mygo/internal/drm"
-	"github.com/egoist/mygo/internal/gpu"
 	"github.com/egoist/mygo/internal/platform"
 )
 
@@ -102,7 +101,7 @@ func TestSoftwareRenderer(t *testing.T) {
 		"llvmpipe (LLVM 19.1, 256 bits)": true, "softpipe": true, "SWRast": true, "Software Rasterizer": true,
 		"Mali-G52 (Panfrost)": false, "V3D 4.2.14": false, "Mesa Intel(R) UHD Graphics": false,
 	} {
-		if gpu.SoftwareRenderer(name) != want {
+		if softwareRenderer(name) != want {
 			t.Errorf("softwareRenderer(%q) = %v", name, !want)
 		}
 	}

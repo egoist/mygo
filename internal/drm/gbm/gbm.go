@@ -11,10 +11,10 @@ import (
 	"image"
 	"log"
 	"os"
+	"strings"
 	"unsafe"
 
 	"github.com/egoist/mygo/internal/drm"
-	"github.com/egoist/mygo/internal/gpu"
 	"github.com/egoist/mygo/internal/platform"
 )
 
@@ -146,7 +146,7 @@ func open(lib *library, ioctl func(int, uintptr, unsafe.Pointer) error, fd, phys
 		return p, err
 	}
 	name := goString(lib.getString(glRenderer))
-	if gpu.SoftwareRenderer(name) && os.Getenv("MYGO_GPU_SW") != "1" {
+	if softwareRenderer(name) && os.Getenv("MYGO_GPU_SW") != "1" {
 		return p, fmt.Errorf("%w (%s)", errSoftware, name)
 	}
 	if rot != 0 {
@@ -155,6 +155,16 @@ func open(lib *library, ioctl func(int, uintptr, unsafe.Pointer) error, fd, phys
 		}
 	}
 	return p, nil
+}
+
+func softwareRenderer(name string) bool {
+	name = strings.ToLower(name)
+	for _, s := range []string{"llvmpipe", "softpipe", "swrast", "software rasterizer"} {
+		if strings.Contains(name, s) {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *presenter) eglError(what string) error {

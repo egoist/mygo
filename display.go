@@ -14,7 +14,7 @@ type LinuxBackend string
 const (
 	// LinuxAuto uses GTK when a display server is available and DRM/KMS otherwise.
 	LinuxAuto LinuxBackend = ""
-	// LinuxGTK forces the GTK 3 + WebKitGTK desktop backend.
+	// LinuxGTK forces the GTK 4 + WebKitGTK desktop backend.
 	LinuxGTK LinuxBackend = "gtk"
 	// LinuxDRM forces direct Linux DRM/KMS rendering without GTK.
 	LinuxDRM LinuxBackend = "drm"
