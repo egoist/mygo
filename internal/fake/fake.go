@@ -2087,6 +2087,20 @@ func (b *Backend) RightClickTray(i int) {
 	}
 }
 
+// OpenTrayMenu simulates the user opening the i-th tray icon's menu: its
+// MenuWillOpen, when it has one.
+func (b *Backend) OpenTrayMenu(i int) {
+	b.mu.Lock()
+	var h platform.TrayHandler
+	if i >= 0 && i < len(b.trayOrder) && b.trayOrder[i].menu != nil && !b.trayOrder[i].destroyed {
+		h = b.trayOrder[i].h
+	}
+	b.mu.Unlock()
+	if h != nil {
+		h.MenuWillOpen()
+	}
+}
+
 func (b *Backend) DragFilesOverTray(i int, over bool) {
 	b.mu.Lock()
 	var h platform.TrayHandler

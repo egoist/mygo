@@ -170,6 +170,7 @@ st.OnInput = func(ev editor.InputEvent) bool {
 - `LineBackgrounds` 和 `TextBackgrounds` 在文本和选区下方填充整行或字节区段；`st.Version()` 变化时重新计算它们。
 - `TabSize` 和 `Indent`（`IndentAuto`、`IndentSpaces`、`IndentTabs`、`IndentDetect`，以及独立的 `DetectIndent`）。
 - `Whitespace`（`WhitespaceSelection`、`WhitespaceNone`、`WhitespaceAll`、`WhitespaceTrailing`、`WhitespaceBoundary`）。
+- 不可见字符显示为主题 `Warning` 颜色的方框中的空格，与 VS Code 的 `editor.unicodeHighlight.invisibleCharacters` 相同：除制表符外的控制字符、零宽空格和双向文本控制符等格式字符、行和段落分隔符，以及 VS Code 列出的空白字符。这样从右到左覆盖符不会重排任何内容，代码按编译器读取的顺序显示，Trojan Source（CVE-2021-42574）正是借此向审阅者隐藏代码。U+0020 以外的空格（不换行空格、U+2000 到 U+200A、U+202F、U+205F）会在原位置画出轮廓；表意空格 U+3000 不会。参与字形塑造的字符照常显示：印度系文字连写和连接文字中的连接符与不连接符（RFC 5892 的 CONTEXTJ）、emoji ZWJ 序列、所修饰字符之后的变体选择符、旗帜的标签，以及文本开头的字节顺序标记。差异视图在两侧都画出方框，统一视图的删除行中也是如此。`NoInvisibleCharacters`（`State` 和 `DiffState` 的字段）把它们都交给字体显示。
 - `WrapGuides`（例如 `[]int{80, 100}`）和 `NoIndentGuides`。
 - `ReadOnly`、`Placeholder`、`Label`、`NoAutoClose`、`NoFolding`、`NoActiveLine`、`NoScrollPastEnd`、`ScrollMargin`（为零时取 3；负数表示去掉边距）。
 - `NoExtendCommentsAtEnd`：在行注释末尾按 Enter 会离开注释，新行保留缩进，不带注释符；在注释其余文字之前按 Enter，其余文字仍保留注释。

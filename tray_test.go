@@ -357,3 +357,48 @@ func TestTrayRemovableAndVisibility(t *testing.T) {
 		t.Fatal("Visible() = true after Destroy, want false")
 	}
 }
+
+// TestTrayOnMenuWillOpen checks that a menu made as it opens is the one
+// the icon shows, its items carry their IDs for the backends to match the
+// items of the last menu, and its clicks reach the items made then.
+func TestTrayOnMenuWillOpen(t *testing.T) {
+	tray, err := NewTray(TrayOptions{Menu: NewMenu([]*MenuItem{{ID: "before", Label: "Before"}})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tray.Destroy()
+	i := len(fb.TrayStates()) - 1
+
+	opens := 0
+	clicked := false
+	var made *MenuItem
+	off := tray.OnMenuWillOpen(func() {
+		opens++
+		made = &MenuItem{ID: "latency", Label: "18 ms", Click: func(*MenuItem, *Window) { clicked = true }}
+		tray.SetMenu(NewMenu([]*MenuItem{made}))
+	})
+	onMain(func() { fb.OpenTrayMenu(i) })
+	if opens != 1 {
+		t.Fatalf("OnMenuWillOpen ran %d times as the menu opened", opens)
+	}
+	got := fb.TrayStates()[i].Menu
+	if got == nil || len(got.Items) != 1 || got.Items[0].Label != "18 ms" || got.Items[0].Key != "latency" {
+		t.Fatalf("the icon shows %+v, want the menu made as it opened", got)
+	}
+	onMain(func() { fb.ClickMenuItem(got.Items[0].ID) })
+	if !clicked {
+		t.Error("a click on an item made as the menu opened did not reach it")
+	}
+
+	off()
+	onMain(func() { fb.OpenTrayMenu(i) })
+	if opens != 1 {
+		t.Errorf("after off OnMenuWillOpen ran %d times", opens)
+	}
+	tray.OnMenuWillOpen(func() { opens++ })
+	tray.SetMenu(nil)
+	onMain(func() { fb.OpenTrayMenu(i) })
+	if opens != 1 {
+		t.Errorf("an icon with no menu was told its menu opens")
+	}
+}

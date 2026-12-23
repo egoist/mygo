@@ -1088,6 +1088,7 @@ type Tray struct {
 	removeFromAutomation func()
 	onClick              listeners[func()]
 	onRight              listeners[func()]
+	onMenuOpen           listeners[func()]
 	onAppearance         listeners[func()]
 	onFileDrag           listeners[func(bool)]
 	onFileDrop           listeners[func([]string)]
@@ -1098,6 +1099,7 @@ type trayHandler struct{ t *Tray }
 
 func (h trayHandler) Clicked()                    { fire(&h.t.onClick) }
 func (h trayHandler) RightClicked()               { fire(&h.t.onRight) }
+func (h trayHandler) MenuWillOpen()               { fire(&h.t.onMenuOpen) }
 func (h trayHandler) AppearanceChanged()          { fire(&h.t.onAppearance) }
 func (h trayHandler) FileDragOver(over bool)      { fire1(&h.t.onFileDrag, over) }
 func (h trayHandler) FilesDropped(paths []string) { fire1(&h.t.onFileDrop, paths) }
@@ -1371,6 +1373,17 @@ func (t *Tray) activatable() {
 // OnRightClick is called when the icon is right-clicked, or Control-clicked
 // on macOS.
 func (t *Tray) OnRightClick(fn func()) (off func()) { return t.onRight.add(fn, false) }
+
+// OnMenuWillOpen is called on the main thread as the icon's menu opens,
+// for a menu that shows live state, as latencies or a sorted list, built
+// as it opens rather than pushed with SetMenu while it is closed: a SetMenu
+// or an item's Set method in fn changes the menu that opens. On macOS and
+// Windows the menu waits for fn; on Linux the panel asks as it opens the
+// menu (dbusmenu's AboutToShow) and shows the changes as they come. Give
+// the items of a menu made again the same MenuItem.ID: on Linux they keep
+// their places, so a menu that is open stays open. It is not called for an
+// icon with no menu (SetMenu(nil)).
+func (t *Tray) OnMenuWillOpen(fn func()) (off func()) { return t.onMenuOpen.add(fn, false) }
 
 // Dark reports whether the bar the icon shows on is dark: the macOS menu
 // bar, as AppKit tints its items (by the system's appearance, or the

@@ -1154,9 +1154,9 @@ func (e *engine) restyle(id nodeID) {
 		// Invisible, it takes the focus no more, as Hidden.
 		e.setFocus(0, false)
 	}
-	if a.Cursor != b.Cursor && n.state&stateHover != 0 {
+	if a.Cursor != b.Cursor && (n.state&stateHover != 0 || e.within(e.hovered, id)) {
 		// The pointer shows the cursor it set, or no more: as a drag
-		// grabs, under the pointer that does not move.
+		// grabs, or a control disables, under the pointer that does not move.
 		e.updateCursor()
 	}
 	d := e.styles.diff(was, r)

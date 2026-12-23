@@ -289,6 +289,21 @@ st.OnInput = func(ev editor.InputEvent) bool {
   `IndentDetect`, plus standalone `DetectIndent`).
 - `Whitespace` (`WhitespaceSelection`, `WhitespaceNone`, `WhitespaceAll`,
   `WhitespaceTrailing`, `WhitespaceBoundary`).
+- Invisible characters show as a space in a box of the theme's `Warning`
+  color, as VS Code's `editor.unicodeHighlight.invisibleCharacters` does:
+  controls but tab, format characters such as zero-width spaces and the
+  controls of bidirectional text, line and paragraph separators, and the
+  blanks VS Code lists. A right-to-left override then reorders nothing,
+  so code reads in the order a compiler reads it, which Trojan Source
+  (CVE-2021-42574) hides code from reviewers with. Spaces other than
+  U+0020 (the no-break space, U+2000 to U+200A, U+202F, U+205F) are
+  outlined where they are; the ideographic space U+3000 is not. What shapes
+  text shows as it is: joiners and non-joiners in Indic conjuncts and
+  joining scripts (RFC 5892's CONTEXTJ), emoji ZWJ sequences, variation
+  selectors after what they vary, a flag's tags, and a byte order mark
+  opening the text. Diffs box them on both sides, unified diffs in deleted
+  lines too. `NoInvisibleCharacters` (of `State` and `DiffState`) leaves
+  them all to the font.
 - `WrapGuides` (e.g. `[]int{80, 100}`) and `NoIndentGuides`.
 - `NoStickyScroll`: by default the header lines of the scopes around the
   view's top, five at most, stay there as it scrolls, as VS Code's sticky

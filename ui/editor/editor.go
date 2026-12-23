@@ -37,6 +37,7 @@ type options struct {
 	textAlign           style.Alignment
 	lineNumbers         LineNumbers
 	whitespace          Whitespace
+	noInvisibles        bool
 	wrapGuides          []int
 	indentGuides        bool
 	stickyScroll        bool
@@ -504,6 +505,7 @@ func (ed *editor) init(buf *Buffer, o options, t *ui.Theme) {
 	ed.view.readOnly = o.readOnly
 	ed.view.bracketColors = o.bracketColors
 	ed.view.semantic.set(o.semantic)
+	ed.view.setInvisibles(!o.noInvisibles)
 	if ed.view.buf != nil && ed.view.buf != buf {
 		ed.resetForBuffer()
 	}

@@ -51,7 +51,8 @@ type Theme struct {
 	ActiveIndentGuide style.Color
 	WrapGuide         style.Color
 	Whitespace        style.Color
-	// Error, Warning, Info and Hint color diagnostics of each severity.
+	// Error, Warning, Info and Hint color diagnostics of each severity;
+	// Warning boxes invisible characters too (State.NoInvisibleCharacters).
 	Error, Warning, Info, Hint style.Color
 	// Added, Deleted and Modified are the colors of changes, which tint
 	// the lines of diffs, their gutters and the words changed in them.

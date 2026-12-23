@@ -130,8 +130,9 @@ The terminal does what terminal apps do:
   program reads is what the clipboard held then, not when it asked.
 - **Scrolling**: the wheel and the touchpad scroll the scrollback, as do
   Shift+Page Up and Shift+Page Down. Full-screen programs get the wheel as
-  arrow keys, or as mouse reports when they take the mouse. Typing scrolls
-  back to the bottom.
+  arrow keys, or as mouse reports when they take the mouse. On a
+  touchscreen a finger going up or down scrolls as a touchpad, and one
+  going across selects. Typing scrolls back to the bottom.
 - **Zooming**: the wheel with Control held (Command on macOS), and
   Control (Command) with =, - and 0 make the text larger, smaller, and its
   size again, a DIP a step, as in Ghostty; `OnZoom` takes zooms instead.

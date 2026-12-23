@@ -605,6 +605,11 @@ func (ed *editor) followOptions() {
 	}
 	ed.view.semantic.set(ed.o.semantic)
 	ed.view.bracketColors = ed.o.bracketColors
+	if ed.view.invisibles == ed.o.noInvisibles {
+		// The boxes take room: the lines are laid out anew, and paint again.
+		ed.view.setInvisibles(!ed.o.noInvisibles)
+		ed.lookGen++
+	}
 	if ed.c == nil {
 		return
 	}

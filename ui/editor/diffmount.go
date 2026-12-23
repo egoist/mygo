@@ -254,6 +254,7 @@ func (d *DiffState) placing(ed *editor, w, h float32) {
 		d.oldView.setStyle(ed.view.font, ed.o.lineHeight, scale, ed.tabSize())
 		d.oldView.setWrapIndent(ed.view.wrapIndentMode)
 		d.oldView.setWrap(ed.view.wrap, ed.view.wrapWidth)
+		d.oldView.setInvisibles(!d.NoInvisibleCharacters)
 		d.prepare()
 		ed.layout(w, h, scale)
 		if k := d.takeKept(); k != nil && ed.reveal == revealNone {
