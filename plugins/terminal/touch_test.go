@@ -23,6 +23,9 @@ func swipe(tt *tester, x, y, dx, dy float32) {
 // keeps the selection, which one going across makes.
 func TestFingerScrolls(t *testing.T) {
 	term, tt, at, ch := scrolled(t)
+	if !tt.SurfaceScrollsAt(pt(100, 100), -20) || !tt.SurfaceScrollsAt(pt(100, 100), 20) {
+		t.Error("a native sheet around a wide terminal takes vertical drags")
+	}
 	bottom, _ := at()
 	selection := func() string {
 		term.mu.Lock()

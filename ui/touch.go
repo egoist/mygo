@@ -799,7 +799,7 @@ func (f *fingers) scrollsItself(id nodeID) bool {
 func (f *fingers) overScroller(x, y float32) bool {
 	e := f.e
 	for id := e.pressHit(Point{x, y}); id != 0; id = e.n(id).parent {
-		if f.scrollsItself(id) {
+		if f.scrollsItself(id) && e.n(id).flags&flagDisabled == 0 {
 			return true
 		}
 		if f.follows(id) && e.n(id).flags&flagDisabled == 0 {
@@ -1035,10 +1035,12 @@ func (f *fingers) takesVerticalDrag(x, y, dy float32) bool {
 	e := f.e
 	// A disabled control takes no drag; the container around it may.
 	for id := e.aroundDisabled(e.deepHit(Point{x, y})); id != 0; id = e.n(id).parent {
+		if f.scrollsItself(id) {
+			return true
+		}
 		n := e.n(id)
-		itself := f.scrollsItself(id)
-		if xe := e.ext[id]; itself || f.follows(id) {
-			if !itself && xe.touch != nil && xe.touch.drags != 0 {
+		if xe := e.ext[id]; f.follows(id) {
+			if xe.touch != nil && xe.touch.drags != 0 {
 				if xe.touch.drags&panY != 0 {
 					return true
 				}

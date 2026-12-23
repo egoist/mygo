@@ -31,6 +31,12 @@ func TestFingerScrollsEditor(t *testing.T) {
 	if !tt.SurfaceScrollsAt(ui.Point{X: 150, Y: 300}, -20) {
 		t.Error("a native sheet around it takes a finger going up")
 	}
+	stWide := &State{Buffer: st.Buffer}
+	ttWide := newTester(func() { View(stWide).Style(fillStyle) }, 400, 200)
+	ttWide.Frame()
+	if !ttWide.SurfaceScrollsAt(ui.Point{X: 200, Y: 100}, -20) || !ttWide.SurfaceScrollsAt(ui.Point{X: 200, Y: 100}, 20) {
+		t.Error("a native sheet around a wide editor takes vertical drags")
+	}
 	swipe(tt, ui.Point{X: 150, Y: 300}, 0, -200)
 	if y := st.ScrollY(); y < 150 || y > 200 {
 		t.Errorf("a finger going up 200 scrolled down %v", y)
