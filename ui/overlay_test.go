@@ -259,6 +259,36 @@ func TestDialog(t *testing.T) {
 	}
 }
 
+// A Dialog's panel is at most 560 DIPs wide, but for a width the app
+// gives it, and a maximum the app gives it holds over that width.
+func TestDialogPanelTakesTheAppsWidth(t *testing.T) {
+	long := "A long line of text that would take the whole window, were the panel not bounded by its maximum width."
+	for _, c := range []struct {
+		name  string
+		attrs []style.Attr
+		want  float32
+	}{
+		{"default", nil, 560},
+		{"wider", []style.Attr{style.Width(960), style.Height(600)}, 960},
+		{"narrower", []style.Attr{style.Width(400)}, 400},
+		{"auto", []style.Attr{style.Width(style.Auto)}, 560},
+		{"app's maximum", []style.Attr{style.Width(960), style.MaxWidth(700)}, 700},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			open := NewSignal(true)
+			tt := NewTester(func() {
+				Dialog(open, func(panel Element) {
+					panel.Label("panel").Style(c.attrs...)
+					Text(long)
+				})
+			}, 1120, 760)
+			if w := box(t, tt, "panel").W; w != c.want {
+				t.Errorf("the panel is %v wide, want %v", w, c.want)
+			}
+		})
+	}
+}
+
 func TestAlertDialog(t *testing.T) {
 	open := NewSignal(true)
 	var got []string

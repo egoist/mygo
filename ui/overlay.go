@@ -160,7 +160,9 @@ func dialogStyle() style.Attr {
 }
 
 // Dialog shows a panel over the dimmed window while open is true: fn gets
-// the panel, to style, and makes its content. A press outside the panel
+// the panel, to style, and makes its content. The panel is 280 to 560
+// DIPs wide, but for a Width the app gives it, which it takes, wider
+// included; a MaxWidth the app gives it bounds that. A press outside the panel
 // or Escape sets open to false; an app that must keep it open, as while
 // work it shows goes on, sets open back to true as it sees it go false,
 // and the dialog stays as it was, its content and the focus kept:

@@ -28,6 +28,17 @@ ui.Dialog(renaming, func(panel ui.Element) {
 })
 ```
 
+The panel is between 280 and 560 DIPs wide, its content wrapping within
+that. A width you give it is the width it takes, wider than 560 included;
+give it a maximum too to bound that width:
+
+```go
+ui.Dialog(settings, func(panel ui.Element) {
+	panel.Style(s.Width(960), s.Height(640))
+	// ...
+})
+```
+
 ## A dialog for a value
 
 `ui.DialogFor` shows a dialog for each value a signal holds other than its
