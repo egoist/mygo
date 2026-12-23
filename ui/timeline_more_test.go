@@ -348,9 +348,13 @@ func TestTimelineRepeatingForeverPlaysAgainAfterLessMotion(t *testing.T) {
 	resting(t, tt)
 	tt.SetReduceMotion(false)
 	advance(tt, 100*time.Millisecond)
-	if v := loop.Peek(); v <= 0 || v >= 100 || !tt.Animating() || tl.done.Peek() {
-		t.Fatalf("with motion again, the timeline repeating for ever is at %v, animating %v", v, tt.Animating())
+	if !tt.Animating() || tl.done.Peek() {
+		t.Fatalf("with motion again, the timeline repeating for ever is at %v, animating %v", loop.Peek(), tt.Animating())
 	}
+	// Less motion held its playhead at 132 ms (its first frame and the
+	// frame that held it ran too), and 100 ms went by since: at 232 ms it
+	// is at 58, where from its start again it would be at 25.
+	closeFloat(t, loop.Peek(), 58)
 	closeFloat(t, once.Peek(), 100)
 }
 
@@ -395,6 +399,9 @@ func TestHeldTimelineRepeatingForeverPausedOrReversed(t *testing.T) {
 				t.Fatal("less motion did not hold the timeline")
 			}
 			tt.Close()
+			if !held.loop.gone {
+				t.Fatal("the window closed and left the held timeline's loop")
+			}
 		})
 	}
 }

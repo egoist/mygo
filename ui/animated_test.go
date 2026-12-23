@@ -316,6 +316,9 @@ func TestHeldLoopsThatWentOrStopped(t *testing.T) {
 	tt.Frame()
 	closeFloat(t, held.Peek(), 1)
 	tt.Close()
+	if !held.loop.gone {
+		t.Fatal("the window closed and left the held loop")
+	}
 }
 
 // What says it moves nothing still animates with less motion: a fade, a
