@@ -54,9 +54,14 @@ type surfaceEvents struct {
 	platform.WindowHandler
 	mu     sync.Mutex
 	events []platform.SurfaceEvent
+	// hears, when set, runs as each event comes.
+	hears func(platform.SurfaceEvent)
 }
 
 func (w *surfaceEvents) SurfaceEvent(ev platform.SurfaceEvent) bool {
+	if w.hears != nil {
+		w.hears(ev)
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.events = append(w.events, ev)
@@ -190,6 +195,59 @@ func TestKeyboardEdits(t *testing.T) {
 	}
 	if wh := w.h.(*surfaceEvents); wh.kinds(platform.KeyPressed) != 1 {
 		t.Errorf("return: %d keys", wh.kinds(platform.KeyPressed))
+	}
+}
+
+// The return key's action, which Android's keyboards ask for with a word
+// still marked, keeps the word as text before the key submits it, in a
+// document and in content without one.
+func TestReturnKeepsMarkedText(t *testing.T) {
+	for _, document := range []bool{true, false} {
+		b, h := startBackend(t)
+		w, wh := surfaceWindow(t, b, h)
+		c := &textClient{text: "hello ", sel: platform.TextRange{Start: 6, End: 6}}
+		var typed, submitted string
+		onMain(b, func() {
+			st := platform.TextInputState{Active: true}
+			if document {
+				st.Client = c
+			}
+			w.s.SetTextInput(st)
+			wh.hears = func(ev platform.SurfaceEvent) {
+				switch {
+				case ev.Kind == platform.TextInput:
+					typed += ev.Text
+				case ev.Kind == platform.KeyPressed && ev.Key == platform.KeyEnter:
+					submitted = "hello " + typed
+					if document {
+						submitted = c.text
+					}
+					if c.isMarked || w.s.marked != "" {
+						t.Errorf("document %v: the key came with the word still marked", document)
+					}
+				}
+			}
+		})
+		h.onUI(func() {
+			deliver(encodeEvent(func(wr *wire.Writer) {
+				wr.Uvarint(wire.EventTextMark)
+				wr.Int(w.id)
+				wr.Bool(false)
+				wr.Int(0)
+				wr.Int(0)
+				wr.String("world")
+				wr.Int(5)
+				wr.Int(5)
+			}), true)
+			deliver(encodeEvent(func(wr *wire.Writer) {
+				wr.Uvarint(wire.EventTextCommand)
+				wr.Int(w.id)
+				wr.String("newline")
+			}), true)
+		})
+		if submitted != "hello world" {
+			t.Errorf("document %v: the return key submitted %q", document, submitted)
+		}
 	}
 }
 
