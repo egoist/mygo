@@ -213,8 +213,12 @@ func TestPangoRegisterAddsFileOnce(t *testing.T) {
 		i, m := width("iiiiiiii"), width("mmmmmmmm")
 		return i > m-0.5 && i < m+0.5
 	}
-	if err := newSystem().RegisterFont(gomonobolditalic.TTF, family); err != nil {
+	first := newSystem()
+	if err := first.RegisterFont(gomonobolditalic.TTF, family); err != nil {
 		t.Fatal(err)
+	}
+	if !monospaced(first) {
+		t.Fatal("engine 1: text does not use the registered font")
 	}
 	want := faces()
 	for i := range 3 {
