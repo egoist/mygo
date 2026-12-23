@@ -612,9 +612,13 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             }
             fun send(i: Int, phase: String, history: Int = -1) {
                 val (tiltX, tiltY) = if (kind(i) == "pen") stylusTilt(e, i, history) else 0L to 0L
-                val time = if (history < 0) e.eventTime else e.getHistoricalEventTime(history)
-                Go.send(Event.touch(wid, e.getPointerId(i).toLong(), phase, kind(i), e.getX(i) / d, e.getY(i) / d,
-                    e.getPressure(i).toDouble(), e.buttonState.toLong().coerceAtLeast(1), time / 1000.0, tiltX, tiltY, 0))
+                val past = history >= 0
+                val x = if (past) e.getHistoricalX(i, history) else e.getX(i)
+                val y = if (past) e.getHistoricalY(i, history) else e.getY(i)
+                val pressure = if (past) e.getHistoricalPressure(i, history) else e.getPressure(i)
+                val time = if (past) e.getHistoricalEventTime(history) else e.eventTime
+                Go.send(Event.touch(wid, e.getPointerId(i).toLong(), phase, kind(i), x / d, y / d,
+                    pressure.toDouble(), e.buttonState.toLong().coerceAtLeast(1), time / 1000.0, tiltX, tiltY, 0))
             }
             // The moves the system batched into this one since the last
             // frame, each at its own time, as VelocityTracker takes them:
