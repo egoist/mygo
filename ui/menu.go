@@ -827,14 +827,22 @@ func (t *menuTrigger) close() {
 	}
 }
 
-// menuStyle is the look of a menu drawn in the window, menuRowStyle of
-// its items, and menuHiStyle of the item highlighted.
-func menuStyle() style.Attr {
+// menuPanelStyle is the look of a menu's panel without scrolling of its
+// own, for panels whose inner list scrolls (virtualized select/combobox
+// popups). menuStyle adds Overflow Scroll for panels whose rows are all
+// direct children.
+func menuPanelStyle() style.Attr {
 	return style.Of(
-		style.Padding(4), themedRadius(8), style.MinWidth(160), style.Overflow(style.Scroll),
+		style.Padding(4), themedRadius(8), style.MinWidth(160),
 		style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
 		style.Shadow(style.BoxShadow{Y: 6, Blur: 20, Color: style.RGBA(0, 0, 0, 0.16)}),
 	)
+}
+
+// menuStyle is the look of a menu drawn in the window, menuRowStyle of
+// its items, and menuHiStyle of the item highlighted.
+func menuStyle() style.Attr {
+	return style.Of(menuPanelStyle(), style.Overflow(style.Scroll))
 }
 
 // menuRowStyle is the look of a menu's item. One that cannot be chosen

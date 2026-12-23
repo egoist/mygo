@@ -55,6 +55,10 @@ type popupBase struct {
 	// groups are the groups of items made in the popup (MenuParts.Group),
 	// which the keys take as one stop each.
 	groups []nodeID
+	// virt, when set, is a virtualized option list inside this popup
+	// (SelectParts.Items): opening focus, keys, type-ahead and
+	// press-drag-release run through it rather than mounted items alone.
+	virt popupVirtual
 	// madeFrom is the layer's from while a context menu is not open from
 	// its target (ContextMenuBase), which it gets back as the menu closes.
 	madeFrom    nodeID
@@ -132,7 +136,7 @@ func (p *popupBase) popup(role AccessRole, fn func(panel Element), place []Place
 	}
 	e := p.e
 	p.c.showLayer(p.open.Get, &p.l, func(panel Element) {
-		p.items, p.unsorted = p.items[:0], false
+		p.items, p.unsorted, p.virt = p.items[:0], false, nil
 		p.typed, p.rest, p.last = "", e.pointer, e.pointer
 		panel.Role(role).Focusable().OnKey(p.key)
 		if trig := p.trigger; trig != 0 && (p.parent != nil || role == RoleMenu) {
@@ -150,6 +154,7 @@ func (p *popupBase) popup(role AccessRole, fn func(panel Element), place []Place
 		OnCleanup(func() {
 			p.stopAim()
 			p.panel = 0
+			p.virt = nil
 			if p.l.byFrom {
 				p.l.from, p.l.fromGen, p.l.byFrom = p.madeFrom, p.madeFromGen, false
 			}
@@ -157,6 +162,14 @@ func (p *popupBase) popup(role AccessRole, fn func(panel Element), place []Place
 				p.parent.sub = nil
 			}
 		})
+		if p.virt != nil {
+			if p.start != 0 || p.parent == nil {
+				e.setFocus(panel.id, p.start != 0)
+			}
+			p.virt.openFocus(p.start)
+			p.start = 0
+			return
+		}
 		to := nodeID(0)
 		if p.chosen != nil {
 			// The first chosen, in the order they show.
@@ -499,6 +512,13 @@ func (p *popupBase) key(k KeyEvent) bool {
 	if k.Mods&^Shift != 0 {
 		return false
 	}
+	if p.virt != nil {
+		if k.Key == KeyTab {
+			p.closeAll()
+			return !p.tabMoves
+		}
+		return p.virt.key(k)
+	}
 	e := p.e
 	p.sort()
 	at := p.at()
@@ -607,6 +627,12 @@ func (p *popupBase) releaseFrom(from Point) func(Point) {
 		}
 		e := p.e
 		h := e.hit(at)
+		if p.virt != nil && h != 0 {
+			if id := p.virt.releaseHit(h); id != 0 {
+				e.activate(id)
+				return
+			}
+		}
 		for m := p; m != nil; m = m.sub {
 			for _, it := range m.items {
 				if h != 0 && e.within(h, it.id) {
@@ -888,8 +914,10 @@ type SelectParts[T comparable] struct {
 	p        *popupBase
 	selected *Signal[T]
 	// many holds the values chosen of a select choosing several, nil for
-	// one choosing one.
+	// one choosing one. order, when set by Items, iterates all logical
+	// options in order for toggle when options are virtualized.
 	many  *Signal[[]T]
+	order func(add func(T))
 	items map[nodeID]T
 	// hi is the option with the focus, 0 for none.
 	hi *Signal[nodeID]
@@ -1073,9 +1101,13 @@ func (s *SelectParts[T]) toggle(value T) {
 			in[v] = false // once
 		}
 	}
-	for _, it := range s.p.items {
-		if v, ok := s.items[it.id]; ok {
-			add(v)
+	if s.order != nil {
+		s.order(add)
+	} else {
+		for _, it := range s.p.items {
+			if v, ok := s.items[it.id]; ok {
+				add(v)
+			}
 		}
 	}
 	for _, v := range was {
