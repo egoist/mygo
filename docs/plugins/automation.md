@@ -20,19 +20,16 @@ client for agents.
 
 ## Turning it on
 
-An app opts in by importing the package. Keep it out of the app's
-release with a build tag, in a file of its own:
+An app opts in by importing the package. Release builds of `mygo build`
+(and `go build -tags mygo_noinspector`) leave the plugin out, so the
+import needs no build tag of its own:
 
 ```go
-//go:build e2e
-
-package main
-
 import _ "github.com/egoist/mygo/plugins/automation"
 ```
 
 ```sh
-go build -tags e2e -o app .
+go build -o app .
 MYGO_AUTOMATION=/tmp/app.sock ./app
 ```
 
@@ -68,7 +65,7 @@ replaced; one that another app listens on is not, nor a file that is no
 socket. The app removes its socket when it quits.
 
 To run the built binary in CI without a display server, call
-`apptest.Install` before `App.Run` in the same build-tagged file (see
+`apptest.Install` before `App.Run` in a build-tagged file (see
 [Testing](../native.md#testing)): `App.Run` then runs on the fake desktop,
 pumping events and drawing requested frames at 60 Hz until the app quits.
 
@@ -76,8 +73,7 @@ pumping events and drawing requested frames at 60 Hz until the app quits.
 ## On phones
 
 The same protocol drives an app in a simulator or on a device, so that a test
-written once runs on all of them. Release builds leave the plugin out, so the
-import needs no tag.
+written once runs on all of them.
 
 The iOS simulator shares the Mac's files, and takes the variable through `simctl`:
 

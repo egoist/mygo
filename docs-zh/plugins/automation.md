@@ -8,18 +8,14 @@
 
 ## 开启
 
-应用要启用它，只需导入这个包。用一个构建标签把它排除在应用的发布版本之外，单独放在一个文件里：
+应用要启用它，只需导入这个包。`mygo build` 的发布版本构建（以及 `go build -tags mygo_noinspector`）会自动排除这个插件，因此导入本身不需要额外加构建标签：
 
 ```go
-//go:build e2e
-
-package main
-
 import _ "github.com/egoist/mygo/plugins/automation"
 ```
 
 ```sh
-go build -tags e2e -o app .
+go build -o app .
 MYGO_AUTOMATION=/tmp/app.sock ./app
 ```
 
@@ -38,12 +34,12 @@ mygo-automation windows --session work
 
 应用退出时没有关闭套接字，留在该路径上的套接字会被替换；但另一个应用正在监听的套接字不会被替换，不是套接字的文件也不会。应用退出时会删除自己的套接字。
 
-如果需要在没有显示服务器的 CI 中运行构建好的二进制文件，可以在同一个带构建标签的文件中、在 `App.Run` 之前调用 `apptest.Install`（见[测试](../native.md#测试)）：`App.Run` 会在假桌面上运行，泵送事件并按 60 Hz 绘制请求的帧，直到应用退出。
+如果需要在没有显示服务器的 CI 中运行构建好的二进制文件，可以在一个带构建标签的文件中、在 `App.Run` 之前调用 `apptest.Install`（见[测试](../native.md#测试)）：`App.Run` 会在假桌面上运行，泵送事件并按 60 Hz 绘制请求的帧，直到应用退出。
 
 
 ## 在手机上
 
-同一套协议也能驱动模拟器或设备上的应用，因此一个测试写一次就能在所有这些环境中运行。发布版本构建会排除这个插件，所以导入时不需要构建标签。
+同一套协议也能驱动模拟器或设备上的应用，因此一个测试写一次就能在所有这些环境中运行。
 
 iOS 模拟器与 Mac 共享文件，通过 `simctl` 接收环境变量：
 
