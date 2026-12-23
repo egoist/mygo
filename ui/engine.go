@@ -1582,23 +1582,7 @@ func (c *Context) SetThemes(light, dark *Theme) {
 		e.themes = [2]*Theme{light, dark}
 	}
 	e.themeSet = false
-	if _, ok := e.host.(*windowHost); ok {
-		e.systemTheme()
-		return
-	}
-	// Elsewhere, as in a Tester, the appearance is what SetDark recorded
-	// of the system's, or the current theme's while nothing was recorded.
-	if e.systemDarkSet {
-		e.applySystemTheme(e.systemDark)
-		return
-	}
-	switch {
-	case e.themes[0] == nil:
-	case e.theme.Dark:
-		e.setTheme(e.themes[1])
-	default:
-		e.setTheme(e.themes[0])
-	}
+	e.systemTheme()
 }
 
 // Post runs fn on the main thread soon: the way to change signals from

@@ -192,7 +192,8 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 // systemTheme follows the system's appearance, unless the app set a theme:
 // the default themes, as the desktop's preferences have them
 // (WithPreferences), or the app's (SetThemes). A window asks the system;
-// elsewhere, as in a Tester, what SetDark recorded of it.
+// elsewhere, as in a Tester, it is what SetDark recorded, or the current
+// theme's while nothing was recorded.
 func (e *engine) systemTheme() {
 	if e.themeSet {
 		return
@@ -201,9 +202,11 @@ func (e *engine) systemTheme() {
 		e.applySystemTheme(h.conn.IsDark())
 		return
 	}
+	dark := e.theme.Dark
 	if e.systemDarkSet {
-		e.applySystemTheme(e.systemDark)
+		dark = e.systemDark
 	}
+	e.applySystemTheme(dark)
 }
 
 // applySystemTheme sets the theme the desktop's dark preference dark
