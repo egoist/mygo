@@ -5,6 +5,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
@@ -129,9 +130,11 @@ func Stepper(value *Signal[float64], lo, hi, step float64) Element {
 	})
 	el.Children(func() {
 		for _, up := range []bool{true, false} {
-			label := "Decrement"
-			if up {
-				label = "Increment"
+			label := func() string {
+				if up {
+					return l10n.In(c.Locale()).Increment()
+				}
+				return l10n.In(c.Locale()).Decrement()
 			}
 			arrow := c.add(kindBox).baseStyle(indicatorLooksOf().stepperArrow).Label(label)
 			can := func() bool {
