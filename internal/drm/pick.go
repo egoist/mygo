@@ -146,8 +146,8 @@ func selectOutput(c card, want string) (selection, []string, error) {
 	return selection{}, names, failure
 }
 
-// findCRTC returns the CRTC that drives conn, or one that can, and the mode
-// showing on it.
+// findCRTC returns the CRTC that drives conn, or one that can, preferring an
+// unused CRTC so other lit displays stay on, and the mode showing on it.
 func findCRTC(c card, res resources, conn connector) (uint32, *drmModeModeInfo, error) {
 	if conn.encoderID != 0 {
 		if e, err := c.Encoder(conn.encoderID); err == nil && e.crtcID != 0 {
@@ -157,16 +157,26 @@ func findCRTC(c card, res resources, conn connector) (uint32, *drmModeModeInfo, 
 			return e.crtcID, nil, nil
 		}
 	}
+	var fallback uint32
 	for _, id := range conn.encoders {
 		e, err := c.Encoder(id)
 		if err != nil {
 			continue
 		}
 		for i, crtc := range res.crtcs {
-			if e.possibleCrtcs&(1<<i) != 0 {
+			if e.possibleCrtcs&(1<<i) == 0 {
+				continue
+			}
+			if s, err := c.CRTC(crtc); err == nil && !s.modeValid {
 				return crtc, nil, nil
 			}
+			if fallback == 0 {
+				fallback = crtc
+			}
 		}
+	}
+	if fallback != 0 {
+		return fallback, nil, nil
 	}
 	return 0, nil, errors.New("no CRTC can drive it")
 }
@@ -182,16 +192,16 @@ func probeDumb(c card) error {
 
 // openOutput opens the configured card, or the first that can show the
 // configured connector. needDumb skips cards the CPU cannot draw on.
-func openOutput(sys system, cfg platform.LinuxDisplay, needDumb bool) (card, selection, error) {
+func openOutput(sys system, cfg platform.LinuxDisplay, needDumb bool) (card, string, selection, error) {
 	paths := []string{cfg.Device}
 	if cfg.Device == "" {
 		var err error
 		if paths, err = sys.cards(); err != nil {
-			return nil, selection{}, fmt.Errorf("mygo: cannot list the display devices: %w", err)
+			return nil, "", selection{}, fmt.Errorf("mygo: cannot list the display devices: %w", err)
 		}
 	}
 	if len(paths) == 0 {
-		return nil, selection{}, errors.New("mygo: no display device in /dev/dri (is the DRM driver loaded?)")
+		return nil, "", selection{}, errors.New("mygo: no display device in /dev/dri (is the DRM driver loaded?)")
 	}
 	var (
 		failures        []error
@@ -212,7 +222,7 @@ func openOutput(sys system, cfg platform.LinuxDisplay, needDumb bool) (card, sel
 			err = probeDumb(c)
 		}
 		if err == nil {
-			return c, sel, nil
+			return c, path, sel, nil
 		}
 		c.Close()
 		failures = append(failures, fmt.Errorf("%s: %w", path, err))
@@ -220,11 +230,11 @@ func openOutput(sys system, cfg platform.LinuxDisplay, needDumb bool) (card, sel
 	cause := errors.Join(failures...)
 	switch {
 	case cfg.Connector != "" && present:
-		return nil, selection{}, fmt.Errorf("mygo: connector %s is not connected: %w", cfg.Connector, cause)
+		return nil, "", selection{}, fmt.Errorf("mygo: connector %s is not connected: %w", cfg.Connector, cause)
 	case cfg.Connector != "" && len(names) > 0 && !slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, cfg.Connector) }):
-		return nil, selection{}, fmt.Errorf("mygo: no connector %q (available: %s): %w", cfg.Connector, strings.Join(names, ", "), cause)
+		return nil, "", selection{}, fmt.Errorf("mygo: no connector %q (available: %s): %w", cfg.Connector, strings.Join(names, ", "), cause)
 	case denied:
-		return nil, selection{}, fmt.Errorf("mygo: cannot open the display device; add the user to the video group: %w", cause)
+		return nil, "", selection{}, fmt.Errorf("mygo: cannot open the display device; add the user to the video group: %w", cause)
 	}
-	return nil, selection{}, fmt.Errorf("mygo: no display to draw on: %w", cause)
+	return nil, "", selection{}, fmt.Errorf("mygo: no display to draw on: %w", cause)
 }

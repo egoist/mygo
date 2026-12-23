@@ -17,6 +17,14 @@ import (
 // system.
 func GrabDevice(fd int) error { return ioctlInt(fd, eviocgrab, 1) }
 
+// IsFullKeyboard reports whether the evdev device fd advertises letter keys,
+// so power/volume button devices are not grabbed off a virtual terminal.
+func IsFullKeyboard(fd int) bool {
+	f := evdevFile{fd: fd}
+	keys := f.bits(func(n int) uintptr { return eviocgbit(evKey, n) }, keyBytes)
+	return hasLetterKeys(keys)
+}
+
 // WatchInput returns an inotify descriptor, added to the epoll epfd, that
 // tells of the devices plugged into dir and out of it, or -1 with an error.
 func WatchInput(epfd int, dir string) (int, error) {

@@ -402,12 +402,12 @@ func TestLibinputOldScroll(t *testing.T) {
 }
 
 func TestLibinputGrabKeyboards(t *testing.T) {
-	p, f := setup(t, map[string]fakeSpec{"event0": screen, "event1": keyboard}, "event0", "event1")
+	p, f := setup(t, map[string]fakeSpec{"event0": screen, "event1": keyboard, "event3": keyboard}, "event0", "event1", "event3")
 	lib := f.library()
 	// libinput opens a device through the callback while adding it.
 	add := lib.addDevice
 	var s *source
-	fds := map[string]int{"event0": 700, "event1": 701, "event2": 702}
+	fds := map[string]int{"event0": 700, "event1": 701, "event2": 702, "event3": 703}
 	lib.addDevice = func(li uintptr, path string) uintptr {
 		s.opening = fds[filepath.Base(path)]
 		return add(li, path)
@@ -415,6 +415,9 @@ func TestLibinputGrabKeyboards(t *testing.T) {
 	var grabbed []int
 	s = newSource(p, lib, [6]float64{})
 	s.grabFD = func(fd int) error { grabbed = append(grabbed, fd); return nil }
+	// event1 (701) and event2 (702) are full keyboards; event3 (703) is a
+	// power-button device that reports capKeyboard without letter keys (M9).
+	s.isFullKeyboard = func(fd int) bool { return fd == 701 || fd == 702 }
 	if err := s.start(false); err != nil {
 		t.Fatal(err)
 	}
@@ -424,7 +427,7 @@ func TestLibinputGrabKeyboards(t *testing.T) {
 	touchFile(t, filepath.Join(p.inputDir, "event2"))
 	dispatch(t, s)
 	if !slices.Equal(grabbed, []int{701, 702}) {
-		t.Errorf("grabbed %v", grabbed)
+		t.Errorf("grabbed %v, want [701 702]", grabbed)
 	}
 }
 

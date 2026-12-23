@@ -73,6 +73,11 @@ func expect(t *testing.T, got []RawEvent, want ...RawEvent) {
 	}
 }
 
+const (
+	propPointer = 0
+	btnJoystick = 0x120
+)
+
 func TestEvdevClassify(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -93,6 +98,14 @@ func TestEvdevClassify(t *testing.T) {
 		if got := classify(c.caps); got != c.want {
 			t.Errorf("%s: class %d, want %d", c.name, got, c.want)
 		}
+	}
+	// M9: only keyboards with letter keys are grabbed off a VT; power/volume
+	// buttons are read without EVIOCGRAB so logind still sees KEY_POWER.
+	if !hasLetterKeys(bits(keyEsc, 30, 57)) {
+		t.Error("keyboard with KEY_A not recognized as full keyboard")
+	}
+	if hasLetterKeys(bits(keyVolumeUp, keyPower)) {
+		t.Error("power/volume button device falsely recognized as full keyboard")
 	}
 }
 

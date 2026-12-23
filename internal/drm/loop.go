@@ -42,7 +42,7 @@ func EpollAdd(epfd, fd int) error {
 
 func epollRemove(epfd, fd int) {
 	var ev syscall.EpollEvent
-	_ = syscall.EpollCtl(epfd, syscall.EPOLL_CTL_DEL, fd, (*syscall.EpollEvent)(unsafe.Pointer(&ev)))
+	_ = syscall.EpollCtl(epfd, syscall.EPOLL_CTL_DEL, fd, &ev)
 }
 
 // Monotonic is the time of the clock input events carry.
@@ -254,6 +254,7 @@ func (b *Backend) poll() {
 	}
 	if o := b.out; o != nil && o.checkWatchdog() && b.top != nil {
 		b.top.requested = true
+		b.post(func() { b.renew(b.top) })
 	}
 	if b.frameWanted() && b.out.ready(now) {
 		b.frameQueued = true
@@ -283,6 +284,9 @@ func (b *Backend) readInput() {
 		if b.seat != nil {
 			b.seat.reset()
 		}
+		if b.term != nil {
+			_ = b.term.RestoreKeyboard()
+		}
 	}
 }
 
@@ -311,13 +315,18 @@ func (b *Backend) frame() {
 		return
 	}
 	w.requested = false
-	b.inFrame = true
-	defer func() { b.inFrame = false }()
-	if o.frame(func() { w.h.SurfaceEvent(platformFrame) }) {
-		w.requested = true
-	}
+	again := false
+	func() {
+		b.inFrame = true
+		defer func() { b.inFrame = false }()
+		again = o.frame(func() { w.h.SurfaceEvent(platformFrame) })
+	}()
 	// The last window closed while drawing.
 	if len(b.windows) == 0 {
 		b.releaseDisplay()
+		return
+	}
+	if again && b.top == w && !w.closed {
+		b.renew(w)
 	}
 }

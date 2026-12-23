@@ -86,9 +86,10 @@ type source struct {
 	devices   map[uintptr]*device
 	added     int // devices ever, for their offsets
 	// opening is the descriptor open_restricted returned last.
-	opening int
-	grab    bool
-	grabFD  func(fd int) error
+	opening        int
+	grab           bool
+	grabFD         func(fd int) error
+	isFullKeyboard func(fd int) bool
 }
 
 // Open returns the machine's input devices read through libinput, mapping
@@ -119,7 +120,8 @@ func newSource(p paths, lib *library, cal [6]float64) *source {
 	s := &source{
 		lib: lib, dir: p.inputDir, epfd: -1, ino: -1, opening: -1,
 		paths: map[string]uintptr{}, devices: map[uintptr]*device{},
-		grabFD: drm.GrabDevice,
+		grabFD:         drm.GrabDevice,
+		isFullKeyboard: drm.IsFullKeyboard,
 	}
 	for i, v := range cal {
 		s.cal[i] = float32(v)
@@ -194,7 +196,7 @@ func (s *source) add(path string) {
 }
 
 func (s *source) grabDevice(d *device) {
-	if !s.grab || !d.keyboard || d.fd < 0 {
+	if !s.grab || !d.keyboard || d.fd < 0 || !s.isFullKeyboard(d.fd) {
 		return
 	}
 	if err := s.grabFD(d.fd); err != nil {

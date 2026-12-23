@@ -76,12 +76,12 @@ func TestSelectOutput(t *testing.T) {
 	good.res.connectors = []uint32{31, 30}
 
 	sys := &fakeSystem{cardPaths: []string{"/dev/dri/card0", "/dev/dri/card1"}, byPath: map[string]*fakeCard{"/dev/dri/card0": noKMS, "/dev/dri/card1": good}}
-	c, sel, err := openOutput(sys, platform.LinuxDisplay{}, true)
+	c, path, sel, err := openOutput(sys, platform.LinuxDisplay{}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c != card(good) || sel.name != "HDMI-A-1" || sel.crtc != 40 || sel.mode != testMode {
-		t.Errorf("selected %q crtc %d mode %v", sel.name, sel.crtc, sel.mode)
+	if c != card(good) || path != "/dev/dri/card1" || sel.name != "HDMI-A-1" || sel.crtc != 40 || sel.mode != testMode {
+		t.Errorf("selected %q %q crtc %d mode %v", path, sel.name, sel.crtc, sel.mode)
 	}
 	if !noKMS.closed {
 		t.Error("a card passed over stays open")
@@ -90,21 +90,21 @@ func TestSelectOutput(t *testing.T) {
 		t.Errorf("dumb buffers are probed and freed: %v", good.log)
 	}
 
-	_, _, err = openOutput(sys, platform.LinuxDisplay{Connector: "eDP-1"}, true)
+	_, _, _, err = openOutput(sys, platform.LinuxDisplay{Connector: "eDP-1"}, true)
 	if err == nil || !strings.Contains(err.Error(), "HDMI-A-1") || !strings.Contains(err.Error(), "DSI-1") {
 		t.Errorf("an unknown connector lists the available ones: %v", err)
 	}
-	_, _, err = openOutput(sys, platform.LinuxDisplay{Connector: "DSI-1"}, true)
+	_, _, _, err = openOutput(sys, platform.LinuxDisplay{Connector: "DSI-1"}, true)
 	if err == nil || !strings.Contains(err.Error(), "not connected") {
 		t.Errorf("a disconnected connector: %v", err)
 	}
 
 	denied := &fakeSystem{cardPaths: []string{"/dev/dri/card0"}, openErr: syscall.EACCES}
-	_, _, err = openOutput(denied, platform.LinuxDisplay{}, true)
+	_, _, _, err = openOutput(denied, platform.LinuxDisplay{}, true)
 	if err == nil || !strings.Contains(err.Error(), "video") {
 		t.Errorf("a permission error names the video group: %v", err)
 	}
-	_, _, err = openOutput(&fakeSystem{}, platform.LinuxDisplay{}, true)
+	_, _, _, err = openOutput(&fakeSystem{}, platform.LinuxDisplay{}, true)
 	if err == nil {
 		t.Error("no cards is an error")
 	}
@@ -112,15 +112,31 @@ func TestSelectOutput(t *testing.T) {
 	noDumb := newFakeCard(t)
 	noDumb.errs["CreateDumb"] = syscall.ENOTTY
 	one := &fakeSystem{cardPaths: []string{"/dev/dri/card0"}, byPath: map[string]*fakeCard{"/dev/dri/card0": noDumb}}
-	if _, _, err = openOutput(one, platform.LinuxDisplay{}, true); err == nil {
+	if _, _, _, err = openOutput(one, platform.LinuxDisplay{}, true); err == nil {
 		t.Error("a card without dumb buffers cannot draw on the CPU")
 	}
-	if _, _, err = openOutput(one, platform.LinuxDisplay{}, false); err != nil {
+	if _, _, _, err = openOutput(one, platform.LinuxDisplay{}, false); err != nil {
 		t.Errorf("but can on the GPU: %v", err)
 	}
 	// An explicit device is the only one opened.
 	sys.opened = nil
-	if _, _, err = openOutput(sys, platform.LinuxDisplay{Device: "/dev/dri/card1"}, true); err != nil || len(sys.opened) != 1 {
+	if _, _, _, err = openOutput(sys, platform.LinuxDisplay{Device: "/dev/dri/card1"}, true); err != nil || len(sys.opened) != 1 {
 		t.Errorf("opened %v: %v", sys.opened, err)
+	}
+}
+
+func TestFindCRTCPrefersUnused(t *testing.T) {
+	c := newFakeCard(t)
+	c.res.crtcs = []uint32{40, 41}
+	c.crtcs = map[uint32]crtcState{
+		40: {id: 40, fbID: 7, modeValid: true, mode: testMode},
+		41: {id: 41, modeValid: false},
+	}
+	c.encs[20] = encoder{id: 20, crtcID: 0, possibleCrtcs: 0b11}
+	conn := c.conns[30]
+	conn.encoderID = 0
+	crtc, _, err := findCRTC(c, c.res, conn)
+	if err != nil || crtc != 41 {
+		t.Fatalf("findCRTC = %d, %v; want unused CRTC 41", crtc, err)
 	}
 }

@@ -172,3 +172,8 @@ type MenuShortcuts interface {
 // as the first content attaches, so that apps without native UI leave it
 // nil. Main thread only: mygo.CurrentWindow reads it.
 var Current func() *Conn
+
+// NewLinuxGL constructs the OpenGL ES renderer for a Linux DRM/GBM surface.
+// Package mygo registers it when Linux DRM is linked (App.SetLinuxDisplay),
+// so Linux desktop apps that do not use DRM do not link internal/gpu/gl.
+var NewLinuxGL func(platform.GLPresenter) (any, error)

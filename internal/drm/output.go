@@ -155,26 +155,30 @@ func (o *output) checkWatchdog() bool {
 
 // blank shows a solid black frame when no window is visible.
 func (o *output) blank() {
-	if !o.active || !o.blankPending {
+	if !o.active || !o.blankPending || o.p == nil {
 		return
 	}
-	if o.onGPU {
+	fb, ok, err := o.p.Blank()
+	if err != nil {
+		o.fail("cannot blank the display", err)
+		if !o.onGPU {
+			return
+		}
 		o.useCPU()
 		if o.onGPU {
-			o.blankPending = false
+			return
+		}
+		fb, ok, err = o.p.Blank()
+		if err != nil {
+			o.fail("cannot blank the display", err)
 			return
 		}
 	}
-	dp, ok := o.p.(*dumbPresenter)
 	if !ok {
 		o.blankPending = false
 		return
 	}
-	if fb, ok := dp.blank(); ok {
-		if o.show(fb) {
-			o.blankPending = false
-		}
-	} else {
+	if o.show(fb) {
 		o.blankPending = false
 	}
 }
@@ -273,6 +277,9 @@ func (o *output) show(fb uint32) bool {
 	if !o.modeSet {
 		if err := o.setMode(fb); err != nil {
 			o.fail("cannot set the mode", err)
+			if o.onGPU {
+				o.useCPU()
+			}
 			return false
 		}
 		o.modeSet = true
@@ -288,6 +295,9 @@ func (o *output) show(fb uint32) bool {
 			_ = o.c.DirtyFB(fb, d.changed)
 		} else if err := o.setMode(fb); err != nil {
 			o.fail("cannot show the frame", err)
+			if o.onGPU {
+				o.useCPU()
+			}
 			return false
 		}
 		o.shown()
@@ -303,6 +313,9 @@ func (o *output) show(fb uint32) bool {
 		log.Printf("mygo: the display cannot flip pages (%v); drawing into the buffer shown", err)
 		if err := o.setMode(fb); err != nil {
 			o.fail("cannot set the mode", err)
+			if o.onGPU {
+				o.useCPU()
+			}
 			return false
 		}
 		o.noFlip = true

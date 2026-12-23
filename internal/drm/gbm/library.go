@@ -16,6 +16,7 @@ const (
 	glTriangleStrip       = 0x0005
 	glBlend               = 0x0BE2
 	glScissorTest         = 0x0C11
+	glColorBufferBit      = 0x4000
 	glTexture2D           = 0x0DE1
 	glTexture0            = 0x84C0
 	glTextureMinFilter    = 0x2801
@@ -94,11 +95,27 @@ type library struct {
 	bindVertexArray        func(array uint32)
 	viewport               func(x, y, w, h int32)
 	disable                func(capability uint32)
+	clearColor             func(r, g, b, a float32)
+	clear                  func(mask uint32)
 	drawArrays             func(mode uint32, first, count int32)
 }
 
-// load loads the three libraries, once.
-var load = sync.OnceValues(func() (*library, error) {
+// load loads the three libraries, once. A sync.Once inside a function
+// avoids linking purego during package init when DRM is not used.
+var (
+	loadOnce  sync.Once
+	loadedLib *library
+	loadedErr error
+)
+
+func load() (*library, error) {
+	loadOnce.Do(func() {
+		loadedLib, loadedErr = loadLibs()
+	})
+	return loadedLib, loadedErr
+}
+
+func loadLibs() (*library, error) {
 	var handles [3]uintptr
 	for i, name := range []string{"libgbm.so.1", "libEGL.so.1", "libGLESv2.so.2"} {
 		h, err := purego.Dlopen(name, purego.RTLD_NOW|purego.RTLD_GLOBAL)
@@ -196,9 +213,11 @@ var load = sync.OnceValues(func() (*library, error) {
 	bind(libGLES, &l.bindVertexArray, "glBindVertexArray")
 	bind(libGLES, &l.viewport, "glViewport")
 	bind(libGLES, &l.disable, "glDisable")
+	bind(libGLES, &l.clearColor, "glClearColor")
+	bind(libGLES, &l.clear, "glClear")
 	bind(libGLES, &l.drawArrays, "glDrawArrays")
 	if len(missing) > 0 {
 		return nil, errors.Join(missing...)
 	}
 	return l, nil
-})
+}

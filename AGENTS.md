@@ -129,7 +129,7 @@ Windows GUI tests need Windows with the WebView2 Runtime (a GitHub Actions
   benchmarks branch's commits say it.
 - New behavior goes into `package mygo` first; backends only translate
   `internal/platform` calls to native ones. Implement every platform method in
-  `darwin`, `linux`, `windows`, `web`, `mobile`, `fake` and `unsupported`.
+  `darwin`, `linux`, `drm`, `windows`, `web`, `mobile`, `fake` and `unsupported`.
   A call of `mobile`'s host is a message of `internal/mobile/wire/gen/spec.go`,
   implemented in the Swift host (`internal/mobile/ios`) and the Kotlin one
   (`internal/mobile/android`).

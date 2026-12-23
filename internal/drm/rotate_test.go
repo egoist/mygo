@@ -239,6 +239,15 @@ func TestAddRectsCoalescing(t *testing.T) {
 	}
 }
 
+func TestExactDIPsExtremeScales(t *testing.T) {
+	for _, scale := range []float64{0, -1, math.NaN(), math.Inf(1), 1e39, 1e-39} {
+		got := exactDIPs(1920, scale)
+		if math.IsNaN(got) || math.IsInf(got, 0) || got < 0 {
+			t.Errorf("exactDIPs(1920, %v) = %v, want finite non-negative", scale, got)
+		}
+	}
+}
+
 func BenchmarkBlit(b *testing.B) {
 	for _, tc := range []struct {
 		name      string

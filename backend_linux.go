@@ -3,17 +3,19 @@
 package mygo
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"sync/atomic"
 	"syscall"
 
-	"github.com/egoist/mygo/internal/drm"
-	"github.com/egoist/mygo/internal/drm/gbm"
-	"github.com/egoist/mygo/internal/drm/libinput"
 	"github.com/egoist/mygo/internal/linux"
 	"github.com/egoist/mygo/internal/platform"
 )
+
+// newDRMBackend is registered by linkLinuxDRM when App.SetLinuxDisplay is
+// called, so desktop apps without DRM do not link internal/drm or its drivers.
+var newDRMBackend func() platform.Backend
 
 // linuxBackend defers choosing between GTK and direct DRM/KMS until Init so
 // pre-Run calls (such as isMainThread, App.Name, Theme.SetSource, or
@@ -37,17 +39,21 @@ func (b *linuxBackend) current() platform.Backend {
 }
 
 func (b *linuxBackend) Init(h platform.AppHandler, opts platform.AppOptions) error {
-	d, err := opts.LinuxDisplay.WithEnv(os.Getenv)
+	want, err := opts.LinuxDisplay.ResolveBackend(os.Getenv)
 	if err != nil {
 		return err
 	}
-	opts.LinuxDisplay = d
-	autoDRM := d.Backend == platform.LinuxAuto && !hasDisplayServer(os.Getenv, os.Stat)
-	if d.Backend == platform.LinuxDRM || autoDRM {
-		b.Backend = drm.New(drm.Drivers{
-			Libinput: libinput.Open,
-			GPU:      gbm.Open,
-		})
+	autoDRM := want == platform.LinuxAuto && newDRMBackend != nil && !hasDisplayServer(os.Getenv, os.Stat)
+	if want == platform.LinuxDRM || autoDRM {
+		if newDRMBackend == nil {
+			return errors.New("mygo: Linux DRM/KMS backend is not linked (call App.SetLinuxDisplay before App.Run, or build with -tags mygo_drm)")
+		}
+		d, err := opts.LinuxDisplay.WithEnv(os.Getenv)
+		if err != nil {
+			return err
+		}
+		opts.LinuxDisplay = d
+		b.Backend = newDRMBackend()
 	}
 	if err := b.Backend.Init(h, opts); err != nil {
 		if autoDRM {
@@ -90,8 +96,14 @@ func (b *linuxBackend) ReplaceFile(target, replacement string) error {
 }
 
 func (b *linuxBackend) Exiting() {
-	if e, ok := b.Backend.(platform.ExitBackend); ok {
+	if e, ok := b.current().(platform.ExitBackend); ok {
 		e.Exiting()
+	}
+}
+
+func (b *linuxBackend) RestoreForExit() {
+	if r, ok := b.current().(platform.SignalRestoreBackend); ok {
+		r.RestoreForExit()
 	}
 }
 
@@ -99,7 +111,7 @@ func (b *linuxBackend) SetStyleSheet(css string) error {
 	if s, ok := b.Backend.(platform.StyleBackend); ok {
 		return s.SetStyleSheet(css)
 	}
-	return platform.ErrUnsupported
+	return nil
 }
 
 func (b *linuxBackend) WindowButtons() (start, end []string) {

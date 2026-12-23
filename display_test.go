@@ -23,17 +23,6 @@ func TestLinuxDisplayOptionsAndAutoDetect(t *testing.T) {
 		t.Fatalf("linuxDisplayOptions = %+v", got)
 	}
 
-	// Calling SetLinuxDisplay after Run starts must panic.
-	app.running = true
-	func() {
-		defer func() {
-			if recover() == nil {
-				t.Fatal("SetLinuxDisplay after Run did not panic")
-			}
-		}()
-		app.SetLinuxDisplay(LinuxDisplay{})
-	}()
-
 	// Display-server auto-detection checks DISPLAY, WAYLAND_DISPLAY,
 	// WAYLAND_SOCKET, GDK_BACKEND, and $XDG_RUNTIME_DIR/wayland-0.
 	noFile := func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }

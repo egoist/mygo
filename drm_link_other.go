@@ -1,0 +1,5 @@
+//go:build !(linux && !android && (amd64 || arm64 || loong64) && !mygo_drm)
+
+package mygo
+
+func linkLinuxDRM() {}

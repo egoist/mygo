@@ -33,12 +33,15 @@ const (
 )
 
 // LinuxDisplay configures Linux backend selection and direct DRM/KMS output.
-// Call App.SetLinuxDisplay before App.Run. Non-Linux platforms ignore it, and
-// GTK desktop sessions ignore all fields except Backend.
+// Call App.SetLinuxDisplay before App.Run to opt into DRM/KMS on standard
+// Linux builds (desktop apps that never call it do not link DRM, libinput,
+// GBM, or OpenGL). Builds with -tags mygo_drm and 32-bit/embedded Linux
+// targets always use DRM. Non-Linux platforms ignore it, and GTK desktop
+// sessions ignore all fields except Backend.
 //
 // Environment variables override individual fields when set: MYGO_BACKEND,
-// MYGO_DRM_DEVICE, MYGO_DRM_CONNECTOR, MYGO_SCALE, MYGO_ROTATION, MYGO_GPU,
-// and MYGO_INPUT.
+// MYGO_DRM_DEVICE, MYGO_DRM_CONNECTOR, MYGO_SCALE, MYGO_ROTATION,
+// MYGO_DRM_GPU, and MYGO_INPUT.
 type LinuxDisplay struct {
 	// Backend selects LinuxAuto, LinuxGTK, or LinuxDRM.
 	Backend LinuxBackend
@@ -79,14 +82,14 @@ func (d LinuxDisplay) toPlatform() platform.LinuxDisplay {
 }
 
 // SetLinuxDisplay configures Linux backend selection and DRM/KMS options.
-// Call it before App.Run; calling it afterwards panics.
+// Call it before App.Run; other systems ignore it. On standard Linux builds,
+// calling SetLinuxDisplay links the DRM/KMS backend and enables headless
+// auto-detection.
 func (a *Application) SetLinuxDisplay(d LinuxDisplay) {
+	linkLinuxDRM()
 	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.running || a.initialized {
-		panic("mygo: App.SetLinuxDisplay must be called before App.Run")
-	}
 	a.linuxDisplay = d
+	a.mu.Unlock()
 }
 
 func (a *Application) linuxDisplayOptions() LinuxDisplay {

@@ -5,9 +5,9 @@ package ui
 import (
 	"errors"
 
-	"github.com/egoist/mygo/internal/gpu/gl"
 	"github.com/egoist/mygo/internal/gpu/vulkan"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/surface"
 )
 
 // Making the device takes tens of milliseconds, which the first frame
@@ -17,7 +17,7 @@ func init() {
 		var p platform.DMABUFPresenter
 		if s != nil {
 			n := s.Native()
-			if n.GL {
+			if n.GL != nil {
 				return true
 			}
 			p = n.DMABUF
@@ -32,8 +32,15 @@ func init() {
 // a surface binds a current context directly (Linux DRM/KMS with GBM).
 // Surfaces draw on the CPU where they show neither, or no GPU is usable.
 func newGPURenderer(n platform.SurfaceNative) (gpuRenderer, error) {
-	if n.GL {
-		return gl.New()
+	if n.GL != nil {
+		if surface.NewLinuxGL == nil {
+			return nil, nil
+		}
+		r, err := surface.NewLinuxGL(n.GL)
+		if err != nil || r == nil {
+			return nil, err
+		}
+		return r.(gpuRenderer), nil
 	}
 	if n.DMABUF == nil {
 		return nil, nil

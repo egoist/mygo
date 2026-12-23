@@ -60,8 +60,22 @@ type library struct {
 	axisDiscrete   func(p uintptr, axis int32) float64
 }
 
-// load loads libinput.so.10, its soname since 1.0, once.
-var load = sync.OnceValues(func() (*library, error) {
+// load loads libinput.so.10, its soname since 1.0, once. Using sync.Once
+// inside a function avoids linking purego at package init when DRM is unused.
+var (
+	loadOnce  sync.Once
+	loadedLib *library
+	loadedErr error
+)
+
+func load() (*library, error) {
+	loadOnce.Do(func() {
+		loadedLib, loadedErr = loadLib()
+	})
+	return loadedLib, loadedErr
+}
+
+func loadLib() (*library, error) {
 	h, err := purego.Dlopen("libinput.so.10", purego.RTLD_NOW|purego.RTLD_GLOBAL)
 	if err != nil {
 		return nil, fmt.Errorf("mygo: cannot load libinput: %w", err)
@@ -126,7 +140,7 @@ var load = sync.OnceValues(func() (*library, error) {
 		return nil, errors.Join(missing...)
 	}
 	return l, nil
-})
+}
 
 // restricted is libinput's struct libinput_interface: the functions it opens
 // and closes devices with.
@@ -134,16 +148,21 @@ type restricted struct{ open, close uintptr }
 
 // theInterface is kept by libinput for as long as a context lives. callbacks
 // fills it in.
-var theInterface restricted
+var (
+	theInterface  restricted
+	callbacksOnce sync.Once
+)
 
 // callbacks makes the two callbacks, which are never freed, once.
-var callbacks = sync.OnceValue(func() restricted {
-	theInterface = restricted{
-		open:  purego.NewCallback(openRestricted),
-		close: purego.NewCallback(closeRestricted),
-	}
+func callbacks() restricted {
+	callbacksOnce.Do(func() {
+		theInterface = restricted{
+			open:  purego.NewCallback(openRestricted),
+			close: purego.NewCallback(closeRestricted),
+		}
+	})
 	return theInterface
-})
+}
 
 // The callbacks find their source by the context's user data.
 var (

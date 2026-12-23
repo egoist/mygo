@@ -33,7 +33,6 @@ const (
 	absMTPositionY  = 0x36
 	absMTTrackingID = 0x39
 
-	propPointer       = 0
 	propDirect        = 1
 	propAccelerometer = 6
 
@@ -107,6 +106,20 @@ func classify(c evCaps) deviceClass {
 		}
 	}
 	return class
+}
+
+// hasLetterKeys reports whether keys includes any letter key (Q-P, A-L, Z-M),
+// distinguishing a typing keyboard from power/volume button devices so EVIOCGRAB
+// off a virtual terminal never steals KEY_POWER from logind.
+func hasLetterKeys(keys bitset) bool {
+	for _, r := range [][2]int{{16, 25}, {30, 38}, {44, 50}} {
+		for code := r[0]; code <= r[1]; code++ {
+			if keys.has(code) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // parseCalibration reads the calibration matrix from a device's udev record.

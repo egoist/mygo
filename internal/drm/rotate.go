@@ -67,14 +67,27 @@ func (g geometry) toContent(nx, ny float64) (float64, float64) {
 // exactDIPs returns the length in DIPs that package ui, which rounds up the
 // float32 product of a length and the scale, turns into pix pixels again.
 func exactDIPs(pix int, scale float64) float64 {
+	if pix <= 0 || math.IsNaN(scale) || math.IsInf(scale, 0) || scale <= 0 {
+		return float64(max(pix, 0))
+	}
 	s := float32(scale)
+	if math.IsInf(float64(s), 0) || s <= 0 {
+		return float64(pix)
+	}
 	w := float32(pix) / s
+	if math.IsInf(float64(w), 0) || math.IsNaN(float64(w)) {
+		return float64(pix)
+	}
 	size := func() int { return int(math.Ceil(float64(float32(w * s)))) }
-	for size() > pix {
+	for i := 0; i < 16 && size() > pix && w > 0; i++ {
 		w = math.Nextafter32(w, 0)
 	}
-	for size() < pix {
-		w = math.Nextafter32(w, float32(math.Inf(1)))
+	for i := 0; i < 16 && size() < pix; i++ {
+		next := math.Nextafter32(w, float32(math.Inf(1)))
+		if math.IsInf(float64(next), 0) {
+			break
+		}
+		w = next
 	}
 	return float64(w)
 }

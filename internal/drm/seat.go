@@ -86,13 +86,25 @@ func (s *seat) size() (float64, float64) {
 	return float64(w) / scale, float64(h) / scale
 }
 
+// clampCoord keeps a pointer or touch coordinate in [0, limit) so controls
+// along the right and bottom edges match Rect.Contains (which excludes max).
+func clampCoord(v, limit float64) float64 {
+	if limit <= 0 || v <= 0 {
+		return 0
+	}
+	if v >= limit {
+		return math.Nextafter(limit, 0)
+	}
+	return v
+}
+
 // position returns where on the content a position on the panel, from 0 to
 // 1, is, in DIPs.
 func (s *seat) position(nx, ny float64) (float64, float64) {
 	g, _ := s.view()
 	u, v := g.toContent(nx, ny)
 	w, h := s.size()
-	return u * w, v * h
+	return clampCoord(u*w, w), clampCoord(v*h, h)
 }
 
 func eventTimes(at time.Duration) (ms, sec float64) {
@@ -239,7 +251,7 @@ func (s *seat) place() {
 
 func (s *seat) move(x, y float64, at time.Duration) {
 	w, h := s.size()
-	s.x, s.y = min(max(x, 0), w), min(max(y, 0), h)
+	s.x, s.y = clampCoord(x, w), clampCoord(y, h)
 	s.cursor(s.x, s.y, true)
 	ms, _ := eventTimes(at)
 	s.emit(platform.SurfaceEvent{Kind: platform.PointerMove, X: s.x, Y: s.y, Mods: s.mods(), Pointer: platform.PointerMouse, Time: ms})

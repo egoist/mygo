@@ -4,6 +4,7 @@ package drm
 
 import (
 	"encoding/binary"
+	"errors"
 	"image"
 	"runtime"
 	"syscall"
@@ -68,11 +69,7 @@ type (
 		Width, Height, Handle uint32
 		HotX, HotY            int32
 	}
-	drmEventVblank struct {
-		Type, Length                    uint32
-		UserData                        uint64
-		TvSec, TvUsec, Sequence, CrtcID uint32
-	}
+	drmAuth struct{ Magic uint32 }
 )
 
 const (
@@ -84,6 +81,7 @@ const (
 func IOWR(nr, size uintptr) uintptr { return ioc(iocRead|iocWrite, drmMagic, nr, size) }
 
 var (
+	ioctlAuthMagic        = ioc(iocWrite, drmMagic, 0x11, unsafe.Sizeof(drmAuth{}))
 	ioctlModeGetResources = IOWR(0xa0, unsafe.Sizeof(drmModeCardRes{}))
 	ioctlModeGetCRTC      = IOWR(0xa1, unsafe.Sizeof(drmModeCrtc{}))
 	ioctlModeSetCRTC      = IOWR(0xa2, unsafe.Sizeof(drmModeCrtc{}))
@@ -334,7 +332,23 @@ func (c *kmsCard) MoveCursor(crtc uint32, x, y int) error {
 	return c.cursor(drmModeCursor2{Flags: cursorMove, CrtcID: crtc, X: int32(x), Y: int32(y)})
 }
 
-func (c *kmsCard) SetMaster() error  { return ioctlInt(c.fd, ioctlSetMaster, 0) }
+// isMaster reports whether c already holds DRM master using libdrm's
+// DRM_IOCTL_AUTH_MAGIC(0) probe: master fds return EINVAL (magic 0 is
+// invalid), while non-master fds fail earlier with EACCES.
+func (c *kmsCard) isMaster() bool {
+	var auth drmAuth
+	err := Ioctl(c.fd, ioctlAuthMagic, unsafe.Pointer(&auth))
+	return err == nil || errors.Is(err, syscall.EINVAL)
+}
+
+func (c *kmsCard) SetMaster() error {
+	err := ioctlInt(c.fd, ioctlSetMaster, 0)
+	if errors.Is(err, syscall.EACCES) && c.isMaster() {
+		return nil
+	}
+	return err
+}
+
 func (c *kmsCard) DropMaster() error { return ioctlInt(c.fd, ioctlDropMaster, 0) }
 
 func (c *kmsCard) FlipEvents() ([]uint64, error) {

@@ -7,6 +7,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/internal/platform"
 )
 
 type testClock struct{ t time.Time }
@@ -200,4 +202,65 @@ func TestOutputCursor(t *testing.T) {
 	if len(c.dumbs) != 0 {
 		t.Error("the unsupported cursor's buffer stays")
 	}
+}
+
+type fakeGPUPresenter struct {
+	fb      uint32
+	drawn   bool
+	blanks  int
+	closed  bool
+	staled  int
+	blankFB uint32
+}
+
+func (p *fakeGPUPresenter) Native() platform.SurfaceNative { return platform.SurfaceNative{GL: p} }
+func (p *fakeGPUPresenter) Drawn()                         { p.drawn = true }
+func (p *fakeGPUPresenter) Begin() error                   { p.drawn = false; return nil }
+func (p *fakeGPUPresenter) Damage([]byte, int, int, int, []image.Rectangle) {
+}
+func (p *fakeGPUPresenter) Finish() (uint32, bool, error) {
+	if !p.drawn {
+		return 0, false, nil
+	}
+	p.drawn = false
+	return p.fb, true, nil
+}
+func (p *fakeGPUPresenter) Blank() (uint32, bool, error) {
+	p.blanks++
+	return p.blankFB, true, nil
+}
+func (p *fakeGPUPresenter) Shown()        {}
+func (p *fakeGPUPresenter) MarkAllStale() { p.staled++ }
+func (p *fakeGPUPresenter) Close()        { p.closed = true }
+
+func TestOutputGPUBlankAndSetCRTCFallback(t *testing.T) {
+	// M2: Blank on GPU uses Presenter.Blank without dropping GPU mode.
+	c := newFakeCard(t)
+	clock := &testClock{t: time.Unix(1000, 0)}
+	sel := selection{connector: c.conns[30], crtc: 40, mode: testMode, name: "HDMI-A-1"}
+	gp := &fakeGPUPresenter{fb: 500, blankFB: 501}
+	o := newOutput(c, sel, geometry{panelW: 64, panelH: 48}, func() (Presenter, error) { return gp, nil }, clock.now)
+	if err := o.acquire(); err != nil {
+		t.Fatal(err)
+	}
+	o.blankPending = true
+	o.blank()
+	if !o.onGPU || gp.closed || gp.blanks != 1 || c.front != 501 || o.blankPending {
+		t.Fatalf("GPU blank: onGPU=%v closed=%v blanks=%d front=%d pending=%v", o.onGPU, gp.closed, gp.blanks, c.front, o.blankPending)
+	}
+	o.release()
+
+	// M3: SetCRTC failure on a GPU framebuffer falls back to CPU dumb buffers.
+	c = newFakeCard(t)
+	c.errs["SetCRTC"] = syscall.EINVAL
+	gp = &fakeGPUPresenter{fb: 600, blankFB: 601}
+	o = newOutput(c, sel, geometry{panelW: 64, panelH: 48}, func() (Presenter, error) { return gp, nil }, clock.now)
+	if err := o.acquire(); err != nil {
+		t.Fatal(err)
+	}
+	again := o.frame(func() { gp.Drawn() })
+	if !again || o.onGPU || !gp.closed {
+		t.Fatalf("GPU SetCRTC EINVAL did not fall back to CPU: again=%v onGPU=%v closed=%v", again, o.onGPU, gp.closed)
+	}
+	o.release()
 }

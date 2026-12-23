@@ -22,6 +22,7 @@ type fakeCard struct {
 	conns map[uint32]connector
 	encs  map[uint32]encoder
 	crtc  crtcState
+	crtcs map[uint32]crtcState
 
 	log     []string
 	errs    map[string]error
@@ -98,7 +99,12 @@ func (c *fakeCard) Encoder(id uint32) (encoder, error) {
 	}
 	return v, nil
 }
-func (c *fakeCard) CRTC(uint32) (crtcState, error) { return c.crtc, c.errs["CRTC"] }
+func (c *fakeCard) CRTC(id uint32) (crtcState, error) {
+	if s, ok := c.crtcs[id]; ok {
+		return s, c.errs["CRTC"]
+	}
+	return c.crtc, c.errs["CRTC"]
+}
 
 func (c *fakeCard) SetCRTC(s crtcState, connectors []uint32) error {
 	if err := c.note("SetCRTC %d", s.fbID); err != nil {

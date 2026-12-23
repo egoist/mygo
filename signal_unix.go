@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"syscall"
 	"time"
+
+	"github.com/egoist/mygo/internal/platform"
 )
 
 // systemEndsProcess is true where the system, not the user, ends apps
@@ -22,6 +24,12 @@ var systemEndsProcess = runtime.GOOS == "ios" || runtime.GOOS == "android"
 // (seen waiting on the Objective-C runtime lock while the Mac pages its
 // libraries back in) must not keep the process past the system's grace.
 var termGrace = 2 * time.Second
+
+func restoreForExit() {
+	if r, ok := backend().(platform.SignalRestoreBackend); ok {
+		r.RestoreForExit()
+	}
+}
 
 // quitOnSignals makes SIGINT and SIGTERM quit the application like Quit, so
 // quit listeners run (and can cancel). A second signal exits right away.
@@ -42,8 +50,21 @@ func quitOnSignals() {
 		}
 		App.Quit()
 		s = <-ch
+		restoreForExit()
 		os.Exit(128 + int(s.(syscall.Signal)))
 	}()
+	if _, ok := backend().(platform.SignalRestoreBackend); ok && !signal.Ignored(syscall.SIGHUP) {
+		hup := make(chan os.Signal, 1)
+		signal.Notify(hup, syscall.SIGHUP)
+		go func() {
+			<-hup
+			restoreForExit()
+			signal.Reset(syscall.SIGHUP)
+			_ = syscall.Kill(os.Getpid(), syscall.SIGHUP)
+			time.Sleep(time.Second)
+			os.Exit(128 + int(syscall.SIGHUP))
+		}()
+	}
 }
 
 // endBySystem runs what the system's own termination runs (the session's

@@ -22,7 +22,6 @@ const (
 // The ioctls of linux/input.h.
 func evdevRead(nr uintptr, size int) uintptr { return ioc(iocRead, 'E', nr, uintptr(size)) }
 
-func eviocgname(n int) uintptr    { return evdevRead(0x06, n) }
 func eviocgprop(n int) uintptr    { return evdevRead(0x09, n) }
 func eviocgmtslots(n int) uintptr { return evdevRead(0x0a, n) }
 func eviocgkey(n int) uintptr     { return evdevRead(0x18, n) }
@@ -80,8 +79,9 @@ func (f evdevFile) keyState() (bitset, error) {
 
 type evDevice struct {
 	evdevFile
-	path    string
-	decoder *decoder
+	path         string
+	grabKeyboard bool
+	decoder      *decoder
 }
 
 // evdevSource reads the kernel's input devices, without udev or libinput.
@@ -162,7 +162,7 @@ func (s *evdevSource) open(path string) {
 		log.Printf("mygo: %s keeps the wall clock: %v", path, err)
 	}
 	s.describe(&cfg, f, caps)
-	d := &evDevice{evdevFile: f, path: path}
+	d := &evDevice{evdevFile: f, path: path, grabKeyboard: hasLetterKeys(caps.key)}
 	d.decoder = newDecoder(cfg, f, &s.ids)
 	d.decoder.prime()
 	if err := EpollAdd(s.epfd, fd); err != nil {
@@ -212,10 +212,10 @@ func deviceNumbers(dev uint64) (major, minor uint64) {
 }
 
 func (s *evdevSource) grabDevice(d *evDevice) {
-	if !s.grab || d.decoder.class&classKeyboard == 0 {
+	if !s.grab || !d.grabKeyboard {
 		return
 	}
-	if err := ioctlInt(d.fd, eviocgrab, 1); err != nil {
+	if err := GrabDevice(d.fd); err != nil {
 		log.Printf("mygo: cannot grab %s: %v", d.path, err)
 	}
 }

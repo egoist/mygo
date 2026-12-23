@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -13,22 +15,28 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/wait"
 )
 
 // fakeSystem is the machine a test backend runs on.
 type fakeSystem struct {
-	cardPaths []string
-	byPath    map[string]*fakeCard
-	openErr   error
-	opened    []string
-	term      *fakeTerminal
-	inputs    []*fakeInput
-	inputErr  error
+	cardPaths    []string
+	byPath       map[string]*fakeCard
+	openErr      error
+	opened       []string
+	openCardHook func(path string) (card, error)
+	term         *fakeTerminal
+	inputs       []*fakeInput
+	inputErr     error
+	openInputErr error
 }
 
 func (s *fakeSystem) cards() ([]string, error) { return s.cardPaths, nil }
 func (s *fakeSystem) openCard(path string) (card, error) {
 	s.opened = append(s.opened, path)
+	if s.openCardHook != nil {
+		return s.openCardHook(path)
+	}
 	if s.openErr != nil {
 		return nil, s.openErr
 	}
@@ -46,6 +54,9 @@ func (s *fakeSystem) console() (terminal, error) {
 }
 func (s *fakeSystem) checkInput() error { return s.inputErr }
 func (s *fakeSystem) openInput(platform.LinuxDisplay, bool) (InputSource, error) {
+	if s.openInputErr != nil {
+		return nil, s.openInputErr
+	}
 	in, err := newFakeInput()
 	if err != nil {
 		return nil, err
@@ -57,9 +68,10 @@ func (s *fakeSystem) getenv(string) string { return "" }
 
 // fakeInput is an input source a test types into.
 type fakeInput struct {
-	efd    int
-	queue  []RawEvent
-	closed bool
+	efd         int
+	queue       []RawEvent
+	closed      bool
+	dispatchErr error
 }
 
 func newFakeInput() (*fakeInput, error) {
@@ -74,6 +86,9 @@ func (i *fakeInput) send(events ...RawEvent) {
 }
 func (i *fakeInput) Dispatch(emit func(RawEvent)) error {
 	drainFD(i.efd)
+	if i.dispatchErr != nil {
+		return i.dispatchErr
+	}
 	q := i.queue
 	i.queue = nil
 	for _, e := range q {
@@ -104,6 +119,10 @@ func (t *fakeTerminal) WaitActive() error { t.log = append(t.log, "wait"); retur
 func (t *fakeTerminal) Graphics(notify func(bool)) error {
 	t.graphics, t.notify = true, notify
 	t.log = append(t.log, "graphics")
+	return nil
+}
+func (t *fakeTerminal) RestoreKeyboard() error {
+	t.log = append(t.log, "restore kbd")
 	return nil
 }
 func (t *fakeTerminal) Restore() error {
@@ -145,6 +164,7 @@ type fakeWindow struct {
 var surfaceKinds = map[platform.SurfaceEventKind]string{
 	platform.SurfaceFrame: "frame", platform.SurfaceResize: "resize", platform.SurfaceFocus: "focus",
 	platform.SurfaceBlur: "blur", platform.SurfaceShown: "shown",
+	platform.SurfaceHidden: "hidden", platform.SurfaceRenew: "renew",
 }
 
 func (w *fakeWindow) SurfaceEvent(e platform.SurfaceEvent) bool {
@@ -194,14 +214,14 @@ func (h *harness) init() {
 	}
 }
 
-// until steps the loop until cond holds.
+// until steps the loop until cond holds, bounded by wait.Guard.
 func (h *harness) until(what string, cond func() bool) {
 	h.t.Helper()
-	timer := time.AfterFunc(2*time.Second, h.b.Wake)
+	timer := time.AfterFunc(wait.Guard, h.b.Wake)
 	defer timer.Stop()
-	start := time.Now()
+	deadline := time.Now().Add(wait.Guard)
 	for !cond() {
-		if time.Since(start) >= 2*time.Second {
+		if time.Now().After(deadline) {
 			h.t.Fatalf("waiting for %s: %q %v", what, h.log, h.card.log)
 		}
 		h.b.Step()
@@ -360,7 +380,7 @@ func TestBackendLoopAndWindowStack(t *testing.T) {
 	b.w.Close()
 	h.settle()
 	got = h.take()
-	want = []string{"b closed", "a shown", "a focus", "a frame"}
+	want = []string{"b closed", "a renew", "a shown", "a focus", "a frame"}
 	if !slices.Equal(got, want) {
 		t.Errorf("events = %q, want %q", got, want)
 	}
@@ -407,8 +427,20 @@ func TestBackendVTSwitch(t *testing.T) {
 	in.send(RawEvent{Kind: RawTouchDown, TouchID: 1, X: 0.5, Y: 0.5})
 	h.until("the touch", func() bool { return len(h.log) >= 3 })
 
+	occludedOnBlur := false
+	origEvent := a.event
+	a.event = func(e platform.SurfaceEvent) {
+		if e.Kind == platform.SurfaceBlur {
+			occludedOnBlur = s.(platform.OccludableSurface).Occluded()
+		}
+		origEvent(e)
+	}
+
 	go h.sys.term.notify(true)
 	h.until("the release", func() bool { return slices.Contains(h.sys.term.log, "ack release") })
+	if !occludedOnBlur {
+		t.Error("Occluded() was false during SurfaceBlur on VT release (L1)")
+	}
 	if h.card.master || !in.closed || !s.(platform.OccludableSurface).Occluded() {
 		t.Errorf("master %v, input closed %v", h.card.master, in.closed)
 	}
@@ -423,7 +455,8 @@ func TestBackendVTSwitch(t *testing.T) {
 	h.until("a frame after the switch", func() bool { return h.card.count("SetCRTC") == 2 })
 	if got := h.take(); !slices.Equal(got, []string{
 		"a tdown 1 32,24", "a pmove 32,24", "a pdown 0 x1 32,24",
-		"a tcancel 1", "a pcancel", "a pleave", "a blur", "a focus", "a shown", "a frame",
+		"a tcancel 1", "a pcancel", "a pleave", "a blur", "a hidden",
+		"a renew", "a focus", "a shown", "a frame",
 	}) {
 		t.Errorf("events = %q", got)
 	}
@@ -592,4 +625,162 @@ func TestEventLoopQueueZeroAlloc(t *testing.T) {
 	if cap(h.b.queue) == 0 || h.b.queueHead != 0 || len(h.b.queue) != 0 {
 		t.Fatalf("queue not cleanly reset: len=%d cap=%d head=%d", len(h.b.queue), cap(h.b.queue), h.b.queueHead)
 	}
+}
+
+// TestBackendStaticWindowRecovery verifies H2: a static native UI window that
+// only presents when dirty (SurfaceResize/SurfaceRenew) redraws after VT
+// switch, flip watchdog expiry, and failed SetCRTC retries.
+func TestBackendStaticWindowRecovery(t *testing.T) {
+	h := newHarness(t, nil)
+	clock := &testClock{t: time.Unix(2000, 0)}
+	h.b.now = clock.now
+	h.init()
+
+	dirty := false
+	w := h.window("static")
+	w.event = func(e platform.SurfaceEvent) {
+		switch e.Kind {
+		case platform.SurfaceResize, platform.SurfaceRenew:
+			dirty = true
+		case platform.SurfaceFrame:
+			if !dirty {
+				return
+			}
+			dirty = false
+			s := w.w.Surface().(platform.DamageSurface)
+			s.PresentDamage(testFrame(64, 48, 0), 256, 64, 48, []image.Rectangle{image.Rect(0, 0, 64, 48)})
+		}
+	}
+	h.until("initial modeset", func() bool { return h.card.count("SetCRTC") == 1 })
+
+	// VT release + acquire must trigger SurfaceRenew so the static window repaints.
+	go h.sys.term.notify(true)
+	h.until("vt release", func() bool { return slices.Contains(h.sys.term.log, "ack release") })
+	go h.sys.term.notify(false)
+	h.until("modeset after VT return", func() bool { return h.card.count("SetCRTC") == 2 })
+
+	// Flip watchdog expiry must trigger SurfaceRenew so the static window repaints.
+	h.card.autoFlip = false
+	clock.advance(time.Second)
+	dirty = true
+	w.w.Surface().RequestFrame()
+	h.until("flip pending", func() bool { return h.b.out.flipPending })
+	clock.advance(flipTimeout)
+	h.card.pending = nil
+	h.b.Wake()
+	h.until("modeset after watchdog", func() bool { return h.card.count("SetCRTC") == 3 })
+
+	// Failed SetCRTC must trigger SurfaceRenew so the static window retries.
+	h.card.errs["SetCRTC"] = syscall.EAGAIN
+	h.b.out.modeSet = false
+	clock.advance(time.Second)
+	dirty = true
+	w.w.Surface().RequestFrame()
+	h.until("SetCRTC failure", func() bool { return h.card.count("SetCRTC") == 4 })
+	delete(h.card.errs, "SetCRTC")
+	clock.advance(time.Second)
+	h.b.Wake()
+	h.until("SetCRTC recovery", func() bool { return h.card.count("SetCRTC") == 5 })
+}
+
+// TestBackendTakeMasterReopensCard verifies M4: when SetMaster fails on an
+// inactive VT, takeMaster switches VT and reopens the DRM card so the kernel
+// grants master on the fresh fd.
+func TestBackendTakeMasterReopensCard(t *testing.T) {
+	first := newFakeCard(t)
+	first.errs["SetMaster"] = syscall.EACCES
+	second := newFakeCard(t)
+	opens := 0
+	h := newHarness(t, func(s *fakeSystem) {
+		s.term.active = false
+		s.openCardHook = func(path string) (card, error) {
+			opens++
+			if opens == 1 {
+				return first, nil
+			}
+			return second, nil
+		}
+	})
+	h.init()
+	if opens != 2 || !first.closed || !second.master || h.b.card != card(second) {
+		t.Fatalf("opens=%d first.closed=%v second.master=%v", opens, first.closed, second.master)
+	}
+}
+
+// TestBackendInputFailureAndRestoreKeyboard verifies M5.
+func TestBackendInputFailureAndRestoreKeyboard(t *testing.T) {
+	// Explicit input driver failure fails acquireDisplay and restores VT.
+	h := newHarness(t, func(s *fakeSystem) { s.openInputErr = errors.New("no evdev") })
+	if err := h.b.Init(h.app, platform.AppOptions{LinuxDisplay: platform.LinuxDisplay{Input: platform.LinuxInputEvdev}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.b.NewWindow(&platform.WindowOptions{Surface: true}, &fakeWindow{log: &h.log}); err == nil {
+		t.Fatal("NewWindow succeeded despite explicit input driver failure")
+	}
+	if h.sys.term.graphics || h.card.master {
+		t.Errorf("display not released on explicit input failure: graphics=%v master=%v", h.sys.term.graphics, h.card.master)
+	}
+
+	// Auto input failure keeps display but restores console keyboard mode.
+	h2 := newHarness(t, func(s *fakeSystem) { s.openInputErr = errors.New("no input") })
+	h2.init()
+	_ = h2.window("a")
+	if !slices.Contains(h2.sys.term.log, "restore kbd") {
+		t.Errorf("auto input failure did not restore keyboard: %v", h2.sys.term.log)
+	}
+
+	// Runtime input dispatch failure also restores console keyboard mode.
+	h3 := newHarness(t, nil)
+	h3.init()
+	_ = h3.window("a")
+	in := h3.sys.inputs[0]
+	in.dispatchErr = syscall.EIO
+	signalFD(in.efd)
+	h3.until("runtime input failure", func() bool { return h3.b.input == nil })
+	if !slices.Contains(h3.sys.term.log, "restore kbd") {
+		t.Errorf("runtime input failure did not restore keyboard: %v", h3.sys.term.log)
+	}
+}
+
+// TestBackendRestoreForExitAndFileServices verifies M6 and M8.
+func TestBackendRestoreForExitAndFileServices(t *testing.T) {
+	h := newHarness(t, nil)
+	h.init()
+	_ = h.window("a")
+	if !h.sys.term.graphics || !h.card.master {
+		t.Fatal("display not acquired")
+	}
+	h.b.RestoreForExit()
+	if h.sys.term.graphics || h.card.master {
+		t.Errorf("RestoreForExit left graphics=%v master=%v", h.sys.term.graphics, h.card.master)
+	}
+
+	// M8: ReplaceFile preserves permissions and replaces target.
+	dir := t.TempDir()
+	target := filepath.Join(dir, "doc.txt")
+	repl := filepath.Join(dir, "doc.tmp")
+	if err := os.WriteFile(target, []byte("old"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(repl, []byte("new"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.b.ReplaceFile(target, repl); err != nil {
+		t.Fatalf("ReplaceFile: %v", err)
+	}
+	data, err := os.ReadFile(target)
+	if err != nil || string(data) != "new" {
+		t.Fatalf("target = %q, %v", data, err)
+	}
+	info, err := os.Stat(target)
+	if err != nil || info.Mode().Perm() != 0o640 {
+		t.Fatalf("mode = %o, %v; want 0640", info.Mode().Perm(), err)
+	}
+
+	// M8: NewFileWatch opens an inotify watcher.
+	fw, err := h.b.NewFileWatch(func(platform.FileWatchNotice) {})
+	if err != nil {
+		t.Fatalf("NewFileWatch: %v", err)
+	}
+	fw.Close()
 }

@@ -78,6 +78,7 @@ type presenter struct {
 	front, pending uintptr
 	current        bool
 	drawing        bool
+	drawn          bool
 }
 
 // Open returns a Presenter drawing on the GPU of the card drmFD onto a
@@ -231,8 +232,14 @@ func (p *presenter) makeCurrent() error {
 
 // Native tells package ui to draw with OpenGL between Begin and Finish.
 func (p *presenter) Native() platform.SurfaceNative {
-	return platform.SurfaceNative{GL: p.drawing}
+	if !p.drawing {
+		return platform.SurfaceNative{}
+	}
+	return platform.SurfaceNative{GL: p}
 }
+
+// Drawn records that the GL renderer rendered into the current frame's target.
+func (p *presenter) Drawn() { p.drawn = true }
 
 // Begin makes the context current, with the framebuffer of the content
 // bound.
@@ -254,7 +261,7 @@ func (p *presenter) Begin() error {
 		att := uint32(glColorAttachment0)
 		p.lib.invalidateFramebuffer(glFramebuffer, 1, &att)
 	}
-	p.drawing = true
+	p.drawing, p.drawn = true, false
 	return nil
 }
 
@@ -262,15 +269,43 @@ func (p *presenter) Begin() error {
 // frames drawn in memory.
 func (p *presenter) Damage([]byte, int, int, int, []image.Rectangle) {}
 
-// Finish returns the framebuffer of what was drawn since Begin.
+// Finish returns the framebuffer of what was drawn since Begin, or dirty false
+// if the content had nothing to render.
 func (p *presenter) Finish() (uint32, bool, error) {
 	if !p.drawing {
 		return 0, false, nil
 	}
 	p.drawing = false
+	if !p.drawn {
+		return 0, false, nil
+	}
+	p.drawn = false
 	if p.rot != 0 {
 		p.blit()
 	}
+	return p.swap()
+}
+
+// Blank clears the scanout framebuffer to opaque black without tearing down
+// the GPU presenter.
+func (p *presenter) Blank() (uint32, bool, error) {
+	if p.pending != 0 {
+		p.lib.releaseBuffer(p.gbmSurface, p.pending)
+		p.pending = 0
+	}
+	if !p.current {
+		if err := p.makeCurrent(); err != nil {
+			return 0, false, err
+		}
+	}
+	p.lib.bindFramebuffer(glFramebuffer, 0)
+	p.lib.disable(glScissorTest)
+	p.lib.clearColor(0, 0, 0, 1)
+	p.lib.clear(glColorBufferBit)
+	return p.swap()
+}
+
+func (p *presenter) swap() (uint32, bool, error) {
 	if p.lib.swapBuffers(p.display, p.eglSurface) == 0 {
 		return 0, false, p.eglError("cannot swap the buffers")
 	}

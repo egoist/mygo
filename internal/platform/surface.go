@@ -562,6 +562,14 @@ const (
 	AutofillCreditCard
 )
 
+// GLPresenter is a surface whose OpenGL or OpenGL ES context and target
+// framebuffer are current while a SurfaceFrame event is handled (Linux
+// DRM/GBM). Drawn tells the presenter that the renderer drew into the
+// framebuffer for the current frame.
+type GLPresenter interface {
+	Drawn()
+}
+
 // SurfaceNative holds the native objects of a Surface.
 type SurfaceNative struct {
 	// HWND is the surface's child window (Windows).
@@ -579,9 +587,10 @@ type SurfaceNative struct {
 	// the toolkit composites, or scans out, without copying them (Linux's
 	// GTK 4); nil where the surface takes frames in memory only.
 	DMABUF DMABUFPresenter
-	// GL is true while an OpenGL or OpenGL ES context is current and its
-	// target framebuffer is bound for drawing the frame (Linux DRM/GBM).
-	GL bool
+	// GL is non-nil while an OpenGL or OpenGL ES context is current and
+	// its target framebuffer is bound for drawing the frame (Linux
+	// DRM/GBM).
+	GL GLPresenter
 	// Canvas is the number of the canvas's WebGL 2 context (package gl's
 	// Context.ID), current while SurfaceFrame events are handled
 	// (browsers).

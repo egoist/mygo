@@ -7193,8 +7193,8 @@ fails the publish job with a 404, and the packages after it still go out.
 2. **Extend `internal/platform`** with the smallest mechanism the backends
    need: main-thread only, synchronous, or with a callback that runs on the
    main thread exactly once.
-3. **Implement it in every backend**: `darwin`, `linux`, `windows`, `web`,
-   `fake` and `unsupported` (return `platform.ErrUnsupported`, or
+3. **Implement it in every backend**: `darwin`, `linux`, `drm`, `windows`, `web`,
+   `mobile`, `fake` and `unsupported` (return `platform.ErrUnsupported`, or
    `platform.Unsupported(message)` to say it in the backend's own words, or
    a zero value).
    Create callbacks once, never per call.

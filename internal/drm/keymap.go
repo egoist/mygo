@@ -2,7 +2,11 @@
 
 package drm
 
-import "github.com/egoist/mygo/internal/platform"
+import (
+	"sync"
+
+	"github.com/egoist/mygo/internal/platform"
+)
 
 // Key and button codes of input-event-codes.h.
 const (
@@ -35,7 +39,6 @@ const (
 	btnExtra      = 0x114
 	btnForward    = 0x115
 	btnBack       = 0x116
-	btnJoystick   = 0x120
 	btnToolFinger = 0x145
 	btnTouch      = 0x14a
 )
@@ -46,7 +49,15 @@ type layoutKey struct {
 	plain, shifted string
 }
 
-var usKeys = usLayout()
+var (
+	usKeysOnce sync.Once
+	usKeysMap  map[uint32]layoutKey
+)
+
+func usKeys() map[uint32]layoutKey {
+	usKeysOnce.Do(func() { usKeysMap = usLayout() })
+	return usKeysMap
+}
 
 func usLayout() map[uint32]layoutKey {
 	m := map[uint32]layoutKey{}
@@ -114,7 +125,7 @@ func translate(code uint32, shift, capsLock, numLock bool) (platform.Key, string
 	if s, ok := padSigns[code]; ok {
 		return platform.KeyForRune(rune(s[0])), s
 	}
-	k := usKeys[code]
+	k := usKeys()[code]
 	if capsLock && k.key >= platform.KeyA && k.key <= platform.KeyZ {
 		shift = !shift
 	}

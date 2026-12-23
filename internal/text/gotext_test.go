@@ -428,6 +428,36 @@ func TestGoTextColorEmoji(t *testing.T) {
 	}
 }
 
+func TestValidTempCacheDir(t *testing.T) {
+	base := t.TempDir()
+	good := filepath.Join(base, "good")
+	if err := os.Mkdir(good, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if !validTempCacheDir(good) {
+		t.Error("valid 0700 directory rejected")
+	}
+
+	link := filepath.Join(base, "link")
+	if err := os.Symlink(good, link); err != nil {
+		t.Fatal(err)
+	}
+	if validTempCacheDir(link) {
+		t.Error("symlink accepted as temp cache directory")
+	}
+
+	wide := filepath.Join(base, "wide")
+	if err := os.Mkdir(wide, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(wide, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if validTempCacheDir(wide) {
+		t.Error("world-writable directory accepted as temp cache directory")
+	}
+}
+
 func BenchmarkGoTextLayout(b *testing.B) {
 	s := pureSystem()
 	p := Params{Text: "The quick brown fox jumps over the lazy dog, and then some more words follow to wrap the paragraph over a few lines.", Style: Style{Size: 14}, Width: 300}

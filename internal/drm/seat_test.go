@@ -4,6 +4,7 @@ package drm
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -243,15 +244,17 @@ func TestSeatPointerAndTouch(t *testing.T) {
 	s.handle(RawEvent{Kind: RawTouchMove, TouchID: 2, X: 0.5, Y: 1.0})
 	s.handle(RawEvent{Kind: RawTouchUp, TouchID: 1})
 	s.handle(RawEvent{Kind: RawTouchUp, TouchID: 2})
+	edgeX := math.Nextafter(50, 0)
+	midX := (10 + edgeX) / 2
 	check(
 		"tdown 2 10,50", "pmove 10,50", "pdown 0 x1 10,50",
 		"tdown 3 30,50", "pcancel", "pleave",
-		"tmove 3 50,50", "pmove 30,50", "zoom 30,50 x2.00",
-		"tup 2 10,50", "tup 3 50,50",
+		fmt.Sprintf("tmove 3 %g,50", edgeX), fmt.Sprintf("pmove %g,50", midX), fmt.Sprintf("zoom %g,50 x2.00", midX),
+		"tup 2 10,50", fmt.Sprintf("tup 3 %g,50", edgeX),
 	)
 
 	// The mouse moves as the content is seen, from its middle, and stays
-	// inside.
+	// strictly inside [0, w) × [0, h) so Rect.Contains matches edges (L4).
 	move := func(x, y float64) { s.handle(RawEvent{Kind: RawPointerMotion, X: x, Y: y}) }
 	move(5, -10)
 	check("move 30,40")
@@ -259,7 +262,12 @@ func TestSeatPointerAndTouch(t *testing.T) {
 		t.Errorf("cursor at %q", r.cursor)
 	}
 	move(-1000, 1000)
-	check("move 0,100")
+	edgeY := math.Nextafter(100, 0)
+	check(fmt.Sprintf("move 0,%g", edgeY))
+	bounds := platform.RectF{W: 50, H: 100}
+	if !bounds.Contains(s.x, s.y) || !bounds.Contains(edgeX, 50) {
+		t.Errorf("edge pointer (%g,%g) or touch (%g,50) outside %+v", s.x, s.y, edgeX, bounds)
+	}
 	s.handle(RawEvent{Kind: RawPointerMotionAbs, X: 0.5, Y: 0.5})
 	check("move 25,50")
 

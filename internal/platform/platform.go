@@ -247,6 +247,14 @@ type ExitBackend interface {
 	Exiting()
 }
 
+// SignalRestoreBackend restores system state that must not stay altered if
+// the process terminates immediately from a signal handler (such as a Linux
+// virtual terminal left in KD_GRAPHICS / K_OFF). RestoreForExit must be safe
+// to call from any goroutine and idempotent.
+type SignalRestoreBackend interface {
+	RestoreForExit()
+}
+
 // LinuxBackend selects which Linux backend Init uses.
 type LinuxBackend string
 
@@ -283,20 +291,40 @@ type LinuxDisplay struct {
 	TouchCalibration [6]float64
 }
 
+// maxScaleFactor bounds logical display scale so float32 DIP arithmetic
+// stays finite and well-conditioned.
+const maxScaleFactor = 16
+
+// ResolveBackend returns the selected Linux backend after applying
+// MYGO_BACKEND, validating only the backend choice so GTK sessions ignore
+// DRM-only options and environment variables.
+func (d LinuxDisplay) ResolveBackend(getenv func(string) string) (LinuxBackend, error) {
+	if getenv == nil {
+		getenv = func(string) string { return "" }
+	}
+	backend := d.Backend
+	if v := strings.TrimSpace(getenv("MYGO_BACKEND")); v != "" {
+		backend = LinuxBackend(strings.ToLower(v))
+	}
+	switch backend {
+	case LinuxAuto, LinuxGTK, LinuxDRM:
+		return backend, nil
+	default:
+		return "", fmt.Errorf("mygo: invalid Linux backend %q (want %q, %q, or %q)", backend, LinuxAuto, LinuxGTK, LinuxDRM)
+	}
+}
+
 // WithEnv merges MYGO_* environment overrides onto d and validates all fields.
 func (d LinuxDisplay) WithEnv(getenv func(string) string) (LinuxDisplay, error) {
 	if getenv == nil {
 		getenv = func(string) string { return "" }
 	}
 	out := d
-	if v := strings.TrimSpace(getenv("MYGO_BACKEND")); v != "" {
-		out.Backend = LinuxBackend(strings.ToLower(v))
+	backend, err := d.ResolveBackend(getenv)
+	if err != nil {
+		return LinuxDisplay{}, err
 	}
-	switch out.Backend {
-	case LinuxAuto, LinuxGTK, LinuxDRM:
-	default:
-		return LinuxDisplay{}, fmt.Errorf("mygo: invalid Linux backend %q (want %q, %q, or %q)", out.Backend, LinuxAuto, LinuxGTK, LinuxDRM)
-	}
+	out.Backend = backend
 	if v := strings.TrimSpace(getenv("MYGO_DRM_DEVICE")); v != "" {
 		out.Device = v
 	}
@@ -305,12 +333,12 @@ func (d LinuxDisplay) WithEnv(getenv func(string) string) (LinuxDisplay, error) 
 	}
 	if v := strings.TrimSpace(getenv("MYGO_SCALE")); v != "" {
 		s, err := strconv.ParseFloat(v, 64)
-		if err != nil || math.IsNaN(s) || math.IsInf(s, 0) || s <= 0 {
-			return LinuxDisplay{}, fmt.Errorf("mygo: invalid MYGO_SCALE %q (must be a positive number)", v)
+		if err != nil || math.IsNaN(s) || math.IsInf(s, 0) || s <= 0 || s > maxScaleFactor {
+			return LinuxDisplay{}, fmt.Errorf("mygo: invalid MYGO_SCALE %q (must be in (0, %d])", v, maxScaleFactor)
 		}
 		out.ScaleFactor = s
-	} else if math.IsNaN(out.ScaleFactor) || math.IsInf(out.ScaleFactor, 0) || out.ScaleFactor < 0 {
-		return LinuxDisplay{}, fmt.Errorf("mygo: invalid LinuxDisplay.ScaleFactor %v (must be >= 0)", out.ScaleFactor)
+	} else if math.IsNaN(out.ScaleFactor) || math.IsInf(out.ScaleFactor, 0) || out.ScaleFactor < 0 || out.ScaleFactor > maxScaleFactor {
+		return LinuxDisplay{}, fmt.Errorf("mygo: invalid LinuxDisplay.ScaleFactor %v (must be in [0, %d])", out.ScaleFactor, maxScaleFactor)
 	}
 	if v := strings.TrimSpace(getenv("MYGO_ROTATION")); v != "" {
 		r, err := strconv.Atoi(v)
@@ -324,14 +352,14 @@ func (d LinuxDisplay) WithEnv(getenv func(string) string) (LinuxDisplay, error) 
 	default:
 		return LinuxDisplay{}, fmt.Errorf("mygo: invalid display rotation %d (want 0, 90, 180, or 270)", out.Rotation)
 	}
-	if v := strings.TrimSpace(getenv("MYGO_GPU")); v != "" {
+	if v := strings.TrimSpace(getenv("MYGO_DRM_GPU")); v != "" {
 		switch strings.ToLower(v) {
 		case "1", "true", "on":
 			out.GPU = true
 		case "0", "false", "off":
 			out.GPU = false
 		default:
-			return LinuxDisplay{}, fmt.Errorf("mygo: invalid MYGO_GPU %q (want 0 or 1)", v)
+			return LinuxDisplay{}, fmt.Errorf("mygo: invalid MYGO_DRM_GPU %q (want 0 or 1)", v)
 		}
 	}
 	if v := strings.TrimSpace(getenv("MYGO_INPUT")); v != "" {
@@ -341,6 +369,11 @@ func (d LinuxDisplay) WithEnv(getenv func(string) string) (LinuxDisplay, error) 
 	case LinuxInputAuto, LinuxInputLibinput, LinuxInputEvdev:
 	default:
 		return LinuxDisplay{}, fmt.Errorf("mygo: invalid Linux input driver %q (want %q, %q, or %q)", out.Input, LinuxInputAuto, LinuxInputLibinput, LinuxInputEvdev)
+	}
+	for _, v := range out.TouchCalibration {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return LinuxDisplay{}, fmt.Errorf("mygo: invalid LinuxDisplay.TouchCalibration (non-finite value %v)", v)
+		}
 	}
 	return out, nil
 }

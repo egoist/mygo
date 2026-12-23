@@ -184,6 +184,8 @@ func (f *fake) library() *library {
 	l.createProgram = func() uint32 { return 9 }
 	l.bindFramebuffer = func(_, fb uint32) { note("framebuffer %d", fb) }
 	l.invalidateFramebuffer = func(_ uint32, _ int32, _ *uint32) { f.invalidated++ }
+	l.clearColor = func(r, g, b, a float32) { note("clearColor %g,%g,%g,%g", r, g, b, a) }
+	l.clear = func(mask uint32) { note("clear %#x", mask) }
 	l.drawArrays = func(uint32, int32, int32) { note("blit") }
 	return l
 }
@@ -233,9 +235,11 @@ func (f *fake) frame(t *testing.T, p *presenter, bo uintptr) uint32 {
 	if err := p.Begin(); err != nil {
 		t.Fatal(err)
 	}
-	if p.Native() != (platform.SurfaceNative{GL: true}) {
+	n := p.Native()
+	if n.GL == nil {
 		t.Error("no GL while drawing")
 	}
+	n.GL.Drawn()
 	fb, dirty, err := p.Finish()
 	if err != nil || !dirty {
 		t.Fatalf("finish: %d, %v, %v", fb, dirty, err)
@@ -253,6 +257,35 @@ func TestPresenterBuffers(t *testing.T) {
 	if _, dirty, err := p.Finish(); dirty || err != nil {
 		t.Error("a frame without Begin")
 	}
+
+	// H1: Begin without Drawn must not swap or flip an undrawn buffer.
+	f.front = 99
+	if err := p.Begin(); err != nil {
+		t.Fatal(err)
+	}
+	if fb, dirty, err := p.Finish(); fb != 0 || dirty || err != nil {
+		t.Fatalf("undrawn frame: fb=%d dirty=%v err=%v", fb, dirty, err)
+	}
+	if got := f.take(); got != "framebuffer 0" {
+		t.Errorf("undrawn frame swapped or locked: %s", got)
+	}
+
+	// M2: Blank clears scanout framebuffer 0 to black without losing GPU state.
+	f.front = 13
+	fb, ok, err := p.Blank()
+	if err != nil || !ok || fb == 0 {
+		t.Fatalf("Blank: fb=%d ok=%v err=%v", fb, ok, err)
+	}
+	p.Shown()
+	wantBlank := "framebuffer 0; clearColor 0,0,0,1; clear 0x4000; lock 13; addfb2 800×480 0x34325258 handle 113 pitch 4096"
+	if got := f.take(); got != wantBlank {
+		t.Errorf("Blank:\n got %s\nwant %s", got, wantBlank)
+	}
+	f.fbs, f.makeCurrent = 0, 0
+	p.Close()
+	f.take()
+	p = f.open(t, 0)
+	f.take()
 
 	// A buffer is released once the next one is on screen, and keeps its
 	// framebuffer.
@@ -332,11 +365,13 @@ func TestPresenterFailures(t *testing.T) {
 	if err := p.Begin(); err != nil {
 		t.Fatal(err)
 	}
+	p.Drawn()
 	if _, _, err := p.Finish(); err == nil {
 		t.Error("a failed swap went unnoticed")
 	}
 	f.swapFail, f.front = false, 0
 	p.Begin()
+	p.Drawn()
 	if _, _, err := p.Finish(); err == nil {
 		t.Error("no front buffer went unnoticed")
 	}

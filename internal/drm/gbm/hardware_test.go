@@ -79,6 +79,7 @@ func TestRenderNode(t *testing.T) {
 				if err := r.Render(s); err != nil {
 					t.Fatal(err)
 				}
+				p.Drawn()
 				if _, _, err := p.Finish(); err != nil {
 					t.Fatal(err)
 				}

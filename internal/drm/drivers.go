@@ -82,6 +82,9 @@ type Presenter interface {
 	// Finish ends the frame and returns its framebuffer, or dirty false
 	// when there is nothing new to show.
 	Finish() (fb uint32, dirty bool, err error)
+	// Blank produces a solid black framebuffer without tearing down the
+	// presenter (for when no window is visible).
+	Blank() (fb uint32, ok bool, err error)
 	// Shown tells that the framebuffer of the last Finish is on screen.
 	Shown()
 	// MarkAllStale tells that the screen may show nothing of the last frame.

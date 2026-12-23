@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"unicode"
 
 	"github.com/go-text/typesetting/font"
@@ -136,8 +137,8 @@ func newSource(f *font.Font, app bool) *fontSource {
 	return src
 }
 
-// The built-in font is parsed on first use. A package variable set by
-// sync.OnceValue would link the parser into macOS and Windows apps.
+// The built-in font is parsed on first use so importing internal/text does
+// not run the font parser at package init when Pango is used instead.
 var (
 	builtinOnce   sync.Once
 	builtinSource *fontSource
@@ -262,19 +263,49 @@ func (e *gotextEngine) faceOf(src *fontSource, weight int, italic bool) *gtFace 
 	return f
 }
 
+// validTempCacheDir reports whether dir is a real directory (not a symlink)
+// owned by the current user and not writable by group or others.
+func validTempCacheDir(dir string) bool {
+	info, err := os.Lstat(dir)
+	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return false
+	}
+	if info.Mode().Perm()&0o022 != 0 {
+		return false
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && int(st.Uid) == os.Getuid()
+}
+
 // fontCacheDir returns a directory the index of the system's fonts can be
 // written to, or "" when there is none, as on a read-only root file system.
 func fontCacheDir() string {
-	temp := func() (string, error) {
-		return filepath.Join(os.TempDir(), "mygo-"+strconv.Itoa(os.Getuid())), nil
+	type candidate struct {
+		path    func() (string, error)
+		require bool
 	}
-	user := func() (string, error) {
-		dir, err := os.UserCacheDir()
-		return filepath.Join(dir, "mygo"), err
+	candidates := []candidate{
+		{path: func() (string, error) {
+			dir, err := os.UserCacheDir()
+			return filepath.Join(dir, "mygo"), err
+		}},
+		{path: func() (string, error) {
+			return filepath.Join(os.TempDir(), "mygo-"+strconv.Itoa(os.Getuid())), nil
+		}, require: true},
 	}
-	for _, base := range []func() (string, error){user, temp} {
-		dir, err := base()
-		if err != nil || os.MkdirAll(dir, 0o700) != nil {
+	for _, c := range candidates {
+		dir, err := c.path()
+		if err != nil {
+			continue
+		}
+		if c.require {
+			if err := os.Mkdir(dir, 0o700); err != nil && !os.IsExist(err) {
+				continue
+			}
+			if !validTempCacheDir(dir) {
+				continue
+			}
+		} else if os.MkdirAll(dir, 0o700) != nil {
 			continue
 		}
 		f, err := os.CreateTemp(dir, "probe*")

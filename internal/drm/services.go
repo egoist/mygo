@@ -5,8 +5,10 @@ package drm
 import (
 	"os"
 	"strings"
+	"syscall"
 	"time"
 
+	"github.com/egoist/mygo/internal/inotify"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/transfer"
 )
@@ -27,7 +29,20 @@ func (b *Backend) Network() platform.Network                                  { 
 func (b *Backend) NowPlaying() platform.NowPlaying                            { return nowPlaying{} }
 func (b *Backend) Secrets() platform.Secrets                                  { return secrets{} }
 func (b *Backend) Applications() ([]platform.Application, error)              { return nil, platform.ErrUnsupported }
-func (b *Backend) ReplaceFile(string, string) error                           { return platform.ErrUnsupported }
+
+// ReplaceFile renames replacement over target, preserving the target's
+// permissions and, where permitted, owner and group.
+func (b *Backend) ReplaceFile(target, replacement string) error {
+	if info, err := os.Stat(target); err == nil {
+		if err := os.Chmod(replacement, info.Mode().Perm()|info.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky)); err != nil {
+			return err
+		}
+		if st, ok := info.Sys().(*syscall.Stat_t); ok {
+			_ = os.Lchown(replacement, int(st.Uid), int(st.Gid))
+		}
+	}
+	return os.Rename(replacement, target)
+}
 func (b *Backend) RegisterHotkey(int, string, platform.HotkeyOptions) error {
 	return platform.ErrUnsupported
 }
@@ -37,8 +52,8 @@ func (b *Backend) WebViewAvailable() bool       { return false }
 func (b *Backend) RemoveNotification(string)    {}
 func (b *Backend) RemoveAllNotifications()      {}
 
-func (b *Backend) NewFileWatch(func(platform.FileWatchNotice)) (platform.FileWatch, error) {
-	return nil, platform.ErrUnsupported
+func (b *Backend) NewFileWatch(notify func(platform.FileWatchNotice)) (platform.FileWatch, error) {
+	return inotify.New(notify)
 }
 
 func (b *Backend) NewTray(string, platform.TrayHandler) (platform.Tray, error) {
@@ -310,6 +325,7 @@ func (secrets) Secret(string, string, string) ([]byte, error) { return nil, plat
 func (secrets) DeleteSecret(string, string) error             { return platform.ErrUnsupported }
 
 var (
-	_ platform.Backend     = (*Backend)(nil)
-	_ platform.ExitBackend = (*Backend)(nil)
+	_ platform.Backend              = (*Backend)(nil)
+	_ platform.ExitBackend          = (*Backend)(nil)
+	_ platform.SignalRestoreBackend = (*Backend)(nil)
 )

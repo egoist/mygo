@@ -104,11 +104,13 @@ type Backend struct {
 	cfg     platform.LinuxDisplay
 	now     func() time.Time
 
-	card  card
-	sel   selection
-	geom  geometry
-	scale float64
-	term  terminal // nil on no virtual terminal
+	card     card
+	cardPath string
+	sel      selection
+	geom     geometry
+	scale    float64
+	term     terminal // nil on no virtual terminal
+	exitMu   sync.Mutex
 
 	// Set while a window is open and the display taken.
 	out       *output
@@ -197,11 +199,11 @@ func (b *Backend) Init(h platform.AppHandler, opts platform.AppOptions) error {
 		log.Printf("mygo: cannot tell the virtual terminal: %v", err)
 		b.term = nil
 	}
-	c, sel, err := openOutput(b.sys, cfg, !cfg.GPU)
+	c, path, sel, err := openOutput(b.sys, cfg, !cfg.GPU)
 	if err != nil {
 		return err
 	}
-	if err = b.takeMaster(c); err == nil {
+	if c, err = b.takeMaster(c, path); err == nil {
 		err = b.sys.checkInput()
 	}
 	if err == nil {
@@ -211,29 +213,38 @@ func (b *Backend) Init(h platform.AppHandler, opts platform.AppOptions) error {
 		c.Close()
 		return err
 	}
-	b.cfg, b.card, b.sel = cfg, c, sel
+	b.cfg, b.card, b.cardPath, b.sel = cfg, c, path, sel
 	b.geom = geometry{panelW: int(sel.mode.Hdisplay), panelH: int(sel.mode.Vdisplay), rot: cfg.Rotation}
 	b.scale = outputScale(cfg.ScaleFactor, sel.connector.typ, sel.connector.mmWidth, sel.connector.mmHeight, b.geom.panelW, b.geom.panelH)
 	return nil
 }
 
 // takeMaster makes the app the one that sets the display's mode.
-func (b *Backend) takeMaster(c card) error {
+func (b *Backend) takeMaster(c card, path string) (card, error) {
 	err := c.SetMaster()
 	if err != nil && b.term != nil {
 		// A display server on the terminal shown lets go when it is
-		// switched away from.
+		// switched away from. Reopen the card afterwards: Linux's
+		// drm_master_check_perm denies SET_MASTER on an fd opened while
+		// another process held master, whereas a fresh open on the active
+		// VT acquires master directly.
 		if active, _ := b.term.Active(); !active && b.activate() == nil {
+			if path != "" {
+				if reopened, openErr := b.sys.openCard(path); openErr == nil {
+					c.Close()
+					c = reopened
+				}
+			}
 			err = c.SetMaster()
 		}
 	}
 	switch {
 	case err == nil:
-		return nil
+		return c, nil
 	case errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EBUSY):
-		return fmt.Errorf("mygo: cannot take the display: a compositor or display server holds it (stop it, or run the app on a free virtual terminal): %w", err)
+		return c, fmt.Errorf("mygo: cannot take the display: a compositor or display server holds it (stop it, or run the app on a free virtual terminal): %w", err)
 	}
-	return fmt.Errorf("mygo: cannot take the display: %w", err)
+	return c, fmt.Errorf("mygo: cannot take the display: %w", err)
 }
 
 // activate switches to the app's terminal.
@@ -286,11 +297,20 @@ func (b *Backend) acquireDisplay() error {
 			}
 		}
 	}
-	b.openInput()
+	if err := b.openInput(); err != nil {
+		if b.cfg.Input != platform.LinuxInputAuto {
+			b.releaseDisplay()
+			return err
+		}
+		log.Printf("mygo: no input: %v", err)
+		if b.term != nil {
+			_ = b.term.RestoreKeyboard()
+		}
+	}
 	return nil
 }
 
-func (b *Backend) openInput() {
+func (b *Backend) openInput() error {
 	src, err := b.sys.openInput(b.cfg, b.term == nil)
 	if err == nil {
 		if err = EpollAdd(b.epfd, src.FD()); err != nil {
@@ -298,10 +318,10 @@ func (b *Backend) openInput() {
 		}
 	}
 	if err != nil {
-		log.Printf("mygo: no input: %v", err)
-		return
+		return err
 	}
 	b.input = src
+	return nil
 }
 
 func (b *Backend) closeInput() {
@@ -315,6 +335,29 @@ func (b *Backend) closeInput() {
 // Exiting restores the display and virtual terminal before App.Exit calls
 // os.Exit, even when called from a handler inside a frame.
 func (b *Backend) Exiting() { b.releaseDisplay() }
+
+// RestoreForExit restores the virtual terminal and drops DRM master from any
+// goroutine before an immediate signal exit (second SIGINT/SIGTERM, SIGHUP).
+func (b *Backend) RestoreForExit() {
+	b.exitMu.Lock()
+	defer b.exitMu.Unlock()
+	if b.term != nil {
+		_ = b.term.Restore()
+	}
+	if b.card != nil {
+		_ = b.card.DropMaster()
+	}
+}
+
+// renew forces a static native UI window to repaint on the next frame (and
+// re-acquire any GPU renderer) after display ownership or mode recovery.
+func (b *Backend) renew(w *window) {
+	if w == nil || w.closed {
+		return
+	}
+	w.requested = true
+	w.send(platform.SurfaceEvent{Kind: platform.SurfaceRenew})
+}
 
 // releaseDisplay puts the display and the terminal back as they were.
 func (b *Backend) releaseDisplay() {
@@ -335,18 +378,19 @@ func (b *Backend) releaseDisplay() {
 // vtRelease gives the display to the terminal the kernel switches to.
 func (b *Backend) vtRelease() {
 	if b.out != nil && !b.suspended {
+		b.suspended = true
 		if b.seat != nil {
 			b.seat.reset()
 		}
 		if w := b.top; w != nil && !w.closed {
 			w.send(platform.SurfaceEvent{Kind: platform.SurfaceBlur})
+			w.send(platform.SurfaceEvent{Kind: platform.SurfaceHidden})
 		}
 		b.closeInput()
-		// A handler run during reset or blur may have closed the last window
-		// and released the display.
+		// A handler run during reset, blur, or hide may have closed the last
+		// window and released the display.
 		if b.out != nil {
 			b.out.suspend()
-			b.suspended = true
 		}
 	}
 	// The switch waits for this, whatever the app holds.
@@ -367,9 +411,15 @@ func (b *Backend) vtAcquire() {
 	if err := b.out.resume(); err != nil {
 		log.Printf("mygo: cannot take the display back yet: %v", err)
 	}
-	b.openInput()
-	if w := b.top; w != nil {
+	if err := b.openInput(); err != nil {
+		log.Printf("mygo: no input: %v", err)
+		if b.term != nil {
+			_ = b.term.RestoreKeyboard()
+		}
+	}
+	if w := b.top; w != nil && !w.closed {
 		w.requested = true
+		w.send(platform.SurfaceEvent{Kind: platform.SurfaceRenew})
 		w.send(platform.SurfaceEvent{Kind: platform.SurfaceFocus})
 		w.send(platform.SurfaceEvent{Kind: platform.SurfaceShown})
 	}
@@ -435,12 +485,13 @@ func (b *Backend) restack() {
 			return
 		}
 		top.h.Focused()
-		kind := platform.SurfaceResize
 		if top.wasShown {
-			kind = platform.SurfaceShown
+			top.send(platform.SurfaceEvent{Kind: platform.SurfaceRenew})
+			top.send(platform.SurfaceEvent{Kind: platform.SurfaceShown})
+		} else {
+			top.wasShown = true
+			top.send(platform.SurfaceEvent{Kind: platform.SurfaceResize})
 		}
-		top.wasShown = true
-		top.send(platform.SurfaceEvent{Kind: kind})
 		top.send(platform.SurfaceEvent{Kind: platform.SurfaceFocus})
 		if b.pointerVisible && b.seat != nil {
 			b.pointer(b.seat.x, b.seat.y, true)

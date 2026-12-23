@@ -1,6 +1,9 @@
 package platform
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestLinuxDisplayWithEnv(t *testing.T) {
 	tests := []struct {
@@ -53,7 +56,7 @@ func TestLinuxDisplayWithEnv(t *testing.T) {
 				"MYGO_DRM_CONNECTOR": "DSI-1",
 				"MYGO_SCALE":         "2.5",
 				"MYGO_ROTATION":      "270",
-				"MYGO_GPU":           "1",
+				"MYGO_DRM_GPU":       "1",
 				"MYGO_INPUT":         "evdev",
 			},
 			want: LinuxDisplay{
@@ -67,9 +70,15 @@ func TestLinuxDisplayWithEnv(t *testing.T) {
 			},
 		},
 		{
-			name: "MYGO_GPU=0 disables struct GPU",
+			name: "MYGO_DRM_GPU=0 disables struct GPU",
 			base: LinuxDisplay{GPU: true},
-			env:  map[string]string{"MYGO_GPU": "0"},
+			env:  map[string]string{"MYGO_DRM_GPU": "0"},
+			want: LinuxDisplay{GPU: false},
+		},
+		{
+			name: "MYGO_GPU is ignored by DRM config",
+			base: LinuxDisplay{},
+			env:  map[string]string{"MYGO_GPU": "1"},
 			want: LinuxDisplay{GPU: false},
 		},
 		{
@@ -103,8 +112,23 @@ func TestLinuxDisplayWithEnv(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name:    "scale above max in struct",
+			base:    LinuxDisplay{ScaleFactor: 17},
+			wantErr: true,
+		},
+		{
+			name:    "scale above max in env",
+			env:     map[string]string{"MYGO_SCALE": "1e39"},
+			wantErr: true,
+		},
+		{
 			name:    "invalid gpu in env",
-			env:     map[string]string{"MYGO_GPU": "maybe"},
+			env:     map[string]string{"MYGO_DRM_GPU": "maybe"},
+			wantErr: true,
+		},
+		{
+			name:    "non-finite calibration",
+			base:    LinuxDisplay{TouchCalibration: [6]float64{math.NaN(), 0, 0, 0, 1, 0}},
 			wantErr: true,
 		},
 		{
@@ -129,5 +153,24 @@ func TestLinuxDisplayWithEnv(t *testing.T) {
 				t.Fatalf("WithEnv() = %+v, want %+v", got, tc.want)
 			}
 		})
+	}
+
+	// ResolveBackend ignores bad DRM-only env vars so GTK apps keep working.
+	got, err := (LinuxDisplay{}).ResolveBackend(func(k string) string {
+		switch k {
+		case "MYGO_BACKEND":
+			return "gtk"
+		case "MYGO_SCALE":
+			return "bad"
+		case "MYGO_ROTATION":
+			return "999"
+		case "MYGO_DRM_GPU":
+			return "maybe"
+		default:
+			return ""
+		}
+	})
+	if err != nil || got != LinuxGTK {
+		t.Fatalf("ResolveBackend() = %q, %v; want %q, nil", got, err, LinuxGTK)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"unsafe"
 )
@@ -60,16 +61,19 @@ type terminal interface {
 	// is called, from any goroutine, to give the display up (true) and to
 	// take it back.
 	Graphics(notify func(release bool)) error
-	// Restore gives the console its screen and keyboard back.
+	// RestoreKeyboard restores the console keyboard mode while staying in
+	// graphics mode (for example when no input device can be opened).
+	RestoreKeyboard() error
+	// Restore gives the console its screen and keyboard back. It must be
+	// safe to call from any goroutine and idempotent.
 	Restore() error
 	AckRelease() error
 	AckAcquire() error
 }
 
 type vtConsole struct {
-	fd, num int
-	// close closes fd, if the console opened it.
-	close    bool
+	mu       sync.Mutex
+	fd, num  int
 	kbdMode  int32
 	graphics bool
 	signals  chan os.Signal
@@ -112,7 +116,9 @@ func detectConsole() (terminal, error) {
 		syscall.Close(fd)
 		return nil, nil
 	}
-	return &vtConsole{fd: fd, num: n, close: true}, nil
+	// Keep fd open for the life of the process so closing the last window
+	// and opening another later can re-enter graphics mode.
+	return &vtConsole{fd: fd, num: n}, nil
 }
 
 // terminalNumber is the number of the virtual terminal a device is, 0 for
@@ -141,6 +147,8 @@ func (c *vtConsole) Activate(n int) error { return ioctlInt(c.fd, vtActivate, ui
 func (c *vtConsole) WaitActive() error    { return ioctlInt(c.fd, vtWaitActive, uintptr(c.num)) }
 
 func (c *vtConsole) Graphics(notify func(release bool)) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if err := Ioctl(c.fd, kdGetKbd, unsafe.Pointer(&c.kbdMode)); err != nil {
 		return err
 	}
@@ -166,12 +174,27 @@ func (c *vtConsole) Graphics(notify func(release bool)) error {
 		err = ioctlInt(c.fd, kdSetKbd, kOff)
 	}
 	if err != nil {
-		c.Restore()
+		c.restoreLocked()
 	}
 	return err
 }
 
+func (c *vtConsole) RestoreKeyboard() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.graphics {
+		return nil
+	}
+	return ioctlInt(c.fd, kdSetKbd, uintptr(c.kbdMode))
+}
+
 func (c *vtConsole) Restore() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.restoreLocked()
+}
+
+func (c *vtConsole) restoreLocked() error {
 	if !c.graphics {
 		return nil
 	}
@@ -186,10 +209,7 @@ func (c *vtConsole) Restore() error {
 	}
 	signal.Stop(c.signals)
 	close(c.signals)
-	if c.close {
-		c.close = false
-		_ = syscall.Close(c.fd)
-	}
+	c.signals = nil
 	return first
 }
 
