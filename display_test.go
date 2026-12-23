@@ -2,6 +2,7 @@ package mygo
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -36,8 +37,9 @@ func TestLinuxDisplayOptionsAndAutoDetect(t *testing.T) {
 	// Display-server auto-detection checks DISPLAY, WAYLAND_DISPLAY,
 	// WAYLAND_SOCKET, GDK_BACKEND, and $XDG_RUNTIME_DIR/wayland-0.
 	noFile := func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }
+	wantSock := filepath.Join("/run/user/1000", "wayland-0")
 	hasWayland0 := func(p string) (os.FileInfo, error) {
-		if p == "/run/user/1000/wayland-0" {
+		if p == wantSock {
 			return nil, nil
 		}
 		return nil, os.ErrNotExist
