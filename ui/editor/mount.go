@@ -789,6 +789,12 @@ func (ed *editor) rowKey(line int, g lineGeometry) uint64 {
 	h.int(int(ed.o.whitespace))
 	l := v.line(line)
 	h.str(l.disp)
+	// What its spaces show: a tab, an invisible character in its box or
+	// plain ones can show the same text.
+	for _, s := range l.segs {
+		h.int(s.disp)
+		h.int(int(s.kind))
+	}
 	h.int(len(l.rows))
 	for _, r := range l.rows {
 		h.int(r.from)
