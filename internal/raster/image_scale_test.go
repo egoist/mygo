@@ -157,3 +157,80 @@ func TestScaledImageScratchFollowsCurrentSource(t *testing.T) {
 		}
 	}
 }
+
+// TestScaledImageTransparentMatchesSampled verifies bit-exact output when
+// images contain fully transparent spans, including zero-alpha texels with
+// non-zero RGB adjacent to opaque texels.
+func TestScaledImageTransparentMatchesSampled(t *testing.T) {
+	pix := make([]byte, 32*32*4)
+	// Transparent pixels with non-zero RGB in row 10 next to opaque pixels in row 11.
+	for x := 8; x < 24; x++ {
+		o0 := (10*32 + x) * 4
+		pix[o0], pix[o0+1], pix[o0+2], pix[o0+3] = 180, 90, 45, 0
+		o1 := (11*32 + x) * 4
+		pix[o1], pix[o1+1], pix[o1+2], pix[o1+3] = 200, 120, 40, 220
+	}
+	img := scene.NewImageRGBA(32, 32, pix)
+	for _, tc := range []struct {
+		name   string
+		dw, dh int
+	}{
+		{"upscale", 128, 128},
+		{"downscale", 48, 48},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			op := scene.Op{
+				Kind: scene.OpImage, Image: img,
+				Rect: scene.Rect{X: 2.25, Y: 1.5, W: float32(tc.dw - 4), H: float32(tc.dh - 3)},
+				Src:  scene.Rect{W: 32, H: 32}, Opacity: 0.85,
+			}
+			clip := scene.Op{Kind: scene.OpPushClip, Rect: scene.Rect{X: 3, Y: 3, W: float32(tc.dw - 6), H: float32(tc.dh - 6)}, Radii: [4]float32{8, 8, 8, 8}}
+			got, want := NewImage(tc.dw, tc.dh), NewImage(tc.dw, tc.dh)
+			for i := range want.Pix {
+				want.Pix[i] = byte(i*37 + 11)
+				got.Pix[i] = want.Pix[i]
+			}
+			Render(got, &scene.Scene{Width: tc.dw, Height: tc.dh, Ops: []scene.Op{clip, op, {Kind: scene.OpPopClip}}})
+			refOp := op
+			refOp.Color = scene.Color{R: 255, G: 255, B: 255, A: 255}
+			Render(want, &scene.Scene{Width: tc.dw, Height: tc.dh, Ops: []scene.Op{clip, refOp, {Kind: scene.OpPopClip}}})
+			if !bytes.Equal(got.Pix, want.Pix) {
+				t.Fatalf("scaled transparent image differed from reference path")
+			}
+		})
+	}
+}
+
+func BenchmarkScaledImageTransparent(b *testing.B) {
+	pix := make([]byte, 64*64*4)
+	for y := 22; y < 42; y++ {
+		for x := 22; x < 42; x++ {
+			o := (y*64 + x) * 4
+			pix[o], pix[o+1], pix[o+2], pix[o+3] = 200, 120, 40, 220
+		}
+	}
+	img := scene.NewImageRGBA(64, 64, pix)
+	for _, tc := range []struct {
+		name   string
+		dw, dh int
+	}{
+		{"upscale_reuseRows", 512, 512},
+		{"downscale_singlePass", 48, 48},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			s := &scene.Scene{
+				Width: tc.dw, Height: tc.dh,
+				Ops: []scene.Op{{
+					Kind: scene.OpImage, Image: img,
+					Rect: scene.Rect{W: float32(tc.dw), H: float32(tc.dh)},
+					Src:  scene.Rect{W: 64, H: 64},
+				}},
+			}
+			dst := NewImage(tc.dw, tc.dh)
+			b.ResetTimer()
+			for range b.N {
+				Render(dst, s)
+			}
+		})
+	}
+}
