@@ -68,3 +68,30 @@ func TestDiffGutterMarks(t *testing.T) {
 		}
 	}
 }
+
+// Without line numbers, a dot on the other side of a split view, or on a
+// deleted line of a unified one, still gets the gutter's room: the
+// gutter widens for it, and a split view's two stay as wide.
+func TestDiffGutterDotWithoutLineNumbers(t *testing.T) {
+	const old, nw = "a\ngone\nb\nc\n", "a\nb\nnew\nc\n"
+	for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
+		d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw), Layout: layout, NoLineNumbers: true}
+		tt := newTester(func() { DiffView(d).Style(fillStyle) }, 600, 300)
+		tt.Frame()
+		tt.Frame()
+		gutter := d.eds[1].gutterW
+		d.GutterMarks = []DiffGutterMark{{DiffOld, GutterMark{Line: 1, Color: style.RGB(200, 40, 40)}}}
+		d.Refresh()
+		tt.Frame()
+		ed := &d.eds[1]
+		if ed.gutterW <= gutter {
+			t.Errorf("layout %v: the new side's gutter %v did not widen from %v for the old side's dot", layout, ed.gutterW, gutter)
+		}
+		if layout == DiffSplit && d.eds[0].gutterW != ed.gutterW {
+			t.Errorf("the sides' gutters differ: %v and %v", d.eds[0].gutterW, ed.gutterW)
+		}
+		if lh := ed.view.lineHeight; ed.markLeft()+lh*0.45 > ed.gutterW {
+			t.Errorf("layout %v: a dot from %v, %v wide, overflows the gutter %v", layout, ed.markLeft(), lh*0.45, ed.gutterW)
+		}
+	}
+}
