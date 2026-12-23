@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/binary"
 	"image"
+	"log"
 	"math"
 	"runtime"
 	"slices"
@@ -568,6 +569,11 @@ type Glyph struct {
 type System struct {
 	mu  sync.Mutex
 	eng engine
+	// preferPure starts the pure-Go text engine on Linux when set before
+	// first use (UsePureEngine); pendingFonts holds fonts registered before
+	// the engine starts so RegisterFont does not prematurely load Pango.
+	preferPure   bool
+	pendingFonts []pendingFont
 	// uiFamily is the family system-ui stands for where the engine does
 	// not know it (SetUIFamily), and rendering the desktop's settings for
 	// rasterizing text, if the app gave them (SetFontRendering).
@@ -934,10 +940,30 @@ func (s *System) takeAppFonts() {
 	appFontsRegistered(s, fonts)
 }
 
+// pendingFont is a font registered on Linux before the text engine starts.
+type pendingFont struct {
+	data   []byte
+	family string
+}
+
+// UsePureEngine asks s to use the pure-Go text engine instead of Pango on
+// Linux, when called before the engine starts.
+func (s *System) UsePureEngine() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.eng == nil {
+		s.preferPure = true
+	}
+}
+
 // engine starts the system's text engine on first use.
 func (s *System) engine() engine {
 	if s.eng == nil {
-		s.start(newEngine())
+		if s.preferPure && runtime.GOOS == "linux" {
+			s.start(newGoText())
+		} else {
+			s.start(newEngine())
+		}
 	}
 	return s.eng
 }
@@ -956,6 +982,12 @@ func (s *System) start(e engine) {
 	if f, ok := e.(fontRenderer); ok && s.rendering != nil {
 		f.setFontRendering(s.rendering)
 	}
+	for _, f := range s.pendingFonts {
+		if err := e.register(f.data, f.family); err != nil {
+			log.Printf("mygo: cannot add deferred font %q: %v", f.family, err)
+		}
+	}
+	s.pendingFonts = nil
 	s.hearFontLoads()
 }
 
@@ -1209,7 +1241,12 @@ func (s *System) UseTruncateStart() {
 func (s *System) RegisterFont(data []byte, family string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.engine().register(data, family); err != nil {
+	if runtime.GOOS == "linux" && s.eng == nil {
+		if err := validateAppFont(data); err != nil {
+			return err
+		}
+		s.pendingFonts = append(s.pendingFonts, pendingFont{data: data, family: family})
+	} else if err := s.engine().register(data, family); err != nil {
 		return err
 	}
 	registeringFonts.Do(func() { appFontsRegistered, layoutFontStale = forgetAppFonts, (*System).staleFont })
@@ -1413,8 +1450,15 @@ func (s *System) FontFamilies() []FontFamily {
 // first layout otherwise waits for.
 func (s *System) Preload() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.font(Style{})
+	e := s.engine()
+	p, ok := e.(interface{ preload() })
+	if !ok {
+		s.font(Style{})
+		s.mu.Unlock()
+		return
+	}
+	s.mu.Unlock()
+	p.preload()
 }
 
 // forgetAll lets go of the fonts and what refers to them.
@@ -2586,7 +2630,7 @@ func line(p Params, text []rune, sl shapedLine, offset int, rtl bool, m lineMetr
 		lead = min((m.lineHeight-m.ascent-m.descent)/2, 0)
 	}
 	up, down := m.ascent+lead, m.descent+lead
-	x0 := float32(math.MaxFloat32)
+	x0, anyX0 := float32(math.MaxFloat32), float32(math.MaxFloat32)
 	starts := *buf
 	for _, run := range sl.runs {
 		runSize := size
@@ -2656,7 +2700,10 @@ func line(p Params, text []rune, sl shapedLine, offset int, rtl bool, m lineMetr
 				g.Cluster += offset
 			}
 			g.Size = runSize
-			x0 = min(x0, g.X)
+			anyX0 = min(anyX0, g.X)
+			if g.Advance > 0 {
+				x0 = min(x0, g.X)
+			}
 			// Logical width follows the pen, not the glyphs' drawing
 			// offsets. Pango may kern "11" by offsetting its second glyph
 			// while keeping whole-pixel advances for line breaking.
@@ -2666,6 +2713,8 @@ func line(p Params, text []rune, sl shapedLine, offset int, rtl bool, m lineMetr
 	}
 	if len(line.Glyphs) == 0 {
 		x0 = 0
+	} else if x0 == math.MaxFloat32 {
+		x0 = anyX0
 	}
 	line.Width = max(line.Width, 0)
 	line.Y = *y
