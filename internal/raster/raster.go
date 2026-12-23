@@ -5,6 +5,7 @@
 package raster
 
 import (
+	"encoding/binary"
 	"image"
 	"math"
 	"runtime"
@@ -782,14 +783,58 @@ func blendSpan(row []byte, x0, x1 int, c [4]float32, cov float32) {
 		}
 		return
 	}
+	if px[0]|px[1]|px[2]|px[3] == 0 {
+		return
+	}
 	inv := 255 - uint32(px[3])
-	for i := 0; i < len(run); i += 4 {
+	i := 0
+	if len(run) >= 8 {
+		srcLo := uint64(px[0]) | uint64(px[2])<<16 | uint64(px[0])<<32 | uint64(px[2])<<48
+		srcHi := uint64(px[1]) | uint64(px[3])<<16 | uint64(px[1])<<32 | uint64(px[3])<<48
+		inv64 := uint64(inv)
+		saturate := px[0] > px[3] || px[1] > px[3] || px[2] > px[3]
+		prevIn := binary.LittleEndian.Uint64(run)
+		prevOut := overPair(prevIn, srcLo, srcHi, inv64, saturate)
+		binary.LittleEndian.PutUint64(run, prevOut)
+		for i = 8; i <= len(run)-8; i += 8 {
+			d := binary.LittleEndian.Uint64(run[i:])
+			if d == prevIn {
+				binary.LittleEndian.PutUint64(run[i:], prevOut)
+				continue
+			}
+			prevIn = d
+			prevOut = overPair(d, srcLo, srcHi, inv64, saturate)
+			binary.LittleEndian.PutUint64(run[i:], prevOut)
+		}
+	}
+	for ; i < len(run); i += 4 {
 		p := run[i : i+4 : i+4]
 		p[0] = over(px[0], p[0], inv)
 		p[1] = over(px[1], p[1], inv)
 		p[2] = over(px[2], p[2], inv)
 		p[3] = over(px[3], p[3], inv)
 	}
+}
+
+// overPair applies [over] to two little-endian BGRA pixels packed in d at once,
+// matching eight per-channel over calls bit-for-bit across all 8-bit inputs.
+// When saturate is false (valid premultiplied colors where every channel is
+// <= alpha), src + dst*inv/255 cannot exceed 255.
+func overPair(d, srcLo, srcHi, inv uint64, saturate bool) uint64 {
+	const (
+		mask  = 0x00ff00ff00ff00ff
+		round = 0x0080008000800080
+		ovBit = 0x0100010001000100
+	)
+	tLo := (d&mask)*inv + round
+	tHi := ((d>>8)&mask)*inv + round
+	lo := srcLo + (((tLo + ((tLo >> 8) & mask)) >> 8) & mask)
+	hi := srcHi + (((tHi + ((tHi >> 8) & mask)) >> 8) & mask)
+	if saturate {
+		lo = (lo | (((lo & ovBit) >> 8) * 0xff)) & mask
+		hi = (hi | (((hi & ovBit) >> 8) * 0xff)) & mask
+	}
+	return lo | (hi << 8)
 }
 
 // over returns src + dst×inv/255, rounded, for 8-bit premultiplied
