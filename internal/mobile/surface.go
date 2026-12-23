@@ -30,8 +30,14 @@ type surface struct {
 	// deferred is a frame the app in the background did not draw.
 	deferred bool
 	cursor   platform.Cursor
-	// mouseButton is the button of a mouse that went down.
+	// mouseButton is the button of a mouse that went down, clicks counts
+	// its quick presses, mouseClicks the last one's.
 	mouseButton int
+	clicks      platform.ClickCounter
+	mouseClicks int
+	// mods is the modifier keys held at the last finger's, mouse's or
+	// wheel's event, which what send sends of it tells.
+	mods platform.Modifiers
 
 	// The fingers on the screen, by the host's numbers: the first is the
 	// pointer, two pinch.
@@ -71,6 +77,10 @@ func newSurface(w *window) *surface {
 func (s *surface) send(ev platform.SurfaceEvent) bool {
 	if s.gone {
 		return false
+	}
+	switch ev.Kind {
+	case platform.PointerMove, platform.PointerDown, platform.PointerUp, platform.PointerScroll, platform.PointerZoom:
+		ev.Mods = s.mods
 	}
 	return s.w.h.SurfaceEvent(ev)
 }
@@ -428,6 +438,7 @@ func (s *surface) FirstFrame() { s.w.b.call(&wire.FirstFrame{ID: s.w.id}, nil) }
 // finger is the pointer, a second pinches, and a tap soon after another
 // near it counts as a double tap.
 func (s *surface) touch(e *wire.TouchEvent) {
+	s.mods = platform.Modifiers(e.Mods)
 	if e.Kind != "touch" {
 		s.mouse(e)
 		return
@@ -572,23 +583,28 @@ func (s *surface) center() (float64, float64) {
 // which hovers.
 func (s *surface) mouse(e *wire.TouchEvent) {
 	button := 0
-	if e.Buttons&2 != 0 {
+	switch {
+	case e.Buttons&2 != 0:
 		button = 1
+	case e.Buttons&4 != 0:
+		button = 2
 	}
 	// A pen (Apple Pencil) is a pointer of its own, with its pressure, as on
 	// the desktop: what draws can tell it from a finger and a mouse.
-	pointer, pressure := platform.PointerMouse, 0.0
+	pointer, pressure, double := platform.PointerMouse, 0.0, platform.DefaultDoubleClick
 	if e.Kind == "pen" {
 		pointer, pressure = platform.PointerPen, e.Pressure
+		// Taps land further apart than clicks.
+		double.DX, double.DY = platform.TouchSlop, platform.TouchSlop
 	}
 	switch e.Phase {
 	case "down":
-		s.mouseButton = button
-		s.send(platform.SurfaceEvent{Kind: platform.PointerDown, X: e.X, Y: e.Y, Button: button, Clicks: 1, Pointer: pointer, Pressure: pressure,
+		s.mouseButton, s.mouseClicks = button, s.clicks.Press(button, e.X, e.Y, uint32(int64(e.Time*1000)), double)
+		s.send(platform.SurfaceEvent{Kind: platform.PointerDown, X: e.X, Y: e.Y, Button: button, Clicks: s.mouseClicks, Pointer: pointer, Pressure: pressure,
 			Time: e.Time * 1000, TiltX: e.TiltX, TiltY: e.TiltY, Twist: e.Twist})
 	case "up":
 		// The one that went down: a release tells of none held any more.
-		s.send(platform.SurfaceEvent{Kind: platform.PointerUp, X: e.X, Y: e.Y, Button: s.mouseButton, Clicks: 1, Pointer: pointer,
+		s.send(platform.SurfaceEvent{Kind: platform.PointerUp, X: e.X, Y: e.Y, Button: s.mouseButton, Clicks: s.mouseClicks, Pointer: pointer,
 			Time: e.Time * 1000, TiltX: e.TiltX, TiltY: e.TiltY, Twist: e.Twist})
 	case "cancel":
 		s.send(platform.SurfaceEvent{Kind: platform.PointerLeave})
@@ -786,6 +802,7 @@ func (b *Backend) handleSurface(op uint64, r *wire.Reader, w *wire.Writer) bool 
 		var e wire.ScrollEvent
 		e.Decode(r)
 		if s := sf(e.ID); s != nil {
+			s.mods = platform.Modifiers(e.Mods)
 			s.send(platform.SurfaceEvent{Kind: platform.PointerScroll, X: e.X, Y: e.Y, DX: e.DX, DY: e.DY,
 				Precise: e.Precise, Momentum: e.Phase == "momentum"})
 		}

@@ -2216,8 +2216,8 @@ object Event {
         w.int(id)
         return w.toByteArray()
     }
-    /** a finger, a pen or a mouse: Phase is "down", "move", "up" or "cancel", Kind "touch", "pen" or "mouse"; Time is seconds of the host's monotonic clock, and pen angles are degrees */
-    @JvmStatic fun touch(id: Long, pointer: Long, phase: String, kind: String, x: Double, y: Double, pressure: Double, buttons: Long, time: Double, tiltX: Long, tiltY: Long, twist: Long): ByteArray {
+    /** a finger, a pen or a mouse: Phase is "down", "move", "up" or "cancel", Kind "touch", "pen" or "mouse"; Buttons has bits for the primary, the secondary and the middle one, Time is seconds of the host's monotonic clock, pen angles are degrees, and Mods is the modifier keys held */
+    @JvmStatic fun touch(id: Long, pointer: Long, phase: String, kind: String, x: Double, y: Double, pressure: Double, buttons: Long, time: Double, tiltX: Long, tiltY: Long, twist: Long, mods: Long): ByteArray {
         val w = WireWriter()
         w.uvarint(48)
         w.int(id)
@@ -2232,10 +2232,11 @@ object Event {
         w.int(tiltX)
         w.int(tiltY)
         w.int(twist)
+        w.int(mods)
         return w.toByteArray()
     }
-    /** a mouse's or a trackpad's scrolling, in DIPs */
-    @JvmStatic fun scroll(id: Long, x: Double, y: Double, dx: Double, dy: Double, precise: Boolean, phase: String): ByteArray {
+    /** a mouse's or a trackpad's scrolling, in DIPs, with the modifier keys held */
+    @JvmStatic fun scroll(id: Long, x: Double, y: Double, dx: Double, dy: Double, precise: Boolean, phase: String, mods: Long): ByteArray {
         val w = WireWriter()
         w.uvarint(49)
         w.int(id)
@@ -2245,6 +2246,7 @@ object Event {
         w.float(dy)
         w.bool(precise)
         w.string(phase)
+        w.int(mods)
         return w.toByteArray()
     }
     /** a hardware keyboard's key: Down, its name (as ui names keys), the text it types, and Code, its place on the keyboard: a USB HID usage on iOS, Linux's evdev code on Android, 0 for none */
