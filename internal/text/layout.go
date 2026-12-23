@@ -2630,7 +2630,7 @@ func line(p Params, text []rune, sl shapedLine, offset int, rtl bool, m lineMetr
 		lead = min((m.lineHeight-m.ascent-m.descent)/2, 0)
 	}
 	up, down := m.ascent+lead, m.descent+lead
-	x0, anyX0 := float32(math.MaxFloat32), float32(math.MaxFloat32)
+	x0 := float32(math.MaxFloat32)
 	starts := *buf
 	for _, run := range sl.runs {
 		runSize := size
@@ -2700,10 +2700,7 @@ func line(p Params, text []rune, sl shapedLine, offset int, rtl bool, m lineMetr
 				g.Cluster += offset
 			}
 			g.Size = runSize
-			anyX0 = min(anyX0, g.X)
-			if g.Advance > 0 {
-				x0 = min(x0, g.X)
-			}
+			x0 = min(x0, g.X)
 			// Logical width follows the pen, not the glyphs' drawing
 			// offsets. Pango may kern "11" by offsetting its second glyph
 			// while keeping whole-pixel advances for line breaking.
@@ -2713,8 +2710,6 @@ func line(p Params, text []rune, sl shapedLine, offset int, rtl bool, m lineMetr
 	}
 	if len(line.Glyphs) == 0 {
 		x0 = 0
-	} else if x0 == math.MaxFloat32 {
-		x0 = anyX0
 	}
 	line.Width = max(line.Width, 0)
 	line.Y = *y

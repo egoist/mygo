@@ -450,12 +450,28 @@ func (e *gotextEngine) shapeRuns(text []rune, style Style, spans []Span, directi
 	}
 
 	// Tabs shape as spaces, which advance to the next stop below.
+	// Bidi paragraph separators would make Segmenter.Split stop early and
+	// drop the rest of the paragraph, so shape them as U+2028 while keeping
+	// text unchanged for line breaking.
 	shaped := text
-	if slices.Contains(text, '\t') {
+	needsCopy := false
+	for _, r := range text {
+		switch r {
+		case '\t', '\n', '\r', '\u0085', '\u2029', 0x1c, 0x1d, 0x1e:
+			needsCopy = true
+		}
+		if needsCopy {
+			break
+		}
+	}
+	if needsCopy {
 		shaped = append(e.shaped[:0], text...)
 		for i, r := range shaped {
-			if r == '\t' {
+			switch r {
+			case '\t':
 				shaped[i] = ' '
+			case '\n', '\r', '\u0085', '\u2029', 0x1c, 0x1d, 0x1e:
+				shaped[i] = '\u2028'
 			}
 		}
 		e.shaped = shaped
