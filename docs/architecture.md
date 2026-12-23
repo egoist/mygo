@@ -5065,7 +5065,8 @@ closed window is retained.
     hint style, with metrics hinted to whole pixels and glyph positions
     rounded as `gtk-hint-font-metrics` says (GTK 4.14 hints them at scale
     1), as a GTK 3 label has them. Without GTK's settings (a `ui.Tester`),
-    text takes the automatic options. Subpixel antialiasing draws subpixel
+    text takes the automatic options unless `TesterOptions.FontRendering`
+    sets them. Subpixel antialiasing draws subpixel
     glyphs.
   - *Decorations.* `System.Decorate` places underlines and strikethroughs
     as the platform does: Core Text's own geometry for AppKit, snapped in

@@ -281,7 +281,10 @@ if got := tt.Announcements(); !slices.Equal(got, []string{"Exported 12 photos"})
 
 `ui.NewTesterWith(view, w, h, opts)` makes a tester as `NewTester` does,
 with the settings of `ui.TesterOptions` from the first frame, which the
-view's first run sees: `Dark`, `ReduceMotion`, `Preferences`, and `Now`,
+view's first run sees: `Dark`, `ReduceMotion`, `Preferences`,
+`FontRendering` (on Linux, to test a desktop's Pango font rendering such
+as hinted metrics or subpixel antialiasing instead of GTK 4's automatic
+default), and `Now`,
 the time the virtual clock starts at, so that a drawing that reads the
 time draws the same pixels in every run:
 

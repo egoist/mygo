@@ -815,12 +815,12 @@ func New() *System {
 // keeps them): what it made that depends on no window stays, so that the
 // next window need not make it again: its engine with the fonts it
 // found, the text it laid out, the widths of its ellipses. What the window
-// set goes, its language, and so do the glyph atlases: they start empty,
-// as a new System's, so that the next window fills them as it would a new
-// System's, through the same growth and room made. The window must have
-// set nothing else (SetUIFamily, SetFontRendering), as a Tester's sets
-// nothing else; the Use functions it called stay, which only let layouts
-// do what their Params ask for.
+// set goes — its language and its font rendering — and so do the glyph
+// atlases: they start empty, as a new System's, so that the next window
+// fills them as it would a new System's, through the same growth and room
+// made. The window must have set nothing else (SetUIFamily), as a
+// Tester's sets nothing else; the Use functions it called stay, which
+// only let layouts do what their Params ask for.
 func (s *System) Reuse() {
 	releaseClosedFonts()
 	s.mu.Lock()
@@ -831,6 +831,7 @@ func (s *System) Reuse() {
 		s.clearLayouts()
 		clear(s.marks)
 	}
+	s.setFontRendering(nil)
 	// What the engine keeps of the last window's shaping (Core Text's
 	// typesetters) goes, as when windows go idle, and the layouts kept count
 	// as unused by the frames to come, as none of the next window's drew
@@ -953,7 +954,7 @@ func (s *System) start(e engine) {
 		u.setUIFamily(s.uiFamily)
 	}
 	if f, ok := e.(fontRenderer); ok && s.rendering != nil {
-		f.setFontRendering(*s.rendering)
+		f.setFontRendering(s.rendering)
 	}
 	s.hearFontLoads()
 }
@@ -1042,9 +1043,10 @@ type shapingKeeper interface {
 type uiFamilySetter interface{ setUIFamily(family string) }
 
 // fontRenderer is an engine that takes the desktop's settings for
-// rasterizing text from the app (platform.FontRendering).
+// rasterizing text from the app (platform.FontRendering); nil returns to
+// the engine's default rendering (GTK 4's automatic rendering on Linux).
 type fontRenderer interface {
-	setFontRendering(r fontRendering)
+	setFontRendering(r *fontRendering)
 }
 
 // fontRendering is what SetFontRendering sets.
@@ -1064,10 +1066,19 @@ func (s *System) SetFontRendering(antialias, hinting, subpixels string, hintMetr
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r := fontRendering{antialias, hinting, subpixels, hintMetrics}
-	if s.rendering != nil && *s.rendering == r {
+	s.setFontRendering(&r)
+}
+
+// setFontRendering applies r to the system and its started engine; nil
+// returns to the engine's default rendering. s.mu is held.
+func (s *System) setFontRendering(r *fontRendering) {
+	if r == nil && s.rendering == nil {
 		return
 	}
-	s.rendering = &r
+	if r != nil && s.rendering != nil && *s.rendering == *r {
+		return
+	}
+	s.rendering = r
 	// An engine started already takes them now, and forgets what it drew.
 	if f, ok := s.eng.(fontRenderer); ok {
 		f.setFontRendering(r)
@@ -1078,8 +1089,10 @@ func (s *System) SetFontRendering(antialias, hinting, subpixels string, hintMetr
 		clear(s.glyphs)
 		s.clearRetryGlyphs()
 		clear(s.places)
+		s.lastPlaceKey = placeKey{}
 		s.clearFastGlyphs()
 		clear(s.runs)
+		_, s.subpixel = s.eng.textParams()
 	}
 }
 
