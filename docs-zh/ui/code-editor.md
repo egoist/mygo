@@ -165,7 +165,7 @@ st.OnInput = func(ev editor.InputEvent) bool {
 ## 选项
 
 - `SoftWrap` 在编辑器的宽度或 `WrapColumn` 处换行；CJK 换行遵守开标点和闭标点的规则。`WrapIndent` 决定一行折出的后续各行从哪里开始：与该行同样缩进（`WrapIndentSame`，默认）、顶格（`WrapIndentNone`）或再缩进一级（`WrapIndentDeeper`）。
-- `LineNumbers`（`LineNumbersOn`、`LineNumbersRelative`、`LineNumbersOff`）、`GutterDigits`（为零时取 3）、`GutterPadding`（行号栏与文本之间的间距：为零时有行号栏取 4 DIP、没有时取 8 DIP，为负时没有间距）、`GutterMarks` 和 `OnGutterClick`。
+- `LineNumbers`（`LineNumbersOn`、`LineNumbersRelative`、`LineNumbersOff`）、`GutterDigits`（为零时取 3）、`GutterPadding`（行号栏与文本之间的间距：为零时有行号栏取 4 DIP、没有时取 8 DIP，为负时没有间距）、`GutterMarks` 和 `OnGutterClick`。`GutterMark` 是一个 `Color` 颜色的圆点；`Icon` 设为 `GutterError`、`GutterWarning`、`GutterInfo` 或 `GutterBookmark` 时画成对应的图标，行号栏会为图标加宽（与其他图标同在一行的书签画成小圆点）；指针停在标记上时，它的 `Tooltip` 像元素的提示一样显示。`GutterMarkColumn` 从一开始就留出图标列，设置第一个图标时文本不会移动；`GutterMarkHint` 在指针所在、还没有标记的行上淡淡地显示一个标记，并带上它的 `Tooltip`；`OnGutterMarkClick` 接收图标列中的点击，这些点击不再传给 `OnGutterClick`。
 - 在 `View` 中，`Theme.ActiveLineGutter` 为光标所在行及其折行的行号栏填充背景。即使启用 `DiffState.Editable`，`DiffView` 也使用差异视图的行号栏样式。`Theme.GutterBorder` 沿行号栏右边缘的内侧绘制分隔线，取代最外层缩进引导线。两种颜色默认透明。
 - `LineBackgrounds` 和 `TextBackgrounds` 在文本和选区下方填充整行或字节区段；`st.Version()` 变化时重新计算它们。
 - `TabSize` 和 `Indent`（`IndentAuto`、`IndentSpaces`、`IndentTabs`、`IndentDetect`，以及独立的 `DetectIndent`）。
@@ -184,6 +184,15 @@ st.OnInput = func(ev editor.InputEvent) bool {
   	Hover:  s.RGBA(100, 100, 100, 0.7),
   	Active: s.RGBA(191, 191, 191, 0.4),
   }
+  ```
+
+- `ScrollMarks` 在垂直滚动条上添加书签等应用标记。每个 `editor.ScrollMark` 为零基、左闭右开的行范围 `[Start, End)` 着色（最多绘制前 2,000 个标记）。编辑移动对应行后更新范围并调用 `st.Refresh()`。标记与诊断共用一条轨道，诊断画在标记上方：
+
+  ```go
+  st.ScrollMarks = []editor.ScrollMark{
+  	{Start: 24, End: 25, Color: bookmarkColor},
+  }
+  st.Refresh()
   ```
 
 - `NoScrollbarCarets` 隐藏垂直滚动条上的光标位置标记，保留滚动条滑块及更改、搜索和诊断标记。

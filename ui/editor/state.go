@@ -142,6 +142,10 @@ type State struct {
 	// fields follow the theme's; its TrackWidth, 0, is 10 DIPs unless the
 	// theme's style sets one, as the editor's bar has always been.
 	Scrollbar ScrollbarStyle
+	// ScrollMarks adds app marks, such as bookmarks, to the vertical
+	// scroll bar while it has room to scroll. The first 2,000 marks draw
+	// in order, beneath diagnostics and the thumb.
+	ScrollMarks []ScrollMark
 	// Placeholder shows while the buffer is empty.
 	Placeholder string
 	// Label names the editor for assistive technology.
@@ -198,8 +202,20 @@ type State struct {
 	// own.
 	ContextMenu func(m *ui.Menu)
 	// GutterMarks marks lines in the gutter, as breakpoints or
-	// bookmarks: a dot of their color.
+	// bookmarks: a dot of their color, or their Icon.
 	GutterMarks []GutterMark
+	// GutterMarkColumn keeps the room of the gutter's icon column from
+	// the start, so the text does not move when the first icon is set, as
+	// a code editor's glyph margin does.
+	GutterMarkColumn bool
+	// GutterMarkHint, when its Color is set, shows on the line under the
+	// pointer in the gutter that has no mark, offering one, as a faint
+	// bookmark or breakpoint: its Icon in its Color, and its Tooltip over
+	// it ("Add bookmark"). Its Line is not used.
+	GutterMarkHint GutterMark
+	// OnGutterMarkClick is called for a click in the icon column, before
+	// OnGutterClick, which the rest of the gutter keeps.
+	OnGutterMarkClick func(line int)
 	// LineBackgrounds fill the rows of lines with colors, under the
 	// text and the selections, as the statement a key runs: not the
 	// gutter, nor the lines folds hide. They keep their line numbers as
@@ -326,6 +342,13 @@ const (
 type GutterMark struct {
 	Line  int
 	Color style.Color
+	// Icon is the shape drawn in Color; the zero value is a dot. The gutter
+	// widens to make room for an icon.
+	Icon GutterIcon
+	// Tooltip shows by the mark while the pointer rests on it, as an
+	// element's tooltip does (ui.Element.Tooltip), and describes it to
+	// assistive technology.
+	Tooltip string
 }
 
 // LineBackground fills lines First to Last, from 0, with Color. The lines
@@ -357,7 +380,7 @@ func (st *State) options() options {
 		wrap: st.SoftWrap, wrapColumn: st.WrapColumn, wrapIndent: st.WrapIndent, textAlign: st.TextAlign, lineNumbers: st.LineNumbers, whitespace: st.Whitespace,
 		noInvisibles: st.NoInvisibleCharacters, wrapGuides: st.WrapGuides, indentGuides: !st.NoIndentGuides, stickyScroll: !st.NoStickyScroll,
 		scrollPastEnd: !st.NoScrollPastEnd && !st.FitContent, scrollMargin: scrollMargin,
-		keepScrollbars: st.KeepScrollbars, hideScrollbars: st.NoScrollbars, noScrollbarCarets: st.NoScrollbarCarets, scrollbar: st.Scrollbar,
+		keepScrollbars: st.KeepScrollbars, hideScrollbars: st.NoScrollbars, noScrollbarCarets: st.NoScrollbarCarets, scrollbar: st.Scrollbar, scrollMarks: st.ScrollMarks,
 		autoClose: !st.NoAutoClose, noCommentAtEnd: st.NoExtendCommentsAtEnd,
 		folding: !st.NoFolding, keepFoldMarkers: st.KeepFoldMarkers,
 		bracketColors: st.BracketColors, activeLine: !st.NoActiveLine, cursorShape: st.CursorShape, fitContent: st.FitContent,
@@ -366,7 +389,7 @@ func (st *State) options() options {
 		backgrounds: st.LineBackgrounds, textBgs: st.TextBackgrounds, semantic: st.SemanticTokens, diffBase: st.DiffBase, changeColumn: st.ChangeColumn, onCompletion: st.OnCompletion, onHover: st.OnHover, onDefinition: st.OnDefinition,
 		hoverDelay: st.HoverDelay, noPointerHover: st.NoPointerHover,
 		noDefinitionClick: st.NoDefinitionClick, noDefinitionLink: st.NoDefinitionLink,
-		onGutterClick: st.OnGutterClick, contextMenu: st.ContextMenu, onInput: st.OnInput, noInputMethod: st.NoInputMethod, minDigits: gutterDigits(st.GutterDigits), gutterPad: st.GutterPadding,
+		onGutterClick: st.OnGutterClick, markColumn: st.GutterMarkColumn, markHint: st.GutterMarkHint, onMarkClick: st.OnGutterMarkClick, contextMenu: st.ContextMenu, onInput: st.OnInput, noInputMethod: st.NoInputMethod, minDigits: gutterDigits(st.GutterDigits), gutterPad: st.GutterPadding,
 		renderFindBar: st.RenderFindBar, renderGoToLine: st.RenderGoToLine,
 		renderCompletions: st.RenderCompletions, renderHover: st.RenderHover,
 	}
