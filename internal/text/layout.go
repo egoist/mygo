@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/binary"
+	"hash/maphash"
 	"image"
 	"math"
 	"runtime"
@@ -712,14 +713,10 @@ type cached struct {
 	same       *cached
 }
 
-//go:noinline
+var layoutHashSeed = maphash.MakeSeed()
+
 func hashStr(h uint64, s string) uint64 {
-	h ^= uint64(len(s)) * 0x9e3779b97f4a7c15
-	for i := 0; i < len(s); i++ {
-		h ^= uint64(s[i])
-		h *= 0x100000001b3
-	}
-	return h
+	return (h ^ maphash.String(layoutHashSeed, s)) * 0x100000001b3
 }
 
 func hashParams(p *Params) uint64 {
