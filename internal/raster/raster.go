@@ -5,6 +5,7 @@
 package raster
 
 import (
+	"encoding/binary"
 	"image"
 	"math"
 	"runtime"
@@ -90,6 +91,8 @@ type renderer struct {
 	ink []bool
 	// Only scaled images allocate this per-band scratch.
 	imageScale *imageScaleScratch
+	// Only maskAlpha allocates this per-band glyph coverage and blend cache.
+	glyphCache *glyphBlendCache
 }
 
 // Render draws s into dst, which must be s.Width×s.Height.
@@ -1519,15 +1522,6 @@ func (r *renderer) glyphs(op *scene.Op) {
 		p := newPainter(op, opacity, r.s.Stops)
 		pt = &p
 	}
-	// The coverage of corrected text for each of a mask's 256 levels, kept
-	// for the run's glyphs of one color: the same floats TextCoverage
-	// gives, so the pixels are those of computing it for each.
-	var (
-		lut      [256]float32
-		lutValid bool
-		lutColor scene.Color
-		lutThin  bool
-	)
 	runLen := op.End - op.Start
 	for _, g := range r.s.Glyphs[op.Start:op.End] {
 		atlas := r.s.MaskAtlas
@@ -1554,25 +1548,31 @@ func (r *renderer) glyphs(op *scene.Op) {
 			boost = scene.ThinBoost
 		}
 		correct := contrast != 0 || boost != 0 || text.GammaRatios != [4]float32{}
+		lutReady := correct && r.glyphCache != nil && r.glyphCache.lutValid &&
+			r.glyphCache.lutColor == g.Color && r.glyphCache.lutBoost == boost && r.glyphCache.lutText == text
 		// A mask of one color, corrected over many pixels of it (each
-		// level's coverage once), or not corrected.
-		if !g.Colored && !g.Subpixel && pt == nil && (!correct || runLen >= 4 || (x1-x0)*(y1-y0) >= 256) {
+		// level's coverage once, or reusing a cached LUT), or not corrected.
+		if !g.Colored && !g.Subpixel && pt == nil && (!correct || lutReady || runLen >= 4 || (x1-x0)*(y1-y0) >= 256) {
 			box := image.Rect(x0, y0, x1, y1)
 			switch {
 			case g.Color.A == 0:
 			case !correct && g.Color.A == 255:
 				r.maskOpaque(atlas, g, gx, gy, box)
 			case !correct:
-				r.maskAlpha(atlas, g, gx, gy, box, tint, nil)
+				cache := r.glyphBlendCache()
+				cache.prepare(g.Color, false, 0, scene.TextParams{})
+				r.maskAlpha(atlas, g, gx, gy, box, tint, nil, cache)
 			default:
-				if !lutValid || lutColor != g.Color || lutThin != g.Thin {
+				cache := r.glyphBlendCache()
+				if !lutReady {
 					c := unpremul(tint)
 					for m := 1; m < 256; m++ {
-						lut[m] = scene.TextCoverage(float32(m)/255, c, contrast, boost, text.GammaRatios)
+						cache.lut[m] = scene.TextCoverage(float32(m)/255, c, contrast, boost, text.GammaRatios)
 					}
-					lutValid, lutColor, lutThin = true, g.Color, g.Thin
+					cache.lutValid, cache.lutColor, cache.lutBoost, cache.lutText = true, g.Color, boost, text
 				}
-				r.maskAlpha(atlas, g, gx, gy, box, tint, &lut)
+				cache.prepare(g.Color, true, boost, text)
+				r.maskAlpha(atlas, g, gx, gy, box, tint, &cache.lut, cache)
 			}
 			continue
 		}
@@ -1659,11 +1659,61 @@ func (r *renderer) maskOpaque(a *scene.Atlas, g scene.Glyph, gx, gy int, box ima
 	}
 }
 
+// glyphBlendCache caches a corrected text coverage LUT and packed BGRA
+// results of blend(bg, tint, cov) for one solid background pixel across
+// monochrome glyph runs. Entries are populated lazily per 8-bit mask level
+// and tagged by generation so switching backgrounds invalidates in O(1).
+// Two consecutive pixels of a different background switch the active
+// background, so isolated glyph overlaps do not evict it.
+type glyphBlendCache struct {
+	lut      [256]float32
+	lutValid bool
+	lutColor scene.Color
+	lutBoost float32
+	lutText  scene.TextParams
+
+	bg        uint32
+	hasBG     bool
+	gen       uint8
+	prevMiss  uint32
+	hasMiss   bool
+	color     scene.Color
+	corrected bool
+	boost     float32
+	text      scene.TextParams
+	tag       [256]uint8
+	out       [256]uint32
+}
+
+func (r *renderer) glyphBlendCache() *glyphBlendCache {
+	if r.glyphCache == nil {
+		r.glyphCache = &glyphBlendCache{}
+	}
+	return r.glyphCache
+}
+
+func (c *glyphBlendCache) prepare(color scene.Color, corrected bool, boost float32, text scene.TextParams) {
+	if c.gen == 0 || c.color != color || c.corrected != corrected || c.boost != boost || c.text != text {
+		c.color, c.corrected, c.boost, c.text = color, corrected, boost, text
+		c.hasBG, c.hasMiss = false, false
+		c.bump()
+	}
+}
+
+func (c *glyphBlendCache) bump() {
+	c.gen++
+	if c.gen == 0 {
+		clear(c.tag[:])
+		c.gen = 1
+	}
+}
+
 // maskAlpha draws a solid color's mask as the general path does, blending
 // in floats, the coverage of each level from lut when there is one (text
 // whose coverage is corrected), skipping the mask's empty pixels before
-// the clip is looked at.
-func (r *renderer) maskAlpha(a *scene.Atlas, g scene.Glyph, gx, gy int, box image.Rectangle, tint [4]float32, lut *[256]float32) {
+// the clip is looked at. Unclipped pixels over a repeated background reuse
+// the exact bytes blend produced for each mask level.
+func (r *renderer) maskAlpha(a *scene.Atlas, g scene.Glyph, gx, gy int, box image.Rectangle, tint [4]float32, lut *[256]float32, cache *glyphBlendCache) {
 	for y := box.Min.Y; y < box.Max.Y; y++ {
 		cl, ch := r.clipSolid(y)
 		at := (int(g.V)+y-gy)*a.W + int(g.U) + box.Min.X - gx
@@ -1673,17 +1723,45 @@ func (r *renderer) maskAlpha(a *scene.Atlas, g scene.Glyph, gx, gy int, box imag
 			if m == 0 {
 				continue
 			}
-			cov := float32(1)
+			p := row[4*i : 4*i+4]
 			if x := box.Min.X + i; x < cl || x >= ch {
-				if cov = r.clipCoverage(x, y); cov == 0 {
+				if cov := r.clipCoverage(x, y); cov != 0 {
+					c := float32(m) / 255
+					if lut != nil {
+						c = lut[m]
+					}
+					blend(p, tint, cov*c)
+				}
+				continue
+			}
+			d := binary.LittleEndian.Uint32(p)
+			if cache.hasBG && d == cache.bg {
+				cache.hasMiss = false
+				if cache.tag[m] == cache.gen {
+					binary.LittleEndian.PutUint32(p, cache.out[m])
 					continue
 				}
+			} else if !cache.hasBG {
+				cache.bg, cache.hasBG, cache.hasMiss = d, true, false
+			} else if cache.hasMiss && d == cache.prevMiss {
+				cache.bg, cache.hasMiss = d, false
+				cache.bump()
+			} else {
+				cache.prevMiss, cache.hasMiss = d, true
+				c := float32(m) / 255
+				if lut != nil {
+					c = lut[m]
+				}
+				blend(p, tint, c)
+				continue
 			}
 			c := float32(m) / 255
 			if lut != nil {
 				c = lut[m]
 			}
-			blend(row[4*i:4*i+4], tint, cov*c)
+			blend(p, tint, c)
+			cache.out[m] = binary.LittleEndian.Uint32(p)
+			cache.tag[m] = cache.gen
 		}
 	}
 }
