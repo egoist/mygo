@@ -229,6 +229,10 @@ It also gets files dropped on the app's Dock icon (macOS) and files passed
 on the command line. As with deep links, the single instance lock makes the
 first instance get the files of later ones on Windows and Linux.
 
+Use `App.OnOpenFiles(func(paths []string) { … })` to handle all paths from
+one open event together. It runs before any `OnOpenFile` callbacks for that
+event. Register it before `Run` to receive launch files.
+
 For command-line launches, including `go run`, call
 `mygo.App.SetOpenFileExtensions("md", ".markdown")` before `Run` to add file
 types to the ones from `fileAssociations`. The match uses the last

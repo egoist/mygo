@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -95,6 +96,7 @@ type Application struct {
 	onDidResignActive listeners[func()]
 	onOpenURL         listeners[func(string)]
 	onOpenFile        listeners[func(string)]
+	onOpenFiles       listeners[func([]string)]
 	onWindowCreated   listeners[func(*Window)]
 
 	onNotificationClick  listeners[func(string)]
@@ -696,6 +698,13 @@ func (a *Application) OnOpenFile(fn func(path string)) (off func()) {
 	return a.onOpenFile.add(fn, false)
 }
 
+// OnOpenFiles is like OnOpenFile but delivers the paths of one open event
+// together, before any OnOpenFile callbacks. Each listener owns its slice.
+// Register it before Run to receive the files the app was launched with.
+func (a *Application) OnOpenFiles(fn func(paths []string)) (off func()) {
+	return a.onOpenFiles.add(fn, false)
+}
+
 // OnNotificationClick is called on the main thread with the ID of every
 // notification of the app that the user clicks, after its OnClick
 // listeners: also one of an earlier run, which no Notification of this run
@@ -841,6 +850,12 @@ func (appHandler) OpenURLs(urls []string) {
 	}
 }
 func (appHandler) OpenFiles(paths []string) {
+	if len(paths) == 0 {
+		return
+	}
+	for _, fn := range App.onOpenFiles.snapshot() {
+		fn(slices.Clone(paths))
+	}
 	for _, p := range paths {
 		fire1(&App.onOpenFile, p)
 	}
