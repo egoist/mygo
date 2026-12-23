@@ -1015,6 +1015,50 @@ func TestBatchClasses(t *testing.T) {
 	}
 }
 
+// TestGradientGlyphClasses checks that mask and subpixel glyphs painted with
+// gradients (paths among them) keep their classes, whose shaders paint them
+// (Metal's, Direct3D 11's, Vulkan's), and take the general class under
+// SolidGlyphClasses (GL's), where solid ones keep theirs.
+func TestGradientGlyphClasses(t *testing.T) {
+	s := gputest.GradientPathsScene(320, 128, 8)
+	for _, op := range s.Ops { // the same glyphs in solid colors
+		s.Ops = append(s.Ops, scene.Op{Kind: scene.OpGlyphs, Start: op.Start, End: op.End})
+	}
+	for _, solid := range []bool{false, true} {
+		b := Builder{Classes: true, NoJoin: true, SolidGlyphClasses: solid}
+		b.Build(s, func(*scene.Image) uintptr { return 1 })
+		// The classes of the glyphs' instances, by kind and paint.
+		var seen [2][2][NumClasses]int
+		for _, bt := range b.Batches {
+			for _, in := range b.Instances[bt.Start : bt.Start+bt.Count] {
+				k, grad := 0, 0
+				if in.Params[0] == 5 {
+					k = 1
+				}
+				if in.Params[2] > 0.5 {
+					grad = 1
+				}
+				seen[k][grad][bt.Class]++
+			}
+		}
+		for k, glyph := range []Class{ClassGlyph, ClassSubpixel} {
+			for grad := range 2 {
+				want := glyph
+				if solid && grad == 1 {
+					want = ClassGeneral
+				}
+				got, total := seen[k][grad], 0
+				for _, n := range got {
+					total += n
+				}
+				if total == 0 || got[want] != total {
+					t.Errorf("SolidGlyphClasses=%v, glyphs of class %d, gradient %v: instances by class %v, want all in %d", solid, glyph, grad == 1, got, want)
+				}
+			}
+		}
+	}
+}
+
 // TestTransformedImageSeparateBatch checks that a large transformed OpImage
 // stays in its own batch rather than merging with an adjacent transformed
 // OpFill in the same clip, so renderers can run a specialized image shader.

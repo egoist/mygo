@@ -25,6 +25,7 @@ func BenchmarkRenderBatches(b *testing.B) {
 		{"rows", func() *scene.Scene { return gputest.RowsScene(1280, 800, 40) }},
 		{"fills", func() *scene.Scene { return gputest.FillScene(3456, 2000) }},
 		{"opaque", func() *scene.Scene { return gputest.OpaqueScene(3456, 2000) }},
+		{"gradient paths", func() *scene.Scene { return gputest.GradientPathsScene(2560, 1600, 1000) }},
 	}
 	for _, c := range cases {
 		for _, mode := range []string{"joined", "apart", "general"} {

@@ -180,9 +180,10 @@ const (
 	// ClassFill is the other fills (gradients, stripes, borders, dashes), not
 	// transformed.
 	ClassFill
-	// ClassShadow is shadows, ClassGlyph solid mask glyphs, ClassSubpixel
-	// solid subpixel glyphs and ClassImage images and color glyphs, not
-	// transformed.
+	// ClassShadow is shadows, ClassGlyph mask glyphs, ClassSubpixel
+	// subpixel glyphs and ClassImage images and color glyphs, not
+	// transformed. Under Builder.SolidGlyphClasses, ClassGlyph and
+	// ClassSubpixel hold only solid glyphs.
 	ClassShadow
 	ClassGlyph
 	ClassSubpixel
@@ -193,8 +194,9 @@ const (
 
 // classOf returns the class of an instance prepared for its clip, and whether
 // it has continuous corners (negative radii) that the shader draws, which
-// the general class always has the code for.
-func classOf(in *Instance) (Class, bool) {
+// the general class always has the code for. solidGlyphs puts glyphs painted
+// with a gradient in the general class (Builder.SolidGlyphClasses).
+func classOf(in *Instance, solidGlyphs bool) (Class, bool) {
 	if in.Transform0[3] > 0.5 {
 		return ClassGeneral, false
 	}
@@ -215,7 +217,7 @@ func classOf(in *Instance) (Class, bool) {
 	case 1:
 		return ClassShadow, continuous || neg(in.Radii) || neg(in.Inner)
 	case 2:
-		if in.Params[2] > 0.5 {
+		if solidGlyphs && in.Params[2] > 0.5 {
 			return ClassGeneral, false
 		}
 		return ClassGlyph, continuous
@@ -224,7 +226,7 @@ func classOf(in *Instance) (Class, bool) {
 	case 4:
 		return ClassImage, continuous || neg(in.Radii)
 	case 5:
-		if in.Params[2] > 0.5 {
+		if solidGlyphs && in.Params[2] > 0.5 {
 			return ClassGeneral, false
 		}
 		return ClassSubpixel, continuous
@@ -274,8 +276,12 @@ type Builder struct {
 	// measurements that compare the specialized shaders with the general one.
 	NoClasses bool
 	// Classes separates batches for renderers with specialized fragment shaders
-	// (Metal's and Direct3D 11's).
+	// (Metal's, Direct3D 11's, Vulkan's and GL's).
 	Classes bool
+	// SolidGlyphClasses tells that the renderer's shaders of ClassGlyph and
+	// ClassSubpixel draw glyphs in solid colors only (GL's): glyphs painted
+	// with a gradient then take the general class. The others paint them.
+	SolidGlyphClasses bool
 	// GeneralClasses has a bit (1 << Class) for each class that draws with the
 	// general shader, for tests that find which specialized one differs.
 	GeneralClasses uint32
@@ -1574,7 +1580,7 @@ func (b *Builder) classOf(in *Instance) (Class, bool) {
 	if !b.Classes || b.NoClasses {
 		return ClassGeneral, false
 	}
-	c, cont := classOf(in)
+	c, cont := classOf(in, b.SolidGlyphClasses)
 	if b.GeneralClasses&(1<<c) != 0 {
 		return ClassGeneral, false
 	}
