@@ -27,13 +27,15 @@ const (
 // markKinds reports whether the gutter has bookmarks and icons of the
 // other kinds.
 func (ed *editor) markKinds() (bookmark, other bool) {
-	for _, m := range ed.o.gutterMarks {
-		switch m.Icon {
-		case GutterDot:
-		case GutterBookmark:
-			bookmark = true
-		default:
-			other = true
+	for _, ms := range [2][]GutterMark{ed.o.gutterMarks, ed.o.outerMarks} {
+		for _, m := range ms {
+			switch m.Icon {
+			case GutterDot:
+			case GutterBookmark:
+				bookmark = true
+			default:
+				other = true
+			}
 		}
 	}
 	return bookmark, other
@@ -53,6 +55,15 @@ func (ed *editor) markWidth() float32 {
 	return 0
 }
 
+// markLeft is where the icon column starts in the gutter: right of a
+// diff's change bars, which take its left edge.
+func (ed *editor) markLeft() float32 {
+	if ed.o.decor != nil {
+		return 8
+	}
+	return 3
+}
+
 // bookmarkDotZone is where, from the left of the icon column, a bookmark that
 // shares its line with another icon is drawn and answers the pointer.
 func (ed *editor) bookmarkDotZone() (from, size float32) {
@@ -62,8 +73,14 @@ func (ed *editor) bookmarkDotZone() (from, size float32) {
 
 // lineHasIconAndBookmark reports whether line has a bookmark and another icon.
 func (ed *editor) lineHasIconAndBookmark(line int) bool {
+	return iconAndBookmark(ed.o.gutterMarks, line)
+}
+
+// iconAndBookmark reports whether line has a bookmark and another icon
+// among marks.
+func iconAndBookmark(marks []GutterMark, line int) bool {
 	var icon, bookmark bool
-	for _, m := range ed.o.gutterMarks {
+	for _, m := range marks {
 		if m.Line != line {
 			continue
 		}
@@ -95,6 +112,31 @@ func (ed *editor) hintFree(line int) bool {
 		}
 	}
 	return true
+}
+
+// paintLineMarks paints the marks of line among marks in the icon column
+// at x, in the row at y, and reports whether it had any. Bookmarks go
+// first, so another icon on the line draws over a bookmark's room; with
+// both, the bookmark is a small dot beside the icon.
+func (ed *editor) paintLineMarks(p *ui.Painter, marks []GutterMark, line int, x, y float32) bool {
+	lh := ed.view.lineHeight
+	both := iconAndBookmark(marks, line)
+	painted := false
+	for pass := range 2 {
+		for _, m := range marks {
+			if m.Line != line || (m.Icon == GutterBookmark) != (pass == 0) {
+				continue
+			}
+			if m.Icon == GutterBookmark && both {
+				from, size := ed.bookmarkDotZone()
+				p.Fill(ui.Rect{X: x + from, Y: y + (lh-size)/2, W: size, H: size}, m.Color, size/2)
+			} else {
+				paintGutterMark(p, m, x, y, lh, ed.lightTheme())
+			}
+			painted = true
+		}
+	}
+	return painted
 }
 
 // lightTheme reports whether the window's theme is a light one.
@@ -161,48 +203,61 @@ func fillSegment(p *ui.Painter, a, b ui.Point, width float32, col style.Color) {
 // without such a mark, and the box of the mark on its row, which the
 // tooltip's anchor covers.
 func (ed *editor) gutterMarkTip(x, y float32) (string, ui.Rect) {
-	if len(ed.o.gutterMarks) == 0 && ed.o.markHint.Tooltip == "" || x < 0 || x > ed.gutterW || y < 0 || y >= ed.viewH {
+	if len(ed.o.gutterMarks) == 0 && len(ed.o.outerMarks) == 0 && ed.o.markHint.Tooltip == "" || x < 0 || x > ed.gutterW || y < 0 || y >= ed.viewH {
 		return "", ui.Rect{}
 	}
 	_, cy := ed.toContent(x, y)
 	line := ed.view.heights.lineAt(cy)
 	g := ed.view.heights.geometry(line)
 	if cy < g.rows || cy >= g.below {
+		// A deleted line of a unified diff, in a block.
+		if s, ok := ed.o.decor.(*diffSide); ok && s.unified && len(ed.o.outerMarks) > 0 {
+			if old, top, ok := s.deletedLineAt(ed, cy); ok {
+				return ed.markTipOn(ed.o.outerMarks, old, x, top, false)
+			}
+		}
 		return "", ui.Rect{}
 	}
+	return ed.markTipOn(ed.o.gutterMarks, line, x, float32(g.rows-ed.scrollY), true)
+}
+
+// markTipOn returns the tooltip of the mark of line among marks under x,
+// on the row at y, or of the hint when hint and the line has no mark, and
+// the box of the mark on its row.
+func (ed *editor) markTipOn(marks []GutterMark, line int, x, y float32, hint bool) (string, ui.Rect) {
 	lh := ed.view.lineHeight
-	w := 6 + lh*0.66
+	w := ed.markLeft() + 3 + lh*0.66
 	if mw := ed.markWidth(); mw > 0 {
-		w = 3 + mw + 3
+		w = ed.markLeft() + mw + 3
 	}
 	w = min(w, ed.gutterW)
 	if x > w {
 		return "", ui.Rect{}
 	}
-	row := ui.Rect{Y: float32(g.rows - ed.scrollY), W: w, H: lh}
+	row := ui.Rect{Y: y, W: w, H: lh}
 	// With a bookmark beside another icon, each answers on its side.
-	if ed.lineHasIconAndBookmark(line) {
+	if iconAndBookmark(marks, line) {
 		from, _ := ed.bookmarkDotZone()
-		split := 3 + from - 2
+		split := ed.markLeft() + from - 2
 		onDot := x >= split
 		if onDot {
 			row.X, row.W = split, w-split
 		} else {
 			row.W = split
 		}
-		for _, m := range ed.o.gutterMarks {
+		for _, m := range marks {
 			if m.Line == line && m.Tooltip != "" && onDot == (m.Icon == GutterBookmark) {
 				return m.Tooltip, row
 			}
 		}
 		return "", ui.Rect{}
 	}
-	for _, m := range ed.o.gutterMarks {
+	for _, m := range marks {
 		if m.Line == line && m.Tooltip != "" {
 			return m.Tooltip, row
 		}
 	}
-	if h := ed.o.markHint; h.Tooltip != "" && ed.hintFree(line) {
+	if h := ed.o.markHint; hint && h.Tooltip != "" && ed.hintFree(line) {
 		return h.Tooltip, row
 	}
 	return "", ui.Rect{}

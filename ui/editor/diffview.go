@@ -133,6 +133,12 @@ type DiffState struct {
 	// Flagged marks lines of the sides in the warning color, as those of a
 	// merge conflict. A unified view marks the old side's on its rows too.
 	Flagged []DiffFlag
+	// GutterMarks mark lines of the sides in their gutters, as State's
+	// GutterMarks do: a dot or an icon in its color, with its Tooltip, as
+	// of a finding of a linter or a scanner on a line. Lines are numbered
+	// as Flagged's. A unified view shows the old side's on its rows too:
+	// an unchanged line's, and a deleted line's in its block.
+	GutterMarks []DiffGutterMark
 	// LineSelection lets the numbers of lines be clicked and dragged to
 	// select lines, which OnLineSelection reports. A drag selects from the
 	// line pressed to the one under the pointer, on the side it started
@@ -362,6 +368,12 @@ type DiffLineAction struct {
 type DiffFlag struct {
 	Side        DiffSide
 	First, Last int
+}
+
+// DiffGutterMark is a GutterMark on a line of a side of a diff.
+type DiffGutterMark struct {
+	Side DiffSide
+	GutterMark
 }
 
 // DiffHunk is a change: the old lines OldStart to OldEnd, exclusive,
@@ -888,7 +900,42 @@ func (d *DiffState) sideOptions(old bool) options {
 	if old {
 		o.diffSide = diffOldSide
 	}
+	o.gutterMarks, o.outerMarks = d.sideMarks(old)
 	return o
+}
+
+// sideMarks returns the GutterMarks the editor of the old side, or the
+// new, shows by its lines, and the rest, by the other side's, which size
+// its icon column too: a split view's gutters stay as wide, so that both
+// sides wrap alike. A unified view's new side shows the old side's marks
+// on the rows of its unchanged lines, and on its deleted lines, which
+// paintDeleted paints of the rest.
+func (d *DiffState) sideMarks(old bool) (marks, rest []GutterMark) {
+	if len(d.GutterMarks) == 0 {
+		return nil, nil
+	}
+	side := DiffNew
+	if old {
+		side = DiffOld
+	}
+	unified := !old && d.Layout == DiffUnified
+	if unified {
+		d.ensure()
+	}
+	for _, m := range d.GutterMarks {
+		gm := m.GutterMark
+		if m.Side == side {
+			marks = append(marks, gm)
+			continue
+		}
+		if n, ok := d.model.newLineOf(gm.Line); ok && unified {
+			gm.Line = n
+			marks = append(marks, gm)
+			continue
+		}
+		rest = append(rest, gm)
+	}
+	return marks, rest
 }
 
 // diffSplit is how a split view shares its width between its sides.

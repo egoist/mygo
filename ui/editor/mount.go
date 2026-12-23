@@ -677,11 +677,13 @@ func (ed *editor) optionsKey() uint64 {
 	h.bool(o.markColumn)
 	h.color(o.markHint.Color)
 	h.int(int(o.markHint.Icon))
-	h.int(len(o.gutterMarks))
-	for _, m := range o.gutterMarks {
-		h.int(m.Line)
-		h.color(m.Color)
-		h.int(int(m.Icon))
+	for _, ms := range [2][]GutterMark{o.gutterMarks, o.outerMarks} {
+		h.int(len(ms))
+		for _, m := range ms {
+			h.int(m.Line)
+			h.color(m.Color)
+			h.int(int(m.Icon))
+		}
 	}
 	h.int(len(o.backgrounds))
 	for _, b := range o.backgrounds {

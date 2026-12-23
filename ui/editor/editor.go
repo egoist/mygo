@@ -58,6 +58,7 @@ type options struct {
 	bindings            []Binding
 	multiCursorModifier ui.Modifiers
 	gutterMarks         []GutterMark
+	outerMarks          []GutterMark // marks of lines a diff shows beside the text: they size the icon column too
 	backgrounds         []LineBackground
 	textBgs             []TextBackground
 	semantic            []SemanticToken
