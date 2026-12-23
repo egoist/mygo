@@ -49,6 +49,9 @@ type Timeline struct {
 	// over says that less motion put it at once where it rests: at its
 	// start when atStart, else at its end.
 	over, atStart bool
+	// sought says that Seek put the playhead, which shows the end where
+	// the next play starts, until it plays forward.
+	sought bool
 	// head is where the playhead is, within the duration, which the
 	// tweens read; done says it rests at its end or start.
 	head *Signal[time.Duration]
@@ -168,16 +171,16 @@ func (t *Timeline) Playing() bool { return t.loop.Running() }
 // Play plays the timeline forward from where the playhead is, or from its
 // start when it rests at its end.
 func (t *Timeline) Play() {
-	if t.done.Peek() && !t.reverse {
+	if end, ok := t.end(); t.done.Peek() && !t.reverse || ok && t.raw >= t.o.Delay+end {
 		t.raw = 0
 	}
-	t.paused, t.reverse, t.over = false, false, false
+	t.paused, t.reverse, t.over, t.sought = false, false, false, false
 	t.cue()
 }
 
 // Restart plays the timeline from its start, Delay included.
 func (t *Timeline) Restart() {
-	t.raw, t.paused, t.reverse, t.over = 0, false, false, false
+	t.raw, t.paused, t.reverse, t.over, t.sought = 0, false, false, false, false
 	t.cue()
 }
 
@@ -204,7 +207,7 @@ func (t *Timeline) Pause() {
 // Seek puts the playhead at d from the timeline's start, and holds it
 // there, for a scrubber or a jump: Play or Reverse go on from there.
 func (t *Timeline) Seek(d time.Duration) {
-	t.raw, t.paused, t.over = t.o.Delay+max(d, 0), true, false
+	t.raw, t.paused, t.over, t.sought = t.o.Delay+max(d, 0), true, false, true
 	t.cue()
 }
 
@@ -259,6 +262,9 @@ func (t *Timeline) cue() {
 	t.raw = max(t.raw, 0)
 	raw := t.raw - t.o.Delay
 	h, _, done := playhead(raw, t.duration, t.o.Repeat, t.o.Alternate, t.o.RepeatDelay)
+	if t.sought && raw == t.duration {
+		h = t.duration
+	}
 	if t.duration <= 0 {
 		// A timeline whose tweens take no time is over once it played.
 		done = played
