@@ -512,7 +512,13 @@ func (e *gotextEngine) shapeRuns(text []rune, style Style, spans []Span, directi
 	return outs, fonts
 }
 
-func (e *gotextEngine) setFontRendering(r fontRendering) { e.hintMetrics = r.hintMetrics }
+func (e *gotextEngine) setFontRendering(r *fontRendering) {
+	if r == nil {
+		e.hintMetrics = false
+		return
+	}
+	e.hintMetrics = r.hintMetrics
+}
 
 // positions draws glyphs at quarters of a pixel, or whole pixels when metrics
 // are hinted.

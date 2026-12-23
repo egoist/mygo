@@ -592,6 +592,9 @@ func TestReuseResetsFontRendering(t *testing.T) {
 	const family = "MyGo Test Reuse Rendering"
 	whole := func(v float32) bool { return v == float32(math.Round(float64(v))) }
 	s := New()
+	if _, ok := s.engine().(*pangoEngine); !ok {
+		t.Skip("Pango is not available")
+	}
 	if err := s.RegisterFont(goregular.TTF, family); err != nil {
 		t.Fatal(err)
 	}
