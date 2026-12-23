@@ -469,15 +469,12 @@ func TestLibinputLibrary(t *testing.T) {
 	}
 	p, _ := setup(t, nil)
 	_, err = open(p, func() (*library, error) { return lib, nil }, [6]float64{}, false)
-	if err == nil {
-		t.Fatal("open with 0 devices and allowEmpty=false should fail")
+	if !errors.Is(err, errNoDevices) {
+		t.Fatalf("open with 0 devices and allowEmpty=false: err = %v, want %v", err, errNoDevices)
 	}
 	inEmpty, err := open(p, func() (*library, error) { return lib, nil }, [6]float64{}, true)
 	if err != nil {
 		t.Fatalf("open with 0 devices and allowEmpty=true failed: %v", err)
 	}
 	inEmpty.Close()
-	if !errors.Is(err, errNoDevices) {
-		t.Fatalf("err %v", err)
-	}
 }
