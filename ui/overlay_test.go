@@ -260,7 +260,8 @@ func TestDialog(t *testing.T) {
 }
 
 // A Dialog's panel is at most 560 DIPs wide, but for a width the app
-// gives it, and a maximum the app gives it holds over that width.
+// gives it that is not one of its content, and a maximum the app gives
+// it holds over that width.
 func TestDialogPanelTakesTheAppsWidth(t *testing.T) {
 	long := "A long line of text that would take the whole window, were the panel not bounded by its maximum width."
 	for _, c := range []struct {
@@ -272,6 +273,7 @@ func TestDialogPanelTakesTheAppsWidth(t *testing.T) {
 		{"wider", []style.Attr{style.Width(960), style.Height(600)}, 960},
 		{"narrower", []style.Attr{style.Width(400)}, 400},
 		{"auto", []style.Attr{style.Width(style.Auto)}, 560},
+		{"max-content", []style.Attr{style.Width(style.MaxContent)}, 560},
 		{"app's maximum", []style.Attr{style.Width(960), style.MaxWidth(700)}, 700},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -286,6 +288,19 @@ func TestDialogPanelTakesTheAppsWidth(t *testing.T) {
 				t.Errorf("the panel is %v wide, want %v", w, c.want)
 			}
 		})
+	}
+}
+
+// A widget's own MaxHeight gives way to a height the app sets, as its
+// MaxWidth does to a width.
+func TestWidgetMaxHeightGivesWayToTheAppsHeight(t *testing.T) {
+	tt := NewTester(func() {
+		Column().Style(style.Align(style.Start)).Children(func() {
+			Box().Label("bounded").BaseStyle(style.MaxHeight(100)).Style(style.Width(50), style.Height(200))
+		})
+	}, 400, 400)
+	if h := box(t, tt, "bounded").H; h != 200 {
+		t.Errorf("the box is %v high, want the app's 200 over its own MaxHeight(100)", h)
 	}
 }
 

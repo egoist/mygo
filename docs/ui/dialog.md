@@ -29,8 +29,11 @@ ui.Dialog(renaming, func(panel ui.Element) {
 ```
 
 The panel is between 280 and 560 DIPs wide, its content wrapping within
-that. A width you give it is the width it takes, wider than 560 included;
-give it a maximum too to bound that width:
+that. A width you give it is the width it takes, wider than 560 included,
+as a large settings dialog's. A width under 280 still gets 280, unless you
+give the panel a `MinWidth` too, and a `MaxWidth` you give it bounds the
+width you give. A width of its content (`MaxContent`, `Fit`) stays within
+560.
 
 ```go
 ui.Dialog(settings, func(panel ui.Element) {

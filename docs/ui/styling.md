@@ -335,7 +335,9 @@ binding per change and build a whole style each time.
 Built-in widgets set their own base style underneath yours, so
 `ui.Button("Save").Style(pill)` merges over the button's defaults. A width
 or height you set takes the place of the widget's own maximum along that
-axis, as a `ui.Dialog` panel's 560 DIPs; a maximum you set still holds. When
+axis, as a `ui.Dialog` panel's 560 DIPs, unless it is a size of the
+content (`Auto`, `MinContent`, `MaxContent`, `Fit`); a maximum you set
+still holds. When
 writing a reusable component of your own, set its defaults with
 `Element.BaseStyle` so callers can override them with `Element.Style`.
 

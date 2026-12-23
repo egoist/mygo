@@ -370,11 +370,12 @@ func (e *engine) compose(base, app uint32, f, d float32) uint32 {
 	}
 	// The widget's own maximum gives way to a size the app sets, as a
 	// Dialog's panel's 560 DIPs to the app's Width(960); a maximum the
-	// app sets still holds, as merged over it.
-	if m.MaxWidth != 0 && s.has(sa.UWidth) && s.Width != style.Auto {
+	// app sets still holds, as merged over it. A size of the content
+	// (Auto, MinContent, MaxContent, Fit) keeps the maximum, as in CSS.
+	if m.MaxWidth != 0 && s.has(sa.UWidth) && s.Width != style.Auto && !s.Width.IsIntrinsic() {
 		sa.Unset(m.p(), sa.UMaxWidth)
 	}
-	if m.MaxHeight != 0 && s.has(sa.UHeight) && s.Height != style.Auto {
+	if m.MaxHeight != 0 && s.has(sa.UHeight) && s.Height != style.Auto && !s.Height.IsIntrinsic() {
 		sa.Unset(m.p(), sa.UMaxHeight)
 	}
 	if m.NoShrink && (s.has(sa.UMinWidth) || s.has(sa.UShrink)) {
