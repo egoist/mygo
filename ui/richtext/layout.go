@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
-	"unsafe"
 
 	"github.com/egoist/mygo/internal/rope"
 	"github.com/egoist/mygo/internal/text"
@@ -60,7 +59,7 @@ type paraView struct {
 
 // layKey is what a paragraph's layout is made of.
 type layKey struct {
-	runs      *attrRun
+	runs      *seq[attrRun]
 	nruns, n  int
 	style     ParagraphStyle
 	compose   string
@@ -564,12 +563,10 @@ func (ed *editor) view(p int, width float32) *paraView {
 	return pv
 }
 
-// fingerprint returns what of a paragraph its layout follows.
-func fingerprint(para *richPara) (*attrRun, int) {
-	if len(para.runs) == 0 {
-		return nil, 0
-	}
-	return unsafe.SliceData(para.runs), len(para.runs)
+// fingerprint returns what of a paragraph its layout follows: its runs,
+// which a new version of the paragraph has new ones of where they changed.
+func fingerprint(para *richPara) (*seq[attrRun], int) {
+	return para.runs, seqLen(para.runs)
 }
 
 // keyOf returns what paragraph p's layout at width is made of.
@@ -628,7 +625,7 @@ func (ed *editor) layout(pv *paraView, p int, para *richPara, width float32) {
 	if k.compose != "" {
 		cAt = k.composeAt
 	}
-	for _, r := range para.runs {
+	for r := range eachRun(para.runs) {
 		if at >= para.n {
 			break
 		}

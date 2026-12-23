@@ -529,6 +529,9 @@ type lineCaret struct {
 	// up and down hold whether the line's glyph clusters never fall
 	// and never rise in visual order, for AppendSelection's seek.
 	up, down bool
+
+	// indexedStops marks ordered stop lists large enough to seek.
+	indexedStops bool
 	// flat is true when every glyph cluster on the line is non-empty,
 	// runs in one direction in contiguous rune order covering
 	// [glyphStart, glyphEnd) inside [line.Start, line.End], and

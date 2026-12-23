@@ -250,7 +250,7 @@ func (ed *editor) accessRuns(out []ui.AccessTextRun, from, to int) []ui.AccessTe
 		st := para.style
 		font := lk.paraStyle(st)
 		left := para.n
-		for _, r := range para.runs {
+		for r := range eachRun(para.runs) {
 			if left <= 0 || at >= to {
 				break
 			}
