@@ -401,7 +401,10 @@ Its function runs as a view's body does: a signal it reads with `Get`
 is reported as read untracked in development, as it never makes the
 elements anew. Read it with `Peek`, or bind it.
 
-A key is the same as `==` tells. A pointer is the same only as itself:
+A key is the same as `==` tells. For a key `==` does not compare, as the
+ids of the rows chosen, `ui.DynamicOnFunc` takes how to compare it:
+`ui.DynamicOnFunc(selected.Get, detailsView, slices.Equal)`. A pointer is
+the same only as itself:
 a memo returning a new pointer to the same contents (a copy of the
 model) keys a `DynamicOn` that makes everything it shows anew on each
 update, though nothing changed, and its sizes, scroll offsets and `Enter`

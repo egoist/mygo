@@ -186,8 +186,23 @@ func Dynamic(fn func()) {
 // A key Go can't compare, as a slice in an any, or one not equal to
 // itself, as a NaN, is the same key as another printing the same.
 func DynamicOn[K comparable](key func() K, fn func(K)) {
+	dynamicOn(key, fn, sameDynamicKey[K]())
+}
+
+// DynamicOnFunc is DynamicOn for keys == does not compare, as a slice of
+// ids: fn makes the elements anew when equal says the key changed, and
+// with a nil equal whenever what key read changes.
+//
+//	ui.DynamicOnFunc(selected.Get, func(ids []string) {
+//		detailsView(ids)
+//	}, slices.Equal)
+func DynamicOnFunc[K any](key func() K, fn func(K), equal func(a, b K) bool) {
+	dynamicOn(key, fn, equal)
+}
+
+func dynamicOn[K any](key func() K, fn func(K), equal func(a, b K) bool) {
 	d := newDynamic(false)
-	m := reactive.NewMemoFunc(key, sameDynamicKey[K]())
+	m := reactive.NewMemoFunc(key, equal)
 	var last K
 	d.effect = reactive.NewEffect(func() {
 		if d.stopped() {
@@ -204,7 +219,7 @@ func DynamicOn[K comparable](key func() K, fn func(K)) {
 	})
 }
 
-// dynamic is what Dynamic and DynamicOn make into: their group, and the
+// dynamic is what Dynamic, DynamicOn and DynamicOnFunc make into: their group, and the
 // owner of what shows.
 type dynamic struct {
 	c      *Context
