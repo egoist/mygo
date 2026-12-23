@@ -284,6 +284,40 @@ func TestAnimatedReducedMidFlightAndInfiniteSequences(t *testing.T) {
 	resting(t, tt)
 }
 
+// A loop that less motion holds does not play again once motion is asked
+// for if its branch went or Stop stopped it meanwhile, and the window
+// closes with loops still held, one made in a handler, which belongs to
+// no component, among them.
+func TestHeldLoopsThatWentOrStopped(t *testing.T) {
+	shown := NewSignal(true)
+	var gone, stopped *Animated
+	tt := NewTester(func() {
+		Show(shown.Get, func() { gone = Loop(400*time.Millisecond, Linear) })
+		stopped = Loop(400*time.Millisecond, Linear)
+	}, 100, 100)
+	advance(tt, 84*time.Millisecond)
+	tt.SetReduceMotion(true)
+	tt.Frame()
+	closeFloat(t, gone.Peek(), 1)
+	shown.Set(false)
+	tt.Frame()
+	stopped.Stop()
+	tt.SetReduceMotion(false)
+	advance(tt, 100*time.Millisecond)
+	if gone.Peek() != 1 || !untrackedSettled(gone) || stopped.Peek() != 1 || !untrackedSettled(stopped) {
+		t.Fatalf("with motion again, the loop whose branch went is at %v (settled %v), the stopped one at %v (settled %v)",
+			gone.Peek(), untrackedSettled(gone), stopped.Peek(), untrackedSettled(stopped))
+	}
+	resting(t, tt)
+
+	var held *Animated
+	tt.e.handle(func() { held = Loop(400*time.Millisecond, Linear) })
+	tt.SetReduceMotion(true)
+	tt.Frame()
+	closeFloat(t, held.Peek(), 1)
+	tt.Close()
+}
+
 // What says it moves nothing still animates with less motion: a fade, a
 // pulse; what moves goes at once.
 func TestAnimatedNonMotionAnimatesWithLessMotion(t *testing.T) {

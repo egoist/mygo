@@ -354,6 +354,51 @@ func TestTimelineRepeatingForeverPlaysAgainAfterLessMotion(t *testing.T) {
 	closeFloat(t, once.Peek(), 100)
 }
 
+// A timeline repeating for ever that less motion holds stays where Pause
+// or Reverse left it once motion is asked for again, and the window
+// closes with one still held.
+func TestHeldTimelineRepeatingForeverPausedOrReversed(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		act  func(*Timeline)
+		want float32
+	}{
+		{"paused", (*Timeline).Pause, 100},
+		{"reversed", (*Timeline).Reverse, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var x *Memo[float32]
+			var tl *Timeline
+			tt := NewTester(func() {
+				tl = NewTimeline(TimelineOptions{Repeat: RepeatForever})
+				x = tl.Tween(linearTween(0, 100, 400*time.Millisecond))
+			}, 100, 100)
+			advance(tt, 100*time.Millisecond)
+			tt.SetReduceMotion(true)
+			tt.Frame()
+			tc.act(tl)
+			tt.Frame()
+			closeFloat(t, x.Peek(), tc.want)
+			tt.SetReduceMotion(false)
+			advance(tt, 100*time.Millisecond)
+			closeFloat(t, x.Peek(), tc.want)
+			resting(t, tt)
+
+			var held *Timeline
+			tt.e.handle(func() {
+				held = NewTimeline(TimelineOptions{Repeat: RepeatForever})
+				held.Tween(linearTween(0, 100, 400*time.Millisecond))
+			})
+			tt.SetReduceMotion(true)
+			tt.Frame()
+			if !held.done.Peek() {
+				t.Fatal("less motion did not hold the timeline")
+			}
+			tt.Close()
+		})
+	}
+}
+
 // Two timelines made by the same code are each their own: playing one
 // over leaves the other as it was.
 func TestTimelinesOfTwoElements(t *testing.T) {
