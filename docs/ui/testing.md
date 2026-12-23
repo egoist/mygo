@@ -247,7 +247,8 @@ for _, r := range tt.Remakes()[n:] {
 `tt.AccessByRole(role, name)` finds an element by its role and accessible
 name, as Testing Library's `getByRole` ("" for any name),
 `tt.AccessNamed(name)` by its name alone, and `tt.AccessAll()` lists every
-element in reading order, each a `ui.AccessInfo` with its role, name,
+element in reading order, each a `ui.AccessInfo` with its `ID` (the same
+from frame to frame) and `ParentID` (0 for a root), role, name,
 value, states (`Checked`, `Selected`, `Disabled`, `Expanded`, etc.),
 properties and, for a text field, its selection, formats and lines
 ([accessibility](accessibility.md#testing)).
