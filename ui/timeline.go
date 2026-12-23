@@ -29,7 +29,9 @@ import (
 // While the desktop asks for less motion (Preferences.ReduceMotion), a
 // timeline that would play is at once where it would come to rest, unless
 // its NonMotion says it moves nothing; Seek still puts its playhead, as a
-// scrubber still moves.
+// scrubber still moves. One that repeats for ever, with no end to come to
+// rest at, holds at its end and plays on from where it was once the
+// desktop asks no more.
 type Timeline struct {
 	e    *engine
 	loop *FrameLoop
@@ -245,6 +247,16 @@ func (t *Timeline) cue() {
 		t.head.Set(h)
 		t.done.Set(true)
 		t.loop.Stop()
+		if t.o.Repeat == RepeatForever && !t.atStart {
+			// Playing for ever, it has no end to rest at: it plays on from
+			// where it was once the desktop asks for less motion no more.
+			t.loop.hold(func() {
+				if t.over && !t.paused && !t.reverse {
+					t.over = false
+					t.cue()
+				}
+			})
+		}
 		return
 	}
 	t.atStart = false

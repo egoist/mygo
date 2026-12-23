@@ -329,6 +329,31 @@ func TestTimelineLessMotionRestsWhereItWould(t *testing.T) {
 	}
 }
 
+// A timeline repeating for ever has nowhere to rest: with less motion it
+// holds at its end, and once motion is asked for again it plays on from
+// where it was, while one that ends stays at its end.
+func TestTimelineRepeatingForeverPlaysAgainAfterLessMotion(t *testing.T) {
+	var loop, once *Memo[float32]
+	var tl *Timeline
+	tt := NewTester(func() {
+		tl = NewTimeline(TimelineOptions{Repeat: RepeatForever})
+		loop = tl.Tween(linearTween(0, 100, 400*time.Millisecond))
+		once = NewTimeline(TimelineOptions{}).Tween(linearTween(0, 100, 400*time.Millisecond))
+	}, 100, 100)
+	advance(tt, 100*time.Millisecond)
+	tt.SetReduceMotion(true)
+	tt.Frame()
+	closeFloat(t, loop.Peek(), 100)
+	closeFloat(t, once.Peek(), 100)
+	resting(t, tt)
+	tt.SetReduceMotion(false)
+	advance(tt, 100*time.Millisecond)
+	if v := loop.Peek(); v <= 0 || v >= 100 || !tt.Animating() || tl.done.Peek() {
+		t.Fatalf("with motion again, the timeline repeating for ever is at %v, animating %v", v, tt.Animating())
+	}
+	closeFloat(t, once.Peek(), 100)
+}
+
 // Two timelines made by the same code are each their own: playing one
 // over leaves the other as it was.
 func TestTimelinesOfTwoElements(t *testing.T) {

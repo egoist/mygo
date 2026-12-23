@@ -237,7 +237,8 @@ func TestKeyframeTimingRestartAndAlternate(t *testing.T) {
 
 // Less motion, as it is asked for, takes what moves to its target at
 // once, a sequence repeating for ever to its end, and asks for no frames;
-// asked for no more, it replays nothing until Play.
+// asked for no more, the sequence repeating for ever plays again, from
+// its first frame, and what came to rest stays.
 func TestAnimatedReducedMidFlightAndInfiniteSequences(t *testing.T) {
 	var spring, eased, keyed *Animated
 	tt := NewTester(func() {
@@ -263,16 +264,24 @@ func TestAnimatedReducedMidFlightAndInfiniteSequences(t *testing.T) {
 	if spring.Peek() != 0 || tt.Animating() {
 		t.Fatal("with less motion, a value moved")
 	}
+	tt.SetPreferences(Preferences{})  // and a frame
+	advance(tt, 234*time.Millisecond) // 250 ms since
+	closeFloat(t, keyed.Peek(), 5)
+	if !tt.Animating() || untrackedSettled(keyed) {
+		t.Fatal("with motion again, the sequence repeating for ever does not play")
+	}
+	closeFloat(t, spring.Peek(), 0)
+	closeFloat(t, eased.Peek(), 100)
+	// Asked for less motion again, it rests again; Animate takes it over,
+	// and motion asked for again replays nothing.
+	tt.SetPreferences(Preferences{ReduceMotion: true})
+	tt.Frame()
+	closeFloat(t, keyed.Peek(), 20)
+	keyed.Animate(10, Smooth)
 	tt.SetPreferences(Preferences{})
 	tt.Frame()
-	if keyed.Peek() != 20 || tt.Animating() {
-		t.Fatal("a preference change replayed a sequence played out")
-	}
-	keyed.Play([]Keyframe{{Value: 0}, {At: time.Second, Value: 20}})
-	tt.Frame()
-	if !tt.Animating() {
-		t.Fatal("Play did not play the sequence again")
-	}
+	closeFloat(t, keyed.Peek(), 10)
+	resting(t, tt)
 }
 
 // What says it moves nothing still animates with less motion: a fade, a
@@ -354,6 +363,39 @@ func TestLoop(t *testing.T) {
 	tt.Frame()
 	if tt.Animating() || tt.FrameRequested() || x.Peek() != 0.25 {
 		t.Fatalf("stopped, the loop is at %v, animating %v", x.Peek(), tt.Animating())
+	}
+}
+
+// DisableAnimations has no hold on a sequence repeating for ever, which
+// has no target to go to: a loop made in its frame plays, and one playing
+// plays on, while a sequence that ends goes to its end at once.
+func TestLoopWithoutAnimations(t *testing.T) {
+	var made, ends *Animated
+	tt := NewTester(func() {
+		Current().DisableAnimations()
+		made = Loop(400*time.Millisecond, Linear)
+		ends = Keyframes([]Keyframe{{Value: 0}, {At: 400 * time.Millisecond, Value: 1}})
+	}, 100, 100)
+	closeFloat(t, ends.Peek(), 1)
+	advance(tt, 84*time.Millisecond) // 100 ms in
+	closeFloat(t, made.Peek(), 0.25)
+	if !tt.Animating() {
+		t.Fatal("a loop made without animations does not play")
+	}
+
+	var c *Context
+	var running *Animated
+	tt = NewTester(func() {
+		c = Current()
+		running = Loop(400*time.Millisecond, Linear)
+	}, 100, 100)
+	advance(tt, 84*time.Millisecond) // 100 ms in
+	c.Post(c.DisableAnimations)
+	tt.Frame()
+	advance(tt, 84*time.Millisecond) // 200 ms in
+	closeFloat(t, running.Peek(), 0.5)
+	if !tt.Animating() {
+		t.Fatal("DisableAnimations stopped a loop")
 	}
 }
 
