@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/egoist/mygo/style"
@@ -130,6 +131,114 @@ func TestTitleScrollAndExtendUnderTop(t *testing.T) {
 	tt.Frame()
 	if got := h.scrolls[len(h.scrolls)-1]; got != 0 {
 		t.Fatalf("after scroll back to top, last SetTitleScroll = %v, want 0", got)
+	}
+
+	tt.SetInsets(0, 0, 0, 0) // the bars go
+	tt.Frame()
+	if first := box(t, tt, "first"); first.Y != 0 || x.contentH != 1140 {
+		t.Fatalf("without insets, first child Y = %v in %v, want 0 in 1140", first.Y, x.contentH)
+	}
+}
+
+// TestEndClearOfBottomInset: scrolled to its end, what goes on under the
+// inset at the bottom shows its last row above it, however it got there,
+// and no more than that once the inset changes, as the keyboard goes.
+func TestEndClearOfBottomInset(t *testing.T) {
+	var items []int
+	for i := range 60 {
+		items = append(items, i)
+	}
+	id := func(i int) int { return i }
+	for _, kind := range []string{"scroll view", "list", "list of fixed rows", "grid"} {
+		rows := map[int]Element{}
+		var list *ListElement[int, int]
+		pad := float32(0) // what the container and its cells pad below the last row
+		header := NewSignal(true)
+		tt := NewTester(func() {
+			Show(header.Get, func() { Box().Style(style.Height(100), style.NoShrink(true)) })
+			fill := style.Of(style.Width(style.Fill), style.Grow(1), style.Height(0))
+			row := func(i int, _ ListRow) { rows[i] = Box().Style(style.Height(20), style.NoShrink(true)) }
+			switch kind {
+			case "scroll view":
+				ScrollView().Style(fill).Children(func() {
+					for i := range items {
+						row(i, ListRow{})
+					}
+				})
+			case "grid":
+				GridView(items, id, row).CellSize(100, 32).Style(fill)
+				pad = 8 + 6
+			default:
+				list = List(items, id, row).Style(fill)
+				if kind == "list of fixed rows" {
+					list.RowHeight(20)
+				}
+			}
+		}, 300, 800)
+		over := Point{X: 150, Y: 400}
+		check := func(what string, inset float32) {
+			t.Helper()
+			tt.Frame()
+			tt.Frame()
+			h := tt.e.height
+			if r := rows[59].Bounds(); abs32(r.Y+r.H+pad-(h-inset)) > 0.6 {
+				t.Errorf("%s, %s: the last row ends at %v, not %v", kind, what, r.Y+r.H, h-inset-pad)
+			}
+		}
+		tt.SetInsets(20, 0, 34, 0)
+		tt.Frame()
+		tt.Scroll(over, 0, 10000)
+		check("scrolled to the end", 34)
+		tt.Scroll(over, 0, -30)
+		tt.Frame()
+		tt.Scroll(over, 0, 10000)
+		check("scrolled there again", 34)
+		if list != nil {
+			tt.Scroll(over, 0, -10000)
+			tt.Frame()
+			list.ScrollTo(59, style.End)
+			check("ScrollTo", 34)
+			tt.Scroll(over, 0, -10000)
+			tt.Frame()
+			list.ScrollToEnd()
+			check("ScrollToEnd", 34)
+		}
+		for _, inset := range []float32{300, 0, 34} { // the keyboard comes, and goes
+			tt.SetInsets(20, 0, inset, 0)
+			tt.Frame()
+			tt.Scroll(over, 0, 10000)
+			check(fmt.Sprint("the inset now ", inset), inset)
+		}
+		tt.SetInsets(20, 0, 100, 0)
+		tt.Frame()
+		tt.Resize(300, 900) // as much higher as the inset
+		tt.Frame()
+		tt.Scroll(over, 0, 10000)
+		check("the window higher", 100)
+		header.Set(false) // as high as the inset too
+		tt.Frame()
+		tt.Scroll(over, 0, 10000)
+		check("the header gone", 100)
+	}
+}
+
+// TestListFillsBottomInset: a list's rows go on under the inset at the
+// bottom as it lays out, not once it scrolls.
+func TestListFillsBottomInset(t *testing.T) {
+	var items []int
+	for i := range 1000 {
+		items = append(items, i)
+	}
+	rows := map[int]Element{}
+	tt := NewTester(func() {
+		List(items, func(i int) int { return i }, func(i int, _ ListRow) {
+			rows[i] = Box().Style(style.Height(20))
+		}).Style(style.Width(style.Fill), style.Height(style.Fill))
+	}, 300, 800)
+	tt.SetInsets(20, 0, 300, 0)
+	tt.Frame()
+	if r := rows[38]; !r.Valid() || r.Bounds().Y != 780 {
+		t.Errorf("no row at the bottom of the window: valid %v, at %v", r.Valid(), r.Bounds())
 	}
 }
 

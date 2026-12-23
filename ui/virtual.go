@@ -1131,7 +1131,9 @@ func (v *virtual[T, K]) layout(full bool) {
 	n := e.n(v.id)
 	st := e.style(v.id)
 	l, t, r, b := st.edges()
-	w, h := max(n.w-l-r, 0), max(n.h-t-b, 0)
+	// What goes on under the window's inset at the bottom is no part of the
+	// view, whose end shows above it: rows fill it below the view's.
+	w, h := max(n.w-l-r, 0), max(n.h-e.ext[v.id].under-t-b, 0)
 	if w != v.w && v.sized != nil {
 		v.sized(w)
 	}
@@ -1239,6 +1241,7 @@ func (v *virtual[T, K]) layout(full bool) {
 	}
 	gap := float64(v.gap)
 	H := float64(h)
+	fill := H + float64(e.insets.Bottom)
 	// Down from the anchor, to fill the view and the rows beyond it.
 	var end int
 	// lead is where Justify puts rows that do not fill the view.
@@ -1258,7 +1261,7 @@ func (v *virtual[T, K]) layout(full bool) {
 		v.last = v.anchor
 		for ; i < v.n && i-v.anchor < virtualMaxRows; i++ {
 			if y >= H {
-				if below >= v.overscan && y+tail >= H {
+				if below >= v.overscan && y+tail >= fill {
 					break
 				}
 				below++

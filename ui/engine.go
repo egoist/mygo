@@ -448,6 +448,9 @@ type engine struct {
 	// loops run the window's frame loops (OnFrame, frameclock.go): nil
 	// until the first starts, in apps without, which do not link them.
 	loops frameRunner
+	// extended are the scroll containers that go on under the window's
+	// insets, past where layout put their edges (insets.go).
+	extended []movingRef
 	// relive shows a node's paint-time Pose and Opacity (live.go) over
 	// its resolved style st, as that changes: nil in apps without, which
 	// do not link that code.

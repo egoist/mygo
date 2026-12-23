@@ -41,6 +41,7 @@ rounds:
 		root := e.n(e.root)
 		switch {
 		case layoutDirty(root):
+			e.retract()
 			w, h := e.width, e.height
 			if inspectorBuilt {
 				// Beside the inspector's panel, or above it.
