@@ -458,13 +458,23 @@ func hasInterfaceType(t reflect.Type) bool {
 	return false
 }
 
-// sameItem returns how For and lists tell an item unchanged: with ==
-// where T compares, and as reflect.DeepEqual where it doesn't (a struct
-// holding a slice) or where an interface in it holds a value that doesn't
-// (a slice in an any). Otherwise each such item would count as changed,
-// and each update make every row anew.
+// itemEqualer is a type with an Equal method, as time.Time's.
+type itemEqualer[T any] interface{ Equal(T) bool }
+
+// sameItem returns how For and lists tell an item unchanged: with its
+// Equal method, func (T) Equal(T) bool (or on *T), for a non-pointer T,
+// as stores do; otherwise with == where T compares, and as
+// reflect.DeepEqual where it doesn't (a struct holding a slice) or where
+// an interface in it holds a value that doesn't (a slice in an any).
+// Otherwise each such item would count as changed, and each update make
+// every row anew.
 func sameItem[T any]() func(a, b T) bool {
 	t := reflect.TypeFor[T]()
+	if t.Kind() != reflect.Pointer {
+		if _, ok := any((*T)(nil)).(itemEqualer[T]); ok {
+			return func(a, b T) bool { return any(&a).(itemEqualer[T]).Equal(b) }
+		}
+	}
 	if !t.Comparable() {
 		return func(a, b T) bool { return reflect.DeepEqual(a, b) }
 	}
@@ -572,7 +582,9 @@ var rowsPlaced func(e *engine, id nodeID)
 // the items change, the rows of the keys that stay are kept, moved where
 // their items went, those of keys that went go, and rows are made for the
 // new ones. A row whose item changed under the same key is made anew, as
-// == tells, or reflect.DeepEqual for items == can't compare. ForStore keeps
+// its Equal method tells (func (T) Equal(T) bool, or on *T, for a
+// non-pointer T, as stores use), otherwise ==, or reflect.DeepEqual for
+// items == can't compare. ForStore keeps
 // the row instead, giving it the item's store, which follows the item:
 // only the bindings reading what changed run. Rows of keys not equal to themselves, as a NaN, are kept by their
 // order among such keys. A key Go can't compare, as a slice in an any,

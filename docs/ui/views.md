@@ -321,7 +321,9 @@ ui.For(files, func(f File) string { return f.Path }, func(f File) {
 ```
 
 A row is given its item as a value, so a row whose item changed under
-the same key is made anew: changed as `==` says, or `reflect.DeepEqual`
+the same key is made anew: changed as its `Equal` method says
+(`func (T) Equal(T) bool`, or on `*T`, for a non-pointer `T`, as
+[stores](data.md#stores) use), otherwise `==`, or `reflect.DeepEqual`
 for items `==` can't compare, as a struct holding a slice, so an item
 equal to the one before keeps its row. **`ui.ForStore`** keeps the row
 instead: its rows are given the item's **store**, as Solid 2's `For`
