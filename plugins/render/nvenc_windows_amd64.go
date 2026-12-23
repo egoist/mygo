@@ -1,4 +1,4 @@
-//go:build windows
+//go:build windows && amd64
 
 package render
 
@@ -23,7 +23,7 @@ import (
 	"github.com/egoist/mygo/internal/scene"
 )
 
-// nvenc_windows.go implements a zero-copy Direct3D 11 -> NVENC (nvEncodeAPI64.dll)
+// nvenc_windows_amd64.go implements a zero-copy Direct3D 11 -> NVENC (nvEncodeAPI64.dll)
 // sceneSink in pure Go (CGO_ENABLED=0). Frames are rendered directly by d3d11.Frames
 // into a ring of ID3D11Texture2D render targets in VRAM and encoded directly from
 // those textures by NVENC hardware silicon (with native GPU BGRA -> BT.709 NV12

@@ -95,7 +95,7 @@ type videoSpec struct {
 }
 
 // newGPUFFmpegSink, where set, encodes on the GPU frames drawn on it, for
-// ffmpeg to mux (nvenc_windows.go), and fails where it can't.
+// ffmpeg to mux (nvenc_windows_amd64.go), and fails where it can't.
 var newGPUFFmpegSink func(spec videoSpec, d drawer) (sink, error)
 
 // Video renders the composition into a video file at path: an MP4 (.mp4,
