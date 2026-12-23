@@ -3,6 +3,7 @@ package ui
 import (
 	"strconv"
 
+	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
@@ -238,6 +239,19 @@ func (sp *SplitElement) LimitsFunc(fn func(room float32) SplitLimits) *SplitElem
 	return sp
 }
 
+// Label names the split's divider for assistive technology, and for
+// Tester's lookups, in place of the default "Divider" in the window's
+// language, as Element.Label does. It takes a string, or a function,
+// signal or memo giving one, which it follows.
+//
+//	ui.Split(app.sidebarWidth, app.files, app.editor).Label("Sidebar width")
+func (sp *SplitElement) Label[V StringValue](v V) *SplitElement {
+	if sp.node() != 0 {
+		Element{c: sp.c, id: sp.s.div, gen: sp.s.e.n(sp.s.div).gen}.Label(v)
+	}
+	return sp
+}
+
 func split(c *Context, size *Signal[float32], first, second func(), vertical, percent bool) *SplitElement {
 	e := c.e
 	dir := style.Horizontal
@@ -264,7 +278,9 @@ func split(c *Context, size *Signal[float32], first, second func(), vertical, pe
 	})
 	el.Children(func() {
 		s.a = c.add(kindBox).baseStyle(style.Overflow(style.Clip)).Children(first).id
-		div := c.add(kindBox).Focusable().Role(RoleSplitter).Label("Divider")
+		div := c.add(kindBox).Focusable().Role(RoleSplitter).Label(func() string {
+			return l10n.In(c.Locale()).Divider()
+		})
 		s.div = div.id
 		// The handle the pointer drags is the divider's own, a few DIPs
 		// over either pane, so that it is where the divider is from the
