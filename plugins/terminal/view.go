@@ -76,6 +76,7 @@ func View(t *Terminal) ui.Element {
 	root.DragAxis(style.Horizontal).OnPointer(func(ev ui.PointerEvent) {
 		in := ptrEvent{kind: ev.Kind, x: ev.X, y: ev.Y, button: ev.Button, mods: ev.Mods}
 		if ev.Pointer == ui.PointerTouch {
+			in.word = ev.Kind == ui.PointerPress && ev.Clicks == 2
 			v.finger(in)
 			return
 		}
@@ -147,6 +148,9 @@ type ptrEvent struct {
 	x, y   float32
 	button int
 	mods   ui.Modifiers
+	// word says a finger pressed twice, or was held still, which chooses
+	// the word under it.
+	word bool
 }
 
 // pointerShape is the pointer over the grid, as Ghostty shows it: the
@@ -1906,6 +1910,15 @@ func (v *view) cellAt(x, y float32) (col, row int) {
 	return max(0, min(col, v.cols-1)), max(0, min(row, v.rows-1))
 }
 
+// selectedAt reports whether the cell shows as selected.
+func (v *view) selectedAt(col, row int) bool {
+	if row >= len(v.lines) {
+		return false
+	}
+	l := &v.lines[row]
+	return l.sel && col >= l.selA && col <= l.selB
+}
+
 // pointerEvent reports the pointer to the program that takes the mouse, or
 // selects.
 func (v *view) pointerEvent(ev ptrEvent) bool {
@@ -1988,6 +2001,9 @@ func (v *view) pointerEvent(ev ptrEvent) bool {
 		if !ok {
 			return false
 		}
+		if ev.word && v.selectedAt(col, row) {
+			return true // held on what is selected, for its menu
+		}
 		v.selecting = true
 		t.selectionDrag, t.selectionPointer = true, true
 		v.extending = ev.mods&ui.Shift != 0 && t.term.ExtendSelection(ref)
@@ -1995,7 +2011,14 @@ func (v *view) pointerEvent(ev ptrEvent) bool {
 			v.gesture.Reset(t.term)
 			return true
 		}
-		if s, ok := v.gesture.Press(t.term, ref, px, py, uint64(v.now().UnixNano())); ok {
+		at := uint64(v.now().UnixNano())
+		s, ok := v.gesture.Press(t.term, ref, px, py, at)
+		if !ok && ev.word {
+			// The first press of the two, which a finger held makes none of.
+			v.gesture.Release(t.term, &ref)
+			s, ok = v.gesture.Press(t.term, ref, px, py, at)
+		}
+		if ok {
 			t.term.SetSelection(&s)
 		} else {
 			// A single press is still the beginning of a drag.

@@ -131,8 +131,10 @@ The terminal does what terminal apps do:
 - **Scrolling**: the wheel and the touchpad scroll the scrollback, as do
   Shift+Page Up and Shift+Page Down. Full-screen programs get the wheel as
   arrow keys, or as mouse reports when they take the mouse. On a
-  touchscreen a finger going up or down scrolls as a touchpad, and one
-  going across selects. Typing scrolls back to the bottom.
+  touchscreen a finger going up or down scrolls as a touchpad, one
+  going across selects, and one held still chooses a word, or keeps the
+  selection it is held on, with the system's menu to copy it. Typing
+  scrolls back to the bottom.
 - **Zooming**: the wheel with Control held (Command on macOS), and
   Control (Command) with =, - and 0 make the text larger, smaller, and its
   size again, a DIP a step, as in Ghostty; `OnZoom` takes zooms instead.
