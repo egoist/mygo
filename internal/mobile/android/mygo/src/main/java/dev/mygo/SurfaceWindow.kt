@@ -649,7 +649,12 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
 
         private fun key(code: Int, e: KeyEvent, down: Boolean): Boolean {
             val keyChar = e.getUnicodeChar(e.metaState and (KeyEvent.META_CTRL_MASK or KeyEvent.META_META_MASK).inv())
-            val name = keyNames[code] ?: keyChar.takeIf { it > 0 }?.let { String(Character.toChars(it)) } ?: return false
+            val name = when {
+                code in KeyEvent.KEYCODE_F1..KeyEvent.KEYCODE_F12 -> "F${code - KeyEvent.KEYCODE_F1 + 1}"
+                // Told by its place alone, as on the desktop.
+                KeyEvent.isModifierKey(code) -> ""
+                else -> keyNames[code] ?: keyChar.takeIf { it > 0 }?.let { String(Character.toChars(it)) } ?: return false
+            }
             var mods = 0L
             if (e.isShiftPressed) mods = mods or 1
             if (e.isCtrlPressed) mods = mods or 2
@@ -668,7 +673,7 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             // at a key with the cursor after it, so the key, typed in the
             // middle of the word, came at its end.
             if (types && input.markStart >= 0) edit(Event.textSelect(wid, input.selStart, input.selEnd))
-            val r = Go.ask(Event.key(wid, down, name, text, mods, e.repeatCount > 0)) ?: return false
+            val r = Go.ask(Event.key(wid, down, name, text, mods, e.repeatCount > 0, e.scanCode.toLong())) ?: return false
             val handled = KeyReply(r).handled
             if (types) {
                 edit(Event.textReplace(wid, false, 0, 0, text))

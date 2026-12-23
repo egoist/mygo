@@ -404,11 +404,12 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
     private(set) var passing = false
 
     /// keys sends keys to the content, and returns those it left.
-    func keys(_ presses: Set<UIPress>, down: Bool) -> Set<UIPress> {
+    func keys(_ presses: Set<UIPress>, with e: UIPressesEvent?, down: Bool) -> Set<UIPress> {
         var rest = Set<UIPress>()
         for p in presses {
             guard let k = p.key else { rest.insert(p); continue }
-            let named = SurfaceWindow.keyNames[k.keyCode]
+            let f = k.keyCode.rawValue - UIKeyboardHIDUsage.keyboardF1.rawValue
+            let named = (0..<12).contains(f) ? "F\(f + 1)" : SurfaceWindow.keyNames[k.keyCode]
             let plain = k.modifierFlags.isDisjoint(with: [.command, .control])
             // A key typed while an input method composes is the input
             // method's, as Enter choosing a candidate or Escape giving the
@@ -422,12 +423,14 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
             // text that comes as text, and answers it handled.
             let typing = editing && plain && (named == nil || k.keyCode == .keyboardSpacebar)
             let name = named ?? k.charactersIgnoringModifiers
+            // The event's: a modifier's own still has it held as it goes up.
+            let flags = e?.modifierFlags ?? k.modifierFlags
             var mods = 0
-            if k.modifierFlags.contains(.shift) { mods |= 1 }
-            if k.modifierFlags.contains(.control) { mods |= 2 }
-            if k.modifierFlags.contains(.alternate) { mods |= 4 }
-            if k.modifierFlags.contains(.command) { mods |= 8 }
-            let handled = Go.answer(Event.key(id: id, down: down, key: name, text: k.characters, mods: mods, repeated: false)) {
+            if flags.contains(.shift) { mods |= 1 }
+            if flags.contains(.control) { mods |= 2 }
+            if flags.contains(.alternate) { mods |= 4 }
+            if flags.contains(.command) { mods |= 8 }
+            let handled = Go.answer(Event.key(id: id, down: down, key: name, text: k.characters, mods: mods, repeated: false, code: k.keyCode.rawValue)) {
                 KeyReply(&$0).handled
             } ?? false
             if typing || !handled { rest.insert(p) }
@@ -436,7 +439,7 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with e: UIPressesEvent?) {
-        let rest = keys(presses, down: true)
+        let rest = keys(presses, with: e, down: true)
         guard !rest.isEmpty else { return }
         passing = true
         super.pressesBegan(rest, with: e)
@@ -444,7 +447,7 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
     }
 
     override func pressesEnded(_ presses: Set<UIPress>, with e: UIPressesEvent?) {
-        let rest = keys(presses, down: false)
+        let rest = keys(presses, with: e, down: false)
         guard !rest.isEmpty else { return }
         passing = true
         super.pressesEnded(rest, with: e)

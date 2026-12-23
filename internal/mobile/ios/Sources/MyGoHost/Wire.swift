@@ -2442,8 +2442,8 @@ public enum Event {
         w.string(phase)
         return w.buf
     }
-    /// a hardware keyboard's key: Down, its name (as ui names keys) and the text it types
-    public static func key(id: Int, down: Bool, key: String, text: String, mods: Int, repeated: Bool) -> [UInt8] {
+    /// a hardware keyboard's key: Down, its name (as ui names keys), the text it types, and Code, its place on the keyboard: a USB HID usage on iOS, Linux's evdev code on Android, 0 for none
+    public static func key(id: Int, down: Bool, key: String, text: String, mods: Int, repeated: Bool, code: Int) -> [UInt8] {
         var w = WireWriter()
         w.uvarint(50)
         w.int(id)
@@ -2452,6 +2452,7 @@ public enum Event {
         w.string(text)
         w.int(mods)
         w.bool(repeated)
+        w.int(code)
         return w.buf
     }
     /// the keyboard put Text in Start to End of the document, or with no range in place of the marked text or the selection; answers TextStateReply

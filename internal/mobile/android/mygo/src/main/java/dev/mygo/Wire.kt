@@ -2247,8 +2247,8 @@ object Event {
         w.string(phase)
         return w.toByteArray()
     }
-    /** a hardware keyboard's key: Down, its name (as ui names keys) and the text it types */
-    @JvmStatic fun key(id: Long, down: Boolean, key: String, text: String, mods: Long, repeated: Boolean): ByteArray {
+    /** a hardware keyboard's key: Down, its name (as ui names keys), the text it types, and Code, its place on the keyboard: a USB HID usage on iOS, Linux's evdev code on Android, 0 for none */
+    @JvmStatic fun key(id: Long, down: Boolean, key: String, text: String, mods: Long, repeated: Boolean, code: Long): ByteArray {
         val w = WireWriter()
         w.uvarint(50)
         w.int(id)
@@ -2257,6 +2257,7 @@ object Event {
         w.string(text)
         w.int(mods)
         w.bool(repeated)
+        w.int(code)
         return w.toByteArray()
     }
     /** the keyboard put Text in Start to End of the document, or with no range in place of the marked text or the selection; answers TextStateReply */

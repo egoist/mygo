@@ -604,6 +604,9 @@ var keys = map[string]platform.Key{
 	"Space": platform.KeySpace, "Delete": platform.KeyDelete, "Home": platform.KeyHome, "End": platform.KeyEnd,
 	"PageUp": platform.KeyPageUp, "PageDown": platform.KeyPageDown, "ArrowLeft": platform.KeyLeft,
 	"ArrowRight": platform.KeyRight, "ArrowUp": platform.KeyUp, "ArrowDown": platform.KeyDown,
+	"F1": platform.KeyF1, "F2": platform.KeyF2, "F3": platform.KeyF3, "F4": platform.KeyF4, "F5": platform.KeyF5,
+	"F6": platform.KeyF6, "F7": platform.KeyF7, "F8": platform.KeyF8, "F9": platform.KeyF9, "F10": platform.KeyF10,
+	"F11": platform.KeyF11, "F12": platform.KeyF12,
 }
 
 func keyOf(name string) platform.Key {
@@ -620,6 +623,46 @@ func keyOf(name string) platform.Key {
 		}
 	}
 	return platform.KeyUnknown
+}
+
+// evdevKeys says the host tells keys by Linux's evdev codes, as Android's
+// scan codes are, rather than USB HID usages, as iOS's are.
+var evdevKeys = runtime.GOOS == "android"
+
+// codeOf returns the key at the place code the host gave.
+func codeOf(code int) platform.KeyCode {
+	switch {
+	case code <= 0 || code > math.MaxUint16:
+		return platform.CodeUnknown
+	case evdevKeys:
+		return platform.KeyCodeForEvdev(uint16(code))
+	}
+	return platform.KeyCode(code)
+}
+
+// hardwareKey sends a hardware keyboard's key as the desktop's backends do, and
+// reports whether the content took it: one shortcuts have no name for, as a
+// modifier or a letter of a Cyrillic layout, by its place.
+func (s *surface) hardwareKey(e *wire.KeyEvent) bool {
+	k, code, mods := keyOf(e.Key), codeOf(e.Code), platform.Modifiers(e.Mods)
+	physical := platform.KeyForCode(code)
+	if code == platform.CodeUnknown {
+		physical = k // as one a test or a remote control injects
+	}
+	kind, raw := platform.KeyPressed, platform.RawKeyPressed
+	if !e.Down {
+		kind, raw = platform.KeyReleased, platform.RawKeyReleased
+	}
+	if code >= platform.CodeControlLeft && code <= platform.CodeSuperRight {
+		s.send(platform.SurfaceEvent{Kind: platform.ModifiersChanged, Mods: mods})
+	}
+	// A letter's release is sent whatever the modifiers held now, so that
+	// one pressed as a chord is let go of even after Ctrl was.
+	if k == platform.KeyUnknown && code != platform.CodeUnknown && !platform.KeyByPosition(k, physical, mods) &&
+		(e.Down || physical == platform.KeyUnknown) {
+		kind = raw
+	}
+	return s.send(platform.SurfaceEvent{Kind: kind, Key: k, PhysicalKey: physical, Code: code, Mods: mods, Repeat: e.Repeated})
 }
 
 // accessTree encodes the content's accessible elements for the host,
@@ -751,12 +794,7 @@ func (b *Backend) handleSurface(op uint64, r *wire.Reader, w *wire.Writer) bool 
 		e.Decode(r)
 		reply := wire.KeyReply{}
 		if s := sf(e.ID); s != nil {
-			kind := platform.KeyPressed
-			if !e.Down {
-				kind = platform.KeyReleased
-			}
-			k := keyOf(e.Key)
-			reply.Handled = s.send(platform.SurfaceEvent{Kind: kind, Key: k, PhysicalKey: k, Mods: platform.Modifiers(e.Mods), Repeat: e.Repeated})
+			reply.Handled = s.hardwareKey(&e)
 		}
 		reply.Encode(w)
 	case wire.EventBackGesture:
