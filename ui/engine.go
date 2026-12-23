@@ -717,8 +717,10 @@ type pointerGesture interface {
 	// the gesture drags now.
 	lifts(id nodeID) bool
 	dragging() bool
-	// paint paints over the frame.
+	// paint paints over the frame, and beforePaint tells of a frame about
+	// to paint.
 	paint(p *Painter)
+	beforePaint()
 }
 
 // toucher is what fingers do on a touch screen (touch.go).

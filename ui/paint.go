@@ -47,6 +47,9 @@ func (e *engine) corner() float32 {
 // painted where it was, copies what it painted in the last scene; the
 // others paint anew. The renderers then draw only where the scenes differ.
 func (e *engine) paint() {
+	if e.gesture != nil {
+		e.gesture.beforePaint()
+	}
 	e.painting = true
 	defer e.markPainted()
 	cur, prev := e.cur, e.prev
@@ -395,7 +398,8 @@ func (e *engine) skipLayers(id nodeID) {
 	}
 }
 
-// A drag copy has separate layers and taint marks it dirty after every paint.
+// A drag copy has separate layers, and beforePaint marks what it copied dirty
+// before the next paint.
 func (p *Painter) skipLayers(id nodeID) {
 	if !p.copying {
 		p.e.skipLayers(id)
