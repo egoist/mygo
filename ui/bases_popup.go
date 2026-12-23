@@ -34,7 +34,7 @@ type popupBase struct {
 	// rest is where the pointer was as the popup opened or a key last moved
 	// the focus: it moves the focus once it moves from there, rather than
 	// as what scrolls to the focus brings another item under it.
-	rest    Point
+	rest    stillPointer
 	typed   string
 	typedAt time.Time
 	// parent is the menu a submenu opens from, and sub the submenu open
@@ -64,6 +64,25 @@ type popupBase struct {
 	// its target (ContextMenuBase), which it gets back as the menu closes.
 	madeFrom    nodeID
 	madeFromGen uint32
+}
+
+// stillPointer remembers where the pointer was as a popup opened or a
+// key or typing last moved its highlight: the pointer takes the
+// highlight back once it moves from there, rather than as options
+// scroll or change under it.
+type stillPointer struct {
+	at     Point
+	active bool
+}
+
+func (s *stillPointer) hold(p Point) { s.at, s.active = p, true }
+
+func (s *stillPointer) moved(p Point) bool {
+	if s.active && p == s.at {
+		return false
+	}
+	s.active = false
+	return true
 }
 
 type popupItem struct {
@@ -138,7 +157,8 @@ func (p *popupBase) popup(role AccessRole, fn func(panel Element), place []Place
 	e := p.e
 	p.c.showLayer(p.open.Get, &p.l, func(panel Element) {
 		p.items, p.unsorted, p.virt = p.items[:0], false, nil
-		p.typed, p.rest, p.last = "", e.pointer, e.pointer
+		p.typed, p.last = "", e.pointer
+		p.rest.hold(e.pointer)
 		panel.Role(role).Focusable().OnKey(p.key)
 		if trig := p.trigger; trig != 0 && (p.parent != nil || role == RoleMenu) {
 			// A submenu is named to assistive technology by its item,
@@ -235,6 +255,7 @@ func (p *popupBase) openSub(sub *popupBase, keys bool) {
 		if keys {
 			sub.sort() // its items as they are now, made or gone since
 			if to := sub.edge(1); to != 0 {
+				sub.rest.hold(p.e.pointer)
 				p.e.setFocus(to, true)
 			}
 		}
@@ -345,7 +366,7 @@ func (p *popupBase) item(role AccessRole, choose func()) Element {
 		}
 	}
 	el.OnHover(func(in bool) {
-		if i := p.indexOf(id); in && i >= 0 && e.n(id).flags&flagDisabled == 0 && e.pointer != p.rest {
+		if i := p.indexOf(id); in && i >= 0 && p.rest.moved(e.pointer) && e.n(id).flags&flagDisabled == 0 {
 			p.hovered(p.items[i])
 		}
 	})
@@ -530,7 +551,7 @@ func (p *popupBase) key(k KeyEvent) bool {
 	if len(p.groups) > 0 {
 		if to, ok := p.groupKey(k.Key, at); ok {
 			if to != 0 {
-				p.rest = e.pointer
+				p.rest.hold(e.pointer)
 				e.setFocus(to, true)
 				e.reveal(to)
 			}
@@ -582,7 +603,7 @@ func (p *popupBase) key(k KeyEvent) bool {
 		}
 	}
 	if to != 0 {
-		p.rest = e.pointer
+		p.rest.hold(e.pointer)
 		e.setFocus(to, true)
 		e.reveal(to)
 	}

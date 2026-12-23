@@ -64,21 +64,35 @@ func TestKeysUnderStillPointer(t *testing.T) {
 				t.Fatalf("nothing is highlighted, not %q", want)
 			}
 			tt.Click("Pick")
-			tt.MoveTo(box(t, tt, "Option 05").Center())
+			rest := box(t, tt, "Option 05").Center()
+			tt.MoveTo(rest)
 			at("Option 05")
 			for i := range 20 {
 				tt.Key(0, KeyDown)
 				tt.Frame()
 				at(tc.options[6+i])
 			}
-			// The pointer moves on to another option.
+			// The pointer moves on to another option, then back to where it rested.
+			var underRest, other string
+			var otherPt Point
 			for _, o := range tc.options {
-				if r, ok := tt.Find(o); ok && r.Y > 100 && o != "Option 25" {
-					tt.MoveTo(r.Center())
-					at(o)
-					break
+				r, ok := tt.Find(o)
+				if !ok {
+					continue
+				}
+				if r.Contains(rest) {
+					underRest = o
+				} else if other == "" && r.Y > 100 && o != "Option 25" {
+					other, otherPt = o, r.Center()
 				}
 			}
+			if underRest == "" || other == "" {
+				t.Fatalf("could not find options under rest (%q) and elsewhere (%q)", underRest, other)
+			}
+			tt.MoveTo(otherPt)
+			at(other)
+			tt.MoveTo(rest)
+			at(underRest)
 		})
 	}
 }

@@ -914,10 +914,10 @@ type drawnMenu struct {
 	last      Point
 	aimed     int
 	aimCancel func()
-	// rest is where the pointer was as a key last moved the highlight,
-	// which it takes back once it moves from there, rather than as the
-	// menu scrolls under it.
-	rest Point
+	// rest is where the pointer was as the menu opened, updated or a key
+	// last moved the highlight, which it takes back once it moves from
+	// there, rather than as the menu scrolls or changes under it.
+	rest stillPointer
 }
 
 // menuAimGrace is how long the pointer heading for a submenu across the
@@ -937,6 +937,7 @@ func (dm *drawnMenu) show(keys bool) {
 	}
 	dm.l.dismiss = dm.close
 	dm.aimed = -1
+	dm.rest.hold(c.e.pointer)
 	c.pushLayer(&dm.l, func(panel Element) {
 		dm.panel = panel
 		dm.build()
@@ -1013,6 +1014,7 @@ func (dm *drawnMenu) setMenu(m *Menu, hi int) {
 	}
 	dm.tell(dm.hi.Peek(), false)
 	dm.m = m
+	dm.rest.hold(dm.c.e.pointer)
 	dm.hi.Set(hi)
 	dm.tell(hi, true)
 	dm.buildRows(0)
@@ -1074,6 +1076,9 @@ func (dm *drawnMenu) update(m *Menu) {
 	}
 	if to != hi {
 		dm.tell(hi, false)
+	}
+	if k < len(old.items) || k < len(m.items) {
+		dm.rest.hold(e.pointer)
 	}
 	dm.removeRows(k)
 	dm.m = m
@@ -1239,7 +1244,7 @@ func (dm *drawnMenu) rowIn(i int, it *MenuItem) nodeID {
 		return mutedStyle()
 	}
 	row.OnHover(func(in bool) {
-		if in && c.e.pointer != dm.rest {
+		if in && dm.rest.moved(c.e.pointer) {
 			dm.pointerAt(i)
 		}
 	})
@@ -1437,7 +1442,7 @@ func (dm *drawnMenu) setHi(i int, keys bool) {
 	// is its ring.
 	e.setFocus(dm.rows[i], keys)
 	if keys {
-		dm.rest = e.pointer
+		dm.rest.hold(e.pointer)
 		e.reveal(dm.rows[i])
 	}
 }
