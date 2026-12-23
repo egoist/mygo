@@ -122,10 +122,8 @@ func newCombobox(c *Context, text *Signal[string], in *TextInputElement) *Combob
 		cb.typed.Set(true)
 		if !cb.open.Peek() {
 			cb.open.Set(true)
-		} else if cb.first {
-			cb.highlight(cb.start)
 		} else {
-			cb.hi.Set(0)
+			cb.highlight(cb.start)
 		}
 	}, nil)
 	// The highlight follows the options as they come and go.
