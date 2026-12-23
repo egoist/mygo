@@ -169,6 +169,11 @@ func (d *diffModel) update() bool {
 	prev, prevVer := d.hunks, d.newVer
 	d.hunks = slices.Clone(d.hunks)
 	for _, cs := range changes {
+		hs := d.hunks
+		if len(cs) > 64 && len(hs) > 16 && canSweepUpdateHunks(hs, cs) {
+			sweepUpdateHunks(hs, touched, cs)
+			hs = nil // only the dirty lines remain to be tracked
+		}
 		for _, c := range cs {
 			// The lines the change replaced, where the changes before it
 			// in its version put them, as the hunks and dirty lines are.
@@ -186,8 +191,8 @@ func (d *diffModel) update() bool {
 				}
 			}
 			grow(c.newLine, c.newEndLine)
-			for i := range d.hunks {
-				h := &d.hunks[i]
+			for i := range hs {
+				h := &hs[i]
 				switch {
 				case h.B1 < lo && h.B0 < lo:
 				case h.B0 > hi+1:
@@ -210,6 +215,57 @@ func (d *diffModel) update() bool {
 		d.full(oldText, newText, oldVer, newVer)
 	}
 	return true
+}
+
+// canSweepUpdateHunks checks the ordering needed to accumulate the edits
+// strictly before each hunk in its original coordinates. Already touched
+// hunks can overlap; only their starts need to remain ordered.
+func canSweepUpdateHunks(hs []diff.Hunk, cs []change) bool {
+	for i, h := range hs {
+		if h.B0 > h.B1 || i > 0 && h.B0 < hs[i-1].B0 {
+			return false
+		}
+	}
+	shift := 0
+	for i, c := range cs {
+		if c.oldEndLine < c.oldLine || c.newEndLine < c.newLine ||
+			c.oldLine+shift != c.newLine ||
+			i > 0 && (c.oldLine < cs[i-1].oldEndLine || c.newLine < cs[i-1].newLine) {
+			return false
+		}
+		shift += c.newEndLine - c.newLine - (c.oldEndLine - c.oldLine)
+	}
+	return true
+}
+
+// sweepUpdateHunks moves the hunks and records the ones an edit touches.
+// Edits before a hunk only shift it, and their offsets are accumulated
+// once for all later hunks. After the first touching edit, its start is
+// no later than that edit's start, so subsequent edits cannot be before
+// the hunk. Stop when the remaining edits are strictly after its end.
+func sweepUpdateHunks(hs []diff.Hunk, touched []bool, cs []change) {
+	j, shift := 0, 0
+	for i := range hs {
+		h := &hs[i]
+		// An edit also touches hunks one line past its end.
+		for j < len(cs) && hs[i].B0 > cs[j].oldEndLine+1 {
+			c := cs[j]
+			shift += c.newEndLine - c.newLine - (c.oldEndLine - c.oldLine)
+			j++
+		}
+		h.B0 += shift
+		h.B1 += shift
+		for _, c := range cs[j:] {
+			lo := c.newLine
+			if h.B1 < lo && h.B0 < lo {
+				break
+			}
+			delta := c.newEndLine - c.newLine - (c.oldEndLine - c.oldLine)
+			touched[i] = true
+			h.B0 = min(h.B0, lo)
+			h.B1 = max(h.B1+delta, h.B0)
+		}
+	}
 }
 
 // full compares the whole texts: on the main thread when they are small,
