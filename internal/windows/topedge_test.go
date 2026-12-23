@@ -151,3 +151,40 @@ func TestSideEdgeLayout(t *testing.T) {
 		}
 	}
 }
+
+func TestResizeEdgesCreatedWhenEnabled(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if err := registerClasses(); err != nil {
+		t.Fatal(err)
+	}
+	b := New()
+	prev := theBackend
+	theBackend = b
+	defer func() { theBackend = prev }()
+	hwnd := createWindow(0, appClass, "", wsOverlappedWindow&^wsThickFrame, 0, 0, 400, 300, 0)
+	if hwnd == 0 {
+		t.Fatal("cannot create the window")
+	}
+	defer procDestroyWindow.Call(hwnd)
+
+	w := &window{b: b, opts: &platform.WindowOptions{}, frameless: true, hwnd: hwnd}
+	b.windows[hwnd] = w
+	defer delete(b.windows, hwnd)
+	defer w.forgetEdges()
+
+	w.newEdges()
+	if w.topEdge != 0 || len(b.edges) != 0 {
+		t.Fatal("fixed-size window has resize edges")
+	}
+	w.SetResizable(true)
+	edge, count := w.topEdge, len(b.edges)
+	if edge == 0 || count == 0 {
+		t.Fatal("no edges after enabling resizing")
+	}
+	w.SetResizable(false)
+	w.SetResizable(true)
+	if w.topEdge != edge || len(b.edges) != count {
+		t.Fatal("enabling resizing again replaced or duplicated the edges")
+	}
+}
