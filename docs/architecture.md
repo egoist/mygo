@@ -3986,6 +3986,14 @@ closed window is retained.
   `Window.Update` and `Invalidate` coalesce redraws asked from any goroutine
   into one frame on the main thread, which `Conn.Changed` wakes the engine
   for. Page methods return `errNoPage` or do nothing.
+- **Theme scopes** (`ui/themed.go`). `Element.Theme` follows the same
+  ancestry as painting, including the anchor or opener of a layer.
+  A reactive reader subscribes to each inheriting scope up to the first
+  explicit theme, falling back to the window signal. A scope switching
+  between inheritance and an explicit theme changes the dependencies
+  even if both resolve to the same pointer. Reparenting makes readers
+  resolve their ancestry again. The inactive accent follows window
+  activity. These reads work before layout and require no paint callback.
 - **Reactive core** (`internal/reactive`, `ui/reactive.go`, `ui/boundary.go`,
   `ui/resource.go`, `ui/flow.go`). State lives in a fine-grained push-pull
   signal graph used exclusively on the UI thread (off-thread callers write

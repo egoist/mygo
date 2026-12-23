@@ -394,7 +394,7 @@ type nodeExt struct {
 	ring     *ringOpts
 	undimmed bool
 	// theme is the theme it and what is inside it show in (Themed).
-	theme *Theme
+	theme *themeScope
 	// zmode says its children painted in z order last (zorder.go).
 	zmode bool
 	// baseline says the node's baseline is its parent's, whatever its

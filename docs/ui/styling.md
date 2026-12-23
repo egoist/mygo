@@ -446,7 +446,10 @@ t.Radius = 8
 c.SetTheme(&t)
 ```
 
-- `c.Theme()` returns the window's active `*ui.Theme`.
+- `c.Theme()` tracks the window theme. While building children of a
+  [Themed](#themes-for-part-of-a-view), it reads the local theme.
+- `el.Theme()` tracks the theme that applies to the element, including
+  changes to the closest local theme and the window's inactive accent.
 - `c.SetTheme(t)` locks the window to `t`; `c.SetTheme(nil)` resumes
   following the system appearance.
 - `c.SetThemes(light, dark)` follows the system's light/dark setting with
@@ -529,7 +532,29 @@ and popups opened from inside it take `t` too. It takes a `*ui.Theme`,
 or a function, signal or memo giving one, which it follows; `nil` keeps
 the theme around it. In a window not taking the keyboard, its accent
 fades to `t`'s `InactiveAccent`, as the window's does (`p.Theme()` is
-then that faded copy). A theme picker previews both looks side by side:
+then that faded copy).
+
+Use `el.Theme()` in a style binding, memo or effect that needs a value
+from the element's own theme. Here the button changes the local spacing.
+The box keeps its identity and the new width applies on the next layout.
+
+```go
+compact := ui.LightTheme()
+compact.Spacing = 3
+local := ui.NewSignal[*ui.Theme](nil)
+ui.Themed(local).Children(func() {
+	box := ui.Box().Style(s.Height(24), s.Background(s.Palette.Accent))
+	box.Style(s.Width(func() float32 { return box.Theme().Space(12) }))
+	ui.Button("Compact").OnClick(func() { local.Set(compact) })
+	ui.Button("Inherit").OnClick(func() { local.Set(nil) })
+})
+```
+
+An anchored popover follows its anchor's scope. Moving an element to
+another parent updates its binding too. A handle to a removed element
+returns `nil` from `Theme()`.
+
+A theme picker can preview both looks side by side.
 
 ```go
 ui.Row().Style(s.Gap(12)).Children(func() {

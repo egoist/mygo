@@ -568,6 +568,8 @@ type engine struct {
 	// the Context's getters of them read, so that a binding reading one
 	// follows its changes (tracked.go): nil until one is read.
 	themeSig, prefsSig, zoomSig, localeSig, modsSig, dirSig changeSig
+	// themeMoves lets Element.Theme find its scope again after ReparentTo.
+	themeMoves changeSig
 
 	// insp is the window's inspector, in windows whose developer tools
 	// are on (inspector.go): nil elsewhere, and in builds without it
@@ -1543,8 +1545,9 @@ func (e *engine) handle(fn func()) {
 	handle(fn)
 }
 
-// Theme returns the window's theme. A binding, memo or effect reading it
-// runs again when the theme changes; a view's body reads it as it is now.
+// Theme returns the window's theme. While building children of a Themed
+// it returns the local theme. A binding, memo or effect reading it tracks
+// the window theme. Use Element.Theme to follow a local theme in a binding.
 func (c *Context) Theme() *Theme {
 	readWindowValue(&c.e.themeSig)
 	if c.e.themed && c.parent != 0 {

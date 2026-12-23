@@ -5,6 +5,41 @@ import (
 	"github.com/egoist/mygo/style"
 )
 
+// themeScope stays on a Themed even while it inherits. A reader must
+// notice when that scope starts supplying a theme of its own.
+type themeScope struct {
+	value   *Theme
+	changes changeSig
+}
+
+// Theme returns the theme el paints in, or nil if el is no longer valid.
+// A binding, memo or effect follows the closest Themed, including one
+// around the anchor of a popover, or the window theme if none applies.
+// It sees the inactive accent while the window paints as inactive.
+//
+//	box := Box()
+//	box.Style(style.Radius(func() float32 { return box.Theme().Radius }))
+func (el Element) Theme() *Theme {
+	id := el.node()
+	if id == 0 {
+		return nil
+	}
+	e := el.c.e
+	track := reactive.Tracking()
+	if track {
+		readChanges(&e.themeMoves)
+	}
+	t := e.lookupScopedTheme(id, track)
+	if t == nil {
+		readChanges(&e.themeSig)
+		t = e.lit
+	}
+	if track && t.InactiveAccent.IsSet() {
+		el.c.WindowActive().Get()
+	}
+	return e.drawnScoped(t)
+}
+
 // ThemeValue is what Themed takes: a *Theme, a function returning one, or
 // a signal, memo or Async of one.
 type ThemeValue interface {
@@ -14,10 +49,10 @@ type ThemeValue interface {
 // Themed returns a column whose elements show in the theme t rather than
 // the window's: their colors of the Palette resolve in t, their text
 // takes t's Font, FontSize and Text color, the widgets' metrics follow
-// its Spacing, Context.Theme returns t while they are made and
-// Painter.Theme while they paint, and the popovers, menus, tooltips,
-// dialogs and popups they open take t too. The column
-// paints t's Background, unless styled otherwise (a Transparent
+// its Spacing, Context.Theme returns t while they are made, Element.Theme
+// follows it in bindings, and Painter.Theme sees it while they paint.
+// Popovers, menus, tooltips, dialogs and popups they open take t too.
+// The column paints t's Background, unless styled otherwise (a Transparent
 // Background keeps what is behind it). The window, and what is made
 // outside the column, keep the window's theme. Light beside dark, as a
 // theme picker previews them:
@@ -42,18 +77,22 @@ func Themed[V ThemeValue](t V) Element {
 		return el
 	}
 	e := el.c.e
+	scope := new(themeScope)
+	e.x(id).theme = scope
 	set := func(t *Theme) {
 		if el.node() == 0 {
 			return
 		}
-		x := e.x(id)
-		if x.theme == t {
+		if scope.value == t {
 			return
 		}
 		old := e.themeOf(id)
-		x.theme = t
+		scope.value = t
 		e.themed = true
 		now := e.themeOf(id)
+		// Even equal themes can have different sources (nil to an
+		// explicit override, or back). Move subscriptions in either case.
+		e.changed(scope.changes)
 		if old == now {
 			return
 		}
@@ -144,11 +183,20 @@ func (e *engine) themeOf(id nodeID) *Theme {
 // scopedTheme returns the theme of the innermost Themed around id, or
 // around the element its layer was opened from, nil for none.
 func (e *engine) scopedTheme(id nodeID) *Theme {
+	return e.lookupScopedTheme(id, false)
+}
+
+func (e *engine) lookupScopedTheme(id nodeID, track bool) *Theme {
 	for range 64 { // against layers opened from one another in a cycle
 		top := id
 		for ; id != 0; id = e.n(id).parent {
 			if x := e.ext[id]; x != nil && x.theme != nil {
-				return x.theme
+				if track {
+					readChanges(&x.theme.changes)
+				}
+				if t := x.theme.value; t != nil {
+					return t
+				}
 			}
 			top = id
 		}

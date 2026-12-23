@@ -253,7 +253,7 @@ func (e *engine) popLayer(l *layer) {
 		// the theme it showed in.
 		if e.themed {
 			if t := e.scopedTheme(root); t != nil {
-				e.x(root).theme = t
+				e.x(root).theme = &themeScope{value: t}
 			}
 		}
 		if !l.open && i >= 0 {

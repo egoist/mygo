@@ -36,10 +36,10 @@ ui.Effect(func() {
 ```
 
 Colors passed to `Painter` methods may be `s.Palette` tokens or
-`s.LightDark` pairs; the painter resolves them against the window's theme
-automatically. `p.Theme()` returns the window's `*ui.Theme`, and
-`p.Theme().Resolve(c)` resolves a color to concrete RGBA values when your
-drawing code inspects its channels.
+`s.LightDark` pairs; the painter resolves them in the element's current
+[theme scope](styling.md#themes-for-part-of-a-view). Use `p.Theme()` in
+a drawing and `el.Theme()` in a binding. To inspect a color's channels,
+call `p.Theme().Resolve(c)` for concrete RGBA values.
 
 `Element.DrawOver` paints in the element's box after its children, as a
 frame over a picture or a badge over an icon; `Draw` paints before them.

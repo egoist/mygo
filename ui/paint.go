@@ -718,9 +718,9 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 	box := Rect{x, y, n.w, n.h}
 	p.id = id
 	xe := e.ext[id]
-	if xe != nil && xe.theme != nil {
+	if xe != nil && xe.theme != nil && xe.theme.value != nil {
 		// A Themed's: it and what is inside it paint in its theme.
-		e.theme = e.drawnScoped(xe.theme)
+		e.theme = e.drawnScoped(xe.theme.value)
 	}
 	// In a layer of its own (an Effect, Cache or Blur: effect.go), the
 	// element renders unposed, unclipped and opaque: the layer takes its
@@ -1518,7 +1518,8 @@ func (p *Painter) Clip(r Rect, radius float32, fn func()) {
 	p.popClip()
 }
 
-// Theme returns the window's theme.
+// Theme returns the theme in effect for this drawing, including the
+// closest Themed and any inactive accent. See Element.Theme for bindings.
 func (p *Painter) Theme() *Theme { return p.e.theme }
 
 // text paints the text of a text node, from (x, y).

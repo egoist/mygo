@@ -128,6 +128,7 @@ func (el Element) reparent(parent Element, before nodeID) bool {
 	if old != pid {
 		e.syncLayers()
 		e.movedInput(id)
+		e.changed(e.themeMoves)
 	}
 	return true
 }
