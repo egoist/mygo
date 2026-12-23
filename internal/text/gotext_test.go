@@ -282,9 +282,11 @@ func TestGoTextWrap(t *testing.T) {
 			}
 		}
 	}
-	// A line separator breaks without a width too.
-	if l := s.Layout(Params{Text: "a\u2028b", Style: style}); len(l.Lines) != 2 || l.Lines[1].Start != 2 {
-		t.Errorf("U+2028 made %d lines", len(l.Lines))
+	// A line separator or bare CR / paragraph separator breaks without panicking.
+	for _, sample := range []string{"a\u2028b", "a\rb", "a\u2029b", "a\u0085b"} {
+		if l := s.Layout(Params{Text: sample, Style: style}); len(l.Lines) != 2 || l.Lines[1].Start != 2 {
+			t.Errorf("%q made %d lines", sample, len(l.Lines))
+		}
 	}
 	// A word longer than the line breaks between graphemes.
 	l := s.Layout(Params{Text: "abcdefghij", Style: style, Width: 30})
