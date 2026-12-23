@@ -235,6 +235,9 @@ func (cb *ComboboxParts) fillPanel(panel Element, fn func(Element)) {
 	}
 	fn(panel)
 	cb.highlight(cb.start)
+	if h := cb.hi.Peek(); h != 0 && !cb.inline.Peek() {
+		cb.e.revealOpened(h)
+	}
 	OnCleanup(func() {
 		cb.panel = 0
 		cb.virt = nil
