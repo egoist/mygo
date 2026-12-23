@@ -375,7 +375,7 @@ For custom scrollable or zoomable views (such as a chart or terminal):
 
 - `Element.OnScroll(func(ui.ScrollEvent) bool)` runs before enclosing
   scroll containers. `ScrollEvent` has `X`, `Y`, `DX`, `DY`, `Precise`
-  (true for touchpads, false for mouse wheel notches), `Momentum`, `Phase`,
+  (true for touchpads and fingers, false for mouse wheel notches), `Momentum`, `Phase`,
   `Mods`, and `Distance() (dx, dy float32)` (scaling non-precise notches
   by 40 DIPs). Return `false` to let enclosing scroll containers scroll.
   `Phase` follows the fingers on a touchpad (see below).

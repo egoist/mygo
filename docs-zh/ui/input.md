@@ -178,7 +178,7 @@ ui.Box().Style(s.Grow(1)).Focusable().
 
 对于自定义的可滚动或可缩放视图（例如图表或终端）：
 
-- `Element.OnScroll(func(ui.ScrollEvent) bool)` 在外围滚动容器之前运行。`ScrollEvent` 有 `X`、`Y`、`DX`、`DY`、`Precise`（触控板为 true，鼠标滚轮的刻度为 false）、`Momentum`、`Mods`，以及 `Distance() (dx, dy float32)`（把非精确的刻度按 40 DIP 换算）。返回 `false` 让外围滚动容器滚动。
+- `Element.OnScroll(func(ui.ScrollEvent) bool)` 在外围滚动容器之前运行。`ScrollEvent` 有 `X`、`Y`、`DX`、`DY`、`Precise`（触控板和手指为 true，鼠标滚轮的刻度为 false）、`Momentum`、`Mods`，以及 `Distance() (dx, dy float32)`（把非精确的刻度按 40 DIP 换算）。返回 `false` 让外围滚动容器滚动。
 - `Element.OnPinch(func(ui.Pinch))` 在触控板或触摸屏上双指捏合时运行（`X`、`Y`、`Scale`、`Rotation`）。
 
 ```go

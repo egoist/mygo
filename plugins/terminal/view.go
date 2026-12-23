@@ -72,8 +72,14 @@ func View(t *Terminal) ui.Element {
 	root.TextClient(v)
 	root.OnKey(v.keyDown)
 	root.OnFocus(v.focus)
-	root.OnPointer(func(ev ui.PointerEvent) {
-		v.input(ptrEvent{kind: ev.Kind, x: ev.X, y: ev.Y, button: ev.Button, mods: ev.Mods})
+	// A finger selects across, and scrolls up and down.
+	root.DragAxis(style.Horizontal).OnPointer(func(ev ui.PointerEvent) {
+		in := ptrEvent{kind: ev.Kind, x: ev.X, y: ev.Y, button: ev.Button, mods: ev.Mods}
+		if ev.Pointer == ui.PointerTouch {
+			v.finger(in)
+			return
+		}
+		v.input(in)
 	})
 	root.OnPointerMove(func(x, y float32) {
 		v.input(ptrEvent{kind: ui.PointerMove, x: x, y: y, button: -1, mods: c.Modifiers()})
@@ -418,6 +424,8 @@ type view struct {
 	ticking    bool    // an autoscroll tick is due
 	// middlePaste asks input to paste once pointerEvent releases t.mu.
 	middlePaste bool
+	// touched is a finger's press while it may yet scroll (finger).
+	touched *ptrEvent
 
 	// reads are the program's reads of the clipboard waiting to be
 	// answered; prompting is the one the terminal's own prompt asks
@@ -458,7 +466,7 @@ func (v *view) invalidate() { v.t.redraw() }
 // reports what is hovered then.
 func (v *view) resetPointer() {
 	v.selecting, v.extending, v.ticking, v.barHeld, v.linkPress = false, false, false, false, false
-	v.reporting = false
+	v.reporting, v.touched = false, nil
 	v.inView, v.overBar, v.barHover = false, false, false
 	v.shownHover = nil
 	v.t.mu.Lock()
@@ -1414,6 +1422,33 @@ func (v *view) input(ev ptrEvent) {
 		v.paste()
 	}
 	v.invalidate()
+}
+
+// touchSlop is how far a finger moves before it drags, in DIPs, as ui's.
+const touchSlop = 8
+
+// finger takes what a finger does. Its press waits until it lifts, a tap,
+// or drags across: the program and the selection hear nothing of one that
+// goes on to scroll, which cancels it.
+func (v *view) finger(ev ptrEvent) {
+	p := v.touched
+	switch {
+	case ev.kind == ui.PointerPress:
+		v.touched = &ev
+		return
+	case p != nil && ev.kind == ui.PointerCancel:
+		v.touched = nil
+		return
+	case p != nil && ev.kind == ui.PointerMove:
+		if dx, dy := math.Abs(float64(ev.x-p.x)), math.Abs(float64(ev.y-p.y)); dx < touchSlop || dx < dy {
+			return
+		}
+	}
+	if p != nil {
+		v.touched = nil
+		v.input(*p)
+	}
+	v.input(ev)
 }
 
 // goos is the system whose keys keyDown reads; tests read macOS's.

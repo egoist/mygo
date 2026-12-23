@@ -457,3 +457,48 @@ func TestFlingIntoEndWithReduceMotion(t *testing.T) {
 		})
 	}
 }
+
+// OnScroll hears how far a finger pans what scrolls itself, and its
+// fling, as it hears a touchpad, whatever a wheel last turned.
+func TestTouchPansOnScroll(t *testing.T) {
+	var heard []ScrollEvent
+	tt := NewTester(func() {
+		Box().Style(style.Width(200), style.Height(200)).OnScroll(func(ev ScrollEvent) bool {
+			heard = append(heard, ev)
+			return true
+		})
+	}, 200, 200)
+	tt.Wheel(Point{20, 20}, 0, 40, false, 0)
+	heard = nil
+	tt.FingerDown(Point{100, 180})
+	for y := float32(160); y >= 60; y -= 20 {
+		tt.Advance(16 * time.Millisecond)
+		tt.FingerMove(Point{100, y})
+	}
+	var dy float32
+	for _, ev := range heard {
+		if !ev.Precise || ev.Momentum || ev.X != 100 || ev.Y != 180 {
+			t.Fatalf("a finger's scroll came as %+v", ev)
+		}
+		dy += ev.DY
+	}
+	// The first move only starts the pan, past the slop.
+	if dy != 100 {
+		t.Errorf("a finger going up 120 scrolled %v, want 100", dy)
+	}
+	heard = nil
+	tt.FingerUp(Point{100, 60})
+	for range 10 {
+		tt.Advance(16 * time.Millisecond)
+	}
+	dy = 0
+	for _, ev := range heard {
+		if !ev.Momentum {
+			t.Fatalf("a fling's scroll came as %+v", ev)
+		}
+		dy += ev.DY
+	}
+	if dy <= 0 {
+		t.Errorf("the fling scrolled %v, want on down", dy)
+	}
+}

@@ -772,10 +772,26 @@ func (f *fingers) releaseCaught(was *touchPan) {
 	f.caught = f.caught[:0]
 }
 
-// follows reports whether xe follows a finger itself, as a slider or an
+// follows reports whether id follows a finger itself, as a slider or an
 // element given OnPointer does. A text that only selects does not: a
 // finger pans over it, and held on it chooses a word, as before 1.0.
-func follows(xe *nodeExt) bool { return xe != nil && xe.onPointer != nil && !xe.fingerPans }
+//
+// Nor does an editor that scrolls what it draws itself (scrollsItself),
+// unless it says which way its OnPointer follows a finger (DragAxis).
+func (f *fingers) follows(id nodeID) bool {
+	xe := f.e.ext[id]
+	if xe == nil || xe.onPointer == nil || xe.fingerPans {
+		return false
+	}
+	return !f.scrollsItself(id) || xe.touch != nil && xe.touch.drags != 0
+}
+
+// scrollsItself reports whether id is an editor that scrolls what it
+// draws in its OnScroll, as the code editor and a terminal.
+func (f *fingers) scrollsItself(id nodeID) bool {
+	xe := f.e.ext[id]
+	return xe != nil && xe.appScroll && virtualList(xe) == nil && f.e.n(id).flags&flagTextInput != 0
+}
 
 // overScroller reports whether a finger at x, y is on what scrolls, whose
 // press waits for pressDelay, rather than on what follows it itself, as a
@@ -783,7 +799,10 @@ func follows(xe *nodeExt) bool { return xe != nil && xe.onPointer != nil && !xe.
 func (f *fingers) overScroller(x, y float32) bool {
 	e := f.e
 	for id := e.pressHit(Point{x, y}); id != 0; id = e.n(id).parent {
-		if follows(e.ext[id]) && e.n(id).flags&flagDisabled == 0 {
+		if f.scrollsItself(id) {
+			return true
+		}
+		if f.follows(id) && e.n(id).flags&flagDisabled == 0 {
 			return false
 		}
 		if v, h := f.scrollsAlong(id); v || h {
@@ -960,7 +979,7 @@ func (f *fingers) dragsPress(axis panAxes) bool {
 		return false
 	}
 	xe := e.ext[p]
-	if !follows(xe) {
+	if !f.follows(p) {
 		return false
 	}
 	if xe.touch != nil && xe.touch.drags != 0 {
@@ -1017,8 +1036,9 @@ func (f *fingers) takesVerticalDrag(x, y, dy float32) bool {
 	// A disabled control takes no drag; the container around it may.
 	for id := e.aroundDisabled(e.deepHit(Point{x, y})); id != 0; id = e.n(id).parent {
 		n := e.n(id)
-		if xe := e.ext[id]; follows(xe) {
-			if xe.touch != nil && xe.touch.drags != 0 {
+		itself := f.scrollsItself(id)
+		if xe := e.ext[id]; itself || f.follows(id) {
+			if !itself && xe.touch != nil && xe.touch.drags != 0 {
 				if xe.touch.drags&panY != 0 {
 					return true
 				}
@@ -1136,8 +1156,10 @@ func (f *fingers) pan(target nodeID, axes panAxes, x, y, dx, dy float32, momentu
 	if target != 0 && int(target) < len(e.nodes) && e.disabledIn(target, 0) {
 		return false // disabled since the pan began
 	}
+	// What OnScroll hears: a finger's moves, as a touchpad's.
+	e.wheel = ScrollEvent{X: x, Y: y, DX: dx, DY: dy, Precise: true, Momentum: momentum, Mods: e.mods}
 	for id := e.aroundDisabled(e.deepHit(Point{x, y})); id != 0 && id != target; id = e.n(id).parent {
-		if xe := e.ext[id]; xe != nil && xe.onScroll != nil && xe.virt == nil {
+		if xe := e.ext[id]; xe != nil && xe.onScroll != nil && virtualList(xe) == nil {
 			took := false
 			fn := xe.onScroll
 			e.handle(func() { took = fn(dx, dy) })
