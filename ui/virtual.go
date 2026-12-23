@@ -2096,6 +2096,25 @@ func (ch *choice[K]) toggle(i int) {
 	ch.lead(i, true)
 }
 
+// follow returns what gives the indexes, in order, that the items now at
+// rows have as it is called, the app having changed the items since:
+// those gone have none.
+func (ch *choice[K]) follow(rows []int) func() []int {
+	keys := make(map[K]bool, len(rows))
+	for _, i := range rows {
+		keys[ch.key(i)] = true
+	}
+	return func() []int {
+		var now []int
+		for i := range ch.count() {
+			if keys[ch.key(i)] {
+				now = append(now, i)
+			}
+		}
+		return now
+	}
+}
+
 func (ch *choice[K]) skipped(i int) bool { return ch.skip != nil && ch.skip(i) }
 
 // extend chooses the items from the pivot to i, as Shift does: on macOS

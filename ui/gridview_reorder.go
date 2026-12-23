@@ -9,7 +9,8 @@ import "github.com/egoist/mygo/style"
 // (MoveItems). As they are dragged, a copy of the cell follows the
 // pointer, a line beside a cell shows where they would go, and the grid
 // scrolls while the pointer is near its top or bottom. Dropped where they
-// are, nothing moves.
+// are, nothing moves. The grid's items may change meanwhile: those
+// dragged that are still there move, from where they are by then.
 //
 // A press on an item chosen among several chooses it alone as it is
 // released, not pressed, so that dragging the items chosen keeps them.
@@ -29,11 +30,12 @@ func (g *GridElement[T, K]) Reorder(move func(items []int, to int)) *GridElement
 		takes: func(v any) bool { d, ok := v.(*itemDrag); return ok && d.grid == g.id },
 		drop: func(v any, at Point) {
 			d := v.(*itemDrag)
+			items := d.items()
 			to, _, _ := g.dropAt(at)
-			if len(d.items) == 1 && (to == d.items[0] || to == d.items[0]+1) {
+			if len(items) == 0 || len(items) == 1 && (to == items[0] || to == items[0]+1) {
 				return
 			}
-			move(d.items, to)
+			move(items, to)
 		},
 	})
 	e.drops().formatsDirty = true
@@ -51,7 +53,7 @@ func (g *GridElement[T, K]) itemDrag(i int) any {
 			}
 		}
 	}
-	return &itemDrag{e: g.c.e, grid: g.id, items: items, line: g.lineAt}
+	return &itemDrag{e: g.c.e, grid: g.id, n: len(items), items: g.ch.follow(items), line: g.lineAt}
 }
 
 // geometry returns the grid's view in the window, the content box's left
@@ -121,9 +123,11 @@ func (g *GridElement[T, K]) lineAt(p Point) (line, box Rect) {
 
 // itemDrag is items of a grid dragged to another place in it (Reorder).
 type itemDrag struct {
-	e     *engine
-	grid  nodeID
-	items []int
+	e    *engine
+	grid nodeID
+	// n is how many items are dragged, and items returns their indexes now.
+	n     int
+	items func() []int
 	line  func(Point) (Rect, Rect)
 	p     Point
 }
@@ -133,7 +137,7 @@ func (d *itemDrag) dragEnd()         {}
 
 func (d *itemDrag) dragPaint(p *Painter) {
 	// A badge counts the items dragged.
-	paintDragCount(p, d.p, len(d.items), nil)
+	paintDragCount(p, d.p, d.n, nil)
 	dr := d.e.madeDrops()
 	if dr == nil || dr.valueOver != d.grid {
 		return
