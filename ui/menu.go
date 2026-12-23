@@ -914,6 +914,10 @@ type drawnMenu struct {
 	last      Point
 	aimed     int
 	aimCancel func()
+	// rest is where the pointer was as a key last moved the highlight,
+	// which it takes back once it moves from there, rather than as the
+	// menu scrolls under it.
+	rest Point
 }
 
 // menuAimGrace is how long the pointer heading for a submenu across the
@@ -1235,7 +1239,7 @@ func (dm *drawnMenu) rowIn(i int, it *MenuItem) nodeID {
 		return mutedStyle()
 	}
 	row.OnHover(func(in bool) {
-		if in {
+		if in && c.e.pointer != dm.rest {
 			dm.pointerAt(i)
 		}
 	})
@@ -1433,6 +1437,7 @@ func (dm *drawnMenu) setHi(i int, keys bool) {
 	// is its ring.
 	e.setFocus(dm.rows[i], keys)
 	if keys {
+		dm.rest = e.pointer
 		e.reveal(dm.rows[i])
 	}
 }

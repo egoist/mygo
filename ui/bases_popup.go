@@ -31,8 +31,9 @@ type popupBase struct {
 	chosen func(id nodeID) bool
 	// trigger is the element opening it, 0 for none.
 	trigger nodeID
-	// rest is where the pointer was as the popup opened: it moves the
-	// focus once it moves from there.
+	// rest is where the pointer was as the popup opened or a key last moved
+	// the focus: it moves the focus once it moves from there, rather than
+	// as what scrolls to the focus brings another item under it.
 	rest    Point
 	typed   string
 	typedAt time.Time
@@ -529,6 +530,7 @@ func (p *popupBase) key(k KeyEvent) bool {
 	if len(p.groups) > 0 {
 		if to, ok := p.groupKey(k.Key, at); ok {
 			if to != 0 {
+				p.rest = e.pointer
 				e.setFocus(to, true)
 				e.reveal(to)
 			}
@@ -580,6 +582,7 @@ func (p *popupBase) key(k KeyEvent) bool {
 		}
 	}
 	if to != 0 {
+		p.rest = e.pointer
 		e.setFocus(to, true)
 		e.reveal(to)
 	}

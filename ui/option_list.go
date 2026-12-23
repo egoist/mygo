@@ -480,6 +480,7 @@ func (vl *selectOptionList[T]) key(k KeyEvent) bool {
 		}
 	}
 	if to >= 0 {
+		vl.s.p.rest = vl.v.e.pointer
 		vl.focusIndex(to, true, 0)
 	}
 	return true
@@ -665,7 +666,7 @@ func (vl *comboOptionList) mountRow(r *vrow[indexedOption[string], int], row fun
 	}
 	el.Checked(func() bool { return vl.hiSel.Is(idx) })
 	el.OnHover(func(in bool) {
-		if in && e.n(id).flags&flagDisabled == 0 {
+		if in && e.n(id).flags&flagDisabled == 0 && e.pointer != vl.cb.rest {
 			vl.cb.start = 0
 			vl.wantHi = -1
 			vl.hiSeq++
