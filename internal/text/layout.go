@@ -627,9 +627,10 @@ type System struct {
 	// transient holds the masks drawn for the frame being painted alone,
 	// recent a frame each was requested in (failed requests too), and
 	// transientUses counts the times Mask returned one of them (TransientUses).
-	transient     map[uint64]GlyphImage
-	recent        map[uint64]uint64
-	transientUses atomic.Uint64
+	transient      map[uint64]GlyphImage
+	transientSizes []image.Point
+	recent         map[uint64]uint64
+	transientUses  atomic.Uint64
 	// MaskAtlas holds coverage masks, ColorAtlas color glyphs.
 	MaskAtlas, ColorAtlas *scene.Atlas
 	// full tells which atlases (mask, color) left out something the frame
@@ -639,8 +640,12 @@ type System struct {
 	want [2]int
 	// wantSize is the largest bitmap left out of each atlas, including
 	// padding: area alone does not tell whether a long, thin mask fits.
-	wantSize [2]image.Point
-	failed   int
+	// wantLasting and wantTransient record the sizes of left-out bitmaps so
+	// MakeRoom can trial-pack shelves rather than sizing by area alone.
+	wantSize      [2]image.Point
+	wantLasting   [2][]image.Point
+	wantTransient []image.Point
+	failed        int
 	// outGlyphs, outRuns and outMasks are what the atlases left out since they
 	// last could have room: a glyph a frame draws a thousand times counts
 	// once in want, which sizes the atlas, and is rasterized once.
@@ -859,8 +864,11 @@ func (s *System) forgetAtlased() {
 	clear(s.runs)
 	clear(s.masks)
 	clear(s.transient)
+	s.transientSizes = nil
 	clear(s.recent)
 	s.forgetLeftOut()
+	s.wantLasting = [2][]image.Point{}
+	s.wantTransient = nil
 	s.rooms = 0
 }
 
