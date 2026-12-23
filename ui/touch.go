@@ -306,6 +306,9 @@ type touchPan struct {
 	axes   panAxes
 	// holds is the element waiting for a long press.
 	holds nodeID
+	// taker is the pressed element that took the finger past the slop:
+	// it keeps it until the finger lifts, whichever way it goes on.
+	taker nodeID
 	// edge says it swipes back from the screen's edge, and edgeRTL
 	// whether it started from the right edge.
 	edge, edgeRTL bool
@@ -494,7 +497,7 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			f.dragHandle(x, y)
 			return true
 		}
-		if t.lifted {
+		if t.lifted || t.taker != 0 && t.taker == e.pressed {
 			return false
 		}
 		if t.swallow {
@@ -560,9 +563,11 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 					f.cancelPress()
 				}
 				f.pressOn(d)
+				t.taker = d
 				return false
 			}
 			if f.dragsPress(axis) {
+				t.taker = e.pressed
 				return false
 			}
 			t.panning = true
