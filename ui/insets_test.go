@@ -133,6 +133,69 @@ func TestTitleScrollAndExtendUnderTop(t *testing.T) {
 	}
 }
 
+// TestScrollIntoViewClearOfInsets: what scrolls into view under a bar the
+// content goes on under, or under the keyboard, shows clear of them,
+// aligned within what they leave.
+func TestScrollIntoViewClearOfInsets(t *testing.T) {
+	const top, bottom = 148, 300
+	for _, list := range []bool{false, true} {
+		for _, bar := range []bool{false, true} {
+			if list && bar {
+				continue // a list does not go on under the bar
+			}
+			for _, align := range []style.Alignment{0, style.Start, style.Center, style.End} {
+				for _, from := range []float32{0, 380} { // the row under the keyboard, or the bar
+					var items []int
+					for i := range 60 {
+						items = append(items, i)
+					}
+					var row Element
+					tt := NewTester(func() {
+						fill := style.Of(style.Width(style.Fill), style.Height(style.Fill))
+						if list {
+							List(items, func(i int) int { return i }, func(i int, _ ListRow) {
+								el := Box().Style(style.Height(20))
+								if i == 18 {
+									row = el
+								}
+							}).Label("view").Style(fill)
+							return
+						}
+						ScrollView().Label("view").Style(fill).Children(func() {
+							for i := range items {
+								el := Box().Style(style.Height(20), style.NoShrink(true))
+								if i == 18 {
+									row = el
+								}
+							}
+						})
+					}, 300, 800)
+					if bar {
+						tt.e.host = &titleScrollHost{testHost: tt.h}
+						tt.e.enableTouch()
+					}
+					tt.SetInsets(top, 0, bottom, 0)
+					tt.Frame()
+					tt.Scroll(Point{X: 150, Y: 400}, 0, from)
+					tt.Frame()
+					row.ScrollIntoView(ScrollIntoViewOptions{Align: align})
+					tt.Frame()
+					want := float32(800 - bottom - 20) // at the bottom of what shows
+					switch {
+					case align == style.Start, align == 0 && from > 0:
+						want = top
+					case align == style.Center:
+						want = top + (800-top-bottom)/2 - 10
+					}
+					if y := row.Bounds().Y; abs32(y-want) > 0.6 {
+						t.Errorf("list %v, under a bar %v, align %v from %v: the row shows at %v, not %v", list, bar, align, from, y, want)
+					}
+				}
+			}
+		}
+	}
+}
+
 // TestReserved: Context.Reserved reads what the system keeps of the
 // window as a signal, which an equal report does not wake, and maps it to
 // the content's DIPs as the content zooms.
