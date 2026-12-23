@@ -181,7 +181,13 @@ func (l *linearImage) prepareColumns(r *renderer, op *scene.Op, inv scene.Affine
 	contiguous := true
 	for i := range n {
 		wx := float32(x0+i) + 0.5
-		lx, _ := inv.Point(wx, 0)
+		lx := wx
+		if inv.Set {
+			// Match inv.Point(wx, wy) where inv.C == 0: keep the explicit
+			// float32 rounding before +inv.X so FMA targets (arm64, GOAMD64=v3)
+			// do not fuse inv.A*wx+inv.X.
+			lx = float32(inv.A*wx) + inv.X
+		}
 		if !(lx > inX0 && lx < inX1) {
 			all[i].left = -1
 			continue
@@ -224,10 +230,10 @@ func (l *linearImage) blendRow(dst []byte, y0 int, ty float32, cols []imageColum
 			tx := col.weight
 			itx := 1 - tx
 			c := [4]float32{
-				(float32(p00[0])*itx + float32(p00[4])*tx) / 255,
-				(float32(p00[1])*itx + float32(p00[5])*tx) / 255,
-				(float32(p00[2])*itx + float32(p00[6])*tx) / 255,
-				(float32(p00[3])*itx + float32(p00[7])*tx) / 255,
+				(float32(float32(p00[0])*itx) + float32(p00[4])*tx) / 255,
+				(float32(float32(p00[1])*itx) + float32(p00[5])*tx) / 255,
+				(float32(float32(p00[2])*itx) + float32(p00[6])*tx) / 255,
+				(float32(float32(p00[3])*itx) + float32(p00[7])*tx) / 255,
 			}
 			p := dst[4*i : 4*i+4 : 4*i+4]
 			if c[3]*opacity == 1 {
@@ -351,7 +357,11 @@ func (r *renderer) transformed(op *scene.Op, px scene.EffectPixels, b *scene.Bac
 			lo, hi = max(lo, linColLo), min(hi, linColHi)
 			if lo < hi {
 				wy := float32(y) + 0.5
-				_, ly := inv.Point(0, wy)
+				ly := wy
+				if inv.Set {
+					// Match inv.Point(wx, wy) where inv.B == 0 without fusing inv.D*wy+inv.Y.
+					ly = float32(inv.D*wy) + inv.Y
+				}
 				if ly > outerCover.inner.Y && ly < outerCover.inner.Y+outerCover.inner.H {
 					v := op.Src.Y + (ly-op.Rect.Y)*sy - 0.5
 					if iy := int(math.Floor(float64(v))); iy >= lin.minY && iy < lin.maxY {
