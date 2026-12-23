@@ -291,6 +291,13 @@ type viewState struct {
 	sb     spanBuilder
 	fade   func(src int) float32
 	notes  map[string]int
+	// noteReturn is the footnote row showing a return link, nil when none.
+	// returnFrom remembers the specific reference that opened it, and
+	// focusBack names a footnote whose return link should take focus and
+	// scroll into view as it mounts.
+	noteReturn *ui.Signal[*blockRow]
+	returnFrom footnoteOrigin
+	focusBack  *blockRow
 	// root holds the rows of the document's blocks, and notes those of
 	// its footnotes.
 	root, footnotes *blockRow
@@ -348,6 +355,13 @@ type textRow struct {
 type nestedView struct {
 	st  *viewState
 	row *blockRow
+}
+
+// footnoteOrigin remembers the particular reference that opened a footnote.
+type footnoteOrigin struct {
+	block    *blockRow
+	row      *pieceRow
+	refStart int
 }
 
 // building is the view whose blocks are being made, for the views within
@@ -517,6 +531,7 @@ func (st *viewState) update(text string, streaming bool) {
 	if st.syncHeadings != nil && (!extended || shown != len(old) || wasStreaming != st.doc.Streaming()) {
 		st.syncHeadings()
 	}
+	st.syncNoteReturn(!extended, !extended || shown != len(old) || wasStreaming != st.doc.Streaming())
 	if st.synced != nil {
 		st.synced.Set(st.pass)
 	}
@@ -609,8 +624,9 @@ type blockRow struct {
 	tab  *tableState
 	imgs *ui.Signal[[]imageRef]
 	// el is the element showing the block, once made, which anchors
-	// scroll to.
-	el ui.Element
+	// scroll to; backEl is a footnote's return link while shown.
+	el     ui.Element
+	backEl ui.Element
 	// ver changes as the block does, for Options.Block to be asked
 	// again, and seen is what the block was as ver last changed.
 	ver  *ui.Signal[int]
@@ -952,6 +968,8 @@ type pieceRow struct {
 	// (link.tip) but in a fixed row.
 	link paraLink
 	tip  *ui.Signal[string]
+	// block is the block row the piece is in.
+	block *blockRow
 	// obj is the object, sz its width, height and depth, which size
 	// follows but in a fixed row, and el the element drawing it.
 	obj  mathObject
@@ -1026,6 +1044,7 @@ func (st *viewState) syncPieces(r *blockRow) {
 	from = 0
 	for k, pc := range p.pieces {
 		row := rows[k]
+		row.block = r
 		if pc.link != 0 {
 			row.link = p.links[pc.link-1]
 			if row.tip != nil {
@@ -1090,19 +1109,103 @@ func sameSpan(a, b ui.Span) bool {
 		a.ObjectWidth == b.ObjectWidth && a.ObjectHeight == b.ObjectHeight && a.ObjectDescent == b.ObjectDescent
 }
 
-// scrollToNote scrolls to the footnote of label.
-func (st *viewState) scrollToNote(label string) {
-	if i, ok := st.doc.Footnote(label); ok {
-		st.scrollToBlock(i)
+// openNote opens the footnote that reference row points to, revealing
+// its return link and focusing it.
+func (st *viewState) openNote(ref *pieceRow) {
+	i, ok := st.doc.Footnote(ref.link.note)
+	if !ok {
+		return
+	}
+	fn := st.rowOfBlock(st.footnotes, i)
+	if fn == nil {
+		return
+	}
+	st.returnFrom = footnoteOrigin{block: ref.block, row: ref, refStart: ref.link.refStart}
+	if st.noteReturn.Peek() == fn && fn.backEl.Valid() {
+		fn.backEl.Focus(ui.FocusOptions{PreventScroll: true})
+		fn.backEl.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		return
+	}
+	st.focusBack = fn
+	st.noteReturn.Set(fn)
+}
+
+// returnToRef closes the footnote's return link, scrolls back to the
+// reference that opened it, and restores keyboard focus to that reference.
+func (st *viewState) returnToRef() {
+	origin := st.returnFrom
+	st.returnFrom = footnoteOrigin{}
+	st.focusBack = nil
+	var el ui.Element
+	if origin.row != nil && origin.row.el.Valid() {
+		el = origin.row.el
+	} else if origin.block != nil && origin.block.pass == st.pass && origin.block.pieces != nil {
+		for _, p := range origin.block.pieces.Peek() {
+			if p.link.note != "" && p.link.refStart == origin.refStart && p.el.Valid() {
+				el = p.el
+				break
+			}
+		}
+	}
+	if el.Valid() {
+		el.Focus(ui.FocusOptions{PreventScroll: true})
+		el.ScrollIntoView(ui.ScrollIntoViewOptions{})
+	}
+	if st.noteReturn != nil {
+		st.noteReturn.Set(nil)
 	}
 }
 
+// clearNoteReturn drops the open footnote return link.
+func (st *viewState) clearNoteReturn() {
+	st.returnFrom = footnoteOrigin{}
+	st.focusBack = nil
+	if st.noteReturn != nil {
+		st.noteReturn.Set(nil)
+	}
+}
+
+// syncNoteReturn keeps the open footnote return link across incremental
+// updates while its reference and definition survive, and clears it on a
+// replacement document or when either disappears.
+func (st *viewState) syncNoteReturn(docChanged, parsed bool) {
+	if st.noteReturn == nil || st.noteReturn.Peek() == nil {
+		return
+	}
+	if docChanged {
+		st.clearNoteReturn()
+		return
+	}
+	if !parsed {
+		return
+	}
+	b := st.returnFrom.block
+	if b == nil || b.pass != st.pass || b.i >= st.doc.Len() {
+		st.clearNoteReturn()
+		return
+	}
+	for _, in := range st.doc.Inlines(b.i) {
+		if in.Kind == parser.FootnoteRef && in.Start == st.returnFrom.refStart {
+			if note, ok := st.doc.Footnote(in.Text); ok {
+				if fn := st.rowOfBlock(st.footnotes, note); fn != nil {
+					st.noteReturn.Set(fn)
+					return
+				}
+			}
+			break
+		}
+	}
+	st.clearNoteReturn()
+}
+
 // follow handles footnotes directly and gives OnLink first choice on
-// all other links.
-func (st *viewState) follow(l *paraLink) {
+// all other links: a footnote reference opens its footnote, with a link
+// back to the reference.
+func (st *viewState) follow(row *pieceRow) {
+	l := &row.link
 	switch dest := l.dest; {
 	case l.note != "":
-		st.scrollToNote(l.note)
+		st.openNote(row)
 	case st.o.OnLink != nil && st.o.OnLink(dest):
 		return
 	case strings.HasPrefix(dest, "#"):
@@ -1359,6 +1462,7 @@ func (st *viewState) piece(row *pieceRow) {
 		} else {
 			el = ui.Spans(row.spans)
 		}
+		row.el = el
 		if row.kind&pieceLink != 0 {
 			if st.th.LinkUnderline {
 				el.Style(style.Underline(true))
@@ -1405,7 +1509,7 @@ func (st *viewState) piece(row *pieceRow) {
 // linkOf makes el, words or an object, a link that row says: what a
 // click on it does, its tooltip, and its context menu.
 func (st *viewState) linkOf(el ui.Element, row *pieceRow) {
-	el.OnClick(func() { st.follow(&row.link) })
+	el.OnClick(func() { st.follow(row) })
 	if pv := st.o.Preview; pv != nil {
 		// A tip it leaves empty is the theme's, of its title or address.
 		fill := func(tip ui.Element) {
@@ -1699,6 +1803,9 @@ func (st *viewState) syncFootnotes() {
 		if first, _ := d.Footnote(b.Label()); first != i {
 			continue
 		}
+		if st.noteReturn == nil {
+			st.noteReturn = ui.NewSignal[*blockRow](nil)
+		}
 		row := st.rowOf(r, i)
 		if row.number == nil {
 			row.number = ui.NewSignal(0)
@@ -1710,11 +1817,32 @@ func (st *viewState) syncFootnotes() {
 	st.setKids(r, &rows)
 }
 
-// footnote makes a footnote: its number, then its blocks.
+// footnote makes a footnote: its number (and return link when opened
+// from a reference), then its blocks.
 func (st *viewState) footnote(c *ui.Context, r *blockRow) {
 	th := &st.th
 	r.el = ui.Row().Style(style.Align(style.Start), style.Padding(th.em(0.25), 0, 0, 0)).Children(func() {
-		ui.Textf("%d.", r.number).Style(style.TextColor(th.Muted), style.FontSize(th.em(0.875)), style.Width(th.em(1.6)), style.NoShrink(true)).Unselectable()
+		ui.Column().Style(style.Width(th.em(1.6)), style.NoShrink(true)).Unselectable().Children(func() {
+			ui.Textf("%d.", r.number).Style(style.TextColor(th.Muted), style.FontSize(th.em(0.875)))
+			ui.Show(func() bool { return st.noteReturn != nil && st.noteReturn.Get() == r }, func() {
+				label := l10n.In(c.Locale()).FootnoteBack()
+				link := ui.Link("↩", "").Label(label).Tooltip(label).
+					Style(style.TextColor(th.Link), style.FontSize(th.em(0.875))).
+					Unselectable().
+					OnClick(func() { st.returnToRef() })
+				r.backEl = link
+				ui.OnCleanup(func() {
+					if r.backEl == link {
+						r.backEl = ui.Element{}
+					}
+				})
+				if st.focusBack == r {
+					st.focusBack = nil
+					link.Focus(ui.FocusOptions{PreventScroll: true})
+					link.ScrollIntoView(ui.ScrollIntoViewOptions{})
+				}
+			})
+		})
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.TextColor(th.Muted), style.FontSize(th.em(0.875))).Children(func() {
 			st.blocks(c, r)
 		})

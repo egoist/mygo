@@ -182,3 +182,30 @@ func TestDynamicOnUncomparableKeys(t *testing.T) {
 		t.Errorf("other keys: %d and %d runs, texts %q", runs, nanRuns, tt.Texts())
 	}
 }
+
+// DynamicOnFunc keyed by a slice makes its elements anew only when equal
+// says the key changed, and with a nil equal whenever the key is set.
+func TestDynamicOnFunc(t *testing.T) {
+	ids := NewSignalFunc([]string{"a"}, nil)
+	runs, nilRuns := 0, 0
+	tt := NewTester(func() {
+		DynamicOnFunc(ids.Get, func(k []string) {
+			runs++
+			Textf("ids %v", k)
+		}, slices.Equal)
+		DynamicOnFunc(ids.Get, func([]string) { nilRuns++ }, nil)
+	}, 300, 200)
+	if runs != 1 || nilRuns != 1 {
+		t.Fatalf("%d and %d runs", runs, nilRuns)
+	}
+	ids.Set([]string{"a"})
+	tt.Frame()
+	if runs != 1 || nilRuns != 2 {
+		t.Errorf("an equal slice set: %d and %d runs, want 1 and 2", runs, nilRuns)
+	}
+	ids.Set([]string{"a", "b"})
+	tt.Frame()
+	if runs != 2 || nilRuns != 3 || !tt.HasText("ids [a b]") {
+		t.Errorf("another slice: %d and %d runs, texts %q", runs, nilRuns, tt.Texts())
+	}
+}

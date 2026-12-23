@@ -351,6 +351,9 @@ func (s *surface) nativeDataEvent(info id, kind platform.SurfaceEventKind) bool 
 		d.Offer.Files = s.hoverFiles(pb, items)
 	}
 	if !s.send(platform.SurfaceEvent{Kind: platform.DataDragOver, X: x, Y: y, Mods: mods, Drag: d}) {
+		if kind == platform.DataDrop && d.TrackHover {
+			s.send(platform.SurfaceEvent{Kind: platform.DataDragLeave, Drag: d})
+		}
 		return false
 	}
 	s.dragOperation = d.Operation
@@ -362,6 +365,9 @@ func (s *surface) nativeDataEvent(info id, kind platform.SurfaceEventKind) bool 
 	for _, item := range items {
 		reps, err := macClipboardReadItem(item, d.Formats)
 		if err != nil {
+			if d.TrackHover {
+				s.send(platform.SurfaceEvent{Kind: platform.DataDragLeave, Drag: d})
+			}
 			return false
 		}
 		if len(reps) > 0 {

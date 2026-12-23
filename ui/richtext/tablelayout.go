@@ -250,7 +250,7 @@ func (ed *editor) naturalWidths(t Text, q int) []float32 {
 	var spans []text.Span
 	end := 0
 	off, at := 0, 0
-	for _, r := range para.runs {
+	for r := range eachRun(para.runs) {
 		if at >= para.n {
 			break
 		}
@@ -290,7 +290,7 @@ func (ed *editor) naturalWidths(t Text, q int) []float32 {
 // naturalCells are a row's cells' widths on one line, for the runs and
 // style they were measured for.
 type naturalCells struct {
-	runs   *attrRun
+	runs   *seq[attrRun]
 	nruns  int
 	style  ParagraphStyle
 	gen    uint32

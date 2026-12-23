@@ -852,6 +852,9 @@ func (e *engine) rehover() {
 		// held it is left.
 		e.setHover(e.hovered)
 	}
+	if e.refileHover != nil {
+		e.refileHover()
+	}
 }
 
 // setHover moves the hover to id and its ancestors, and with none, the
@@ -1575,6 +1578,11 @@ func (e *engine) reveal(id nodeID) {
 	if e.focused == id {
 		// Room for its focus ring, which reaches past its box.
 		pad = e.ringReach(id)
+	}
+	if e.focused == id && e.inline != nil {
+		if run := e.inline.focusedRun(id); run != 0 {
+			r = e.shownBox(run)
+		}
 	}
 	if x := e.ext[id]; x != nil && e.focused == id && e.n(id).flags&flagTextInput != 0 {
 		if ed, ok := x.widget.(textEditor); ok {
