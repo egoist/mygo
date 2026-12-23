@@ -566,8 +566,11 @@ type engine struct {
 	scaleSig windowSignal[float32]
 	// themeSig, prefsSig, zoomSig, localeSig, modsSig and dirSig are what
 	// the Context's getters of them read, so that a binding reading one
-	// follows its changes (tracked.go): nil until one is read.
+	// follows its changes (tracked.go): nil until one is read. dirSigs
+	// tracks per-node direction reads made under an element, so an
+	// Element.Direction change wakes only what is inside it.
 	themeSig, prefsSig, zoomSig, localeSig, modsSig, dirSig changeSig
+	dirSigs                                                 map[nodeID]changeSig
 
 	// insp is the window's inspector, in windows whose developer tools
 	// are on (inspector.go): nil elsewhere, and in builds without it

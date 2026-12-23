@@ -784,6 +784,7 @@ func (e *engine) recycle() {
 	hasClips := len(e.clips) > 0
 	hasAltH := len(e.altHeight) > 0
 	hasKeys := len(e.keys) > 0
+	hasDirSigs := len(e.dirSigs) > 0
 	if need := len(e.free) + len(e.retired); need > cap(e.free) {
 		f := make([]nodeID, len(e.free), max(cap(e.free)*2, need))
 		copy(f, e.free)
@@ -812,7 +813,13 @@ func (e *engine) recycle() {
 		if hasKeys {
 			delete(e.keys, id)
 		}
+		if hasDirSigs {
+			delete(e.dirSigs, id)
+		}
 		if x := e.ext[id]; x != nil {
+			if x.dir != 0 {
+				e.dirs--
+			}
 			letGoOfLayers(x)
 		}
 		e.ext[id] = nil

@@ -1061,6 +1061,46 @@ func TestPageViewRightToLeft(t *testing.T) {
 	}
 }
 
+// A PageView whose pages give an element a direction of its own (as media
+// controls kept left to right in a right-to-left window) builds its pages
+// once and lays that element out in its own direction.
+func TestPageViewChildDirection(t *testing.T) {
+	page := ui.NewSignal(0)
+	builds := 0
+	tt := ui.NewTester(func() {
+		PageView(page, 2, func(i int) {
+			builds++
+			if builds > 20 {
+				return
+			}
+			if i == 0 {
+				ui.Row().Direction(ui.LeftToRight).Style(style.Width(200), style.Height(40)).Children(func() {
+					ui.Box().Label("play").Style(style.Width(40), style.Height(20))
+					ui.Box().Label("next").Style(style.Width(40), style.Height(20))
+				})
+			} else {
+				ui.Box().Label("p1").Style(style.Width(style.Fill), style.Height(style.Fill))
+			}
+		})
+	}, 400, 300)
+	tt.Frame()
+	if builds != 2 {
+		t.Fatalf("ltr: built %d pages, want 2", builds)
+	}
+	tt.SetDirection(ui.RightToLeft)
+	if builds != 4 {
+		t.Fatalf("after rtl: built %d pages, want 4", builds)
+	}
+	play, ok1 := tt.Find("play")
+	next, ok2 := tt.Find("next")
+	if !ok1 || !ok2 {
+		t.Fatalf("controls missing: play=%v next=%v", ok1, ok2)
+	}
+	if play.X >= next.X {
+		t.Errorf("ltr controls in rtl PageView: play at %v, next at %v; want play left of next", play.X, next.X)
+	}
+}
+
 // Right to left, a Switch that is on has its knob on the left, as
 // UISwitch's.
 func TestSwitchRightToLeft(t *testing.T) {

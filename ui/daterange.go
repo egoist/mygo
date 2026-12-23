@@ -268,7 +268,7 @@ func rangeCalendarView(c *Context, r *Signal[DateRange], rc *rangeCal) Element {
 						if n == s[1] || col == 6 || dayOf(n+1).Day() == 1 {
 							r1 = 6
 						}
-						readChanges(&e.dirSig)
+						e.readDirection(id)
 						if e.rtlAt(id) {
 							r0, r1 = r1, r0
 						}
