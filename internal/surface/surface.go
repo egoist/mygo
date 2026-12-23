@@ -74,6 +74,9 @@ type Conn struct {
 	// DevTools tells that the window's developer tools are on
 	// (PageOptions.DevTools): the content then opens its inspector.
 	DevTools bool
+	// PureText requests the pure-Go text engine for this surface's content
+	// (used on Linux DRM/KMS so Pango/Cairo are not loaded).
+	PureText bool
 	// Invalidate asks for a frame; it is safe from any goroutine.
 	Invalidate func()
 	// Changed asks for a frame built anew after the app changed the state

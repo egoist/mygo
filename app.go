@@ -48,18 +48,19 @@ const (
 // Application controls the event loop and the lifecycle of the process.
 // Use the App singleton.
 type Application struct {
-	mu        sync.Mutex
-	name      string
-	version   string
-	policy    ActivationPolicy
-	dmabuf    DMABUFRenderer
-	running   bool
-	ready     bool
-	readyCh   chan struct{}
-	whenReady []func()
-	menu      *Menu
-	menuSet   bool
-	paths     map[PathName]string
+	mu           sync.Mutex
+	name         string
+	version      string
+	policy       ActivationPolicy
+	dmabuf       DMABUFRenderer
+	linuxDisplay LinuxDisplay
+	running      bool
+	ready        bool
+	readyCh      chan struct{}
+	whenReady    []func()
+	menu         *Menu
+	menuSet      bool
+	paths        map[PathName]string
 	// stateStore is the WindowStateStore, or nil for the file.
 	stateStore WindowStateStore
 	finished   sync.Once
@@ -148,6 +149,7 @@ func (a *Application) Run() error {
 		Name:             a.Name(),
 		ActivationPolicy: string(a.ActivationPolicy()),
 		DMABUFRenderer:   string(a.dmabuf),
+		LinuxDisplay:     a.linuxDisplayOptions().toPlatform(),
 		Background:       devBackground,
 	}); err != nil {
 		return err

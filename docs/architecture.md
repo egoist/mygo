@@ -85,6 +85,7 @@ framework safely. Read it before changing anything under `internal/`.
 │   ├── platform/       the contract every backend implements
 │   ├── darwin/         macOS: AppKit + WKWebView through the Objective-C runtime
 │   ├── linux/          Linux: GTK 4 + WebKitGTK through dlopen
+│   ├── drm/            Embedded Linux: pure-Go DRM/KMS + evdev, optional libinput & GBM/EGL
 │   ├── windows/        Windows: Win32 + WebView2 through syscall and COM
 │   ├── schemehost/     maps custom scheme URLs to the http://*.localhost URLs WebView2 serves them at
 │   ├── schemestream/   the bounded pipe custom scheme bodies stream to WebView2 through, and media ranges narrowed
@@ -775,6 +776,31 @@ from GTK 4.22, moving a text's caret and selection: GTK gives objects
 that are not widgets no AT-SPI Action, EditableText nor Selection. Tray
 icons need no GTK: the backend
 serves StatusNotifierItem and dbusmenu over D-Bus itself.
+
+### Embedded Linux (`internal/drm`)
+
+- Renders native UI (`WindowOptions.Content`) directly onto `/dev/dri/card*`
+  through Linux DRM/KMS ioctls and reads input through `libinput.so.10` or
+  pure-Go `evdev` (`/dev/input/event*`), without GTK, X11, Wayland, or cgo
+  (see [docs/embedded.md](embedded.md)).
+- On standard `linux/amd64`, `linux/arm64`, and `linux/loong64` builds,
+  `backend_linux.go` defers backend selection until `App.Run`'s `Init` so
+  `App.SetLinuxDisplay` and `MYGO_BACKEND` can select GTK or DRM/KMS (or
+  auto-detect when no display server is present).
+- Building with `-tags mygo_drm` — or for `linux/arm`, `linux/386`, or
+  `linux/riscv64` — compiles `backend_linux_drm.go`, excluding `purego`,
+  GTK, `libinput`, and `GBM`/`EGL` for 100% static `CGO_ENABLED=0`
+  binaries using CPU dumb buffers, `evdev`, and the pure-Go text engine
+  (`internal/text/gotext.go`).
+- CPU output uses double-buffered KMS dumb buffers with per-buffer damage
+  coalescing, `PAGE_FLIP` vsync (`DIRTYFB` fallback), and hardware-cursor
+  updates. Optional GPU output (`internal/drm/gbm`) uses `libgbm.so.1` +
+  `libEGL.so.1` + `libGLESv2.so.2` with `internal/gpu/gl` (no `libepoxy`
+  required). Both support 0°/90°/180°/270° rotation.
+- On virtual terminals, `console.go` manages `KD_GRAPHICS`/`K_OFF` and
+  `VT_SETMODE` switching (`Ctrl+Alt+F1..F12`), restoring the CRTC and VT
+  on exit (including `Exiting()` during a frame). Off a VT, keyboards are
+  grabbed with `EVIOCGRAB`.
 
 ### Windows (`internal/windows`)
 
