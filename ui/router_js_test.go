@@ -9,6 +9,7 @@ import (
 	"slices"
 	"syscall/js"
 	"testing"
+	"time"
 )
 
 func TestRouterBrowserLocation(t *testing.T) {
@@ -140,6 +141,8 @@ type fakeBrowser struct {
 	user bool
 	// later is what waits for it to stand still.
 	later func()
+	// writes counts the changes of its history.
+	writes int
 }
 
 func normalizeFakeURL(raw, base string) string {
@@ -177,6 +180,7 @@ func installFakeBrowser(t *testing.T, initialURL string) *fakeBrowser {
 
 	var pushFn, repFn, goFn js.Func
 	pushFn = js.FuncOf(func(_ js.Value, args []js.Value) any {
+		fb.writes++
 		st, u := args[0], normalizeFakeURL(args[2].String(), fb.entries[fb.at].url)
 		fb.entries = append(fb.entries[:fb.at+1], fakeBrowserEntry{state: st, url: u})
 		fb.full()
@@ -185,6 +189,7 @@ func installFakeBrowser(t *testing.T, initialURL string) *fakeBrowser {
 		return nil
 	})
 	repFn = js.FuncOf(func(_ js.Value, args []js.Value) any {
+		fb.writes++
 		st, u := args[0], normalizeFakeURL(args[2].String(), fb.entries[fb.at].url)
 		fb.entries[fb.at] = fakeBrowserEntry{state: st, url: u}
 		syncBrowser()
@@ -287,7 +292,8 @@ func (fb *fakeBrowser) goTo(h *tabHistory, d int) {
 	h.popped(historyState(), h.r.browserLocation(loc))
 }
 
-// settle has the browser go where it was asked to.
+// settle has the browser go where it was asked to, and take the changes
+// that waited (mayWrite), with the time they need.
 func (fb *fakeBrowser) settle(h *tabHistory) {
 	for i := 0; len(fb.pendingGo) > 0 || fb.later != nil; i++ {
 		if i > 1000 {
@@ -295,7 +301,7 @@ func (fb *fakeBrowser) settle(h *tabHistory) {
 		}
 		if len(fb.pendingGo) == 0 {
 			fn := fb.later
-			fb.later = nil
+			fb.later, h.due = nil, time.Time{}
 			fn()
 			continue
 		}
@@ -834,6 +840,7 @@ func TestRouterJSFullHistory(t *testing.T) {
 	for i := 1; i <= 60; i++ {
 		r.Push(fmt.Sprintf("/%d", i))
 	}
+	fb.settle(h)
 	inStep(t, fb, r, h)
 	// A location typed and refused takes an entry the router doesn't have.
 	r.BeforeNavigate = func(NavigationEvent) bool { return false }
@@ -852,6 +859,34 @@ func TestRouterJSFullHistory(t *testing.T) {
 	inStep(t, fb, r, h)
 	if want := fmt.Sprintf("/%d", first+1); r.Location() != want {
 		t.Fatalf("after the browser's forward: %s, want %s", r.Location(), want)
+	}
+}
+
+// WebKit throws at the 101st change of the history in 10 seconds: the
+// changes past a burst wait, and the browser gets the last of them, with
+// the entries pushed meanwhile.
+func TestRouterJSManyChanges(t *testing.T) {
+	fb, r, h := routerInBrowserMode(t, HistoryPath, "/app", "/search")
+	waits := 0
+	h.later = func(fn func()) { waits++; fb.later = fn }
+	// A key held in a search field.
+	for i := range 500 {
+		r.Replace(fmt.Sprintf("/search?q=%d", i))
+	}
+	r.Push("/result")
+	if fb.writes > 60 || waits != 1 {
+		t.Fatalf("%d changes of the browser's history at once, and %d waits for the others, want 60 and 1", fb.writes, waits)
+	}
+	writes := fb.writes
+	fb.settle(h)
+	if n := fb.writes - writes; n != 2 {
+		t.Errorf("%d changes for the last query and the page after it, want 2", n)
+	}
+	inStep(t, fb, r, h)
+	fb.visit(h, -1)
+	inStep(t, fb, r, h)
+	if r.Location() != "/search?q=499" {
+		t.Errorf("back at %s", r.Location())
 	}
 }
 
@@ -934,6 +969,10 @@ func TestRouterJSRandom(t *testing.T) {
 					}
 				}
 				for range 12 {
+					if rnd.IntN(4) == 0 {
+						// It takes no more changes for a while (mayWrite).
+						h.due = time.Now().Add(time.Hour)
+					}
 					step := rnd.IntN(8)
 					if tc.chrome && step >= 3 && step <= 5 {
 						// A user going back just as the router does, by as

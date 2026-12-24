@@ -1202,7 +1202,9 @@ gained one field, `SurfaceNative.Canvas`.
   The router moves at once and `sync` has the tab follow: it writes the
   entries the tab lacks (`routeEntry.inTab`) and goes to the one shown,
   waiting for the `popstate` of each `history.go`, as browsers go through
-  their history later. In browsers `maxHistory` is 50, as many as they keep, and
+  their history later. WebKit throws at more than 100 changes of the history
+  in 10 seconds, so past 60 at once the tab follows every 750 ms, to where
+  the router is by then (`mayWrite`). In browsers `maxHistory` is 50, as many as they keep, and
   the router drops the entries they forgot (`forget`), counted with the
   Navigation API where there is one: Chrome keeps a page from before the app
   and forgets the app's own that the user did nothing at. So what `Router.BeforeNavigate` refuses or
