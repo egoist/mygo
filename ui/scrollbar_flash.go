@@ -3,14 +3,16 @@ package ui
 import (
 	"slices"
 	"time"
+
+	"github.com/egoist/mygo/internal/bartime"
 )
 
 const (
 	// barFlashHold is how long an overlay scroll bar stays visible after
 	// scrolling, and barFlashFade how long it takes to fade out (instant
 	// when ReduceMotion is set).
-	barFlashHold = 700 * time.Millisecond
-	barFlashFade = 250 * time.Millisecond
+	barFlashHold = bartime.Hold
+	barFlashFade = bartime.Fade
 )
 
 // barFlash tracks an overlay scroll bar shown briefly after scrolling.
@@ -210,13 +212,7 @@ func (e *engine) barFlashAlpha(id nodeID) float32 {
 		if now.IsZero() {
 			now = e.clock()
 		}
-		if now.Before(f.until) {
-			return 1
-		}
-		if e.reduceMotion {
-			return 0
-		}
-		return max(0, 1-float32(now.Sub(f.until))/float32(barFlashFade))
+		return bartime.Alpha(f.until, now, e.reduceMotion)
 	}
 	return 0
 }

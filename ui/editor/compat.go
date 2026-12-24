@@ -80,6 +80,8 @@ type ScrollbarStyle struct {
 	// the thumb, Hover while the pointer is over the bar and Active while
 	// it is dragged.
 	Track, Thumb, Hover, Active style.Color
+	// Show is when the bars show, as the theme says when zero.
+	Show ui.ScrollbarShow
 }
 
 // Resolve returns s with its zero fields filled in from t, as

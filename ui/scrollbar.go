@@ -84,13 +84,38 @@ type ScrollbarStyle struct {
 	// bar, and Active while it is dragged. An unset Thumb takes the
 	// theme's Scrollbar; unset Hover and Active take Thumb.
 	Thumb, Hover, Active style.Color
+	// Show is when the bars show: ScrollbarsAuto, the zero value, as the
+	// theme says.
+	Show ScrollbarShow
 }
+
+// ScrollbarShow is when scroll bars show (ScrollbarStyle.Show). A desktop
+// that prefers bars always visible (Preferences.AlwaysShowScrollbars) and
+// KeepScrollbars show them at all times, and a finger on a touch screen
+// shows thin indicators, whichever it is.
+type ScrollbarShow uint8
+
+const (
+	// ScrollbarsAuto follows the theme's ScrollbarStyle, and there is
+	// ScrollbarsOnHover.
+	ScrollbarsAuto ScrollbarShow = iota
+	// ScrollbarsOnHover shows a view's bars while the pointer is over the
+	// view, while it drags a thumb, and for a moment as the view scrolls.
+	ScrollbarsOnHover
+	// ScrollbarsWhileScrolling shows a view's bars as the view scrolls, by
+	// any means, and for a moment after, as AppKit's overlay scrollers. The
+	// pointer over the view shows none, so a view as large as its window
+	// does not keep a bar on screen; over a bar that shows, or dragging its
+	// thumb, it keeps the bar.
+	ScrollbarsWhileScrolling
+)
 
 // Resolve returns s with its zero fields filled from t, as Painter.Scrollbar
 // and scroll containers paint it: TrackWidth is ThumbWidth + 6, ThumbWidth
 // the theme's ScrollbarWidth, Radius half ThumbWidth (or 0 with Square),
-// MinLength 24, Thumb the theme's Scrollbar, and Hover and Active Thumb,
-// the theme's colors resolved. A nil t is the light theme.
+// MinLength 24, Thumb the theme's Scrollbar, Hover and Active Thumb, the
+// theme's colors resolved, and Show ScrollbarsOnHover. A nil t is the light
+// theme.
 func (s ScrollbarStyle) Resolve(t *Theme) ScrollbarStyle {
 	if t == nil {
 		t = LightTheme()
@@ -117,6 +142,12 @@ func (s ScrollbarStyle) Resolve(t *Theme) ScrollbarStyle {
 	}
 	if s.MaxLengthRatio > 0 {
 		base.MaxLengthRatio = s.MaxLengthRatio
+	}
+	if s.Show != ScrollbarsAuto {
+		base.Show = s.Show
+	}
+	if base.Show == ScrollbarsAuto {
+		base.Show = ScrollbarsOnHover
 	}
 	for _, c := range [...]struct{ from, to *style.Color }{{&s.Track, &base.Track}, {&s.Thumb, &base.Thumb}, {&s.Hover, &base.Hover}, {&s.Active, &base.Active}} {
 		if c.from.IsSet() {
@@ -172,6 +203,7 @@ func (s ScrollbarStyle) Resolve(t *Theme) ScrollbarStyle {
 	return ScrollbarStyle{
 		TrackWidth: width, ThumbWidth: thumbWidth, Radius: radius, Square: base.Square, Flush: base.Flush,
 		MinLength: minLength, MaxLengthRatio: maxLengthRatio, Track: track, Thumb: thumb, Hover: hover, Active: active,
+		Show: base.Show,
 	}
 }
 
@@ -332,8 +364,9 @@ func scrollThumb(pos, track, view, content, offset, minLength, maxLengthRatio, i
 }
 
 // The scroll bars of scroll containers: shown while the pointer is over
-// the container or drags a thumb (or always, KeepScrollbars), as AppKit's
-// overlay scrollers, their thumbs dragged and their tracks paging.
+// the container or drags a thumb, or only while it scrolls
+// (ScrollbarStyle.Show), or always (KeepScrollbars), as AppKit's scrollers,
+// their thumbs dragged and their tracks paging.
 
 // barConf is how a scroll container's bars show (nodeExt.bars): nil for
 // as the theme says, on hover, on both axes.
@@ -634,7 +667,9 @@ func (e *engine) hovers(id nodeID) bool {
 
 // barsShown reports whether the scroll container id shows its bars to
 // the pointer: kept, preferred always visible by the desktop, hovered, or
-// with its thumb or the thumb of one inside it dragged.
+// with its thumb or the thumb of one inside it dragged; with
+// ScrollbarsWhileScrolling, only with the pointer over a bar that shows, or
+// dragging its thumb.
 func (e *engine) barsShown(id nodeID, xe *nodeExt) bool {
 	if e.touch != nil && e.lastTouch {
 		// A finger shows its indicators as it moves the content.
@@ -651,7 +686,29 @@ func (e *engine) barsShown(id nodeID, xe *nodeExt) bool {
 	if e.prefs.AlwaysShowScrollbars {
 		return true
 	}
+	if e.barsWhileScrolling(id, xe) {
+		return e.barUnder(id)
+	}
 	return e.hovers(id) || e.barDrag.id != 0 && e.inside(e.barDrag.id, id)
+}
+
+// barsWhileScrolling reports whether id shows its bars as
+// ScrollbarsWhileScrolling says: its own style's Show, else that of the
+// theme it shows in.
+func (e *engine) barsWhileScrolling(id nodeID, xe *nodeExt) bool {
+	if b := xe.bars; b != nil && b.style != nil && b.style.Show != ScrollbarsAuto {
+		return b.style.Show == ScrollbarsWhileScrolling
+	}
+	t := e.themeOf(id)
+	return t != nil && t.ScrollbarStyle.Show == ScrollbarsWhileScrolling
+}
+
+// barLeft starts the moment the bars of id stay for once the pointer that
+// kept them left them or let go of their thumb (ScrollbarsWhileScrolling).
+func (e *engine) barLeft(id nodeID) {
+	if xe := e.ext[id]; xe != nil && !e.barUnder(id) && e.barsWhileScrolling(id, xe) {
+		e.flashBars(id)
+	}
 }
 
 // scrollbars paints the bars of the scroll container id, which paints at
@@ -749,7 +806,7 @@ func (e *engine) barAt(id nodeID, p Point) (nodeID, uint8, scrollGeometry) {
 			continue
 		}
 		ob, own := xe.widget.(ownBars)
-		if own && e.touch != nil && e.lastTouch || !own && (!e.overflowing(a) || !e.barsShown(a, xe)) {
+		if own && e.touch != nil && e.lastTouch || !own && (!e.overflowing(a) || !e.barsShown(a, xe) && !(e.barFlashAlpha(a) > 0 && e.barsWhileScrolling(a, xe))) {
 			continue
 		}
 		box, at := e.absRect(a), e.unpose(a, p)
@@ -782,10 +839,12 @@ func (e *engine) overBars(p Point) {
 	if id == e.barOver && axis == e.barOverAxis {
 		return
 	}
-	if old := e.barOver; old != 0 && int(old) < len(e.nodes) && e.n(old).flags&flagRemoved == 0 {
-		e.mark(old, dirtyPaint)
-	}
+	old := e.barOver
 	e.barOver, e.barOverAxis = id, axis
+	if old != 0 && int(old) < len(e.nodes) && e.n(old).flags&flagRemoved == 0 {
+		e.mark(old, dirtyPaint)
+		e.barLeft(old)
+	}
 	if id != 0 {
 		e.mark(id, dirtyPaint)
 	}
@@ -948,6 +1007,7 @@ func (e *engine) endBarDrag(id nodeID) {
 	if e.barDrag.id == id && id != 0 {
 		e.barDrag = barDrag{}
 		e.mark(id, dirtyPaint)
+		e.barLeft(id)
 		if e.snap != nil {
 			// Let go, it rests at the nearest place.
 			e.snap.scrolled(id)

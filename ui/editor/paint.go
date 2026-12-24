@@ -1369,10 +1369,15 @@ func (ed *editor) paintScrollbars(p *ui.Painter, r ui.Rect) {
 	ct := ed.theme
 	vertical, horizontal := ed.scrollbars()
 	// The thumbs and the carets' marks show while the pointer is over the
-	// editor, or drags a thumb, as a scroll container's do, or always
-	// when kept (KeepScrollbars), looking the same; the marks of changes,
-	// matches and diagnostics always. NoScrollbarCarets draws no carets'.
-	shown := ed.barsHovered() || ed.scrollbar.active || ed.o.keepScrollbars || p.Preferences().AlwaysShowScrollbars
+	// editor, or drags a thumb, as a scroll container's do, or as it
+	// scrolls (ScrollbarStyle.Show), or always when kept (KeepScrollbars),
+	// looking the same; the marks of changes, matches and diagnostics
+	// always. NoScrollbarCarets draws no carets'.
+	alpha := ed.barsAlpha(p.Now(), p.Preferences())
+	shown := alpha > 0
+	if ed.barTime.look == barsGoing && ed.barTime.Alpha(p.Now(), p.ReduceMotion()) > 0 {
+		p.AnimationFrame()
+	}
 	if vertical {
 		width := ed.barWidth()
 		x := r.X + r.W - width
@@ -1452,16 +1457,16 @@ func (ed *editor) paintScrollbars(p *ui.Painter, r ui.Rect) {
 		// Carets.
 		if !ed.o.noScrollbarCarets && len(ed.sels) <= maxScrollbarCarets {
 			for _, s := range ed.sels {
-				mark(h.top(v.text.LineOf(s.head)), 2, 0, width, ct.Text.Alpha(0.5))
+				mark(h.top(v.text.LineOf(s.head)), 2, 0, width, ct.Text.Alpha(0.5*alpha))
 			}
 		}
-		paintThumb(p, bar, scrollbarState{
+		paintThumb(p, bar, alpha, scrollbarState{
 			Hovered:  ed.pointerIn && ed.region == regionVScroll,
 			Dragging: ed.scrollbar.active && !ed.scrollbar.horizontal,
 		})
 	}
 	if horizontal && shown {
-		paintThumb(p, ed.barIn(r, true), scrollbarState{
+		paintThumb(p, ed.barIn(r, true), alpha, scrollbarState{
 			Hovered:  ed.pointerIn && ed.region == regionHScroll,
 			Dragging: ed.scrollbar.active && ed.scrollbar.horizontal,
 		})

@@ -372,6 +372,7 @@ type editor struct {
 	// its ends are equal.
 	link       [2]int
 	scrollbar  scrollbarDrag
+	barTime    barTime
 	frameNow   time.Time
 	needsBuild bool
 	// stale tells that an edit found the buffer edited since the editor
