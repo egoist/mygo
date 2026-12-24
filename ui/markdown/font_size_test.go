@@ -1,7 +1,6 @@
 package markdown
 
 import (
-	"bytes"
 	"strings"
 	"testing"
 	"time"
@@ -51,7 +50,7 @@ func TestViewFollowsFontSize(t *testing.T) {
 	}
 	font, round := *sized(13), *sized(13)
 	font.Font, round.Radius = "monospace", 20
-	view := func(o *Options, stream bool, looks ...look) []byte {
+	view := func(o *Options, stream bool, looks ...look) *ui.DiagLook {
 		l := looks[0]
 		window, themed, shown := ui.NewSignal(l.window), ui.NewSignal(l.themed), ui.NewSignal(false)
 		tt := ui.NewTester(func() {
@@ -87,7 +86,7 @@ func TestViewFollowsFontSize(t *testing.T) {
 		if w := tt.OwnedWrites(); len(w) != 0 {
 			t.Errorf("owned writes: %v", w)
 		}
-		return tt.Image().Pix
+		return tt.DiagLook()
 	}
 	atOnce := &Options{Reveal: &Reveal{Unit: AtOnce, Fade: -1}}
 	for _, c := range []struct {
@@ -105,8 +104,8 @@ func TestViewFollowsFontSize(t *testing.T) {
 		{"the window's theme around a Themed", nil, false, look{window: sized(13), themed: sized(20)}, look{window: sized(26), themed: sized(20)}},
 		{"a font size of its own", &Options{Theme: &Theme{FontSize: 16}}, false, look{window: sized(13)}, look{window: sized(26)}},
 	} {
-		if !bytes.Equal(view(c.o, c.stream, c.from, c.to), view(c.o, c.stream, c.to)) {
-			t.Errorf("%s: the view does not look as one made in the theme", c.name)
+		if d := ui.DiagCompare(view(c.o, c.stream, c.from, c.to), view(c.o, c.stream, c.to)); d != "" {
+			t.Errorf("DIAG %s: the view does not look as one made in the theme: %s", c.name, d)
 		}
 	}
 }

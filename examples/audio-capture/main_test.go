@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"os"
 	"testing"
 
@@ -62,8 +61,8 @@ func TestMetersFollowSound(t *testing.T) {
 		st.devTick = 0
 		fresh.state.Set(st)
 		fresh.peaks = m.peaks
-		if !bytes.Equal(tt.Image().Pix, open(t, fresh).Image().Pix) {
-			t.Errorf("%s: the window shows what it did before", what)
+		if d := ui.DiagCompare(tt.DiagLook(), open(t, fresh).DiagLook()); d != "" {
+			t.Errorf("DIAG %s: the window shows what it did before: %s", what, d)
 		}
 	}
 	m := newModel(audiocapture.NewToneBackend(440, 0.5, audiocapture.PresetSpeech, 3200, false), t.TempDir())
