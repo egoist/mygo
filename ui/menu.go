@@ -634,7 +634,7 @@ func (el Element) menuTriggerWith(build func(m *Menu), drawn, button bool, open 
 	}
 	el.OnKey(func(k KeyEvent) bool {
 		switch {
-		case k.Mods != 0:
+		case k.Mods != 0 || e.clicksInside(id, k):
 			return false
 		case k.Key == KeyEnter || k.Key == KeySpace || k.Key == KeyDown:
 			t.toggle(true)

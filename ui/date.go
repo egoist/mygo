@@ -297,7 +297,7 @@ func (v *calView) keys(grid Element, move, choose func(time.Time), escape func()
 			}
 			return true
 		}
-		if k.Mods != 0 {
+		if k.Mods != 0 || e.clicksInside(grid.id, k) {
 			return false
 		}
 		cur := v.cursor.Peek()

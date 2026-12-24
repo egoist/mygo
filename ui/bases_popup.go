@@ -122,7 +122,7 @@ func (p *popupBase) triggeredBy(el Element) {
 		}
 	})
 	el.OnKey(func(k KeyEvent) bool {
-		if k.Mods != 0 || p.open.Peek() {
+		if k.Mods != 0 || p.open.Peek() || e.clicksInside(id, k) {
 			return false
 		}
 		switch k.Key {

@@ -169,7 +169,7 @@ func GridView[T any, K comparable, V ListValue[T]](items V, key func(T) K, cell 
 		g.focus.Set(on)
 	})
 	el.OnKey(func(k KeyEvent) bool {
-		if e.focused != el.id && e.editor() != nil {
+		if e.focused != el.id && e.editor() != nil || e.clicksInside(el.id, k) {
 			return false
 		}
 		return g.ch.keyDown(k) || v.pageKeys(k)
