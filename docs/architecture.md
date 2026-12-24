@@ -6853,6 +6853,10 @@ a longer timeout only makes that rarer. So:
   comes later: the backup's state rather than its file, an identity the
   watch saw rather than a stat after it, the input queue drained rather
   than bytes counted.
+- Chromium drops the clicks and keys a page at an `http` or `https` URL
+  gets before its first frame, without an error. The GUI tests start
+  WebView2's browser with `--allow-pre-commit-input` (`takeEarlyInput`),
+  so they may click a page as soon as its script ran.
 - Native UI tests move the `ui.Tester`'s clock with `Advance`; besides,
   only its frames move it, 16 ms each (`Frame`, which every input step
   ends with), never the wall clock, so animations, delays and double
