@@ -571,6 +571,7 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			if t.waiting {
 				t.waiting = false // it never pressed
 				f.stopTimers()
+				f.unhover()
 			} else {
 				f.cancelPress()
 			}
@@ -1095,12 +1096,17 @@ func (f *fingers) cancelPress() {
 	e := f.e
 	// Nor does the focus move, even where it pressed nothing.
 	e.liftFocus.on = false
-	if e.pressed == 0 {
-		return
+	if e.pressed != 0 {
+		e.pointerUp(Point{f.t.lx, f.t.ly}, 0, true, e.mods)
 	}
-	e.pointerUp(Point{f.t.lx, f.t.ly}, 0, true, e.mods)
-	e.pointerIn = false
-	e.setHover(0)
+	f.unhover()
+}
+
+// unhover has the finger hover nothing as it pans: what scrolls to where
+// it went down would light up, row after row, until it lifts.
+func (f *fingers) unhover() {
+	f.e.pointerIn = false
+	f.e.setHover(0)
 }
 
 // panTarget returns the innermost scroll container under x, y that scrolls
@@ -1787,6 +1793,7 @@ func (f *fingers) startEdgeSwipe(dx float32) bool {
 	if t.waiting {
 		t.waiting = false // it never pressed
 		f.stopTimers()
+		f.unhover()
 	} else {
 		f.cancelPress()
 	}
