@@ -191,7 +191,7 @@ func Wrap(h uint64, module, iface string) any {
 	if h == 0 || m == nil || w.Wrap == nil {
 		return nil
 	}
-	return w.Wrap(m.object(h, w.Flags))
+	return w.Wrap(m.object(h, iface, w.Flags))
 }
 
 // registered returns the module named name, as Register recorded it.
@@ -212,8 +212,12 @@ const (
 // Object is a value of the platform: what a constructor made, or a method
 // returned. Its methods are for generated code.
 type Object struct {
-	m      *Module
-	h      uint64
+	m *Module
+	h uint64
+	// self is what the object's methods take for it: its box, which holds
+	// it as the interface they are of, where the implementation makes one
+	// (library.box), else its handle.
+	self   uint64
 	closed atomic.Bool
 	// funcs are the callbacks passed to the call that returned it, for a
 	// subscription, released when it closes.
@@ -241,25 +245,31 @@ func (o *Object) Handle() uint64 {
 // Module returns the module the object belongs to.
 func (o *Object) Module() *Module { return o.m }
 
-// object wraps a handle the platform returned, released once the Go value
+// object wraps a handle the platform returned, of an object of the module's
+// interface iface or "" for one Go only closes, released once the Go value
 // is unreachable unless closed before. Objects of flags MainThread are
 // released on the main thread.
-func (m *Module) object(h uint64, flags Flags) *Object {
+func (m *Module) object(h uint64, iface string, flags Flags) *Object {
 	if h == 0 {
 		return nil
 	}
-	o := &Object{m: m, h: h, flags: flags}
-	type gone struct {
-		h     uint64
-		flags Flags
+	o := &Object{m: m, h: h, self: h, flags: flags}
+	if iface != "" && flags&MainThread == 0 {
+		if lib, err := m.load(); err == nil {
+			o.self = lib.box(m, iface, h)
+		}
 	}
-	runtime.AddCleanup(o, func(g gone) { m.release(g.h, g.flags) }, gone{h, flags})
+	type gone struct {
+		h, self uint64
+		flags   Flags
+	}
+	runtime.AddCleanup(o, func(g gone) { m.release(g.h, g.self, g.flags) }, gone{h, o.self, flags})
 	return o
 }
 
-// release lets go of the object, on the main thread for one of the main
-// thread's.
-func (m *Module) release(h uint64, flags Flags) {
+// release lets go of the object h, through self, on the main thread for one
+// of the main thread's.
+func (m *Module) release(h, self uint64, flags Flags) {
 	lib, err := m.load()
 	if err != nil {
 		return
@@ -270,14 +280,14 @@ func (m *Module) release(h uint64, flags Flags) {
 		mygo.App.WhenReady(func() {
 			viewGone(uintptr(h))
 			if post := nativehost.PostUI; post != nil {
-				post(func() { lib.release(m, h) })
+				post(func() { lib.release(m, self) })
 				return
 			}
-			lib.release(m, h)
+			lib.release(m, self)
 		})
 		return
 	}
-	lib.release(m, h)
+	lib.release(m, self)
 }
 
 // New makes the implementation of an entry point.
@@ -293,12 +303,18 @@ func (m *Module) New(entry string, flags Flags) (*Object, error) {
 	if h == 0 {
 		return nil, fmt.Errorf("native: %s's make%s returned nothing", m.Name, entry)
 	}
-	return m.object(h, flags), nil
+	return m.object(h, entry, flags), nil
 }
 
 // Object wraps the handle of an object the platform returned, whose
-// methods flags describe.
-func (m *Module) Object(h uint64, flags Flags) *Object { return m.object(h, flags) }
+// methods flags describe. Code generated before Boxed calls it.
+func (m *Module) Object(h uint64, flags Flags) *Object { return m.object(h, "", flags) }
+
+// Boxed is Object for an object of the module's interface iface, held as
+// that where the implementation makes boxes (library.box).
+func (m *Module) Boxed(h uint64, iface string, flags Flags) *Object {
+	return m.object(h, iface, flags)
+}
 
 // Call calls a method of the object that returns at once, with the
 // arguments args, which it releases. Its result is read from the decoder,
@@ -308,7 +324,7 @@ func (o *Object) Call(sym string, flags Flags, args *Encoder) (*Decoder, error) 
 		args.release()
 		return nil, ErrClosed
 	}
-	d, err := o.m.call(context.Background(), o.h, sym, flags, args)
+	d, err := o.m.call(context.Background(), o.self, sym, flags, args)
 	runtime.KeepAlive(o)
 	return d, err
 }
@@ -333,7 +349,7 @@ func (o *Object) CallContextLate(ctx context.Context, sym string, flags Flags, a
 		args.release()
 		return nil, err
 	}
-	d, err := o.m.callAsync(ctx, o.h, sym, args, late)
+	d, err := o.m.callAsync(ctx, o.self, sym, args, late)
 	runtime.KeepAlive(o)
 	return d, err
 }
@@ -347,7 +363,7 @@ func (o *Object) Direct(sym string, args ...uintptr) uintptr {
 	if o.closed.Load() {
 		return 0
 	}
-	r := o.m.direct(o.h, sym, args)
+	r := o.m.direct(o.self, sym, args)
 	runtime.KeepAlive(o)
 	return r
 }
@@ -380,7 +396,7 @@ func (o *Object) Subscribe(sym string, flags Flags, args *Encoder, funcs ...uint
 		Forget(funcs...)
 		return nopCloser{err}
 	}
-	c := o.m.object(h, flags)
+	c := o.m.object(h, "", flags)
 	c.funcs = funcs
 	return c
 }
@@ -454,7 +470,7 @@ func Stream[T any](ctx context.Context, o *Object, sym string, flags Flags, prep
 			return
 		}
 		args, funcs := prepare()
-		s, err := o.m.startStream(o.h, sym, flags, args)
+		s, err := o.m.startStream(o.self, sym, flags, args)
 		if err != nil {
 			Forget(funcs...)
 			yield(zero, err)

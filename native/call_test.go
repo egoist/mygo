@@ -105,7 +105,7 @@ func (w *wrapped) NativeObject() *Object { return w.o }
 func TestDrop(t *testing.T) {
 	// A module that loads nowhere: the object closes on Go's side alone.
 	m := &Module{Name: "late"}
-	o := m.object(1, 0)
+	o := m.object(1, "", 0)
 	Drop(&wrapped{o})
 	if !o.closed.Load() {
 		t.Error("Drop left the object open")

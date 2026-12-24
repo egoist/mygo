@@ -38,12 +38,15 @@ type reply struct {
 	data   []byte
 	// block is the platform's memory data is in, freed with free.
 	block uintptr
+	// enc is the encoder of the call, when data is in its memory.
+	enc *Encoder
 }
 
 func (r reply) free() {
 	if r.block != 0 {
 		freeBlock(r.block)
 	}
+	r.enc.release()
 }
 
 // pending holds the calls and streams waiting for the platform: a
@@ -95,15 +98,20 @@ func (m *Module) call(ctx context.Context, h uint64, sym string, flags Flags, ar
 	}
 	var r reply
 	if flags&MainThread == 0 {
-		r = lib.invoke(m, sym, h, args.bytes(), 0)
-	} else {
-		err = onMain(flags, func() { r = lib.invoke(m, sym, h, args.bytes(), 0) })
-	}
-	args.release()
-	if err != nil {
+		r = lib.invoke(m, sym, h, args, 0)
+	} else if r, err = m.invokeOnMain(lib, h, sym, flags, args, 0); err != nil {
 		return nil, err
 	}
 	return m.result(ctx, sym, r)
+}
+
+// invokeOnMain is library.invoke on the thread flags ask for.
+func (m *Module) invokeOnMain(lib *library, h uint64, sym string, flags Flags, args *Encoder, call uint64) (r reply, err error) {
+	err = onMain(flags, func() { r = lib.invoke(m, sym, h, args, call) })
+	if err != nil {
+		args.release()
+	}
+	return r, err
 }
 
 // callNone calls a function that returns nothing.
@@ -127,7 +135,7 @@ func (m *Module) direct(h uint64, sym string, args []uintptr) uintptr {
 func (m *Module) result(ctx context.Context, sym string, r reply) (*Decoder, error) {
 	switch r.status {
 	case statusOK:
-		return newDecoder(r.data, r.block), nil
+		return r.decoder(), nil
 	case statusError:
 		err := m.decodeError(ctx, r.data)
 		r.free()
@@ -151,8 +159,7 @@ func (m *Module) callAsync(ctx context.Context, h uint64, sym string, args *Enco
 	id := nextID.Add(1)
 	w := newWaiter()
 	pending.Store(id, w)
-	r := lib.invoke(m, sym, h, args.bytes(), id)
-	args.release()
+	r := lib.invoke(m, sym, h, args, id)
 	if r.status != statusPending {
 		pending.Delete(id)
 		return m.result(ctx, sym, r)
@@ -172,7 +179,7 @@ func lateResult(r reply, late func(*Decoder)) {
 		r.free()
 		return
 	}
-	d := newDecoder(r.data, r.block)
+	d := r.decoder()
 	late(d)
 	d.Close()
 }
@@ -257,9 +264,7 @@ func (m *Module) startStream(h uint64, sym string, flags Flags, args *Encoder) (
 	}
 	s := &stream{m: m, lib: lib, sym: sym, id: nextID.Add(1), ch: make(chan reply, 1)}
 	pending.Store(s.id, s.ch)
-	var r reply
-	err = onMain(flags, func() { r = lib.invoke(m, sym, h, args.bytes(), s.id) })
-	args.release()
+	r, err := m.invokeOnMain(lib, h, sym, flags, args, s.id)
 	if err != nil {
 		pending.Delete(s.id)
 		return nil, err
@@ -390,8 +395,10 @@ func handle(kind, id uint64, status int64, data []byte) (int64, *Encoder, bool) 
 		if v == nil || v.dead.Load() {
 			return answer(nil, ErrClosed)
 		}
-		e := NewEncoder()
-		return answer(e, v.fn(&Decoder{b: data}, e))
+		d, e := reply{data: data}.decoder(), NewEncoder()
+		err := v.fn(d, e)
+		d.Close()
+		return answer(e, err)
 	case kindRelease:
 		goValues.Delete(id)
 	case kindInvoke:

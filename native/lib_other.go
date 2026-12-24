@@ -8,13 +8,18 @@ import "errors"
 // cannot load.
 type library struct{}
 
+type answerMemory struct{}
+
 func (m *Module) load() (*library, error) { return nil, errors.ErrUnsupported }
 
 func isMainThread() bool { return false }
 
-func (l *library) invoke(m *Module, name string, h uint64, args []byte, call uint64) reply {
+func (l *library) invoke(m *Module, name string, h uint64, args *Encoder, call uint64) reply {
+	args.release()
 	return reply{status: statusError, data: errorBlock(errors.ErrUnsupported)}
 }
+
+func (l *library) box(m *Module, iface string, h uint64) uint64 { return h }
 
 func (l *library) sym(m *Module, name string) (uintptr, error) { return 0, errors.ErrUnsupported }
 

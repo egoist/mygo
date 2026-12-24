@@ -24,6 +24,9 @@ var lastModule atomic.Uint64
 // library is a module's Kotlin, by the name it registered under.
 type library struct{ name string }
 
+// answerMemory is none: Kotlin's answers are Go's memory.
+type answerMemory struct{}
+
 func init() {
 	nativehost.Handle = func(kind, id uint64, status int64, data []byte) (int64, []byte, bool) {
 		st, out, ok := handle(kind, id, status, data)
@@ -77,8 +80,11 @@ func LibraryName(module string) string { return module }
 
 func (l *library) sym(m *Module, name string) (uintptr, error) { return 1, nil }
 
-func (l *library) invoke(m *Module, name string, h uint64, args []byte, call uint64) reply {
-	b := nativehost.Kotlin.Invoke(l.name, name, h, args, call)
+func (l *library) box(m *Module, iface string, h uint64) uint64 { return h }
+
+func (l *library) invoke(m *Module, name string, h uint64, args *Encoder, call uint64) reply {
+	b := nativehost.Kotlin.Invoke(l.name, name, h, args.bytes(), call)
+	args.release()
 	if len(b) < 8 {
 		return reply{status: statusOK}
 	}

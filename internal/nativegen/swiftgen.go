@@ -56,6 +56,9 @@ func GenerateSwift(m *Module) []byte {
 		if it.Entry {
 			g.factory(it)
 		}
+		if boxed(it) {
+			g.box(it)
+		}
 		for _, m := range it.Methods {
 			if !m.Close {
 				g.entry(it, m)
@@ -343,12 +346,37 @@ func (g *swiftGen) errorsDecl() {
 	g.p("}\n")
 }
 
-func (g *swiftGen) factory(it *Interface) {
-	run, call := "_mygoRun", "_mygoCall"
+// boxed reports whether Go holds the objects of the interface in boxes. Not
+// where the main thread runs every method: its class likely conforms to the
+// interface on the main actor alone, and the box would hold no cast of it.
+func boxed(it *Interface) bool {
 	if it.MainThread {
-		run, call = "_mygoRunMain", "_mygoCallMain"
+		return false
 	}
-	g.p("\n@_cdecl(%q)\npublic func _mygo_new_%s(_ obj: UInt64, _ args: UnsafeRawPointer?, _ n: Int, _ call: UInt64) -> UnsafeMutableRawPointer? {\n", g.sym("new_"+it.Name), it.Name)
+	return slices.ContainsFunc(it.Methods, func(m *Method) bool { return !m.MainThread && !m.Close })
+}
+
+// box writes the C function that makes the box Go passes to the methods of
+// an object of it (native's library.box).
+func (g *swiftGen) box(it *Interface) {
+	g.p("\n@_cdecl(%q)\npublic func _mygo_box_%s(_ obj: UInt64) -> UInt64 {\n    _mygoBox(obj, (any %s).self)\n}\n", g.sym("box_"+it.Name), it.Name, it.Name)
+}
+
+// receiver is the statement that reads the object a method is called on.
+func receiver(it *Interface) string {
+	f := "_mygoObject"
+	if boxed(it) {
+		f = "_mygoUnbox"
+	}
+	return fmt.Sprintf("let _o: any %s = %s(obj)\n", it.Name, f)
+}
+
+func (g *swiftGen) factory(it *Interface) {
+	run, call := "_mygoRun(out, size)", "_mygoCall"
+	if it.MainThread {
+		run, call = "_mygoRunMain(out, size)", "_mygoCallMain"
+	}
+	g.p("\n@_cdecl(%q)\npublic func _mygo_new_%s(_ obj: UInt64, _ args: UnsafeRawPointer?, _ n: Int, _ call: UInt64, _ out: UnsafeMutableRawPointer?, _ size: Int) -> UnsafeMutableRawPointer? {\n", g.sym("new_"+it.Name), it.Name)
 	g.p("    %s { _w in\n        let v: any %s = try %s(make%s)\n        _w.u64(_mygoRetain(v))\n    }\n}\n", run, it.Name, call, it.Name)
 }
 
@@ -435,11 +463,11 @@ func (g *swiftGen) entry(it *Interface, m *Method) {
 		g.direct(it, m)
 		return
 	}
-	g.p("\n@_cdecl(%q)\npublic func _mygo_%s(_ obj: UInt64, _ args: UnsafeRawPointer?, _ n: Int, _ call: UInt64) -> UnsafeMutableRawPointer? {\n", g.sym(name), name)
+	g.p("\n@_cdecl(%q)\npublic func _mygo_%s(_ obj: UInt64, _ args: UnsafeRawPointer?, _ n: Int, _ call: UInt64, _ out: UnsafeMutableRawPointer?, _ size: Int) -> UnsafeMutableRawPointer? {\n", g.sym(name), name)
 	stmts, vals := g.readArgs(m)
 	callExpr := "_o." + methodName(m) + "(" + strings.Join(vals, ", ") + ")"
 	var prelude strings.Builder
-	fmt.Fprintf(&prelude, "        let _o: any %s = _mygoObject(obj)\n", it.Name)
+	prelude.WriteString("        " + receiver(it))
 	for _, s := range stmts {
 		prelude.WriteString("        " + s + "\n")
 	}
@@ -450,7 +478,7 @@ func (g *swiftGen) entry(it *Interface, m *Method) {
 		if m.MainThread {
 			fn = "_mygoStreamMain"
 		}
-		g.p("    _mygoStart {\n%s        %s(call, { %s }, %s)\n    }\n}\n", prelude.String(), fn, callExpr, enc)
+		g.p("    _mygoStart(out, size) {\n%s        %s(call, { %s }, %s)\n    }\n}\n", prelude.String(), fn, callExpr, enc)
 		return
 	case m.Async():
 		tryAwait := "await "
@@ -467,12 +495,12 @@ func (g *swiftGen) entry(it *Interface, m *Method) {
 		if m.MainThread {
 			fn = "_mygoTaskMain"
 		}
-		g.p("    _mygoStart {\n%s        %s(call) { %s in\n            %s\n        }\n    }\n}\n", prelude.String(), fn, w, body)
+		g.p("    _mygoStart(out, size) {\n%s        %s(call) { %s in\n            %s\n        }\n    }\n}\n", prelude.String(), fn, w, body)
 		return
 	}
-	run := "_mygoRun"
+	run := "_mygoRun(out, size)"
 	if m.MainThread {
-		run = "_mygoRunMain"
+		run = "_mygoRunMain(out, size)"
 	}
 	try := ""
 	if m.Err {
@@ -516,7 +544,7 @@ func (g *swiftGen) direct(it *Interface, m *Method) {
 		vals = append(vals, swiftIdent(p.Name)+": "+v)
 	}
 	g.p("\n@_cdecl(%q)\npublic func _mygo_%s(_ obj: UInt64%s) -> UInt64 {\n", g.sym(name), name, prefixComma(params))
-	g.p("    let _o: any %s = _mygoObject(obj)\n", it.Name)
+	g.p("    %s", receiver(it))
 	call := "_o." + methodName(m) + "(" + strings.Join(vals, ", ") + ")"
 	t := m.Result
 	switch {
@@ -577,8 +605,8 @@ func (g *swiftGen) goProxy(it *Interface) {
 func (g *swiftGen) common() {
 	g.p(`
 @_cdecl(%q)
-public func _mygo_close(_ obj: UInt64, _ args: UnsafeRawPointer?, _ n: Int, _ call: UInt64) -> UnsafeMutableRawPointer? {
-    _mygoRun { _ in
+public func _mygo_close(_ obj: UInt64, _ args: UnsafeRawPointer?, _ n: Int, _ call: UInt64, _ out: UnsafeMutableRawPointer?, _ size: Int) -> UnsafeMutableRawPointer? {
+    _mygoRun(out, size) { _ in
         let o = _mygoAnyObject(obj)
         if let c = o as? any Closer { try c.close() }
         #if canImport(AppKit) || canImport(UIKit)

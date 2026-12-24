@@ -12,8 +12,9 @@ import (
 
 // TestLinuxLoong64BuildConstraints checks that linux/loong64 selects the exact
 // same Go files as linux/arm64 across the repository (except the per-arch
-// memfd syscall number files), so newly added Linux files do not silently drop
-// loong64 from their build constraints.
+// memfd syscall number files, and package native's calls into C, which are
+// assembly on arm64 and purego's on loong64), so newly added Linux files do not
+// silently drop loong64 from their build constraints.
 func TestLinuxLoong64BuildConstraints(t *testing.T) {
 	tagSets := [][]string{
 		nil,
@@ -59,11 +60,11 @@ func TestLinuxLoong64BuildConstraints(t *testing.T) {
 				return err
 			}
 			switch rel {
-			case "ui/video/memfd_linux_arm64.go":
+			case "ui/video/memfd_linux_arm64.go", "native/leaf.go", "native/leaf_test.go":
 				if !armOK || loongOK {
 					t.Errorf("tags=%v %s: arm64=%v loong64=%v, want true/false", tags, rel, armOK, loongOK)
 				}
-			case "ui/video/memfd_linux_loong64.go":
+			case "ui/video/memfd_linux_loong64.go", "native/leaf_other.go":
 				if armOK || !loongOK {
 					t.Errorf("tags=%v %s: arm64=%v loong64=%v, want false/true", tags, rel, armOK, loongOK)
 				}

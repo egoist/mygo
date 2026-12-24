@@ -65,6 +65,62 @@ func TestModuleUsingAnother(t *testing.T) {
 	}
 }
 
+// TestSwiftBoxes checks which objects Go holds in a box: those of the
+// interfaces with a method that runs off the main thread, as another's class
+// may conform to it on the main actor alone, where the box is not made.
+func TestSwiftBoxes(t *testing.T) {
+	const src = `package boxes
+
+import "io"
+
+// Plain has methods of any thread.
+//
+//mygo:native
+type Plain interface {
+	Add(a, b int) int
+	Text(s string) string
+	Main() Main
+	Mains() Mains
+	Only() Only
+}
+
+// Main is the main thread's.
+//
+//mygo:mainthread
+type Main interface{ M() int }
+
+// Mains has methods of the main thread's alone.
+type Mains interface {
+	//mygo:mainthread
+	M() int
+	io.Closer
+}
+
+// Only closes.
+type Only interface{ io.Closer }
+`
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "boxes.go"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	swift := string(GenerateSwift(m))
+	for iface, boxed := range map[string]bool{"Plain": true, "Main": false, "Mains": false, "Only": false} {
+		if got := strings.Contains(swift, `@_cdecl("mygo_boxes_box_`+iface+`")`); got != boxed {
+			t.Errorf("%s: boxed %v, want %v", iface, got, boxed)
+		}
+		if got := strings.Contains(swift, "let _o: any "+iface+" = _mygoUnbox(obj)"); got != boxed {
+			t.Errorf("%s: its methods read a box %v, want %v", iface, got, boxed)
+		}
+		if boxed && strings.Contains(swift, "let _o: any "+iface+" = _mygoObject(obj)") {
+			t.Errorf("%s: a method takes its box for the object", iface)
+		}
+	}
+}
+
 // TestExampleUpToDate checks that the example's generated files are those
 // the generator writes now.
 func TestExampleUpToDate(t *testing.T) {

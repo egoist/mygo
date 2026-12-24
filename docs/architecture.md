@@ -6224,19 +6224,25 @@ make it work, and phones a fourth:
   takes, beside the callback, the C runtime's `malloc` and `free` (libc's,
   ucrtbase's on Windows), with which every implementation allocates the
   blocks it gives Go and frees Go's, whatever its own allocator.
-  Every entry point has one C signature, `(obj, args, len, call) ->
-  block`: arguments go in the binary encoding (`codec.go`: integers as 8
+  Every entry point has one C signature, `(obj, args, len, call, out,
+  size) -> block`, whose last two an implementation may leave out:
+  arguments go in the binary encoding (`codec.go`: integers as 8
   bytes little-endian, floats as float64, lengths before bytes and
   elements, a flag before a pointer's value, structs as their fields in
   order, an empty one as a zero byte so that every element takes one and
   a length is never more than the bytes left), from a pooled `Encoder`;
+  lists of numbers are copied at once, not number by number;
   results come back in a block `malloc`ed by the side that made it
   (status, length, bytes) and freed by the other, which Go's `Decoder`
-  reads in place and frees on `Close`. Errors cross as a kind, code,
+  reads in place and frees on `Close`; or in `out`, memory of the
+  `Encoder`'s, where Swift writes one that fits. Go calls through a few
+  instructions of assembly (`leaf.go`, purego where there are none), which
+  allocate nothing. Errors cross as a kind, code,
   domain, number and message, both ways. A method of numbers and bools
   that returns no error (`direct`) has a `_direct` entry point instead,
   `(obj, a0, a1 …) -> UInt64`, called with them as registers: integers as
-  their bits, floats as a float64's, bools as 0 or 1. One purego callback, created once for all modules, carries
+  their bits, floats as a float64's, bools as 0 or 1. One
+  callback for all modules (`fromHost`) carries
   everything the platform tells Go (`kind*` in `call.go`): results of
   asynchronous calls and values of streams, by call id; notifications and
   questions of callbacks, by the handle of a Go function; calls of methods
@@ -6251,7 +6257,13 @@ make it work, and phones a fourth:
   Objects are `Unmanaged` retains on the Swift side, released by `Close`
   or a `runtime.AddCleanup`; objects of the main thread are released
   there, posted through `App.WhenReady`, never waited for on the
-  runtime's one goroutine of cleanups. Notifications run in order on one goroutine,
+  runtime's one goroutine of cleanups. Swift takes longer to find an
+  object's interface (`as? any T`) than to run a small method, so Go
+  passes an object's methods a box holding it as its interface
+  (`library.box`, `mygo_<m>_box_<T>`), made once, which takes over the
+  object's reference; everything else takes the object's handle. The main
+  thread's interfaces have none, as a class may conform to them on the
+  main actor alone. Notifications run in order on one goroutine,
   through `mygo.RunOnMain` once the app runs. Main-thread methods run
   through `RunOnMain`, or directly on the main goroutine before `App.Run`,
   and in Swift under `MainActor.assumeIsolated`.
