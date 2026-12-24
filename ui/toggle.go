@@ -101,10 +101,9 @@ func ToggleGroup(fn func()) *ChoiceElement {
 		// Segments, to assistive technology too, as AppKit's subrole
 		// AXSegment says.
 		e.x(n).states |= platform.AccessSegment
-		if nd.style == nd.base {
-			e.setStyle(n, segment)
+		if nd.app == 0 {
+			e.setBase(n, segment)
 		}
-		nd.base = segment
 	})
 	ch := &ChoiceElement{Element: el}
 	for _, m := range e.roveIn(id, roveStop) {

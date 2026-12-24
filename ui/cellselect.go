@@ -261,7 +261,9 @@ func (tb *TableElement[T, K]) styleCell(s *tableStrip, j int) {
 	if c := tb.look.CellText; c.IsSet() {
 		fg = c
 	}
-	look := e.n(id).base
+	// Over the column's style, not the base, which holds the last look.
+	cell := t.rowCellStyle(j)
+	look := e.styles.styleID(cell[:]...)
 	var border style.Color
 	switch {
 	case on:
@@ -280,7 +282,7 @@ func (tb *TableElement[T, K]) styleCell(s *tableStrip, j int) {
 			border = style.Palette.Accent
 		}
 	}
-	e.setStyle(id, look)
+	e.setBase(id, look)
 	if s.look.border[j] != border {
 		s.look.border[j] = border
 		e.mark(id, dirtyPaint)
