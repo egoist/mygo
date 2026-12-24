@@ -849,7 +849,9 @@ func (appHandler) OpenURLs(urls []string) {
 		fire1(&App.onOpenURL, u)
 	}
 }
-func (appHandler) OpenFiles(paths []string) {
+func (appHandler) OpenFiles(paths []string) { deliverOpenFiles(paths) }
+
+func deliverOpenFiles(paths []string) {
 	if len(paths) == 0 {
 		return
 	}
