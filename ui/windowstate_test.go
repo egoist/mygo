@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/surface"
 	"github.com/egoist/mygo/style"
 )
 
@@ -80,5 +82,28 @@ func TestThemeWithPreferences(t *testing.T) {
 	}
 	if y := th.WithAccent(style.RGB(250, 220, 40)); y.AccentText == style.RGB(255, 255, 255) {
 		t.Error("white text on a yellow accent")
+	}
+}
+
+// TestInactiveCaret: a window drawn inactive that never had the keyboard,
+// so that none left it, shows no caret, as one that lost it.
+func TestInactiveCaret(t *testing.T) {
+	var in Element
+	tt := NewTester(func() { in = TextInput(NewSignal("text")).Label("in"); in.AutoFocus() }, 200, 100)
+	defer tt.Close()
+	if !tt.e.caretShown(in.id) {
+		t.Fatal("no caret in the input with the focus")
+	}
+	active := false
+	h := &windowHost{e: tt.e, conn: &surface.Conn{Active: func() bool { return active }}}
+	h.activeChanged()
+	if tt.e.caretShown(in.id) {
+		t.Error("a caret in a window without the keyboard")
+	}
+	active = true
+	tt.e.event(platform.SurfaceEvent{Kind: platform.SurfaceFocus})
+	h.activeChanged()
+	if !tt.e.caretShown(in.id) {
+		t.Error("no caret as the keyboard came")
 	}
 }

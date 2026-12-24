@@ -1123,6 +1123,7 @@ func (w *Window) show() {
 	}
 	w.native.Show()
 	w.shown = true
+	w.awaitFocus()
 	if !visible {
 		fire(&w.onShow)
 	}
@@ -1158,6 +1159,10 @@ func (w *Window) showInactive() {
 // until one of its windows takes the focus, as the user clicks it, or the
 // app becomes the active one. Main thread only.
 var backgroundShow = devBackground
+
+// focusWait is how long a window shown to take the keyboard may wait for it
+// before it is drawn as one without it (Window.awaitFocus). A var for tests.
+var focusWait = time.Second
 
 // fitShow sizes a hidden flyout of native UI that takes its content's
 // size to that content before it shows (fitContent.show). Main thread

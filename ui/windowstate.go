@@ -216,7 +216,17 @@ func (h *windowHost) region() i18n.Region {
 
 // activeChanged draws the window active or not, as the system says.
 func (h *windowHost) activeChanged() {
-	h.e.setActive(h.conn.Active == nil || h.conn.Active())
+	e, on := h.e, h.conn.Active == nil || h.conn.Active()
+	if !on && !e.unfocused {
+		// It never had the keyboard, whose leaving would have told
+		// (platform.SurfaceBlur): its caret goes as it would then.
+		e.unfocused = true
+		e.updateTextInput()
+		if e.activeFn != nil {
+			e.activeFn(false)
+		}
+	}
+	e.setActive(on)
 }
 
 func (h *testHost) occluded() bool      { return h.plat.hidden }
