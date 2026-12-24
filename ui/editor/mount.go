@@ -1081,6 +1081,9 @@ func (ed *editor) backgroundKey(w, h float32) uint64 {
 
 func (ed *editor) onKey(k ui.KeyEvent) bool {
 	ed.followOptions()
+	if !ed.root.Focused() && !ed.takesInnerKey(k) {
+		return false
+	}
 	if ed.markedActive && k.Mods&^ui.Shift == 0 && k.Key != ui.KeyUnknown {
 		// What an input method composes takes its keys, as Enter
 		// choosing a candidate.
