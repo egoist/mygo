@@ -142,4 +142,18 @@ func TestFingerCopies(t *testing.T) {
 	if got := hold(6); got != "two three" {
 		t.Errorf("a finger held on what one selected copies %q, want %q", got, "two three")
 	}
+	// Hold on a word and drag across to extend the selection before lifting.
+	tt.FingerDown(pt(at(5), y))
+	tt.Advance(time.Second)
+	tt.FingerMove(pt(at(10), y))
+	tt.FingerUp(pt(at(10), y))
+	tt.Frame()
+	if menu, _ := tt.EditMenu(); !slices.Contains(menu, "copy") {
+		t.Errorf("held and dragged, the menu has %q, want copy", menu)
+	}
+	tt.c.Clipboard().SetText("")
+	term.v.Command("copy", true)
+	if got := tt.Clipboard(); got != "two three" {
+		t.Errorf("a finger held and dragged copies %q, want %q", got, "two three")
+	}
 }

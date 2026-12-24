@@ -1433,11 +1433,13 @@ const touchSlop = 8
 
 // finger takes what a finger does. Its press waits until it lifts, a tap,
 // or drags across: the program and the selection hear nothing of one that
-// goes on to scroll, which cancels it.
+// goes on to scroll, which cancels it. A word press (from a long press or
+// double tap) goes straight through so the word is chosen while the finger
+// is still down and moving it extends the selection.
 func (v *view) finger(ev ptrEvent) {
 	p := v.touched
 	switch {
-	case ev.kind == ui.PointerPress:
+	case ev.kind == ui.PointerPress && !ev.word:
 		v.touched = &ev
 		return
 	case p != nil && ev.kind == ui.PointerCancel:
@@ -1938,6 +1940,9 @@ func (v *view) pointerEvent(ev ptrEvent) bool {
 	v.cancelSelectionDrag()
 	if ev.kind == ui.PointerCancel {
 		// The system took the press: what it did ends.
+		if v.selecting && v.gesture != nil {
+			v.gesture.Reset(t.term)
+		}
 		v.selecting, v.extending, v.ticking, v.barHeld, v.linkPress = false, false, false, false, false
 		v.reporting, v.middleHeld = false, false
 		if t.selectionDrag {
