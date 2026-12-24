@@ -25,6 +25,11 @@ func (e *engine) contextMenu(id nodeID, p Point, keys bool) bool {
 		}
 		if x := e.ext[at]; x != nil && x.more.onMenu != nil {
 			fn := x.more.onMenu
+			if c, ok := x.widget.(*clientEditor); ok {
+				if v := e.ext[c.viewer()]; v != nil && v.more.onMenu != nil {
+					fn = v.more.onMenu
+				}
+			}
 			e.handle(func() {
 				if !keys && e.tips != nil {
 					e.tips.menuAsked()

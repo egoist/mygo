@@ -189,6 +189,16 @@ func (a *clientEditor) pointerOver(x, y float32) style.CursorShape {
 	return 0
 }
 
+// viewer returns the element the client is a part of, as a diff viewer
+// that of its sides (ui/editor), 0 for none: a context menu given to that
+// one replaces the client's, as it does on an editor of its own.
+func (a *clientEditor) viewer() nodeID {
+	if v, ok := a.c.(interface{ Viewer() Element }); ok {
+		return v.Viewer().node()
+	}
+	return 0
+}
+
 // The textEditor methods, for text typed as events (a Tester's Type, and
 // platforms without clients). The surface's watchers already saw them.
 

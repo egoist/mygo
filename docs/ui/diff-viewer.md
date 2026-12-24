@@ -165,6 +165,8 @@ Shift+Alt+F5 off macOS) jump between changes, as does `GoToHunk`.
 - `NoCaretFind` opens the find bar without the word at the caret: only a
   selection seeds its query. `BarOpen()` reports whether a find or go-to-line
   bar shows over the view.
+- `editor.DiffView(diff).ContextMenu(build)` replaces the editor's context menu
+  on both sides.
 - `OnGutterButton` shows a `+` button on the hovered line's gutter and calls
   the callback with its `DiffLineRange`.
 - `Annotations` and `RenderAnnotation` reserve room under lines for review
