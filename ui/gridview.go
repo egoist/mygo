@@ -126,9 +126,9 @@ func GridView[T any, K comparable, V ListValue[T]](items V, key func(T) K, cell 
 		v.anchor, v.off, v.keyed = first/cols, 0, false
 	}
 	v.mount = func(r *vrow[gridChunk, int]) {
-		st := t.styleID(style.Direction(style.Horizontal), style.Align(style.Stretch), style.Gap(g.gap))
-		e.n(r.node).base = st
-		e.setStyle(r.node, st)
+		// Over the row's style as an app's is: the gap follows the theme's
+		// Spacing as the grid's does, not once more in the row.
+		Element{c: c, id: r.node, gen: e.n(r.node).gen}.Style(style.Gap(g.gap))
 		for j := r.item.start; j < r.item.start+r.item.cols; j++ {
 			if j >= len(g.items) {
 				Box().Style(style.Grow(1), style.Width(0))

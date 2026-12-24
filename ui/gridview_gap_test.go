@@ -53,3 +53,37 @@ func TestListAndGridGaps(t *testing.T) {
 		}
 	}
 }
+
+// The cells of a GridView stay the grid's gap apart as the theme's Spacing
+// changes: the app's Gap as it is, the grid's own with the Spacing.
+func TestGridGapAsSpacingChanges(t *testing.T) {
+	spacing := NewSignal[float32](4)
+	tt := NewTester(func() {
+		c := Current()
+		Effect(func() {
+			th := *LightTheme()
+			th.Spacing = spacing.Get()
+			c.SetTheme(&th)
+		})
+		grid := func(name string, look ...style.Attr) {
+			GridView([]int{0, 1}, self, func(i int, r ListRow) {
+				Box().Label(fmt.Sprint(name, i)).Style(style.Height(style.Fill), style.Width(style.Fill))
+			}).CellSize(60, 40).Style(style.Height(100)).Style(look...)
+		}
+		Column().Style(style.Width(style.Fill)).Children(func() {
+			grid("app's ", style.Gap(20))
+			grid("own ")
+		})
+	}, 180, 200)
+	for _, s := range []float32{4, 6, 3, 4} {
+		spacing.Set(s)
+		tt.Frame()
+		for name, want := range map[string]float32{"app's ": 20, "own ": 2 * s} {
+			a, b := box(t, tt, name+"0"), box(t, tt, name+"1")
+			// The cells pad their content by 1.5 units.
+			if got := b.X - a.X - a.W - 3*s; absf(got-want) > 0.01 {
+				t.Errorf("Spacing %v: the cells of the grid with the %sgap are %v apart, not %v", s, name, got, want)
+			}
+		}
+	}
+}
