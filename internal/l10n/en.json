@@ -95,9 +95,33 @@
   "@saturation": {
     "description": "Labels the area of a color picker that sets the saturation and the brightness."
   },
+  "hue": "Hue",
+  "@hue": {
+    "description": "Labels the slider of a color picker that sets the hue."
+  },
+  "opacity": "Opacity",
+  "@opacity": {
+    "description": "Labels the slider of a color picker that sets how opaque the color is."
+  },
   "hex": "Hex",
   "@hex": {
     "description": "Labels the field of a color picker that holds the color as hexadecimal."
+  },
+  "decrease": "Decrease",
+  "@decrease": {
+    "description": "Labels the button of a number field, shown as a minus sign, that steps its value down."
+  },
+  "increase": "Increase",
+  "@increase": {
+    "description": "Labels the button of a number field, shown as a plus sign, that steps its value up."
+  },
+  "decrement": "Decrement",
+  "@decrement": {
+    "description": "Labels the down arrow of a stepper, the pair of small arrows beside a field, which steps its value down."
+  },
+  "increment": "Increment",
+  "@increment": {
+    "description": "Labels the up arrow of a stepper, the pair of small arrows beside a field, which steps its value up."
   },
   "divider": "Divider",
   "@divider": {
@@ -969,6 +993,10 @@
   "notAFolder": "This location can’t be chosen. Choose a folder instead.",
   "@notAFolder": {
     "description": "What the dialog that chooses a folder says on Windows, staying open, when the user chooses a place that is not a folder of a disk or a network share, as This PC."
+  },
+  "terminal": "Terminal",
+  "@terminal": {
+    "description": "Names a terminal to assistive technology when the app gives it no label."
   },
   "clearTerminal": "Clear",
   "@clearTerminal": {

@@ -1146,6 +1146,40 @@ func TestMenus(t *testing.T) {
 	}
 }
 
+// A terminal the app gives no label is named to assistive technology in
+// the window's language, and one it labels keeps its label.
+func TestTerminalNamedInTheLanguage(t *testing.T) {
+	loadLib(t)
+	open := func() *Terminal {
+		term, err := New(Options{Conn: newPipe()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { term.Close() })
+		return term
+	}
+	plain, labeled := open(), open()
+	made := 0
+	tt := newTester(func() {
+		made++
+		View(plain).Style(style.Width(200), style.Height(100))
+		View(labeled).Label("Build log").Style(style.Width(200), style.Height(100))
+	}, 400, 300)
+	defer tt.SetLocale("")
+	for _, x := range []struct{ lang, want string }{{"en", "Terminal"}, {"zh-Hant", "終端機"}, {"en", "Terminal"}} {
+		tt.SetLocale(x.lang)
+		if _, ok := tt.Find(x.want); !ok {
+			t.Errorf("in %s: no terminal named %q", x.lang, x.want)
+		}
+		if _, ok := tt.Find("Build log"); !ok {
+			t.Errorf("in %s: the app's label is gone", x.lang)
+		}
+	}
+	if made != 1 {
+		t.Errorf("the view was made %d times, want once", made)
+	}
+}
+
 func TestExternalEditMenu(t *testing.T) {
 	loadLib(t)
 	conn := newPipe()

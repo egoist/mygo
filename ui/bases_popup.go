@@ -219,8 +219,24 @@ func (p *popupBase) popup(role AccessRole, fn func(panel Element), place []Place
 		if p.start != 0 || p.parent == nil {
 			// A submenu the pointer opened leaves the keys to its parent.
 			e.setFocus(to, p.start != 0)
+			if to != panel.id {
+				e.revealOpened(to)
+			}
 		}
 		p.start = 0
+	})
+}
+
+// revealOpened scrolls a popup to id, the item it opens on, in the
+// middle of what the popup shows, once the frame has laid it out: its
+// size and what scrolls in it are not known as its items are made.
+func (e *engine) revealOpened(id nodeID) {
+	gen := e.n(id).gen
+	e.beforeLayout = append(e.beforeLayout, func() {
+		if e.alive(id, gen) {
+			// All the room beside it as its pad centers it.
+			e.revealRect(id, e.shownBox(id), max(e.width, e.height))
+		}
 	})
 }
 
