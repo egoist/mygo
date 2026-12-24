@@ -94,6 +94,24 @@ func (e *engine) wheelScroll(id nodeID, dx, dy float32) {
 	e.wake()
 }
 
+// wheelOf returns the current mouse-wheel glide of id, if any. A node
+// recycled since the notch came does not inherit its glide.
+func (e *engine) wheelOf(id nodeID) *wheelGlide {
+	for i := range e.wheels {
+		g := &e.wheels[i]
+		if g.id == id && g.gen == e.n(id).gen {
+			return g
+		}
+	}
+	return nil
+}
+
+// wheelingUp reports whether the wheel is taking id toward its start.
+func (e *engine) wheelingUp(id nodeID) bool {
+	g := e.wheelOf(id)
+	return g != nil && g.toY < g.lastY
+}
+
 // wheelTurning returns the parts of dx, dy that go against notches on
 // their way through container id: turned back before they moved it, the
 // wheel can scroll it that way though it is still at the end.

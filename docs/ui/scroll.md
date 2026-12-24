@@ -276,6 +276,12 @@ ui.ScrollView().FollowEnd().Children(func() {
 })
 ```
 
+For apps that implement their own follow-the-end policy, `ScrollState.Wheeling()`
+reports pending smooth mouse-wheel notches, and `WheelingUp()` reports a glide
+toward the top, even before `Y()` changes. Both are snapshots (not reactive
+reads), for a handler or frame callback. A `FollowEnd` scroll view also
+respects a pending upward wheel glide when its content grows.
+
 ## Sticky elements
 
 An element with `s.Position(s.Sticky)` stays in the flow and is held inside

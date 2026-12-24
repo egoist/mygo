@@ -89,6 +89,24 @@ func (s *ScrollState) MaxY() float32 { return s.place.Get().maxY }
 // Scrolling reports whether a ScrollTo with an Animation is on its way.
 func (s *ScrollState) Scrolling() bool { return s.scrolling.Get() }
 
+// Wheeling reports whether notches of a mouse wheel are still gliding
+// through the bound container, even before its offset changes. It reads
+// the current gesture, not a signal; unlike Scrolling it does not report
+// a programmatic ScrollTo animation or a precise touchpad scroll.
+func (s *ScrollState) Wheeling() bool {
+	id := s.el.node()
+	return id != 0 && s.el.c.e.wheelOf(id) != nil
+}
+
+// WheelingUp reports whether a pending mouse-wheel glide is taking the
+// bound container toward its top. A custom chat or log following its end
+// can stop following immediately, before Y changes. Like Wheeling, this
+// is a snapshot to read from a handler or frame callback, not a signal.
+func (s *ScrollState) WheelingUp() bool {
+	id := s.el.node()
+	return id != 0 && s.el.c.e.wheelingUp(id)
+}
+
 // Target returns where the last ScrollTo goes, as it asked, while it is
 // on its way: while it waits for the container to lay out, as on a page
 // not shown, or for a state not bound yet, and while it glides there.

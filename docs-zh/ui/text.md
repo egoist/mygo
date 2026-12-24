@@ -108,6 +108,11 @@ doc.OnKey(copyMarkdownKey).ContextMenu(func(m *ui.Menu) {
 }).Selectable()
 ```
 
+`doc.SelectedTextBounds()` 以窗口 DIP 为单位返回可见选择范围的包围盒，
+受滚动容器裁剪。和 `Bounds` 一样，它是上次布局的快照，不会响应式跟踪几何变化；
+浮动选择工具栏可在布局后以及滚动时重新读取。`doc.ClearTextSelection()` 清除该容器的选择，
+包括正在进行的拖选，不移动焦点，也不写入剪贴板。
+
 ## 富文本
 
 `ui.RichText` 用在它内部创建的元素组成一个段落，如同 HTML 的行内元素组成段落。它内部的 `ui.Text`、`ui.Textf` 或 `ui.Link` 是它文字中的一段（run）：其 `Style` 叠加在段落的样式之上，并且它像在别处一样自己跟随自己的信号。所有文本段的文字一起换行，组成一个段落，遇到换行符则组成多个段落：
