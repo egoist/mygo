@@ -818,6 +818,15 @@ serves StatusNotifierItem and dbusmenu over D-Bus itself.
   User data lives in `%LOCALAPPDATA%\<name>\WebView2`. The direct path applies
   `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` and `WEBVIEW2_USER_DATA_FOLDER` as
   the loader does; it does not read the channel variables or policy keys.
+- **WebView2's browser process.** The web views of an environment share it,
+  and when it crashes or is killed (`ProcessFailed`,
+  `BROWSER_PROCESS_EXITED`) all are closed for good: every call of one
+  fails with `ERROR_INVALID_STATE`, and the host is to make another.
+  `browserExited` lets go of the closed one and reports `browser-exited`,
+  and the next navigation the app asks for, or `Reload`, makes a new one
+  (`navigate`), which `setUp` sets up from what the window keeps, so what a
+  window method sets has to be kept there too. One that has shown no page
+  yet is made again by itself.
 - **Without WebView2 (`mygo_nowebview`).** What creates the environment
   (`startEnvironment`, `createEnvironment`, the loader and the runtime's
   lookup, `WebViewAvailable`) is in `webview2_env.go`, the only file

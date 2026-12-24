@@ -35,6 +35,14 @@ type window struct {
 	pending      []pendingCall
 	webViewErr   error
 	webViewFails int // creations that failed
+	// gone tells that the webview's browser process ended (browserExited)
+	// once, committed that the webview has shown a page, which lastURL is
+	// the address of. load is the app's last navigation, whose page is
+	// awaited until it comes, and reloading tells that the next one
+	// started is a reload.
+	gone, committed, awaited, reloading bool
+	lastURL                             string
+	load                                func()
 	// creating is true from the time WebView2 was asked for the controller
 	// until it answered.
 	creating bool
@@ -194,6 +202,7 @@ type window struct {
 	programmatic bool
 	loading      bool
 	zoom         float64
+	memoryTarget platform.MemoryTarget
 	userZoom     float64   // on ARM64, the controller's zoom, which the user's Ctrl+wheel sets, under the CSS one (abi_arm64.go); 0 for 1
 	muted        bool      // SetAudioMuted, which setUp applies to a web view made later
 	mutePut      time.Time // when the IsMuted put in flight was made, zero for none
@@ -1318,13 +1327,7 @@ func (w *window) cleanup() {
 		w.caption.forget()
 	}
 	w.forgetEdges()
-	if w.controller != 0 {
-		comCall(w.controller, ctlClose)
-		release(w.settings)
-		release(w.webview)
-		release(w.controller)
-		w.controller, w.webview, w.settings = 0, 0, 0
-	}
+	w.releaseWebView()
 	w.b.menus.drop(w.owner)
 	// Windows destroys the menu bar on the window, not one hidden off it.
 	if w.hmenu != 0 && !w.menuShown() {
