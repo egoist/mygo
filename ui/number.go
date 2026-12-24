@@ -215,11 +215,11 @@ func newNumberFit(lo, hi, step float64) numberFit {
 // format writes v as the input shows it: to the step's decimals, or with
 // keep, in full and with at least the step's decimals.
 func (f numberFit) format(v float64) string {
-	if !f.keep || math.IsNaN(v) || math.IsInf(v, 0) {
-		return strconv.FormatFloat(v, 'f', f.decimals, 64)
-	}
 	if v == 0 {
 		v = 0
+	}
+	if !f.keep || math.IsNaN(v) || math.IsInf(v, 0) {
+		return strconv.FormatFloat(v, 'f', f.decimals, 64)
 	}
 	s := strconv.FormatFloat(v, 'f', -1, 64)
 	if i := strings.IndexByte(s, '.'); i < 0 {
@@ -237,18 +237,16 @@ func (f numberFit) format(v float64) string {
 func (f numberFit) fit(v float64) float64 {
 	if f.keep {
 		v = math.Max(f.lo, math.Min(f.hi, v))
-		if v == 0 {
-			v = 0
+	} else {
+		v = math.Round(math.Max(f.lo, math.Min(f.hi, v))*f.p) / f.p
+		if v > f.hi {
+			v = f.top
+		} else if v < f.lo {
+			v = f.bottom
 		}
-		return v
 	}
-	v = math.Round(math.Max(f.lo, math.Min(f.hi, v))*f.p) / f.p
-	if v > f.hi {
-		v = f.top
-	} else if v < f.lo {
-		v = f.bottom
-	} else if v == 0 {
-		// A number just below zero rounds to -0, which shows as "-0".
+	if v == 0 {
+		// A number just below zero rounds or clamps to -0, which shows as "-0".
 		v = 0
 	}
 	return v
