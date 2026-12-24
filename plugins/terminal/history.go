@@ -278,6 +278,13 @@ func (t *Terminal) swap(term *vt.Terminal) {
 	for _, m := range t.mirrors {
 		m.started = false
 	}
+	// The selection's gesture points to the last press in the old emulator's
+	// memory. Used with this one, it would free what is there now, such as
+	// the place the search is at.
+	if t.v != nil && t.v.gesture != nil {
+		t.v.gesture.Reset(old)
+	}
+	t.selectionPointer, t.selectionDrag = false, false
 	t.rebuilt = true
 	old.Free()
 }
