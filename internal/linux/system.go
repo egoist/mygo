@@ -1070,16 +1070,12 @@ func (b *Backend) showNotification(n *platform.Notification) error {
 		}
 	}
 	hintArray := vardict(hints...)
-	body := n.Body
-	if n.Subtitle != "" {
-		body = n.Subtitle + "\n" + body
-	}
 	params := tuple(
 		gVariantNewString(cs(appName())),
 		gVariantNewUint32(notifyDBusIDs[n.ID]),
 		gVariantNewString(cs("")),
 		gVariantNewString(cs(n.Title)),
-		gVariantNewString(cs(body)),
+		gVariantNewString(cs(notificationBody(n))),
 		gVariantNewArray(0, unsafe.Pointer(&actions[0]), uintptr(len(actions))),
 		hintArray,
 		gVariantNewInt32(-1),
@@ -1100,6 +1096,33 @@ func (b *Backend) showNotification(n *platform.Notification) error {
 		delete(notificationActions, dbusID)
 	}
 	return nil
+}
+
+// bodyEscaper escapes the characters that have a meaning in markup.
+var bodyEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
+
+// notificationBody returns Notify's body: the notification's subtitle and
+// text, shown as they are. A server with the capability "body-markup" reads
+// the body as markup, and may drop what is none, so it gets them escaped;
+// one without it would show the escapes. It is asked each time there is
+// something to escape, as another may have taken its place.
+func notificationBody(n *platform.Notification) string {
+	body := n.Body
+	if n.Subtitle != "" {
+		body = n.Subtitle + "\n" + body
+	}
+	if !strings.ContainsAny(body, "&<>") {
+		return body
+	}
+	res, err := dbusCall("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "GetCapabilities", 0, "(as)")
+	if err != nil {
+		return body
+	}
+	defer gVariantUnref(res)
+	if slices.Contains(childStrings(res, 0), "body-markup") {
+		body = bodyEscaper.Replace(body)
+	}
+	return body
 }
 
 func (b *Backend) RemoveNotification(id string) {
