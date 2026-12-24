@@ -63,13 +63,13 @@ func (ip *inlineParser) heal(s string) (string, int, bool) {
 		open = append(open, opener{math, '$', mathN})
 	}
 	for _, d := range ip.leftover {
-		if d.c == '*' && wordInside(s, d.at, d.orig) || d.c == '~' && d.orig == 1 || d.at > math {
+		if d.c == '*' && wordInside(s, int(d.at), int(d.orig)) || d.c == '~' && d.orig == 1 || int(d.at) > math {
 			continue // 2*3, a tilde for "about", as ~200, or TeX
 		}
-		open = append(open, opener{d.at, d.c, d.n})
+		open = append(open, opener{int(d.at), d.c, int(d.n)})
 	}
-	if ip.lastB >= 0 && ip.nodes[ip.br[ip.lastB].node].start < math {
-		ip.hide = ip.nodes[ip.br[ip.lastB].node].start
+	if ip.lastB >= 0 && int(ip.nodes[ip.br[ip.lastB].node].start) < math {
+		ip.hide = int(ip.nodes[ip.br[ip.lastB].node].start)
 	}
 	if len(open) == 0 {
 		return s, from, ip.hide < 0
