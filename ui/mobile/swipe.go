@@ -181,7 +181,11 @@ func SwipeRow(s *SwipeState, o SwipeOptions, content func()) ui.Element {
 				}
 				rest.Set(points[nearest(to, points)])
 			}
-			face.Children(content)
+			face.Children(func() {
+				// Untrack so theme or signal reads inside content do not
+				// remake the row; only its own direction does.
+				ui.Untrack(func() struct{} { content(); return struct{}{} })
+			})
 		})
 	})
 	return box

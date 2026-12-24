@@ -931,6 +931,44 @@ func TestSwipeRowClosesOverActionsRightToLeft(t *testing.T) {
 	}
 }
 
+// A theme or signal read inside a SwipeRow's content (as Rating reads the
+// theme) does not remake the row; only its own direction does, while
+// bindings inside content still follow their signals.
+func TestSwipeRowContentUntracked(t *testing.T) {
+	builds := 0
+	label := ui.NewSignal("first")
+	rating := ui.NewSignal(3)
+	tt := ui.NewTester(func() {
+		SwipeRow(nil, SwipeOptions{Trailing: []SwipeAction{{Label: "Delete", Destructive: true}}}, func() {
+			builds++
+			ui.Row().Style(style.Height(60), style.Width(style.Fill)).Children(func() {
+				ui.Rating(rating, 5)
+				ui.Text(label)
+			})
+		})
+	}, 400, 200)
+	tt.Frame()
+	if builds != 1 {
+		t.Fatalf("initial builds = %d, want 1", builds)
+	}
+	tt.SetDark(true)
+	label.Set("second")
+	tt.Frame()
+	if builds != 1 {
+		t.Errorf("after dark mode and label update: builds = %d, want 1", builds)
+	}
+	if !tt.HasText("second") {
+		t.Errorf("label binding did not update: %q", tt.Texts())
+	}
+	if u := tt.Untracked(); len(u) != 0 {
+		t.Errorf("untracked reads: %q", u)
+	}
+	tt.SetDirection(ui.RightToLeft)
+	if builds != 2 {
+		t.Errorf("after direction change: builds = %d, want 2", builds)
+	}
+}
+
 // flick moves a finger from one point to another in a few frames and
 // lifts it at once, throwing what it moved.
 func flick(tt *ui.Tester, from, to ui.Point) {
