@@ -1595,7 +1595,8 @@ func (st *viewState) alert(c *ui.Context, r *blockRow) {
 				if icon := alertIcon(a); icon != nil {
 					ui.Icon(icon)
 				}
-				ui.Text(a.String()).Style(style.FontWeight(th.StrongWeight))
+				// Copied, it is the quote's marker, > [!TIP].
+				st.note(ui.Text(a.String()).Style(style.FontWeight(th.StrongWeight)), r, nil, -1)
 			})
 			st.blocks(c, r)
 		})

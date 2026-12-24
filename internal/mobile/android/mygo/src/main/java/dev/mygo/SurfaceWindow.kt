@@ -505,6 +505,10 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             holder.addCallback(this)
             isFocusable = true
             isFocusableInTouchMode = true
+            // Native UI rings what has the focus itself: Android's own
+            // highlight would gray the whole window, which has the focus
+            // from the start, wherever a remote or a keyboard is used.
+            defaultFocusHighlightEnabled = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
 
@@ -586,7 +590,7 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             }
             val (tiltX, tiltY) = if (kind == "pen") stylusTilt(e, 0) else 0L to 0L
             val pressure = if (kind == "pen") e.getPressure(0).toDouble() else 0.0
-            Go.send(Event.touch(wid, 0, phase, kind, e.x / d, e.y / d, pressure, 0, e.eventTime / 1000.0, tiltX, tiltY, 0))
+            Go.send(Event.touch(wid, 0, phase, kind, e.x / d, e.y / d, pressure, 0, e.eventTime / 1000.0, tiltX, tiltY, 0, mods(e.metaState)))
             return true
         }
 
@@ -618,7 +622,7 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
                 val pressure = if (past) e.getHistoricalPressure(i, history) else e.getPressure(i)
                 val time = if (past) e.getHistoricalEventTime(history) else e.eventTime
                 Go.send(Event.touch(wid, e.getPointerId(i).toLong(), phase, kind(i), x / d, y / d,
-                    pressure.toDouble(), e.buttonState.toLong().coerceAtLeast(1), time / 1000.0, tiltX, tiltY, 0))
+                    pressure.toDouble(), e.buttonState.toLong().coerceAtLeast(1), time / 1000.0, tiltX, tiltY, 0, mods(e.metaState)))
             }
             // The moves the system batched into this one since the last
             // frame, each at its own time, as VelocityTracker takes them:
@@ -645,11 +649,16 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
                 val d = density
                 val line = 48.0
                 Go.send(Event.scroll(wid, e.x / d, e.y / d, -e.getAxisValue(MotionEvent.AXIS_HSCROLL) * line,
-                    -e.getAxisValue(MotionEvent.AXIS_VSCROLL) * line, false, ""))
+                    -e.getAxisValue(MotionEvent.AXIS_VSCROLL) * line, false, "", mods(e.metaState)))
                 return true
             }
             return super.onGenericMotionEvent(e)
         }
+
+        /** The modifier keys held, as Go's platform.Modifiers. */
+        private fun mods(meta: Int): Long =
+            (if (meta and KeyEvent.META_SHIFT_ON != 0) 1L else 0L) or (if (meta and KeyEvent.META_CTRL_ON != 0) 2L else 0L) or
+                (if (meta and KeyEvent.META_ALT_ON != 0) 4L else 0L) or (if (meta and KeyEvent.META_META_ON != 0) 8L else 0L)
 
         private fun key(code: Int, e: KeyEvent, down: Boolean): Boolean {
             val keyChar = e.getUnicodeChar(e.metaState and (KeyEvent.META_CTRL_MASK or KeyEvent.META_META_MASK).inv())
@@ -659,11 +668,6 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
                 KeyEvent.isModifierKey(code) -> ""
                 else -> keyNames[code] ?: keyChar.takeIf { it > 0 }?.let { String(Character.toChars(it)) } ?: return false
             }
-            var mods = 0L
-            if (e.isShiftPressed) mods = mods or 1
-            if (e.isCtrlPressed) mods = mods or 2
-            if (e.isAltPressed) mods = mods or 4
-            if (e.isMetaPressed) mods = mods or 8
             val text = if (e.unicodeChar > 0) String(Character.toChars(e.unicodeChar)) else ""
             // Keys typing text type it, which the content takes as text,
             // whatever Go answered: its text inputs take a printable key
@@ -677,7 +681,7 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             // at a key with the cursor after it, so the key, typed in the
             // middle of the word, came at its end.
             if (types && input.markStart >= 0) edit(Event.textSelect(wid, input.selStart, input.selEnd))
-            val r = Go.ask(Event.key(wid, down, name, text, mods, e.repeatCount > 0, e.scanCode.toLong())) ?: return false
+            val r = Go.ask(Event.key(wid, down, name, text, mods(e.metaState), e.repeatCount > 0, e.scanCode.toLong())) ?: return false
             val handled = KeyReply(r).handled
             if (types) {
                 edit(Event.textReplace(wid, false, 0, 0, text))

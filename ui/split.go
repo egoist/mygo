@@ -360,10 +360,13 @@ func (s *splitState) lineShown() bool { return !s.collapsed && (s.dragging || s.
 
 // limits returns the split's limits with the pane its size measures
 // first, in the room it has where they depend on it (LimitsFunc).
-func (s *splitState) limits() SplitLimits {
+func (s *splitState) limits() SplitLimits { return s.limitsIn(s.total()) }
+
+// limitsIn is limits in total DIPs of room.
+func (s *splitState) limitsIn(total float32) SplitLimits {
 	l := s.lim
 	if s.limFn != nil {
-		l = s.limFn(max(s.total(), 0)).clamped()
+		l = s.limFn(max(total, 0)).clamped()
 	}
 	if s.second {
 		return l.swapped()
@@ -399,6 +402,62 @@ func (s *splitState) layout() {
 	e.mark(s.div, dirtyAccess)
 	s.placeGrip()
 	e.mark(s.box, dirtyLayout)
+}
+
+// measureContent sizes a split by its panes' content: side by side it is
+// as high as the taller one at the width fit gives it in maxW, which the
+// panes do not have yet as the split is measured.
+func (s *splitState) measureContent(maxW, maxH float32) (float32, float32) {
+	e := s.e
+	sized, rest := s.a, s.b
+	if s.second {
+		sized, rest = s.b, s.a
+	}
+	w, _ := e.contentWidths(rest)
+	if s.collapsed {
+		room := maxW
+		if room >= inf {
+			room = w
+		}
+		return min(w, maxW), e.contentHeight(rest, e.style(rest), room)
+	}
+	sw, _ := e.contentWidths(sized)
+	if s.vertical {
+		w = max(w, sw)
+	} else {
+		w += s.gap + sw
+	}
+	room := maxW
+	if room >= inf {
+		room = w
+	}
+	at, left := room, room
+	if !s.vertical {
+		at = s.shownIn(room)
+		left = s.rest(at, room)
+	}
+	h, sh := e.contentHeight(rest, e.style(rest), left), e.contentHeight(sized, e.style(sized), at)
+	if s.vertical {
+		h += s.gap + sh
+	} else {
+		h = max(h, sh)
+	}
+	return min(w, maxW), h
+}
+
+// firstBaseline is the baseline of the first pane that shows, where the
+// split is aligned by its baseline.
+func (s *splitState) firstBaseline() (float32, bool) {
+	pane := s.a
+	if s.collapsed && !s.second {
+		pane = s.b
+	}
+	n := s.e.n(pane)
+	b, ok := s.e.baselineOf(pane)
+	if !ok {
+		b = n.h
+	}
+	return n.y + b, true
 }
 
 // fit sizes the panes in the room the split is given, inside its
@@ -451,7 +510,7 @@ func (s *splitState) size1(pane nodeID, along [2]style.Attr) {
 // other at DIPs, in room: what the other and the gap leave, within its
 // limits, a minimum winning over the room.
 func (s *splitState) rest(at, room float32) float32 {
-	l := s.limits()
+	l := s.limitsIn(room)
 	lo := max(l.SecondMin, splitMinPane)
 	v := max(room-s.gap-at, lo)
 	if l.SecondMax > 0 {
@@ -477,7 +536,7 @@ func (s *splitState) shownIn(total float32) float32 {
 	if total <= 0 {
 		return v
 	}
-	return s.limits().fit(v, total, s.gap, splitMinPane)
+	return s.limitsIn(total).fit(v, total, s.gap, splitMinPane)
 }
 
 // set sets the size of the pane the size measures to v DIPs, within the

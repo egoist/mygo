@@ -165,9 +165,9 @@ func NumberInput(value *Signal[float64], lo, hi, step float64, options ...Number
 				text.Set(format(v))
 			}
 		})
-		el.decrease = Button("−").Label("Decrease").baseStyle(stepStyle.get()).
+		el.decrease = Button("−").Label(func() string { return l10n.In(c.Locale()).Decrease() }).baseStyle(stepStyle.get()).
 			Disabled(func() bool { return value.Get() <= bottom }).OnClick(func() { stepBy(-step) })
-		el.increase = Button("+").Label("Increase").baseStyle(stepStyle.get()).
+		el.increase = Button("+").Label(func() string { return l10n.In(c.Locale()).Increase() }).baseStyle(stepStyle.get()).
 			Disabled(func() bool { return value.Get() >= top }).OnClick(func() { stepBy(step) })
 	})
 	return el
@@ -404,9 +404,9 @@ func DecimalInput(value *Signal[string], lo, hi, step string) *NumberInputElemen
 				text.Set(display(s))
 			}
 		})
-		el.decrease = Button("−").Label("Decrease").baseStyle(stepStyle.get()).
+		el.decrease = Button("−").Label(func() string { return l10n.In(c.Locale()).Decrease() }).baseStyle(stepStyle.get()).
 			Disabled(func() bool { return at(-1) }).OnClick(func() { stepBy(-1) })
-		el.increase = Button("+").Label("Increase").baseStyle(stepStyle.get()).
+		el.increase = Button("+").Label(func() string { return l10n.In(c.Locale()).Increase() }).baseStyle(stepStyle.get()).
 			Disabled(func() bool { return at(1) }).OnClick(func() { stepBy(1) })
 	})
 	return el

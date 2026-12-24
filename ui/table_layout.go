@@ -562,9 +562,8 @@ func (s *tableStrip) placeEdges(rtl bool) {
 		if id == 0 {
 			continue
 		}
-		if n := e.n(id); n.base != st {
-			n.base = st
-			e.setStyle(id, st)
+		if e.n(id).base != st {
+			e.setBase(id, st)
 		}
 		_, sized := t.width(j)
 		t.setHidden(id, !sized && t.pos[j] == last)
@@ -896,7 +895,7 @@ func (t *tableCore) headPointer(j int, ev PointerEvent) {
 			e.pressTaken = true
 			if id := t.head.cells[j]; id != 0 {
 				// Pressed, and drawn above the headers it goes over.
-				e.setStyle(id, e.styles.with(e.n(id).base, style.Background(style.Palette.SurfacePressed), style.ZIndex(1)))
+				e.setStyle(id, e.styles.with(e.composeStyle(id), style.Background(style.Palette.SurfacePressed), style.ZIndex(1)))
 			}
 		}
 		sign := float32(1)
@@ -924,7 +923,7 @@ func (t *tableCore) headPointer(j int, ev PointerEvent) {
 		*m = tableMove{}
 		if moved {
 			if id := t.head.cells[j]; id != 0 {
-				e.setStyle(id, e.n(id).base)
+				e.setStyle(id, e.composeStyle(id))
 			}
 			e.mark(t.head.holder, dirtyWindow|dirtyPaint)
 			if !t.lay.Equal(from) {

@@ -315,8 +315,7 @@ func (tb *TableElement[T, K]) header(c *Context, j int) {
 	sorts := col.sortable()
 	if sorts || col.RowHeader {
 		cell := t.cellStyle(j)
-		e.n(h.id).base = e.styles.styleID(cell[0], cell[1], style.Hover(style.Background(style.Palette.SurfaceHover)))
-		e.setStyle(h.id, e.n(h.id).base)
+		e.setBase(h.id, e.styles.styleID(cell[0], cell[1], style.Hover(style.Background(style.Palette.SurfaceHover))))
 	}
 	if col.RowHeader {
 		h.OnClick(func() { tb.chooseEveryCell() })

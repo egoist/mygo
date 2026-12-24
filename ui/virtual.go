@@ -131,8 +131,12 @@ type virtual[T any, K comparable] struct {
 	// it changes, for what assistive technology reads of it.
 	placed func(r *vrow[T, K])
 	// sized, when set, is told of the width of the view before the rows
-	// are placed, as GridView fits its columns to it.
+	// are placed.
 	sized func(w float32)
+	// columns, when set, is told of the width of the view and of the room
+	// between its columns before the rows are placed, as GridView fits
+	// its columns to them.
+	columns func(w, gap float32)
 	// selected reports whether the row of a key is chosen, and focused
 	// whether it is the one the keys are on, with the focus, following it.
 	selected, focused func(K) bool
@@ -1137,8 +1141,12 @@ func (v *virtual[T, K]) layout(full bool) {
 	if w != v.w && v.sized != nil {
 		v.sized(w)
 	}
+	gapX, gapY := st.gaps()
+	if v.columns != nil {
+		v.columns(w, gapX)
+	}
 	before := v.content
-	v.w, v.h, v.gap = w, h, st.Gap
+	v.w, v.h, v.gap = w, h, gapY
 	if v.spaced > 0 {
 		v.fixed = v.spaced * e.spacingOf(v.id)
 	}

@@ -238,7 +238,8 @@ type ParagraphStyle struct {
 	// CodeInfo is a block of code's info string, its language first: go
 	// in Markdown's ```go, which Markdown writes after the opening fence
 	// and HTML as the class language-go of its code. Paragraphs of code
-	// next to each other with the same CodeInfo are one block.
+	// next to each other with the same CodeInfo, at the same depth of
+	// quotation and indentation, are one block.
 	CodeInfo string `json:"codeInfo,omitempty"`
 	// Row makes the paragraph a row of a table, its cells apart by tabs
 	// (U+0009), a cell's lines by line separators (U+2028): a HeaderRow

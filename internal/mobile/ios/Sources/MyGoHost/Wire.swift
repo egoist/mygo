@@ -2441,8 +2441,8 @@ public enum Event {
         w.int(id)
         return w.buf
     }
-    /// a finger, a pen or a mouse: Phase is "down", "move", "up" or "cancel", Kind "touch", "pen" or "mouse"; Time is seconds of the host's monotonic clock, and pen angles are degrees
-    public static func touch(id: Int, pointer: Int, phase: String, kind: String, x: Double, y: Double, pressure: Double, buttons: Int, time: Double, tiltX: Int, tiltY: Int, twist: Int) -> [UInt8] {
+    /// a finger, a pen or a mouse: Phase is "down", "move", "up" or "cancel", Kind "touch", "pen" or "mouse"; Buttons has bits for the primary, the secondary and the middle one, Time is seconds of the host's monotonic clock, pen angles are degrees, and Mods is the modifier keys held
+    public static func touch(id: Int, pointer: Int, phase: String, kind: String, x: Double, y: Double, pressure: Double, buttons: Int, time: Double, tiltX: Int, tiltY: Int, twist: Int, mods: Int) -> [UInt8] {
         var w = WireWriter()
         w.uvarint(49)
         w.int(id)
@@ -2457,10 +2457,11 @@ public enum Event {
         w.int(tiltX)
         w.int(tiltY)
         w.int(twist)
+        w.int(mods)
         return w.buf
     }
-    /// a mouse's or a trackpad's scrolling, in DIPs
-    public static func scroll(id: Int, x: Double, y: Double, dx: Double, dy: Double, precise: Bool, phase: String) -> [UInt8] {
+    /// a mouse's or a trackpad's scrolling, in DIPs, with the modifier keys held
+    public static func scroll(id: Int, x: Double, y: Double, dx: Double, dy: Double, precise: Bool, phase: String, mods: Int) -> [UInt8] {
         var w = WireWriter()
         w.uvarint(50)
         w.int(id)
@@ -2470,6 +2471,7 @@ public enum Event {
         w.float(dy)
         w.bool(precise)
         w.string(phase)
+        w.int(mods)
         return w.buf
     }
     /// a hardware keyboard's key: Down, its name (as ui names keys), the text it types, and Code, its place on the keyboard: a USB HID usage on iOS, Linux's evdev code on Android, 0 for none

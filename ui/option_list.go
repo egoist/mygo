@@ -183,10 +183,15 @@ type selectOptionList[T comparable] struct {
 }
 
 func (vl *selectOptionList[T]) setItems(list []T) {
-	vl.items = list
-	if vl.wantFocus >= len(list) {
-		vl.wantFocus = -1
+	if at := vl.focusedIndex(); at >= 0 && (at >= len(list) || list[at] != vl.items[at]) {
+		// Its row goes to another option: the panel holds the focus, for
+		// the keys, until the option's own row takes it.
+		e := vl.v.e
+		vl.wantFocus, vl.wantFocusVis = slices.Index(list, vl.items[at]), e.focusVisible
+		vl.focusSeq++
+		e.setFocus(vl.s.p.panel, e.focusVisible)
 	}
+	vl.items = list
 	vl.v.setItems(len(list))
 }
 
@@ -754,7 +759,15 @@ func (vl *comboOptionList) syncHighlight() {
 	if hi < 0 {
 		return
 	}
-	if hi >= len(vl.items) || vl.items[hi] != vl.hiVal || vl.isDisabled(hi) {
+	if hi >= len(vl.items) || vl.items[hi] != vl.hiVal {
+		// Others came or went before it: the highlight goes along with it,
+		// in view, as only the rows there are made.
+		if hi = slices.Index(vl.items, vl.hiVal); !vl.isDisabled(hi) {
+			vl.setHighlight(hi, 0)
+			return
+		}
+	}
+	if vl.isDisabled(hi) {
 		vl.setHighlight(-1, 0)
 		return
 	}

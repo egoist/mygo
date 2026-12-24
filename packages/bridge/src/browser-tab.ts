@@ -11,7 +11,7 @@ import { BROWSER_TRANSPORT } from "./transport";
   Object.defineProperty(w, BROWSER_TRANSPORT, {
     value: (endpoint: string, secret: string) =>
       browserTransport(endpoint, secret, {
-        fetch: (url, init) => w.fetch(url, init),
+        fetch: w.fetch.bind(w), // before the page can put its own in its place
         EventSource: w.EventSource,
         receive: (messages) => w.__mygo.receive(messages),
         reload: () => w.location.reload(),

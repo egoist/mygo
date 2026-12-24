@@ -1648,11 +1648,15 @@ no JavaScriptCore in the app's process. One request goes at a time, with
 the messages posted meanwhile a line each in the next, so that Go gets
 them in order; what the user does that Go acts on before the web view goes
 on (a context menu, a drag, a drop, Escape) goes at once. A page being
-left posts at once too, and a fetch that fails, as when a Content Security
-Policy refuses it, sends its messages, and the page's later ones, to the
-script message handler. There `CallAsyncFunction` has the function throw
-its result between two marks of the process's own, and reads it back from
-the exception's message, which WebKit hands over as a string.
+left posts at once too, with `keepalive`, as WebKit refuses its other
+requests; it takes 64 KB of those, and what is over that goes to the
+script message handler. A fetch that fails, as when a Content Security
+Policy refuses it, sends its messages, and the page's later ones, there
+too. The bridge takes the browser's `fetch` before the page's scripts run:
+one that a page puts in its place may call Go itself, or send nothing.
+On these versions `CallAsyncFunction` has the function throw its result
+between two marks of the process's own, and reads it back from the
+exception's message, which WebKit hands over as a string.
 
 ### The `mygo-runtime` package (`packages/runtime`)
 
@@ -2950,6 +2954,10 @@ as in Tauri:
   of. The popover's content grows by that region, measured once the popover
   shows (`fitPopoverContent`), so that the content keeps the size asked
   for.
+  A menu bar that hides itself slides a tray icon's window off the top of
+  the screen, where AppKit would place its popover at a side of a screen:
+  the window is back on its screen while AppKit places the popover
+  (`withTrayOnScreen`).
   `Flyout.Tray` anchors one to a tray icon's `Bounds` instead, without a
   parent: the panel at `NSPopUpMenuWindowLevel` or an `NSPopover` shown
   from the status item's button (macOS), a topmost unowned popup
@@ -4135,6 +4143,12 @@ closed window is retained.
     (`Watch.Static`, `Effect.Static`), which nothing will run again
     (`StaticEffects`); bindings of properties are not reported, as a
     function of values fixed at creation is fine there.
+    Using the graph on a goroutine breaks its lists, and the panic comes
+    later, in a flush or disposal that did nothing wrong. So every write,
+    and every read outside a computation, asks `reactive.UsedOffMain`,
+    which the inspector answers with the backend's `IsMainThread`, once a
+    window shows, and logs and lists the goroutine's place. A read while a
+    computation runs is not checked, to keep that path as short as it is.
     A memo disposed with its owner keeps its last value, and `mark`
     skips it, so its readers never run for it again. A read of one
     (`Memo.Get`, which takes its slow path for a disposed memo, or
@@ -4165,11 +4179,15 @@ closed window is retained.
     points to with a comparer built from the layout (`equalFunc`); any
     other type bumps on every Update reaching it, its `Select` memos
     cutting off. A node's own `Update` diffs its subtree and calls
-    `touched` up its parents, which rediff only siblings that overlap the
-    write's span or reach through pointers. `ForStore`'s view compares the
-    slice's keys with its rows': unchanged, it diffs each row's node;
-    changed, it notifies a shape signal and `ForStore` places the rows again,
-    keeping the nodes of the keys that stay. `ForStore` is `For` with kept
+    `touched` up its parents, which rediff its siblings: one may be found
+    through what was written, as the item an index picks. `ForStore`'s
+    view compares the slice's keys with its rows': unchanged, it diffs
+    each row's node; changed, it notifies a shape signal and `ForStore`
+    places the rows again, keeping the nodes of the keys that stay. Until
+    it has, no Update diffs them, and a node under one tells its parent of
+    an `Update` of its own even when its value is what it was told last
+    (`moving`). A row made while the rows are placed may change the slice:
+    they are placed as it is then, and once more. `ForStore` is `For` with kept
     rows, apart from it so that apps whose `For`s show values link none
     of the store (each `For` instantiation would otherwise grow by about
     26 KB). With
@@ -4573,7 +4591,8 @@ closed window is retained.
   (`stylePkg`, `valuePkg`), with a small parser of its own, not go/parser.
   Signals read outside any binding (`reactive.UntrackedRead`) are noted
   and logged once in windows with DevTools, and listed as issues, with
-  keys given twice under one parent. Production builds of `mygo build`
+  signals used on a goroutine (`reactive.UsedOffMain`) and keys given
+  twice under one parent. Production builds of `mygo build`
   leave the inspector out with the build tag `mygo_noinspector`
   (`inspector_off.go`: `inspectorBuilt` false, which removes the engine's
   calls), added to the tags of `GOFLAGS`, unless `-debug` or

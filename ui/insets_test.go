@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/style"
 )
@@ -140,6 +141,57 @@ func TestTitleScrollAndExtendUnderTop(t *testing.T) {
 	}
 }
 
+// TestTitleScrollUnderLayers: the title bar follows the page alone, not a
+// dialog or a menu over it, nor what scrolls in them.
+func TestTitleScrollUnderLayers(t *testing.T) {
+	dialog, popover := NewSignal(false), NewSignal(false)
+	scroller := func(label string) Element {
+		return ScrollView().Label(label).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Box().Style(style.Height(3000), style.NoShrink(true))
+		})
+	}
+	tt := NewTester(func() {
+		scroller("page")
+		Dialog(dialog, func(panel Element) { scroller("dialog").Style(style.Height(300)) })
+		at := Box().Style(style.Position(style.Absolute), style.Left(100), style.Top(150), style.Width(100), style.Height(20))
+		Popover(at, popover, func(panel Element) { scroller("popover").Style(style.Width(200), style.Height(300)) })
+	}, 300, 600)
+	h := &titleScrollHost{testHost: tt.h}
+	tt.e.host = h
+	tt.e.enableTouch()
+	tt.SetInsets(148, 0, 34, 0)
+
+	middle := Point{X: 150, Y: 300}
+	tt.Scroll(middle, 0, 120)
+	tt.Frame()
+	last := func() float64 { return h.scrolls[len(h.scrolls)-1] }
+	if last() != 120 {
+		t.Fatalf("the page scrolled to 120, SetTitleScroll(%v)", last())
+	}
+	for name, open := range map[string]*Signal[bool]{"dialog": dialog, "popover": popover} {
+		open.Set(true)
+		tt.Advance(time.Second)
+		if last() != 120 {
+			t.Errorf("a %s open over the page: SetTitleScroll(%v)", name, last())
+		}
+		tt.Scroll(middle, 0, 50)
+		tt.Frame()
+		if y := tt.e.ext[tt.find(name)].scrollY; y != 50 {
+			t.Fatalf("the %s scrolled to %v, want 50", name, y)
+		}
+		if last() != 120 {
+			t.Errorf("a %s scrolled over the page: SetTitleScroll(%v)", name, last())
+		}
+		open.Set(false)
+		tt.Advance(time.Second)
+	}
+	tt.Scroll(middle, 0, 30)
+	tt.Frame()
+	if last() != 150 {
+		t.Errorf("the page scrolled on to 150, SetTitleScroll(%v)", last())
+	}
+}
+
 // TestEndClearOfBottomInset: scrolled to its end, what goes on under the
 // inset at the bottom shows its last row above it, however it got there,
 // and no more than that once the inset changes, as the keyboard goes.
@@ -239,6 +291,69 @@ func TestListFillsBottomInset(t *testing.T) {
 	tt.Frame()
 	if r := rows[38]; !r.Valid() || r.Bounds().Y != 780 {
 		t.Errorf("no row at the bottom of the window: valid %v, at %v", r.Valid(), r.Bounds())
+	}
+}
+
+// TestScrollIntoViewClearOfInsets: what scrolls into view under a bar the
+// content goes on under, or under the keyboard, shows clear of them,
+// aligned within what they leave.
+func TestScrollIntoViewClearOfInsets(t *testing.T) {
+	const top, bottom = 148, 300
+	for _, list := range []bool{false, true} {
+		for _, bar := range []bool{false, true} {
+			if list && bar {
+				continue // a list does not go on under the bar
+			}
+			for _, align := range []style.Alignment{0, style.Start, style.Center, style.End} {
+				for _, from := range []float32{0, 380} { // the row under the keyboard, or the bar
+					var items []int
+					for i := range 60 {
+						items = append(items, i)
+					}
+					var row Element
+					tt := NewTester(func() {
+						fill := style.Of(style.Width(style.Fill), style.Height(style.Fill))
+						if list {
+							List(items, func(i int) int { return i }, func(i int, _ ListRow) {
+								el := Box().Style(style.Height(20))
+								if i == 18 {
+									row = el
+								}
+							}).Label("view").Style(fill)
+							return
+						}
+						ScrollView().Label("view").Style(fill).Children(func() {
+							for i := range items {
+								el := Box().Style(style.Height(20), style.NoShrink(true))
+								if i == 18 {
+									row = el
+								}
+							}
+						})
+					}, 300, 800)
+					if bar {
+						tt.e.host = &titleScrollHost{testHost: tt.h}
+						tt.e.enableTouch()
+					}
+					tt.SetInsets(top, 0, bottom, 0)
+					tt.Frame()
+					tt.Scroll(Point{X: 150, Y: 400}, 0, from)
+					tt.Frame()
+					row.ScrollIntoView(ScrollIntoViewOptions{Align: align})
+					tt.Frame()
+					want := float32(800 - bottom - 20) // at the bottom of what shows
+					switch {
+					case align == style.Start, align == 0 && from > 0:
+						want = top
+					case align == style.Center:
+						want = top + (800-top-bottom)/2 - 10
+					}
+					if y := row.Bounds().Y; abs32(y-want) > 0.6 {
+						t.Errorf("list %v, under a bar %v, align %v from %v: the row shows at %v, not %v", list, bar, align, from, y, want)
+					}
+				}
+			}
+		}
 	}
 }
 

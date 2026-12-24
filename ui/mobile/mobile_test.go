@@ -467,6 +467,52 @@ func TestZoomableSmaller(t *testing.T) {
 	}
 }
 
+// Zoomed at an edge, a Zoomable's content still covers its box once the
+// phone turns, at once, and a drag goes on from where it shows.
+func TestZoomableResized(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		zoom func(tt *ui.Tester)
+		want ui.Rect
+	}{
+		{"pinched", func(tt *ui.Tester) { tt.Pinch(ui.Point{X: 0, Y: 200}, 4) }, ui.Rect{X: 0, Y: -1200, W: 1600, H: 3200}},
+		{"double tapped", func(tt *ui.Tester) {
+			tt.PressButton(ui.Point{X: 1, Y: 200}, 0, 2)
+			tt.ReleaseButton(ui.Point{X: 1, Y: 200}, 0)
+			tt.Advance(3 * time.Second)
+		}, ui.Rect{X: 0, Y: -400, W: 800, H: 1600}},
+	} {
+		z := ui.NewSignal(Zoom{})
+		tt := ui.NewTester(func() {
+			Zoomable(z, ZoomOptions{}, func() {
+				ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Label("photo")
+			}).Style(style.Width(style.Fill), style.Height(style.Fill))
+		}, 800, 400)
+		c.zoom(tt)
+		tt.Resize(400, 800)
+		if r, _ := tt.Find("photo"); r != c.want {
+			t.Errorf("%s, then turned, it shows at %v, want %v", c.name, r, c.want)
+		}
+		swipe(tt, ui.Point{X: 200, Y: 400}, ui.Point{X: 150, Y: 400})
+		if r, _ := tt.Find("photo"); r.X != c.want.X-50 {
+			t.Errorf("%s, turned and dragged by -50, it shows at %v", c.name, r)
+		}
+	}
+}
+
+// A double tap zooms around the finger, also where Max stops it before
+// DoubleTap.
+func TestZoomableDoubleTapMax(t *testing.T) {
+	z := ui.NewSignal(Zoom{})
+	tt := ui.NewTester(func() {
+		Zoomable(z, ZoomOptions{Max: 1.5}, func() {}).Style(style.Width(style.Fill), style.Height(style.Fill))
+	}, 200, 200)
+	tt.PressButton(ui.Point{X: 80, Y: 100}, 0, 2)
+	if v := z.Peek(); v != (Zoom{Scale: 1.5, X: 10}) {
+		t.Errorf("double tapped at 80, 100: %+v, want 1.5 and 10 to the right", v)
+	}
+}
+
 // The months a DatePicker shows are named in the window's language.
 func TestDatePickerMonthNames(t *testing.T) {
 	v := ui.NewSignal(time.Date(2024, time.March, 15, 9, 30, 0, 0, time.UTC))
@@ -1155,6 +1201,83 @@ func TestActionSheet(t *testing.T) {
 			t.Errorf("a tap over its groups: chose %d, open %v", chosen, open.Peek())
 		}
 	}
+}
+
+// A keyboard chooses from an action sheet, as a tablet's or a page's in a
+// browser: opened with it, the sheet has the focus on its first action,
+// Tab goes on to the others, passing over one disabled, and to its Cancel,
+// and Enter and Space choose, the focus going back to what opened it.
+func TestActionSheetKeyboard(t *testing.T) {
+	defer SetLook(Automatic)
+	for _, l := range []Look{Cupertino, Material} {
+		SetLook(l)
+		open, chosen := ui.NewSignal(false), ""
+		tt := ui.NewTester(func() {
+			ui.Button("More").OnClick(func() { open.Set(true) })
+			ActionSheet(open, ActionSheetOptions{Title: "Title", Cancel: "Back"},
+				Action{Label: "Share", OnTap: func() { chosen = "Share" }},
+				Action{Label: "Move", Disabled: true, OnTap: func() { chosen = "Move" }},
+				Action{Label: "Delete", Destructive: true, OnTap: func() { chosen = "Delete" }})
+		}, 400, 800)
+		// choose opens the sheet from the keyboard, goes to want with so
+		// many tabs, and presses key there.
+		choose := func(tabs int, want string, key ui.Key) {
+			t.Helper()
+			chosen = ""
+			if err := tt.Focus("More"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyEnter)
+			advance(tt, 2*time.Second)
+			for range tabs {
+				tt.Key(0, ui.KeyTab)
+			}
+			if !open.Peek() || !tt.Focused(want) {
+				t.Errorf("look %d: %d tabs into the sheet, %q does not have the focus (open %v)", l, tabs, want, open.Peek())
+			}
+			tt.Key(0, key)
+			advance(tt, 2*time.Second)
+			if open.Peek() || !tt.Focused("More") {
+				t.Errorf("look %d: %q chosen: open %v, the focus back %v", l, want, open.Peek(), tt.Focused("More"))
+			}
+		}
+		if choose(0, "Share", ui.KeyEnter); chosen != "Share" {
+			t.Errorf("look %d: Enter chose %q", l, chosen)
+		}
+		if choose(1, "Delete", ui.KeySpace); chosen != "Delete" {
+			t.Errorf("look %d: Space chose %q", l, chosen)
+		}
+		if l == Cupertino {
+			if choose(2, "Back", ui.KeyEnter); chosen != "" {
+				t.Errorf("Cancel chose %q", chosen)
+			}
+		}
+	}
+}
+
+// A keyboard goes to a BottomBar's destinations as to one stop of Tab, at
+// the one chosen: the arrows go among them, and Enter and Space choose.
+func TestBottomBarKeyboard(t *testing.T) {
+	at := ui.NewSignal(1)
+	tt := ui.NewTester(func() {
+		ui.Button("Before")
+		BottomBar(at, BarButton{Label: "Home"}, BarButton{Label: "Search"}, BarButton{Label: "Settings"})
+		ui.Button("After")
+	}, 400, 800)
+	step := func(key ui.Key, focused string, chosen int) {
+		t.Helper()
+		tt.Key(0, key)
+		if !tt.Focused(focused) || at.Peek() != chosen {
+			t.Errorf("%v: %q has the focus %v, destination %d; want %d", key, focused, tt.Focused(focused), at.Peek(), chosen)
+		}
+	}
+	step(ui.KeyTab, "Before", 1)
+	step(ui.KeyTab, "Search", 1)
+	step(ui.KeyRight, "Settings", 1)
+	step(ui.KeyEnter, "Settings", 2)
+	step(ui.KeyRight, "Home", 2)
+	step(ui.KeySpace, "Home", 0)
+	step(ui.KeyTab, "After", 0)
 }
 
 // Right to left, as the window turns and in an element given the

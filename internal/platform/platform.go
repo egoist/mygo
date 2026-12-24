@@ -1216,7 +1216,12 @@ type NewWindowRequest struct {
 // SchemeRequest is a request for a custom protocol.
 type SchemeRequest struct {
 	BodyReservation SchemeBodyReservation
-	RejectStatus    int // Nonzero when the native request body could not be accepted.
+	// BodyUncounted is set when a backend left a BytesBody uncounted against
+	// SchemeBodyLimits (darwin for POSTs to the bridge's IPC path while
+	// BridgeFetch is active), so the core counts it if it is not a bridge
+	// message.
+	BodyUncounted bool
+	RejectStatus  int // Nonzero when the native request body could not be accepted.
 	// Context is cancelled when the webview no longer needs the response.
 	Context context.Context
 	Method  string
@@ -1261,6 +1266,22 @@ func (r *SchemeRequest) BodyBytes() ([]byte, bool) {
 		return nil, false
 	}
 	return bb.b, true
+}
+
+// CountBody counts a body held in memory against the limits on request
+// bodies if the backend left it uncounted (BodyUncounted), as darwin does
+// for POSTs to the bridge's path while BridgeFetch is active, and returns
+// the status to refuse it with, or 0.
+func (r *SchemeRequest) CountBody() int {
+	if !r.BodyUncounted {
+		return 0
+	}
+	r.BodyUncounted = false
+	b, ok := r.BodyBytes()
+	if !ok || r.BodyReservation.size != 0 {
+		return 0
+	}
+	return r.BodyReservation.Reserve(int64(len(b)))
 }
 
 func (*bytesBody) Close() error { return nil }

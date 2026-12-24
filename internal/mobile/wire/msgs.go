@@ -2820,7 +2820,7 @@ type SurfaceDestroyedReply struct {
 func (m *SurfaceDestroyedReply) Encode(w *Writer) {
 }
 
-// TouchEvent is a finger, a pen or a mouse: Phase is "down", "move", "up" or "cancel", Kind "touch", "pen" or "mouse"; Time is seconds of the host's monotonic clock, and pen angles are degrees.
+// TouchEvent is a finger, a pen or a mouse: Phase is "down", "move", "up" or "cancel", Kind "touch", "pen" or "mouse"; Buttons has bits for the primary, the secondary and the middle one, Time is seconds of the host's monotonic clock, pen angles are degrees, and Mods is the modifier keys held.
 type TouchEvent struct {
 	ID       int
 	Pointer  int
@@ -2834,6 +2834,7 @@ type TouchEvent struct {
 	TiltX    int
 	TiltY    int
 	Twist    int
+	Mods     int
 }
 
 func (m *TouchEvent) Decode(r *Reader) {
@@ -2849,9 +2850,10 @@ func (m *TouchEvent) Decode(r *Reader) {
 	m.TiltX = r.Int()
 	m.TiltY = r.Int()
 	m.Twist = r.Int()
+	m.Mods = r.Int()
 }
 
-// ScrollEvent is a mouse's or a trackpad's scrolling, in DIPs.
+// ScrollEvent is a mouse's or a trackpad's scrolling, in DIPs, with the modifier keys held.
 type ScrollEvent struct {
 	ID      int
 	X       float64
@@ -2860,6 +2862,7 @@ type ScrollEvent struct {
 	DY      float64
 	Precise bool
 	Phase   string
+	Mods    int
 }
 
 func (m *ScrollEvent) Decode(r *Reader) {
@@ -2870,6 +2873,7 @@ func (m *ScrollEvent) Decode(r *Reader) {
 	m.DY = r.Float()
 	m.Precise = r.Bool()
 	m.Phase = r.String()
+	m.Mods = r.Int()
 }
 
 // KeyEvent is a hardware keyboard's key: Down, its name (as ui names keys), the text it types, and Code, its place on the keyboard: a USB HID usage on iOS, Linux's evdev code on Android, 0 for none.
