@@ -536,7 +536,7 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 		if !t.panning {
 			dx, dy := x-t.x0, y-t.y0
 			if math.Hypot(float64(dx), float64(dy)) < float64(f.slop()) {
-				return t.waiting || t.holds != 0 && e.gesture != nil && e.gesture.lifts(t.holds)
+				return t.waiting
 			}
 			f.stopHold()
 			axis := panY
@@ -1148,6 +1148,9 @@ func (f *fingers) cancelPress() {
 	e.liftFocus.on = false
 	if e.pressed != 0 {
 		e.pointerUp(Point{f.t.lx, f.t.ly}, 0, true, e.mods)
+	} else if e.gesture != nil {
+		// What drags is not pressed anymore, or takes no presses.
+		e.gesture.release(e.pointer, true)
 	}
 	f.unhover()
 }
@@ -1766,6 +1769,7 @@ func (f *fingers) longPress() {
 			}
 			f.pressNow()
 		}
+		g.lift()
 		t.holds, t.lifted = id, true
 		return
 	}
