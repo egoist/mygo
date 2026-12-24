@@ -130,6 +130,8 @@ the backend has already read the body by then. On desktops a body of a
 known size is checked before it is copied, and a streamed one as each chunk
 arrives. A body counts until its handler returns, so a handler that reads an
 upload and then streams a long response keeps it counted until it ends.
+The page's calls of Go methods, which reach Go through the `mygo` scheme
+on older macOS, are never counted or refused.
 WebKitGTK builds without the API of request bodies give Go no body to
 count. Phones' hosts hand over whole bodies, so the limits do nothing there,
 and browsers have no custom schemes.

@@ -9,10 +9,6 @@ macOS, Linux and Windows: newline-delimited JSON over a Unix domain
 socket that only the user can open.
 
 ```go
-//go:build e2e
-
-package main
-
 import _ "github.com/egoist/mygo/plugins/automation"
 ```
 

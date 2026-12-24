@@ -32,10 +32,11 @@ scroll position). Zero values of option fields are the defaults, those of Zed.
 `Focus()` to type in it immediately.
 
 Because `View` is retained, changing option fields on `st` after it is mounted
-takes effect when you call `st.Refresh()` (methods on `State` refresh
-automatically). Bindings that read `st.Version()`, `st.Selections()`,
-`st.Selection()`, `st.Cursor()`, `st.CursorPos()`, or `st.SelectedText()`
-follow edits and cursor moves automatically, as in a status bar:
+takes effect when you call `st.Refresh()` (methods that change the `State`
+refresh automatically, those that only read it don't). Bindings that read
+`st.Version()`, `st.Selections()`, `st.Selection()`, `st.Cursor()`,
+`st.CursorPos()`, or `st.SelectedText()` follow edits and cursor moves
+automatically, as in a status bar:
 
 ```go
 ui.Text(func() string {
@@ -283,6 +284,10 @@ st.OnInput = func(ev editor.InputEvent) bool {
   `DiffState.Editable` is enabled. `Theme.GutterBorder` draws a separator
   inside the gutter's right edge in place of the outermost indent guide. Both
   colors default to transparent.
+- `Theme.Transparent` leaves `Theme.Background` unpainted in `View` and
+  `DiffView`, so what the app draws behind them shows through. Keep
+  `Background` the color to expect there: the tints of changed lines are made
+  for it, and the pinned scope headers stay filled with it.
 - `LineBackgrounds` and `TextBackgrounds` fill lines or byte ranges under the
   text and selections; recompute them when `st.Version()` changes.
 - `TabSize` and `Indent` (`IndentAuto`, `IndentSpaces`, `IndentTabs`,

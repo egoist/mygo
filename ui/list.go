@@ -344,7 +344,7 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle sty
 		l.focus.Set(on || l.keep)
 	})
 	el.OnKey(func(k KeyEvent) bool {
-		if c.e.focused != el.id && c.e.editor() != nil {
+		if c.e.focused != el.id && c.e.editor() != nil || c.e.clicksInside(el.id, k) {
 			return false
 		}
 		if k.Mods == 0 && (k.Key == KeyF2 || k.Key == KeyEnter && macKeys) && l.editChosen() {

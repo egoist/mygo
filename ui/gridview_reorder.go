@@ -55,12 +55,12 @@ func (g *GridElement[T, K]) itemDrag(i int) any {
 }
 
 // geometry returns the grid's view in the window, the content box's left
-// and top inside it, the width of a cell and the gap between cells.
+// and top inside it, the width of a cell and the gap between a row's cells.
 func (g *GridElement[T, K]) geometry() (box Rect, l, t, cellW, gap float32) {
 	e := g.c.e
 	box = e.absRect(g.id)
 	l, t, _, _ = e.style(g.id).edges()
-	gap = g.v.gap
+	gap = g.gap
 	cols := float32(max(g.cols, 1))
 	cellW = max((g.v.w-gap*(cols-1))/cols, 0)
 	return

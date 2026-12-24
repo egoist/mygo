@@ -359,7 +359,7 @@ func (sc *selScope) textAt(p Point) textPoint {
 		lay, ox, oy := sc.layout(id)
 		clip, q := e.clipOf(id), e.unpose(id, p)
 		posed := q != p
-		if posed && e.shownBox(id).Intersect(clip).Empty() {
+		if posed && e.shownBox(id).Intersect(e.shownClip(id)).Empty() {
 			continue
 		}
 		for _, ln := range lay.Lines {

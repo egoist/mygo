@@ -113,13 +113,77 @@ func seqJoin[T any](a, b *seq[T]) *seq[T] {
 	return seqBranch(a, b)
 }
 
+// seqBuildNodes returns the exact number of nodes built by halving n until
+// each leaf holds at most seqChunk items. At every halving level all sub-slice
+// lengths differ by at most 1 (lo and lo+1), so the count runs in O(log n).
+func seqBuildNodes(n int) int {
+	lo, cLo, cHi := n, 1, 0
+	leaves := 0
+	for cLo > 0 || cHi > 0 {
+		if lo <= seqChunk {
+			leaves += cLo
+			cLo = 0
+		}
+		if lo+1 <= seqChunk {
+			leaves += cHi
+			cHi = 0
+		}
+		if cLo == 0 && cHi == 0 {
+			break
+		}
+		nextLo := lo / 2
+		var nLo, nHi int
+		if cLo > 0 {
+			if lo%2 == 0 {
+				nLo += 2 * cLo
+			} else {
+				nLo += cLo
+				nHi += cLo
+			}
+		}
+		if cHi > 0 {
+			if (lo+1)%2 == 0 {
+				nHi += 2 * cHi
+			} else {
+				nLo += cHi
+				nHi += cHi
+			}
+		}
+		lo, cLo, cHi = nextLo, nLo, nHi
+	}
+	return 2*leaves - 1
+}
+
 // seqBuild returns a sequence of items, which it keeps.
 func seqBuild[T any](items []T) *seq[T] {
 	if len(items) <= seqChunk {
 		return seqLeaf(items)
 	}
-	m := len(items) / 2
-	return seqBranch(seqBuild(items[:m:m]), seqBuild(items[m:len(items):len(items)]))
+	// Allocate the balanced tree's nodes from bounded contiguous slabs so
+	// large builds avoid one heap allocation per node while small edits
+	// cannot pin an unbounded backing array.
+	rem := seqBuildNodes(len(items))
+	var slab []seq[T]
+	alloc := func(n seq[T]) *seq[T] {
+		if len(slab) == cap(slab) {
+			slab = make([]seq[T], 0, min(rem, 128))
+		}
+		rem--
+		slab = append(slab, n)
+		return &slab[len(slab)-1]
+	}
+	var build func([]T) *seq[T]
+	build = func(s []T) *seq[T] {
+		if len(s) <= seqChunk {
+			s = s[:len(s):len(s)]
+			return alloc(seq[T]{items: s, n: len(s), height: 1, w: itemsWeight(s)})
+		}
+		m := len(s) / 2
+		a := build(s[:m:m])
+		b := build(s[m:len(s):len(s)])
+		return alloc(seq[T]{left: a, right: b, n: a.n + b.n, height: 1 + max(a.height, b.height), w: a.w + b.w})
+	}
+	return build(items)
 }
 
 // seqSplit returns the items before index at and those from it.
@@ -295,4 +359,88 @@ func seqLeafPrefix[T any](a *seq[T], ao int, b *seq[T], bo int, limit int, same 
 		i++
 	}
 	return i
+}
+
+// seqEachBack calls fn with the items from index from down to 0, and their
+// indices, until fn returns false.
+func seqEachBack[T any](s *seq[T], from int, fn func(i int, v *T) bool) bool {
+	if s == nil || from < 0 {
+		return true
+	}
+	return seqWalkBack(s, min(from, s.n-1), 0, fn)
+}
+
+func seqWalkBack[T any](s *seq[T], from, base int, fn func(i int, v *T) bool) bool {
+	if s == nil || from < 0 {
+		return true
+	}
+	if s.left == nil {
+		for k := min(from, len(s.items)-1); k >= 0; k-- {
+			if !fn(base+k, &s.items[k]) {
+				return false
+			}
+		}
+		return true
+	}
+	if from >= s.left.n && !seqWalkBack(s.right, from-s.left.n, base+s.left.n, fn) {
+		return false
+	}
+	return seqWalkBack(s.left, min(from, s.left.n-1), base, fn)
+}
+
+// seqCursor iterates a seq forward in O(1) amortized time with zero heap
+// allocations (AVL height is bounded well below 64).
+type seqCursor[T any] struct {
+	stack [64]*seq[T]
+	top   int
+	leaf  *seq[T]
+	pos   int
+}
+
+func (c *seqCursor[T]) init(s *seq[T], from int) {
+	c.top = 0
+	c.leaf = nil
+	c.pos = 0
+	if s == nil || from >= s.n {
+		return
+	}
+	if from < 0 {
+		from = 0
+	}
+	for s.left != nil {
+		if from < s.left.n {
+			c.stack[c.top] = s.right
+			c.top++
+			s = s.left
+		} else {
+			from -= s.left.n
+			s = s.right
+		}
+	}
+	c.leaf = s
+	c.pos = from
+}
+
+func (c *seqCursor[T]) next() *T {
+	for c.leaf != nil {
+		if c.pos < len(c.leaf.items) {
+			v := &c.leaf.items[c.pos]
+			c.pos++
+			return v
+		}
+		if c.top == 0 {
+			c.leaf = nil
+			return nil
+		}
+		c.top--
+		s := c.stack[c.top]
+		for s.left != nil {
+			c.stack[c.top] = s.right
+			c.top++
+			s = s.left
+		}
+		c.leaf = s
+		c.pos = 0
+	}
+	return nil
 }
