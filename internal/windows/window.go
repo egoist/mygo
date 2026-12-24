@@ -336,6 +336,11 @@ func (b *Backend) NewWindow(o *platform.WindowOptions, h platform.WindowHandler)
 	}
 	if b.appMenu != nil && w.hasAppMenu() {
 		w.installMenu(b.appMenu)
+		if o.UseContentSize && w.menuShown() {
+			// The menu bar just took its room from the page, which
+			// placeInitially had given its size without one.
+			w.placeInitially()
+		}
 	}
 	if o.Modal && w.parent != nil {
 		procEnableWindow.Call(w.parent.hwnd, 0)
@@ -476,12 +481,12 @@ func (w *window) keepLimits() {
 }
 
 // limitsPx returns the window's minimum and maximum sizes in pixels at
-// dpi, 0 where it has none. A window sized by its content
-// (UseContentSize) has them for its content, as Electron's windows that
-// use their content size do: the frame around it is added.
+// dpi, 0 where it has none. A window with ContentLimits has them for its
+// content, as Electron's windows that use their content size do: the
+// frame around it is added.
 func (w *window) limitsPx(dpi int) (minW, minH, maxW, maxH int32) {
 	var frameW, frameH int32
-	if w.opts.UseContentSize {
+	if w.opts.ContentLimits {
 		frameW, frameH = w.frameSize(dpi)
 	}
 	lim := func(v int, frame int32) int32 {
@@ -494,13 +499,15 @@ func (w *window) limitsPx(dpi int) (minW, minH, maxW, maxH int32) {
 }
 
 // frameSize returns the room the frame takes around the client area, in
-// pixels: what the window has now, and for a minimized one, whose client
-// area is empty, what AdjustWindowRectEx gives.
+// pixels: what the window has now, and what AdjustWindowRectEx gives
+// (addFrame) for a minimized one, whose client area is empty, and for one
+// without a caption, which has DefWindowProc's whole title bar until
+// placeInitially has Windows compute its frame again.
 func (w *window) frameSize(dpi int) (int32, int32) {
 	if w.hwnd == 0 {
 		return 0, 0
 	}
-	if iconic, _, _ := procIsIconic.Call(w.hwnd); iconic == 0 {
+	if iconic, _, _ := procIsIconic.Call(w.hwnd); iconic == 0 && !w.captionless() {
 		var wr, cr rect
 		procGetWindowRect.Call(w.hwnd, uintptr(unsafe.Pointer(&wr)))
 		procGetClientRect.Call(w.hwnd, uintptr(unsafe.Pointer(&cr)))
@@ -1421,7 +1428,7 @@ func (w *window) ContentBounds() platform.Rect {
 }
 
 // SetMinimumSize limits the window's size, or its content's with
-// UseContentSize. A window already smaller grows (keepLimits).
+// ContentLimits. A window already smaller grows (keepLimits).
 func (w *window) SetMinimumSize(s platform.Size) {
 	w.minW, w.minH = s.Width, s.Height
 	w.keepLimits()
@@ -1470,6 +1477,9 @@ func (w *window) SetResizable(v bool) {
 		bits |= wsMaximizeBox
 	}
 	w.setStyle(bits, v)
+	if v {
+		w.newEdges()
+	}
 	w.fitStyle()
 	if w.captionless() && w.shadow && w.opts.Flyout == nil {
 		// Without borders, the window needs its frame extended for its

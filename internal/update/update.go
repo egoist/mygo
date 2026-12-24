@@ -42,6 +42,9 @@ type Manifest struct {
 	// Signatures sign the archive's Statement too, with the post-quantum
 	// algorithms of updates.publicKeys (package pq).
 	Signatures []Signature `json:"signatures,omitempty"`
+	// AppImage is the app as an AppImage, on Linux, which an app running
+	// as one replaces itself with, when the release has one.
+	AppImage *Image `json:"appImage,omitempty"`
 	// Deltas update earlier versions with smaller downloads (delta.go).
 	Deltas []Delta `json:"deltas,omitempty"`
 	// Previous are the archives of the versions before, newest first,
@@ -76,6 +79,17 @@ type Archive struct {
 type Signature struct {
 	Algorithm string `json:"algorithm"`
 	Signature string `json:"signature"`
+}
+
+// Image is a file that replaces the app whole, as an AppImage does: its
+// URL, its size in bytes and its signatures, as the manifest's archive
+// has them.
+type Image struct {
+	URL        string      `json:"url"`
+	Size       int64       `json:"size"`
+	Signature  string      `json:"signature"`
+	Signature2 string      `json:"signature2,omitempty"`
+	Signatures []Signature `json:"signatures,omitempty"`
 }
 
 // MissingSignature returns the first algorithm of keys, the post-quantum
@@ -157,7 +171,7 @@ type File struct {
 	// App is the identifier of the app (mygo.config.ts' identifier): a
 	// developer may sign the updates of several apps with one key.
 	App string
-	// Kind is "archive" or "delta".
+	// Kind is "archive", "delta" or "appimage".
 	Kind string
 	// Target is the platform of the app, as darwin-arm64 or
 	// darwin-universal, the name of its manifest has.

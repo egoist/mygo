@@ -60,6 +60,9 @@ JavaScript package whose functions call them. The app uses the Go half with
   (ZXing); on Windows, Linux and in browsers it reports
   `errors.ErrUnsupported` for now. It waits for the system's reader: call
   it off the main goroutine.
+- [Screen capture](plugins/screencapture.md): screenshots of displays and
+  windows, and recordings of them as frames, with ScreenCaptureKit,
+  Windows.Graphics.Capture and PipeWire. It is all Go.
 
 ## Using plugins
 

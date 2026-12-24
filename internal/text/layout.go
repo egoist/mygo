@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/binary"
+	"hash/maphash"
 	"image"
 	"math"
 	"runtime"
@@ -470,6 +471,9 @@ type Layout struct {
 	// gen is the system's Generation the layout was made in: LayoutFrom
 	// shapes anew from one made before, as in another language.
 	gen uint32
+	// faces is the system's count of the fonts registered when the layout
+	// was made, which System.fontStale reads.
+	faces uint32
 	// Truncated reports that MaxLines cut the text.
 	Truncated bool
 	// owned marks layouts mutated in place by LayoutInto; LayoutFrom must
@@ -526,6 +530,9 @@ type lineCaret struct {
 	// up and down hold whether the line's glyph clusters never fall
 	// and never rise in visual order, for AppendSelection's seek.
 	up, down bool
+
+	// indexedStops marks ordered stop lists large enough to seek.
+	indexedStops bool
 	// flat is true when every glyph cluster on the line is non-empty,
 	// runs in one direction in contiguous rune order covering
 	// [glyphStart, glyphEnd) inside [line.Start, line.End], and
@@ -586,6 +593,11 @@ type System struct {
 	closeNow func()
 	// fonts caches the font of each style.
 	fonts map[Style]*Font
+	// faces counts the fonts registered in the system, and registered the
+	// count when one was last registered under each family (lowercased):
+	// they tell which layouts a registration may change (forgetRegistered).
+	faces      uint64
+	registered map[string]uint32
 	// watchers hear of the fonts that loaded in the background, in
 	// browsers (WatchFonts).
 	watchers map[*func()]func()
@@ -616,9 +628,10 @@ type System struct {
 	// transient holds the masks drawn for the frame being painted alone,
 	// recent a frame each was requested in (failed requests too), and
 	// transientUses counts the times Mask returned one of them (TransientUses).
-	transient     map[uint64]GlyphImage
-	recent        map[uint64]uint64
-	transientUses atomic.Uint64
+	transient      map[uint64]GlyphImage
+	transientSizes []image.Point
+	recent         map[uint64]uint64
+	transientUses  atomic.Uint64
 	// MaskAtlas holds coverage masks, ColorAtlas color glyphs.
 	MaskAtlas, ColorAtlas *scene.Atlas
 	// full tells which atlases (mask, color) left out something the frame
@@ -628,8 +641,12 @@ type System struct {
 	want [2]int
 	// wantSize is the largest bitmap left out of each atlas, including
 	// padding: area alone does not tell whether a long, thin mask fits.
-	wantSize [2]image.Point
-	failed   int
+	// wantLasting and wantTransient record the sizes of left-out bitmaps so
+	// MakeRoom can trial-pack shelves rather than sizing by area alone.
+	wantSize      [2]image.Point
+	wantLasting   [2][]image.Point
+	wantTransient []image.Point
+	failed        int
 	// outGlyphs, outRuns and outMasks are what the atlases left out since they
 	// last could have room: a glyph a frame draws a thousand times counts
 	// once in want, which sizes the atlas, and is rasterized once.
@@ -696,14 +713,10 @@ type cached struct {
 	same       *cached
 }
 
-//go:noinline
+var layoutHashSeed = maphash.MakeSeed()
+
 func hashStr(h uint64, s string) uint64 {
-	h ^= uint64(len(s)) * 0x9e3779b97f4a7c15
-	for i := 0; i < len(s); i++ {
-		h ^= uint64(s[i])
-		h *= 0x100000001b3
-	}
-	return h
+	return (h ^ maphash.String(layoutHashSeed, s)) * 0x100000001b3
 }
 
 func hashParams(p *Params) uint64 {
@@ -804,12 +817,12 @@ func New() *System {
 // keeps them): what it made that depends on no window stays, so that the
 // next window need not make it again: its engine with the fonts it
 // found, the text it laid out, the widths of its ellipses. What the window
-// set goes, its language, and so do the glyph atlases: they start empty,
-// as a new System's, so that the next window fills them as it would a new
-// System's, through the same growth and room made. The window must have
-// set nothing else (SetUIFamily, SetFontRendering), as a Tester's sets
-// nothing else; the Use functions it called stay, which only let layouts
-// do what their Params ask for.
+// set goes — its language and its font rendering — and so do the glyph
+// atlases: they start empty, as a new System's, so that the next window
+// fills them as it would a new System's, through the same growth and room
+// made. The window must have set nothing else (SetUIFamily), as a
+// Tester's sets nothing else; the Use functions it called stay, which
+// only let layouts do what their Params ask for.
 func (s *System) Reuse() {
 	releaseClosedFonts()
 	s.mu.Lock()
@@ -820,6 +833,7 @@ func (s *System) Reuse() {
 		s.clearLayouts()
 		clear(s.marks)
 	}
+	s.setFontRendering(nil)
 	// What the engine keeps of the last window's shaping (Core Text's
 	// typesetters) goes, as when windows go idle, and the layouts kept count
 	// as unused by the frames to come, as none of the next window's drew
@@ -847,8 +861,11 @@ func (s *System) forgetAtlased() {
 	clear(s.runs)
 	clear(s.masks)
 	clear(s.transient)
+	s.transientSizes = nil
 	clear(s.recent)
 	s.forgetLeftOut()
+	s.wantLasting = [2][]image.Point{}
+	s.wantTransient = nil
 	s.rooms = 0
 }
 
@@ -918,7 +935,8 @@ func (s *System) takeAppFonts() {
 		// Shared's engine read it already.
 		_ = s.engine().register(f.data, f.family)
 	}
-	s.fontsChanged()
+	// Shared registered them, which set appFontsRegistered.
+	appFontsRegistered(s, fonts)
 }
 
 // engine starts the system's text engine on first use.
@@ -941,7 +959,7 @@ func (s *System) start(e engine) {
 		u.setUIFamily(s.uiFamily)
 	}
 	if f, ok := e.(fontRenderer); ok && s.rendering != nil {
-		f.setFontRendering(*s.rendering)
+		f.setFontRendering(s.rendering)
 	}
 	s.hearFontLoads()
 }
@@ -1030,9 +1048,10 @@ type shapingKeeper interface {
 type uiFamilySetter interface{ setUIFamily(family string) }
 
 // fontRenderer is an engine that takes the desktop's settings for
-// rasterizing text from the app (platform.FontRendering).
+// rasterizing text from the app (platform.FontRendering); nil returns to
+// the engine's default rendering (GTK 4's automatic rendering on Linux).
 type fontRenderer interface {
-	setFontRendering(r fontRendering)
+	setFontRendering(r *fontRendering)
 }
 
 // fontRendering is what SetFontRendering sets.
@@ -1052,10 +1071,19 @@ func (s *System) SetFontRendering(antialias, hinting, subpixels string, hintMetr
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r := fontRendering{antialias, hinting, subpixels, hintMetrics}
-	if s.rendering != nil && *s.rendering == r {
+	s.setFontRendering(&r)
+}
+
+// setFontRendering applies r to the system and its started engine; nil
+// returns to the engine's default rendering. s.mu is held.
+func (s *System) setFontRendering(r *fontRendering) {
+	if r == nil && s.rendering == nil {
 		return
 	}
-	s.rendering = &r
+	if r != nil && s.rendering != nil && *s.rendering == *r {
+		return
+	}
+	s.rendering = r
 	// An engine started already takes them now, and forgets what it drew.
 	if f, ok := s.eng.(fontRenderer); ok {
 		f.setFontRendering(r)
@@ -1066,8 +1094,10 @@ func (s *System) SetFontRendering(antialias, hinting, subpixels string, hintMetr
 		clear(s.glyphs)
 		s.clearRetryGlyphs()
 		clear(s.places)
+		s.lastPlaceKey = placeKey{}
 		s.clearFastGlyphs()
 		clear(s.runs)
+		_, s.subpixel = s.eng.textParams()
 	}
 }
 
@@ -1187,20 +1217,139 @@ func (s *System) RegisterFont(data []byte, family string) error {
 	if err := s.engine().register(data, family); err != nil {
 		return err
 	}
-	s.fontsChanged()
+	registeringFonts.Do(func() { appFontsRegistered, layoutFontStale = forgetAppFonts, (*System).staleFont })
+	s.forgetRegistered(fontFamiliesOf(data, family))
 	return nil
 }
 
-// fontsChanged forgets what the fonts registered so far made. s.mu is
-// held.
-func (s *System) fontsChanged() {
+// appFontsRegistered and layoutFontStale forget what a registration made
+// and tell which layouts it changed, which RegisterFont sets as it first
+// registers a font: an app that registers none links none of it ("Apps
+// pay only for what they use", AGENTS.md). Until then no font was
+// registered, and no layout is stale.
+var (
+	registeringFonts   sync.Once
+	appFontsRegistered = func(*System, []appFontData) {}
+	layoutFontStale    = func(*System, *Layout) bool { return false }
+)
+
+// forgetAppFonts forgets in s what the app's fonts made, which Shared
+// registered and s takes (takeAppFonts). s.mu is held.
+func forgetAppFonts(s *System, fonts []appFontData) {
+	var names []string
+	for _, f := range fonts {
+		names = append(names, fontFamiliesOf(f.data, f.family)...)
+	}
+	s.forgetRegistered(names)
+}
+
+// fontFamiliesOf returns the families a font file registered under family
+// adds faces to: the one the app gives, and its own, which its faces are
+// found under as well.
+func fontFamiliesOf(data []byte, family string) []string {
+	names := fontFamilyNames(data)
+	if family != "" && !slices.ContainsFunc(names, func(name string) bool { return strings.EqualFold(name, family) }) {
+		names = append(names, family)
+	}
+	return names
+}
+
+// forgetRegistered forgets what the faces registered under names made: the
+// layouts, fonts and ellipsis widths of the styles that name one of them,
+// and the layouts of styles that drew a glyph from a fallback font, which
+// a face registered now may cover. The layouts of other styles still
+// draw, as they would have. s.mu is held.
+func (s *System) forgetRegistered(names []string) {
 	// The system's families may hold the app's under their own names.
 	s.families, s.listed = nil, false
 	s.familiesGen++
-	s.gen++
-	clear(s.fonts)
-	s.clearLayouts()
-	clear(s.marks)
+	s.faces++
+	if len(names) == 0 {
+		// A font the file does not name, nor the app: nothing tells which
+		// layouts it may change.
+		s.gen++
+		clear(s.fonts)
+		s.clearLayouts()
+		clear(s.marks)
+		return
+	}
+	if s.registered == nil {
+		s.registered = map[string]uint32{}
+	}
+	for _, name := range names {
+		s.registered[strings.ToLower(name)] = uint32(s.faces)
+	}
+	for style := range s.fonts {
+		if namedFamily(style.Family, names) {
+			delete(s.fonts, style)
+		}
+	}
+	for key := range s.marks {
+		if namedFamily(key.style.Family, names) {
+			delete(s.marks, key)
+		}
+	}
+	for c := s.oldest; c != nil; {
+		next := c.next
+		if s.staleFont(&c.layout) {
+			s.removeLayout(c)
+		}
+		c = next
+	}
+}
+
+// fontStale reports whether a layout may draw differently since it was
+// made, as a font was registered since (staleFont).
+func (s *System) fontStale(l *Layout) bool {
+	return l.faces != uint32(s.faces) && layoutFontStale(s, l)
+}
+
+// staleFont reports whether a layout may draw differently since it was
+// made: a font was registered under a family it names, or a glyph of it
+// drew with a fallback font, which one registered now may cover.
+func (s *System) staleFont(l *Layout) bool {
+	if l.faces == uint32(s.faces) {
+		return false
+	}
+	if s.familyRegistered(l.Params.Style.Family, l.faces) {
+		return true
+	}
+	spans := DecodeSpans(l.Params.Spans)
+	for _, sp := range spans {
+		if s.familyRegistered(sp.Family, l.faces) {
+			return true
+		}
+	}
+	return s.fellBack(l, l.Params, spans)
+}
+
+// familyRegistered reports whether a font was registered under a family
+// that a comma-separated list names, since the system had registered
+// faces fonts.
+func (s *System) familyRegistered(family string, faces uint32) bool {
+	if family == "" || len(s.registered) == 0 {
+		return false
+	}
+	for name := range strings.SplitSeq(family, ",") {
+		if at, ok := s.registered[strings.ToLower(strings.TrimSpace(name))]; ok && at > faces {
+			return true
+		}
+	}
+	return false
+}
+
+// namedFamily reports whether a comma-separated list of families names
+// one of names.
+func namedFamily(family string, names []string) bool {
+	for name := range strings.SplitSeq(family, ",") {
+		name = strings.TrimSpace(name)
+		for _, n := range names {
+			if name != "" && strings.EqualFold(name, n) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // A FontFamily is a font family text can use.
@@ -1404,7 +1553,7 @@ func (s *System) MeasureHeight(l *Layout, p Params) (float32, bool) {
 		s.useLayout(c)
 		return c.layout.Height, true
 	}
-	if l.gen != uint32(s.gen) || l.Params.Text != p.Text || len(l.Runes) == 0 {
+	if l.gen != uint32(s.gen) || s.fontStale(l) || l.Params.Text != p.Text || len(l.Runes) == 0 {
 		return 0, false
 	}
 	hm, ok := s.engine().(heightMeasurer)
@@ -1482,7 +1631,7 @@ func (s *System) LayoutFrom(l *Layout, p Params) *Layout {
 		l = nil
 	}
 	prev := l
-	if l == nil || l.gen != uint32(s.gen) || !alike(l, p) {
+	if l == nil || l.gen != uint32(s.gen) || s.fontStale(l) || !alike(l, p) {
 		l = nil
 		if p.Width > 0 {
 			up := unwrappedParams(p)
@@ -1513,7 +1662,7 @@ func (s *System) LayoutFrom(l *Layout, p Params) *Layout {
 		c = s.layoutWithRunes(p, reuseRunes, prev)
 		c.bytes = int32(layoutBytes(c))
 	}
-	c.layout.gen = uint32(s.gen)
+	c.layout.gen, c.layout.faces = uint32(s.gen), uint32(s.faces)
 	// A large paragraph is kept only where it fits next to the layouts
 	// recent frames used: evicting those for it would have the ordinary
 	// labels and lines of other windows laid out again. Otherwise it still
@@ -1769,6 +1918,11 @@ func (s *System) LayoutsMade() uint64 {
 // the layouts it returned before are then to be made anew. Until then they
 // still draw, with the fonts they were made with.
 //
+// A font registered (RegisterFont) forgets the layouts of the styles that
+// name its family alone, and those of styles that fell back for a glyph,
+// which FontGeneration counts: the layouts it returned for other styles
+// still draw, as they would have.
+//
 // A System New made takes the app's fonts registered since it last
 // looked first, as its next layout would: a frame that reads the
 // generation as it starts then lays out with the generation its layouts
@@ -1778,6 +1932,17 @@ func (s *System) Generation() uint64 {
 	defer s.mu.Unlock()
 	s.takeAppFonts()
 	return s.gen
+}
+
+// FontGeneration returns how many fonts were registered in the system, as
+// RegisterFont registers one and a System New made takes the app's
+// (RegisterAppFont): as it changes, the layouts of the styles that name
+// the families the fonts came under are made anew, which Generation does
+// not count, as the layouts of other styles still draw.
+func (s *System) FontGeneration() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.faces
 }
 
 // Shape lays out p.Text as Layout does, but caches nothing, for text that
@@ -1840,6 +2005,31 @@ func (s *System) font(style Style) *Font {
 	}
 	s.fonts[key] = f
 	return f
+}
+
+// UnderlineMetrics returns how far below the baseline the font of rune
+// from in l places its underline and how thick it draws it, in DIPs.
+// ok is false when the font does not carry underline metrics.
+func (s *System) UnderlineMetrics(l *Layout, from int) (below, thick float32, ok bool) {
+	if s == nil || l == nil {
+		return 0, 0, false
+	}
+	style := l.Params.Style
+	if l.Params.Spans != "" {
+		for _, sp := range DecodeSpans(l.Params.Spans) {
+			if from < sp.End {
+				style = sp.style(style)
+				break
+			}
+		}
+	}
+	s.mu.Lock()
+	f := s.font(style)
+	s.mu.Unlock()
+	if f == nil || f.underlineThick <= 0 {
+		return 0, 0, false
+	}
+	return -f.underlineTop, f.underlineThick, true
 }
 
 // lineMetrics are the vertical metrics of a style's lines.
@@ -2051,6 +2241,54 @@ func (s *System) populateLayout(l *Layout, p Params, runes []rune, glyphBuf *[]G
 			l.Width = max(l.Width, line.Width)
 		}
 	}
+	l.faces = uint32(s.faces)
+}
+
+// fellBack reports whether a glyph of l drew with a font that p's style
+// and its spans do not name, which the system's text stack fell back to
+// for a glyph the named ones lack: a font registered later may cover it.
+func (s *System) fellBack(l *Layout, p Params, spans []Span) bool {
+	named := []*Font{s.font(p.Style)}
+	for _, sp := range spans {
+		if st := sp.style(p.Style); st != p.Style {
+			named = append(named, s.font(st))
+		}
+	}
+	same := func(a, b *Font) bool { return a == b }
+	if fk, ok := s.engine().(faceKeyer); ok {
+		// An engine may make another Font of the same face for a run
+		// than for the style, as Pango does for a context of its own.
+		same = func(a, b *Font) bool {
+			if a == b {
+				return true
+			}
+			if a == nil || b == nil {
+				return false
+			}
+			ka := fk.faceKey(a)
+			return ka != 0 && ka == fk.faceKey(b)
+		}
+	}
+	var last *Font
+	for _, line := range l.Lines {
+		for i := range line.Glyphs {
+			f := line.Glyphs[i].Font
+			if f == nil || f == last {
+				continue
+			}
+			if !slices.ContainsFunc(named, func(n *Font) bool { return same(n, f) }) {
+				return true
+			}
+			last = f
+		}
+	}
+	return false
+}
+
+// faceKeyer is a text engine that tells the face a Font draws with, the
+// same for every Font of it it makes, or 0 when it cannot tell.
+type faceKeyer interface {
+	faceKey(f *Font) uintptr
 }
 
 // tabStop returns the distance between the tab stops of a style, TabSize
@@ -2149,7 +2387,7 @@ func (s *System) paragraph(out []Line, p Params, spans []Span, runes []rune, sta
 			if shaped[maxLines-1].start == 0 {
 				limit -= indent
 			}
-			w, pad := linePaddedWidth(shaped[maxLines-1], text, spans, p.KeepSpaces)
+			w, pad := linePaddedWidth(shaped[maxLines-1], text, spans, rtl, p.KeepSpaces)
 			overflows = w+pad > 0 && w+pad > limit+1e-3
 		}
 		if overflows {
@@ -2599,7 +2837,7 @@ func (s *System) ellipsize(text []rune, spans []Span, start int, p Params, width
 	out := shapeCut(cut)
 	if width > 0 {
 		for {
-			w, pad := linePaddedWidth(out, text, spans, p.KeepSpaces)
+			w, pad := linePaddedWidth(out, text, spans, rtl, p.KeepSpaces)
 			if w+pad <= width+1e-3 {
 				break
 			}
@@ -2749,7 +2987,7 @@ func (s *System) ellipsizeInside(text []rune, spans []Span, start int, p Params,
 		if !ok {
 			return shapedLine{}, false
 		}
-		w, pad := linePaddedWidth(out, text, spans, p.KeepSpaces)
+		w, pad := linePaddedWidth(out, text, spans, rtl, p.KeepSpaces)
 		if w+pad <= width+1e-3 {
 			return out, true
 		}

@@ -165,6 +165,22 @@ func (ed *editor) key(ev InputEvent) bool {
 	return true
 }
 
+// takesInnerKey reports whether the editor takes a key that a control
+// inside it let go, as a button of the find bar or an input of a block:
+// those that search, copy what was found and take back what was replaced.
+// The others are not the text's.
+func (ed *editor) takesInnerKey(k ui.KeyEvent) bool {
+	b, _ := keymap{app: ed.o.bindings, def: defaultCodeBindings()}.lookup(nil, k.Mods, k.Key)
+	if b == nil {
+		return false
+	}
+	switch b.Command {
+	case Find, FindReplace, FindNext, FindPrevious, GoToLine, Copy, Undo, Redo:
+		return true
+	}
+	return false
+}
+
 // commandEdits reports whether a command edits the text.
 func commandEdits(c Command) bool {
 	switch c {
@@ -465,6 +481,9 @@ func (ed *editor) pointerMove(ev InputEvent) bool {
 		ed.link = l
 		changed = true
 	}
+	if ed.hoverGutterMark() {
+		changed = true
+	}
 	h := &ed.hover
 	off := ed.textAt(ev.X, ev.Y)
 	// Trailing inlays are the exception: their caret deliberately stays
@@ -661,6 +680,10 @@ func (ed *editor) gutterPress(ev InputEvent) bool {
 			ed.toggleFoldLine(line)
 			return true
 		}
+	}
+	if mw := ed.markWidth(); ed.o.onMarkClick != nil && mw > 0 && ev.X >= 0 && ev.X < 3+mw {
+		ed.o.onMarkClick(line)
+		return true
 	}
 	if ed.o.onGutterClick != nil {
 		ed.o.onGutterClick(line)

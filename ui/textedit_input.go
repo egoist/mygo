@@ -309,13 +309,14 @@ func (ed *textEdit) inputState() platform.TextInputState {
 	ed.imeBase = pa
 	a, b := ed.sel()
 	st := platform.TextInputState{
-		Active: true,
-		Caret:  rectF(ed.e.posedRect(ed.id, Rect{r.X + l + cx - ed.scrollX, r.Y + t + cy - ed.scrollY, 1, ch})),
-		Text:   ed.paraText(k),
-		Start:  max(0, min(a-pa, pb-pa)),
-		End:    max(0, min(b-pa, pb-pa)),
-		Client: ed.client(),
-		Traits: ed.textTraits(),
+		Active:        true,
+		Caret:         rectF(ed.e.posedRect(ed.id, Rect{r.X + l + cx - ed.scrollX, r.Y + t + cy - ed.scrollY, 1, ch})),
+		Text:          ed.paraText(k),
+		Start:         max(0, min(a-pa, pb-pa)),
+		End:           max(0, min(b-pa, pb-pa)),
+		Client:        ed.client(),
+		Traits:        ed.textTraits(),
+		NoInputMethod: ed.noInputMethod,
 	}
 	if ed.password {
 		// Input methods read none of a password, as the system's secure
@@ -395,6 +396,11 @@ func typesText(k KeyEvent) bool {
 // key handles a key pressed while the input has the focus: OnTextKey's
 // function sees it first.
 func (ed *textEdit) key(k KeyEvent) bool {
+	if ed.e.focused != ed.id {
+		// The key of an element inside the input that has the focus, as an
+		// app's own clear button: not one for the text.
+		return false
+	}
 	if ed.keys != nil && ed.keys(k) {
 		return true
 	}

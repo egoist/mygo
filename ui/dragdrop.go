@@ -168,6 +168,19 @@ type dragger struct {
 	scrolling func()
 }
 
+// eachStyleID keeps the looks of drag sources and the copy in flight.
+// The source may have changed its look since the drag started.
+func (d *dragger) eachStyleID(t *styleTable) {
+	for _, s := range d.sources {
+		if s.looks {
+			t.keep(&s.look)
+		}
+	}
+	if a := d.active; a != nil && a.looks {
+		t.keep(&a.look)
+	}
+}
+
 // valueDrag is what is dragged.
 type valueDrag struct {
 	src   nodeID

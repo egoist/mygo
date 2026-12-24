@@ -117,8 +117,9 @@ is written when the window closes and when the app quits. The next window
 created with the same key, at the next launch for example, gets them back,
 as long as it would show on a connected display, no larger than that
 display's work area and with its title bar inside it. They override `X`, `Y`,
-`Width`, `Height`, `UseContentSize`, `Maximized` and `FullScreen`, which
-stay the defaults of the first launch. Give each kind of window its own key:
+`Width`, `Height`, `Maximized` and `FullScreen`, which stay the defaults of
+the first launch. The size limits hold at every launch, those of the page
+area with `UseContentSize`. Give each kind of window its own key:
 `"main"`, `"preferences"`.
 
 On Windows, a state also keeps the window's bounds in the screen's pixels

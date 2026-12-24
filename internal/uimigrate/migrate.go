@@ -1254,7 +1254,7 @@ var methodHints = map[string]string{
 	"Highlighted":          "Highlighted is gone: a menu item's .OnHighlight(fn), a combobox's Highlighted()",
 	"HandleTextInput":      "HandleTextInput is gone: el.TextInputClient(client), or el.TextClient(tc)",
 	"TextCaret":            "TextCaret is gone: the text client reports its caret (el.TextInputClient, el.TextClient)",
-	"InputMethod":          "InputMethod is gone: el.TextInputClient(client), or el.TextClient(tc)",
+	"InputMethod":          "InputMethod is a method of *ui.TextInputElement and *ui.TextAreaElement: call it on what ui.TextInput / ui.TextArea returns (before Style); an editor of its own: el.TextInputClient(client), whose NoInputMethod keeps input methods out",
 	"ReplaceText":          "ReplaceText is a method of *ui.TextInputElement and *ui.TextAreaElement: call it on what ui.TextInput / ui.TextArea returns (before Style)",
 	"Composing":            "Composing is a method of *ui.TextInputElement and *ui.TextAreaElement: call it on what ui.TextInput / ui.TextArea returns (before Style)",
 	"ItemKey":              "ItemKey is gone: a collection's key is its second argument (ui.List(items, key, row))",
@@ -2147,7 +2147,7 @@ func (m *migration) inHandler(n ast.Node) bool {
 
 // afterFrame are the functions of ui that run those given them as state
 // changes, which the old ui had not: what is in them was written for 1.0.
-var afterFrame = map[string]bool{"Effect": true, "Watch": true, "WatchFunc": true, "Dynamic": true, "DynamicOn": true}
+var afterFrame = map[string]bool{"Effect": true, "Watch": true, "WatchFunc": true, "Dynamic": true, "DynamicOn": true, "DynamicOnFunc": true}
 
 // takesEvent reports whether a function has a parameter that is one of
 // ui's events, as ui.KeyEvent: it runs as one comes, not every frame.

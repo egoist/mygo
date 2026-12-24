@@ -14,7 +14,6 @@ import (
 // fill, and the widths of its cells' text, by the cells' rows.
 type tableState struct {
 	widths *ui.Signal[[]float32]
-	aligns []parser.Align
 	cells  map[*blockRow]cellWidth
 	// buf is where a sync measures the widths.
 	buf   []float32
@@ -41,7 +40,6 @@ func (st *viewState) syncTable(r *blockRow, j int, base spanStyle) {
 		ts = &tableState{widths: ui.NewSignalFunc[[]float32](nil, slices.Equal), cells: map[*blockRow]cellWidth{}}
 		r.tab = ts
 	}
-	ts.aligns = b.Align
 	cols := len(b.Align)
 	padX := th.em(th.TableCellPadding[0])
 	maxW := th.em(th.TableMaxColumn)
@@ -49,7 +47,9 @@ func (st *viewState) syncTable(r *blockRow, j int, base spanStyle) {
 	// columns' only as they change.
 	widths := slices.Grow(ts.buf[:0], cols)[:cols]
 	clear(widths)
-	if b.Open {
+	// A table that ends the document stays open once written.
+	writing := b.Open && d.Streaming()
+	if writing {
 		copy(widths, ts.widths.Peek())
 	}
 	ts.buf = widths
@@ -57,7 +57,7 @@ func (st *viewState) syncTable(r *blockRow, j int, base spanStyle) {
 	keep := 0
 	// For small tables, the regular sync costs less than managing a
 	// retained prefix. A custom resolver may change an earlier cell.
-	if len(rows.cur)*cols >= 256 && st.tableAppend && b.Open &&
+	if len(rows.cur)*cols >= 256 && st.tableAppend && writing &&
 		st.synced == nil && st.o.Block == nil && st.o.LinkIcon == nil &&
 		st.o.InlineMath == nil && ts.base == base && ts.lines == st.o.PreserveLineBreaks {
 		keep = min(tablehook.RetainedRows(d, j), len(rows.cur))
@@ -227,13 +227,11 @@ func (st *viewState) table(r *blockRow) {
 						box.Material(columnRule{border, cell.number})
 						box.Children(func() {
 							align := style.Start
-							if k := cell.number.Peek(); k < len(ts.aligns) {
-								switch ts.aligns[k] {
-								case parser.AlignCenter:
-									align = style.Center
-								case parser.AlignRight:
-									align = style.End
-								}
+							switch cell.key.align {
+							case parser.AlignCenter:
+								align = style.Center
+							case parser.AlignRight:
+								align = style.End
 							}
 							s := style.TextAlign(align)
 							if header {

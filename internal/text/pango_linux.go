@@ -514,12 +514,17 @@ func (e *pangoEngine) clearFastCaches() {
 }
 
 // setFontRendering takes the desktop's settings (platform.FontRendering)
-// for the fonts made from now on.
-func (e *pangoEngine) setFontRendering(r fontRendering) {
-	e.antialias = map[string]int32{"none": cairoAntialiasNone, "gray": cairoAntialiasGray, "subpixel": cairoAntialiasSubpixel}[r.antialias]
-	e.hintStyle = map[string]int32{"none": cairoHintStyleNone, "slight": cairoHintStyleSlight, "medium": cairoHintStyleMedium, "full": cairoHintStyleFull}[r.hinting]
-	e.subpixels = map[string]int32{"rgb": 1, "bgr": 2, "vrgb": 3, "vbgr": 4}[r.subpixels]
-	e.hintMetrics = r.hintMetrics
+// for the fonts made from now on; nil returns to GTK 4's automatic font
+// rendering, which a fresh engine starts with.
+func (e *pangoEngine) setFontRendering(r *fontRendering) {
+	if r == nil {
+		e.antialias, e.hintStyle, e.subpixels, e.hintMetrics = cairoAntialiasGray, cairoHintStyleSlight, 0, false
+	} else {
+		e.antialias = map[string]int32{"none": cairoAntialiasNone, "gray": cairoAntialiasGray, "subpixel": cairoAntialiasSubpixel}[r.antialias]
+		e.hintStyle = map[string]int32{"none": cairoHintStyleNone, "slight": cairoHintStyleSlight, "medium": cairoHintStyleMedium, "full": cairoHintStyleFull}[r.hinting]
+		e.subpixels = map[string]int32{"rgb": 1, "bgr": 2, "vrgb": 3, "vbgr": 4}[r.subpixels]
+		e.hintMetrics = r.hintMetrics
+	}
 	e.applyOptions()
 	e.clearFastCaches()
 	for _, sf := range e.scaled {
@@ -846,6 +851,21 @@ func (e *pangoEngine) heights(font uintptr) (capHeight, xHeight float32) {
 	return get(hbTag("cpht")), get(hbTag("xhgt"))
 }
 
+// faceKey returns HarfBuzz's face of f, which Pango shares between the
+// fonts it makes of one face (faceKeyer), or 0.
+func (e *pangoEngine) faceKey(f *Font) uintptr {
+	l := &pangoLib
+	if f.native == 0 || l.fontGetHBFont == 0 || l.hbFontGetFace == 0 {
+		return 0
+	}
+	hb, _, _ := purego.SyscallN(l.fontGetHBFont, f.native)
+	if hb == 0 {
+		return 0
+	}
+	face, _, _ := purego.SyscallN(l.hbFontGetFace, hb)
+	return face
+}
+
 // fontTable returns a copy of f's table tagged tag, nil if it has none
 // (tableReader), from HarfBuzz's face of it.
 func (e *pangoEngine) fontTable(f *Font, tag uint32) []byte {
@@ -964,7 +984,7 @@ func (e *pangoEngine) shapeLines(text []rune, style Style, spans []Span, width f
 		over := -1
 		for i := 0; i < len(lines) && !wholeWords; i++ {
 			l := lines[i]
-			if w, _ := paddedWidth(l, text, nil); w > width+max(style.LetterSpacing, 0)+1e-2 && dropKept(kept, l.start, l.end) {
+			if w, _ := paddedWidth(l, text, nil, false); w > width+max(style.LetterSpacing, 0)+1e-2 && dropKept(kept, l.start, l.end) {
 				over = i
 				break
 			}
@@ -1492,7 +1512,10 @@ func (e *pangoEngine) positions(*Font, float32, bool) (int, bool) {
 // advances of the run, a strikethrough along its ink.
 func (e *pangoEngine) decorate(r decoRange) []Stroke {
 	s := r.scale
-	base := e.baseline(r.baseline() * s)
+	base := r.baseline() * s
+	if e.hintMetrics {
+		base = e.baseline(base)
+	}
 	var out []Stroke
 	r.runs(func(f *Font, i, j int) {
 		ink0, ink1 := float32(math.MaxFloat32), float32(-math.MaxFloat32)
