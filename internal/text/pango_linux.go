@@ -1,4 +1,4 @@
-//go:build linux && !android && (amd64 || arm64 || loong64) && !android
+//go:build linux && !android && (amd64 || arm64 || loong64) && !mygo_drm
 
 package text
 
@@ -30,11 +30,18 @@ import (
 // rasterizes glyphs, with FreeType, in color for color fonts. They are the
 // libraries GTK draws with, loaded with purego.
 
+var pangoFallbackOnce sync.Once
+
 func newEngine() engine {
+	if os.Getenv("MYGO_TEXT") == "pure" {
+		return newGoText()
+	}
 	e, err := newPango()
 	if err != nil {
-		log.Printf("mygo: %v: text will not show", err)
-		return &stubEngine{}
+		pangoFallbackOnce.Do(func() {
+			log.Printf("mygo: %v: drawing text without Pango", err)
+		})
+		return newGoText()
 	}
 	return e
 }

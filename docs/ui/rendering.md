@@ -26,6 +26,8 @@ Environment variables:
 - `MYGO_GPU=0` forces the CPU renderer on every platform.
 - `MYGO_GPU=1` on Linux takes Vulkan even on a software driver
   (lavapipe).
+- `MYGO_DRM_GPU=1` on [Linux DRM/KMS](../embedded.md) enables GBM + EGL +
+  OpenGL ES 3.0 scanout (CPU dumb buffers are the default on DRM).
 - `MYGO_GPU_DEVICE` on Linux picks one of several GPUs, by its index in
   Vulkan's order or by part of its name; otherwise native UI draws on the
   first GPU in Vulkan's order, the one GTK composites with. To move both

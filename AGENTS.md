@@ -29,8 +29,10 @@ wire protocol, TypeScript generation, and the checklist for adding features.
   native UI that MyGo draws itself (`WindowOptions.Content`, package `ui`;
   see "Native UI" in the architecture guide), which also runs in browsers
   (`GOOS=js GOARCH=wasm`, `internal/web`, drawn with WebGL 2 by the GL
-  renderer; see "Browsers"). The bundled CEF option is out of scope until
-  asked. Other platforms must keep compiling through
+  renderer; see "Browsers") and directly on Linux DRM/KMS +
+  `libinput`/`evdev` (`internal/drm`, `-tags mygo_drm` for static builds;
+  see [docs/embedded.md](docs/embedded.md)). The bundled CEF option is out
+  of scope until asked. Other platforms must keep compiling through
   `internal/unsupported`.
 - **Great DX over Electron parity.** Keep the familiar feel (app lifecycle,
   windows, menus) but design Go-first APIs: typed IPC via `mygo.Bind` and
@@ -61,6 +63,7 @@ go build ./... && GOOS=linux go build ./... && GOOS=windows go build ./...  # al
 go vet ./... && GOOS=linux go vet ./... && GOOS=windows go vet ./...
 go vet -tags mygo_noinspector ./...        # production builds, without the inspector of native UI
 go test -tags mygo_devbrowser -run DevBrowser .   # the browser tabs of mygo dev, in its builds alone
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags mygo_drm ./...  # static Linux DRM/KMS build (no GTK/purego)
 go fix -slicesbackward=false -stditerators=false ./...  # modern Go idioms (and per GOOS, tags): CI fails on what go fix -diff prints
 GOOS=js GOARCH=wasm go vet $(GOOS=js GOARCH=wasm go list ./... | grep -v /cmd/mygo)  # browsers, all but the CLI
 GOOS=ios GOARCH=arm64 CGO_ENABLED=1 CC="$(xcrun --sdk iphoneos --find clang) -isysroot $(xcrun --sdk iphoneos --show-sdk-path) -arch arm64" go vet ./...  # iPhones (Xcode)
@@ -126,7 +129,7 @@ Windows GUI tests need Windows with the WebView2 Runtime (a GitHub Actions
   benchmarks branch's commits say it.
 - New behavior goes into `package mygo` first; backends only translate
   `internal/platform` calls to native ones. Implement every platform method in
-  `darwin`, `linux`, `windows`, `web`, `mobile`, `fake` and `unsupported`.
+  `darwin`, `linux`, `drm`, `windows`, `web`, `mobile`, `fake` and `unsupported`.
   A call of `mobile`'s host is a message of `internal/mobile/wire/gen/spec.go`,
   implemented in the Swift host (`internal/mobile/ios`) and the Kotlin one
   (`internal/mobile/android`).

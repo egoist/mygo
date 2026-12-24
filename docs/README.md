@@ -112,6 +112,9 @@ What every app has, whether its windows show native UI or web pages.
 - [Launchers](launchers.md): apps in the manner of Spotlight and Raycast,
   summoned by a shortcut over every app, which find and open the apps
   installed.
+- [Embedded Linux (DRM/KMS)](embedded.md): native UI directly on Linux
+  DRM/KMS with `libinput` or `evdev`, without GTK, X11, Wayland, or cgo
+  (`-tags mygo_drm` for static builds).
 
 ## Native UI
 

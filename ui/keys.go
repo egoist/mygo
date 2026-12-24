@@ -91,6 +91,11 @@ const (
 	// macOS swipes between pages. A Router takes them.
 	KeyBack    = Key(platform.KeyBack)
 	KeyForward = Key(platform.KeyForward)
+	// Hardware media and power keys (embedded panels, keyboards).
+	KeyVolumeUp   = Key(platform.KeyVolumeUp)
+	KeyVolumeDown = Key(platform.KeyVolumeDown)
+	KeyMute       = Key(platform.KeyMute)
+	KeyPower      = Key(platform.KeyPower)
 )
 
 // KeyCode is a key by its position on the keyboard, whatever the layout

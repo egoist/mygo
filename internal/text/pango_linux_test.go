@@ -1,4 +1,4 @@
-//go:build linux && !android && (amd64 || arm64 || loong64) && !android
+//go:build linux && !android && (amd64 || arm64 || loong64) && !mygo_drm
 
 package text
 
@@ -213,8 +213,12 @@ func TestPangoRegisterAddsFileOnce(t *testing.T) {
 		i, m := width("iiiiiiii"), width("mmmmmmmm")
 		return i > m-0.5 && i < m+0.5
 	}
-	if err := newSystem().RegisterFont(gomonobolditalic.TTF, family); err != nil {
+	first := newSystem()
+	if err := first.RegisterFont(gomonobolditalic.TTF, family); err != nil {
 		t.Fatal(err)
+	}
+	if !monospaced(first) {
+		t.Fatal("engine 1: text does not use the registered font")
 	}
 	want := faces()
 	for i := range 3 {
@@ -489,6 +493,9 @@ func TestUnhintedMetricsByDefault(t *testing.T) {
 		return l.Width, l.Height, advances
 	}
 	s := newSystem()
+	if _, ok := s.engine().(*pangoEngine); !ok {
+		t.Skip("Pango is not available")
+	}
 	if err := s.RegisterFont(goregular.TTF, family); err != nil {
 		t.Fatal(err)
 	}
@@ -529,6 +536,9 @@ func TestUnhintedMetricsByDefault(t *testing.T) {
 func TestUnderlineMetricsAndDecorate(t *testing.T) {
 	const family = "MyGo Test Underline"
 	s := newSystem()
+	if _, ok := s.engine().(*pangoEngine); !ok {
+		t.Skip("Pango is not available")
+	}
 	if err := s.RegisterFont(goregular.TTF, family); err != nil {
 		t.Fatal(err)
 	}
@@ -582,6 +592,9 @@ func TestReuseResetsFontRendering(t *testing.T) {
 	const family = "MyGo Test Reuse Rendering"
 	whole := func(v float32) bool { return v == float32(math.Round(float64(v))) }
 	s := New()
+	if _, ok := s.engine().(*pangoEngine); !ok {
+		t.Skip("Pango is not available")
+	}
 	if err := s.RegisterFont(goregular.TTF, family); err != nil {
 		t.Fatal(err)
 	}

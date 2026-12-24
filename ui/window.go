@@ -166,6 +166,9 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 	h.activeChanged()
 	e.text.SetLanguage(h.locale())
 	h.direction()
+	if conn.PureText {
+		text.Shared().UsePureEngine()
+	}
 	go text.Shared().Preload()
 	if h.preparesGPU() {
 		prepareGPU(conn.Surface, nil)

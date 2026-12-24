@@ -293,6 +293,9 @@ jobs:
         env:
           GOARCH: '386'
         run: go test -run '^TestStyle' ./ui ./style
+      - name: Test Linux DRM/KMS backend and pure-Go text engine
+        if: runner.os == 'Linux'
+        run: go test -tags mygo_drm ./internal/drm/... ./internal/text
       # Runners have no GPU, so go test ./... skipped the Vulkan renderer's
       # tests: MYGO_GPU=1 runs them on Mesa's lavapipe.
       - name: Test the Vulkan renderer on the CPU
@@ -451,6 +454,15 @@ jobs:
       - name: Build for 32-bit
         if: matrix.goos == 'windows' || matrix.goos == 'linux'
         run: GOOS=${{ matrix.goos }} GOARCH=386 go build ./...
+      - name: Build and vet Linux DRM/KMS targets
+        if: matrix.goos == 'linux'
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags mygo_drm ./...
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go vet -tags mygo_drm ./...
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags mygo_drm ./...
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go vet -tags mygo_drm ./...
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm go build ./...
+          CGO_ENABLED=0 GOOS=linux GOARCH=riscv64 go build ./...
       # Android links with the NDK's clang (cgo), which Ubuntu's runner image
       # already includes, keeping it off the macOS runner pool.
       - name: Vet Android

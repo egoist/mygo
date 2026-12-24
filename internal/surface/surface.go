@@ -74,6 +74,9 @@ type Conn struct {
 	// DevTools tells that the window's developer tools are on
 	// (PageOptions.DevTools): the content then opens its inspector.
 	DevTools bool
+	// PureText requests the pure-Go text engine for this surface's content
+	// (used on Linux DRM/KMS so Pango/Cairo are not loaded).
+	PureText bool
 	// Invalidate asks for a frame; it is safe from any goroutine.
 	Invalidate func()
 	// Changed asks for a frame built anew after the app changed the state
@@ -169,3 +172,8 @@ type MenuShortcuts interface {
 // as the first content attaches, so that apps without native UI leave it
 // nil. Main thread only: mygo.CurrentWindow reads it.
 var Current func() *Conn
+
+// NewLinuxGL constructs the OpenGL ES renderer for a Linux DRM/GBM surface.
+// Package mygo registers it when Linux DRM is linked (App.SetLinuxDisplay),
+// so Linux desktop apps that do not use DRM do not link internal/gpu/gl.
+var NewLinuxGL func(platform.GLPresenter) (any, error)

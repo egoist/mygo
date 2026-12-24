@@ -390,6 +390,20 @@ type IdleSurface interface {
 	Idle()
 }
 
+// NoNativeMenusSurface is a Surface whose backend cannot show native popup
+// menus (such as Linux DRM/KMS); package ui draws fallback overlay menus
+// instead when NoNativeMenus returns true.
+type NoNativeMenusSurface interface {
+	NoNativeMenus() bool
+}
+
+// PureTextSurface is a Surface whose backend requests the pure-Go text engine
+// (such as Linux DRM/KMS, so standard and -tags mygo_drm builds render text
+// identically without loading Pango/Cairo).
+type PureTextSurface interface {
+	PureText() bool
+}
+
 // KeyCaptureSurface is a Surface that can give the content every key
 // pressed in its window first, as a shortcut recorder records the keys
 // the user presses (ui.ShortcutRecorder): before the shortcuts of the
@@ -548,6 +562,14 @@ const (
 	AutofillCreditCard
 )
 
+// GLPresenter is a surface whose OpenGL or OpenGL ES context and target
+// framebuffer are current while a SurfaceFrame event is handled (Linux
+// DRM/GBM). Drawn tells the presenter that the renderer drew into the
+// framebuffer for the current frame.
+type GLPresenter interface {
+	Drawn()
+}
+
 // SurfaceNative holds the native objects of a Surface.
 type SurfaceNative struct {
 	// HWND is the surface's child window (Windows).
@@ -565,6 +587,10 @@ type SurfaceNative struct {
 	// the toolkit composites, or scans out, without copying them (Linux's
 	// GTK 4); nil where the surface takes frames in memory only.
 	DMABUF DMABUFPresenter
+	// GL is non-nil while an OpenGL or OpenGL ES context is current and
+	// its target framebuffer is bound for drawing the frame (Linux
+	// DRM/GBM).
+	GL GLPresenter
 	// Canvas is the number of the canvas's WebGL 2 context (package gl's
 	// Context.ID), current while SurfaceFrame events are handled
 	// (browsers).
@@ -988,6 +1014,11 @@ const (
 	// macOS swipes between pages.
 	KeyBack
 	KeyForward
+	// Hardware media and power keys (embedded panels, keyboards).
+	KeyVolumeUp
+	KeyVolumeDown
+	KeyMute
+	KeyPower
 )
 
 // KeyForRune returns the key typing r unshifted, KeyUnknown for others.

@@ -91,7 +91,12 @@ func (w *Window) attachContent(content Content) {
 		PostMain:      postMain,
 		IsMainThread:  isMainThread,
 		PlaceWebViews: w.placeWebViews,
-		PopupMenu: func(m *platform.Menu, x, y float64, chosen func(int)) {
+	}
+	if p, ok := s.(platform.PureTextSurface); ok && p.PureText() {
+		w.conn.PureText = true
+	}
+	if nm, ok := s.(platform.NoNativeMenusSurface); !ok || !nm.NoNativeMenus() {
+		w.conn.PopupMenu = func(m *platform.Menu, x, y float64, chosen func(int)) {
 			pos := &platform.Point{X: int(math.Round(x)), Y: int(math.Round(y))}
 			menu := NewMenu(contentMenu(m, chosen))
 			// The menu waits for the user in a loop of its own: not in the
@@ -101,7 +106,7 @@ func (w *Window) attachContent(content Content) {
 					menu.popup(w, pos, m.RightToLeft)
 				}
 			})
-		},
+		}
 	}
 	if f := w.fit; f != nil && f.native != nil && w.flyout != nil {
 		f.native(w, w.conn)

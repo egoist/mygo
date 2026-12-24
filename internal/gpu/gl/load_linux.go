@@ -1,9 +1,10 @@
 //go:build linux && !android && (amd64 || arm64 || loong64)
 
-// On Linux desktops the GL renderer draws only in tests and benchmarks
-// (Offscreen, with EGL): it is the renderer of browsers and Android, whose
-// pixels CI checks there against the CPU's. Linux's windows draw with
-// Vulkan (package vulkan), and no app on Linux links this package.
+// On Linux desktops the GL renderer draws in tests and benchmarks
+// (Offscreen, with EGL) and when an app opts into Linux DRM/KMS GPU scanout
+// (App.SetLinuxDisplay with GPU: true, via GBM + EGL + OpenGL ES 3.0).
+// Linux desktop windows draw with Vulkan (package vulkan), and desktop apps
+// that do not opt into DRM do not link this package.
 
 package gl
 

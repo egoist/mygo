@@ -10,7 +10,11 @@ package platform
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"math"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/transfer"
@@ -243,6 +247,137 @@ type ExitBackend interface {
 	Exiting()
 }
 
+// SignalRestoreBackend restores system state that must not stay altered if
+// the process terminates immediately from a signal handler (such as a Linux
+// virtual terminal left in KD_GRAPHICS / K_OFF). RestoreForExit must be safe
+// to call from any goroutine and idempotent.
+type SignalRestoreBackend interface {
+	RestoreForExit()
+}
+
+// LinuxBackend selects which Linux backend Init uses.
+type LinuxBackend string
+
+const (
+	// LinuxAuto uses GTK when a display server is available and DRM/KMS otherwise.
+	LinuxAuto LinuxBackend = ""
+	// LinuxGTK forces the GTK + WebKitGTK desktop backend.
+	LinuxGTK LinuxBackend = "gtk"
+	// LinuxDRM forces the direct Linux DRM/KMS backend.
+	LinuxDRM LinuxBackend = "drm"
+)
+
+// LinuxInput selects the input driver for the Linux DRM/KMS backend.
+type LinuxInput string
+
+const (
+	// LinuxInputAuto uses libinput when udev and libinput are available, else evdev.
+	LinuxInputAuto LinuxInput = ""
+	// LinuxInputLibinput forces libinput.
+	LinuxInputLibinput LinuxInput = "libinput"
+	// LinuxInputEvdev forces pure-Go evdev.
+	LinuxInputEvdev LinuxInput = "evdev"
+)
+
+// LinuxDisplay configures Linux backend selection and DRM/KMS display options.
+type LinuxDisplay struct {
+	Backend          LinuxBackend
+	Device           string
+	Connector        string
+	ScaleFactor      float64
+	Rotation         int
+	GPU              bool
+	Input            LinuxInput
+	TouchCalibration [6]float64
+}
+
+// maxScaleFactor bounds logical display scale so float32 DIP arithmetic
+// stays finite and well-conditioned.
+const maxScaleFactor = 16
+
+// ResolveBackend returns the selected Linux backend after applying
+// MYGO_BACKEND, validating only the backend choice so GTK sessions ignore
+// DRM-only options and environment variables.
+func (d LinuxDisplay) ResolveBackend(getenv func(string) string) (LinuxBackend, error) {
+	if getenv == nil {
+		getenv = func(string) string { return "" }
+	}
+	backend := d.Backend
+	if v := strings.TrimSpace(getenv("MYGO_BACKEND")); v != "" {
+		backend = LinuxBackend(strings.ToLower(v))
+	}
+	switch backend {
+	case LinuxAuto, LinuxGTK, LinuxDRM:
+		return backend, nil
+	default:
+		return "", fmt.Errorf("mygo: invalid Linux backend %q (want %q, %q, or %q)", backend, LinuxAuto, LinuxGTK, LinuxDRM)
+	}
+}
+
+// WithEnv merges MYGO_* environment overrides onto d and validates all fields.
+func (d LinuxDisplay) WithEnv(getenv func(string) string) (LinuxDisplay, error) {
+	if getenv == nil {
+		getenv = func(string) string { return "" }
+	}
+	out := d
+	backend, err := d.ResolveBackend(getenv)
+	if err != nil {
+		return LinuxDisplay{}, err
+	}
+	out.Backend = backend
+	if v := strings.TrimSpace(getenv("MYGO_DRM_DEVICE")); v != "" {
+		out.Device = v
+	}
+	if v := strings.TrimSpace(getenv("MYGO_DRM_CONNECTOR")); v != "" {
+		out.Connector = v
+	}
+	if v := strings.TrimSpace(getenv("MYGO_SCALE")); v != "" {
+		s, err := strconv.ParseFloat(v, 64)
+		if err != nil || math.IsNaN(s) || math.IsInf(s, 0) || s <= 0 || s > maxScaleFactor {
+			return LinuxDisplay{}, fmt.Errorf("mygo: invalid MYGO_SCALE %q (must be in (0, %d])", v, maxScaleFactor)
+		}
+		out.ScaleFactor = s
+	} else if math.IsNaN(out.ScaleFactor) || math.IsInf(out.ScaleFactor, 0) || out.ScaleFactor < 0 || out.ScaleFactor > maxScaleFactor {
+		return LinuxDisplay{}, fmt.Errorf("mygo: invalid LinuxDisplay.ScaleFactor %v (must be in [0, %d])", out.ScaleFactor, maxScaleFactor)
+	}
+	if v := strings.TrimSpace(getenv("MYGO_ROTATION")); v != "" {
+		r, err := strconv.Atoi(v)
+		if err != nil {
+			return LinuxDisplay{}, fmt.Errorf("mygo: invalid MYGO_ROTATION %q (want 0, 90, 180, or 270)", v)
+		}
+		out.Rotation = r
+	}
+	switch out.Rotation {
+	case 0, 90, 180, 270:
+	default:
+		return LinuxDisplay{}, fmt.Errorf("mygo: invalid display rotation %d (want 0, 90, 180, or 270)", out.Rotation)
+	}
+	if v := strings.TrimSpace(getenv("MYGO_DRM_GPU")); v != "" {
+		switch strings.ToLower(v) {
+		case "1", "true", "on":
+			out.GPU = true
+		case "0", "false", "off":
+			out.GPU = false
+		default:
+			return LinuxDisplay{}, fmt.Errorf("mygo: invalid MYGO_DRM_GPU %q (want 0 or 1)", v)
+		}
+	}
+	if v := strings.TrimSpace(getenv("MYGO_INPUT")); v != "" {
+		out.Input = LinuxInput(strings.ToLower(v))
+	}
+	switch out.Input {
+	case LinuxInputAuto, LinuxInputLibinput, LinuxInputEvdev:
+	default:
+		return LinuxDisplay{}, fmt.Errorf("mygo: invalid Linux input driver %q (want %q, %q, or %q)", out.Input, LinuxInputAuto, LinuxInputLibinput, LinuxInputEvdev)
+	}
+	for _, v := range out.TouchCalibration {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return LinuxDisplay{}, fmt.Errorf("mygo: invalid LinuxDisplay.TouchCalibration (non-finite value %v)", v)
+		}
+	}
+	return out, nil
+}
+
 // AppOptions configures Backend.Init.
 type AppOptions struct {
 	Name string
@@ -252,6 +387,9 @@ type AppOptions struct {
 	// DMABUFRenderer is "off" (or ""), "on" or "auto": whether WebKitGTK
 	// may draw with its DMA-BUF renderer. Only meaningful on Linux.
 	DMABUFRenderer string
+	// LinuxDisplay configures Linux backend selection and DRM/KMS options.
+	// Only meaningful on Linux.
+	LinuxDisplay LinuxDisplay
 	// Background starts the app without bringing it to the front, as
 	// `mygo dev -background` asks: on macOS, where an executable that is
 	// no bundle is brought there as it starts, it does not activate, and
@@ -1348,7 +1486,7 @@ const (
 // MenuItem is a snapshot of a menu item. ID identifies the public item the
 // native item was built from.
 type MenuItem struct {
-	ID             int
+	ID int
 	// Key is the application's MenuItem.ID when set, used to match items
 	// across menu updates without replacing the native items.
 	Key            string
