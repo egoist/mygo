@@ -81,7 +81,8 @@ func BottomBar(selected *ui.Signal[int], buttons ...BarButton) ui.Element {
 		height, size = 80, 12
 	}
 	safe := ui.Current().SafeArea()
-	bar := ui.Row().BaseStyle(style.Direction(style.Horizontal), style.Width(style.Fill), style.Background(style.Palette.Surface), style.NoShrink(true)).Role(ui.RoleTabList)
+	bar := ui.Row().BaseStyle(style.Direction(style.Horizontal), style.Width(style.Fill), style.Background(style.Palette.Surface), style.NoShrink(true)).Role(ui.RoleTabList).
+		FocusGroup(ui.Horizontal)
 	// The keyboard covers it, as it does the system's.
 	bar.Hidden(func() bool { return safe.Get().Bottom > keyboardAtLeast })
 	bar.Children(func() {
@@ -100,7 +101,7 @@ func BottomBar(selected *ui.Signal[int], buttons ...BarButton) ui.Element {
 				return style.Palette.TextMuted
 			}
 			item := ui.Column().Style(style.Grow(1), style.Height(height), style.Align(style.Center), style.Justify(style.Center), style.Gap(2)).
-				Role(ui.RoleTab).Label(b.Label).Checked(on).OnClick(func() { selected.Set(i) })
+				Role(ui.RoleTab).Label(b.Label).Checked(on).Focusable().FocusRingOffset(insideRing).OnClick(func() { selected.Set(i) })
 			item.Children(func() {
 				icon := ui.Box().Style(style.Dynamic(func() style.Attr {
 					if !cupertino && on() {
