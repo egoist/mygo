@@ -162,6 +162,71 @@ func TestTextFollowsTheWebViewUnderIt(t *testing.T) {
 	}
 }
 
+// TestMovedContainerFollowsTheWebViewUnderIt moves an unchanged box and a
+// scrolled group across a stationary web view: their children still repaint
+// as they enter and leave the web view instead of being translated as they
+// were.
+func TestMovedContainerFollowsTheWebViewUnderIt(t *testing.T) {
+	t.Run("box", func(t *testing.T) {
+		spacer := NewSignal(float32(60))
+		var lcd bool
+		tt := NewTester(func() {
+			Box().Style(style.Width(200), style.Height(240), style.Background(style.RGB(255, 255, 255))).Children(func() {
+				WebView(&TestWebView{}).Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(200), style.Height(80))
+				Column().Style(style.Width(200), style.Height(240)).Children(func() {
+					Box().Style(style.Height(spacer))
+					Box().Style(style.Width(200), style.Height(120)).Children(func() {
+						Box().Style(style.Height(40))
+						Box().Style(style.Width(200), style.Height(40)).Draw(func(p *Painter, r Rect) { lcd = p.lcd() })
+					})
+				})
+			})
+		}, 200, 240)
+		if !lcd {
+			t.Fatal("below web view: painted as on an opaque background false, want true")
+		}
+		spacer.Set(0)
+		tt.Frame()
+		if lcd {
+			t.Error("moved over web view: painted as on an opaque background true, want false")
+		}
+		spacer.Set(60)
+		tt.Frame()
+		if !lcd {
+			t.Error("moved back below web view: painted as on an opaque background false, want true")
+		}
+	})
+	t.Run("scrolled Dynamic", func(t *testing.T) {
+		var lcd bool
+		var scroller Element
+		tt := NewTester(func() {
+			Box().Style(style.Width(200), style.Height(240), style.Background(style.RGB(255, 255, 255))).Children(func() {
+				WebView(&TestWebView{}).Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(200), style.Height(80))
+				scroller = Column().Style(style.Width(200), style.Height(240), style.Overflow(style.Scroll)).Children(func() {
+					Box().Style(style.Height(100), style.Shrink(0))
+					Dynamic(func() {
+						Box().Style(style.Width(200), style.Height(40), style.Shrink(0)).Draw(func(p *Painter, r Rect) { lcd = p.lcd() })
+					})
+					Box().Style(style.Height(300), style.Shrink(0))
+				})
+			})
+		}, 200, 240)
+		if !lcd {
+			t.Fatal("below web view: painted as on an opaque background false, want true")
+		}
+		scroller.ScrollTo(0, 60)
+		tt.Frame()
+		if lcd {
+			t.Error("scrolled over web view: painted as on an opaque background true, want false")
+		}
+		scroller.ScrollTo(0, 0)
+		tt.Frame()
+		if !lcd {
+			t.Error("scrolled back below web view: painted as on an opaque background false, want true")
+		}
+	})
+}
+
 // TestTransitionPinKeepsTextOpaque checks that what a transition moves
 // paints on its opaque background as at rest, with the subpixel glyphs
 // text rests with (ClearType on Windows), under the translation that

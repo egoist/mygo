@@ -461,9 +461,10 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 	}
 	clean = clean && n.lcd == lcd
 	// What is inside it, perhaps out of its box, may lie over a web view
-	// where it does not: it asks anew once those under it change.
+	// where it does not: it asks anew once those under it change, or when
+	// it moves over any.
 	holes := uint8(min(len(p.holes), 255))
-	clean = clean && (n.first == 0 || p.sameHoles && n.holes == holes)
+	clean = clean && (n.first == 0 || p.sameHoles && holes < 255 && n.holes == holes)
 	if p.reuse && prevOK && n.painted && clean && n.px == x && n.py == y {
 		p.copy(n, prevBase)
 		p.s.Keep(start[0], prevBase[0]+n.opA, n.opN)
@@ -475,7 +476,7 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 		e.stats.Reused++
 		return
 	}
-	if p.reuse && prevOK && n.painted && clean && whole && p.copyMoved(n, prevBase, x-n.px, y-n.py) {
+	if p.reuse && prevOK && n.painted && clean && whole && (n.first == 0 || len(p.holes) == 0) && p.copyMoved(n, prevBase, x-n.px, y-n.py) {
 		// Moved by whole device pixels, as the rows of a list or the
 		// lines of an editor scrolling: what it painted, translated.
 		n.opA, n.glA, n.stA = start[0]-curBase[0], start[1]-curBase[1], start[2]-curBase[2]
