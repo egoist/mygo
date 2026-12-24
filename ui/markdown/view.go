@@ -503,7 +503,6 @@ func (st *viewState) wear(t *ui.Theme) bool {
 		if th.Font != st.th.Font || th.FontSize != st.th.FontSize || th.CodeBlockRadius != st.th.CodeBlockRadius {
 			st.th = th
 			st.gen++
-			st.clearNoteReturn()
 			st.tick.Update(func(n int) int { return n + 1 })
 			return true
 		}
@@ -1214,7 +1213,7 @@ func (st *viewState) syncNoteReturn(docChanged, parsed bool) {
 	if st.noteReturn == nil || st.noteReturn.Peek() == nil {
 		return
 	}
-	if docChanged {
+	if docChanged || st.noteReturn.Peek().pass != st.pass {
 		st.clearNoteReturn()
 		return
 	}

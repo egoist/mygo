@@ -84,6 +84,9 @@ func TestViewFollowsFontSize(t *testing.T) {
 		if u := tt.Untracked(); len(u) != 0 {
 			t.Errorf("untracked reads: %v", u)
 		}
+		if w := tt.OwnedWrites(); len(w) != 0 {
+			t.Errorf("owned writes: %v", w)
+		}
 		return tt.Image().Pix
 	}
 	atOnce := &Options{Reveal: &Reveal{Unit: AtOnce, Fade: -1}}
@@ -157,5 +160,25 @@ func TestViewKeepsStateAsFontSizeChanges(t *testing.T) {
 	st.Frame()
 	if got := shows(st); !strings.HasPrefix(got, was) || md.Revealed().Peek() {
 		t.Errorf("the text size left %d bytes of the %d shown, revealed %v", len(got), len(was), md.Revealed().Peek())
+	}
+
+	ft := ui.NewTester(func() {
+		follow()
+		View("A note.[^1]\n\n[^1]: The note.\n", nil)
+	}, 400, 400)
+	defer ft.Close()
+	if err := ft.Click("[1]"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := ft.AccessByRole(ui.RoleLink, footnoteBackLabel); !ok {
+		t.Fatal("opening the note did not show its return link")
+	}
+	theme.Set(sized(26))
+	ft.Frame()
+	if _, ok := ft.AccessByRole(ui.RoleLink, footnoteBackLabel); ok {
+		t.Errorf("the text size kept the stale footnote return link")
+	}
+	if w := ft.OwnedWrites(); len(w) != 0 {
+		t.Errorf("owned writes: %v", w)
 	}
 }
