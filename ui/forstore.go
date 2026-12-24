@@ -341,7 +341,7 @@ func (f *forStoreList[T, K]) diffRows(list []T) bool {
 // Stale reports whether a row's item changed with no Update. Rows not
 // placed again since the keys moved are diffed as they are.
 func (f *forStoreList[T, K]) Stale() bool {
-	if f.stale {
+	if f.stale || f.placing {
 		return false
 	}
 	for _, r := range f.order {
@@ -352,8 +352,8 @@ func (f *forStoreList[T, K]) Stale() bool {
 	return false
 }
 
-// Moving reports whether the rows are to be placed again.
-func (f *forStoreList[T, K]) Moving() bool { return f.stale }
+// Moving reports whether the rows are being placed or are to be placed again.
+func (f *forStoreList[T, K]) Moving() bool { return f.stale || f.placing }
 
 // at returns where r's item is in the store's slice: at its index, or,
 // while the keys moved and the row was not placed again, where its key
