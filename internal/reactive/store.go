@@ -208,6 +208,7 @@ func (s *Store[T]) Peek() T { return *s.ptr() }
 // as a signal's; one in a view's body, a memo or an effect is reported.
 // An Update of a row whose row went does nothing.
 func (s *Store[T]) Update(fn func(v *T)) {
+	offMain(true)
 	if inOwned() {
 		checkWrite(&s.n)
 	}

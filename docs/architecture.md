@@ -4135,6 +4135,12 @@ closed window is retained.
     (`Watch.Static`, `Effect.Static`), which nothing will run again
     (`StaticEffects`); bindings of properties are not reported, as a
     function of values fixed at creation is fine there.
+    Using the graph on a goroutine breaks its lists, and the panic comes
+    later, in a flush or disposal that did nothing wrong. So every write,
+    and every read outside a computation, asks `reactive.UsedOffMain`,
+    which the inspector answers with the backend's `IsMainThread`, once a
+    window shows, and logs and lists the goroutine's place. A read while a
+    computation runs is not checked, to keep that path as short as it is.
     A memo disposed with its owner keeps its last value, and `mark`
     skips it, so its readers never run for it again. A read of one
     (`Memo.Get`, which takes its slow path for a disposed memo, or
@@ -4573,7 +4579,8 @@ closed window is retained.
   (`stylePkg`, `valuePkg`), with a small parser of its own, not go/parser.
   Signals read outside any binding (`reactive.UntrackedRead`) are noted
   and logged once in windows with DevTools, and listed as issues, with
-  keys given twice under one parent. Production builds of `mygo build`
+  signals used on a goroutine (`reactive.UsedOffMain`) and keys given
+  twice under one parent. Production builds of `mygo build`
   leave the inspector out with the build tag `mygo_noinspector`
   (`inspector_off.go`: `inspectorBuilt` false, which removes the engine's
   calls), added to the tags of `GOFLAGS`, unless `-debug` or
