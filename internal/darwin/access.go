@@ -920,12 +920,13 @@ func (s *surface) destroyAccess() {
 	release(top)
 }
 
-// accessAt returns the innermost element at a point of the view.
+// accessAt returns the innermost element at a point of the view, of
+// those that show there: not a row a scroll container cuts there.
 func (s *surface) accessAt(x, y float64) id {
 	found := id(0)
-	for _, n := range s.access.Nodes {
-		b := n.Bounds
-		if x >= b.X && y >= b.Y && x < b.X+b.W && y < b.Y+b.H {
+	for i := range s.access.Nodes {
+		n := &s.access.Nodes[i]
+		if n.Visible.Contains(x, y) {
 			if el := s.elements[n.ID]; el != nil {
 				found = el.obj // later nodes are deeper or above
 			}

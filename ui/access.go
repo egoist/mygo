@@ -169,17 +169,15 @@ func (e *engine) accessTreeIn(t *platform.AccessTree, tell bool) {
 	// disabled, scrolled that a scroll container holds it, and inText
 	// that it is inside a text, in its lines (inline.go): the text reads
 	// its words, which it then does not again.
-	// shown notes what of box shows inside clip, for node i, and says
-	// whether none of it shows though it has room, as a row a list made
-	// past its edges (AccessOffscreen).
+	// shown notes what of box shows inside clip as node i's Visible, and
+	// says whether none of it shows though it has room, as a row a list
+	// made past its edges (AccessOffscreen).
 	shown := func(i int, box, clip Rect) bool {
 		v := box.Intersect(clip)
 		if v.Empty() {
 			v = Rect{box.X, box.Y, 0, 0}
 		}
-		if e.accessShown != nil {
-			*e.accessShown = append((*e.accessShown)[:i], e.windowRect(v))
-		}
+		t.Nodes[i].Visible = rectF(v)
 		return v.Empty() && !box.Empty()
 	}
 	// clip is what the window shows of the content around the node: the
@@ -1032,7 +1030,7 @@ func sameAccess(a, b *platform.AccessTree) bool {
 // field (TestSameAccessNodeFields checks it compares every one).
 func sameAccessNode(a, b *platform.AccessNode) bool {
 	return a.ID == b.ID && a.Parent == b.Parent && a.Role == b.Role && a.Label == b.Label && a.Value == b.Value &&
-		a.Bounds == b.Bounds && a.States == b.States && a.Min == b.Min && a.Max == b.Max && a.Now == b.Now && a.Step == b.Step &&
+		a.Bounds == b.Bounds && a.Visible == b.Visible && a.States == b.States && a.Min == b.Min && a.Max == b.Max && a.Now == b.Now && a.Step == b.Step &&
 		a.SelStart == b.SelStart && a.SelEnd == b.SelEnd && a.Placeholder == b.Placeholder && a.Description == b.Description &&
 		a.KeyShortcuts == b.KeyShortcuts && a.Level == b.Level && a.Current == b.Current && a.AutoComplete == b.AutoComplete &&
 		a.PosInSet == b.PosInSet && a.SetSize == b.SetSize && a.RowCount == b.RowCount && a.ColCount == b.ColCount &&

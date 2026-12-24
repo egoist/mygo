@@ -662,9 +662,6 @@ type engine struct {
 	// announcing are the texts for screen readers to read out once, which
 	// the next frame's access tree carries (Context.Announce).
 	announcing []string
-	// accessShown, while a Tester reads the tree, is what shows of each of
-	// its nodes, clipped, in the window's DIPs (AccessInfo.Bounds).
-	accessShown *[]Rect
 	// live is what the live regions of the last tree sent held
 	// (access_live.go).
 	live *liveState
