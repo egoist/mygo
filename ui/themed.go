@@ -73,6 +73,9 @@ func Themed[V ThemeValue](t V) Element {
 		// rest of the window, whose theme is not id's (#3301).
 		e.markTree(id, bits)
 		e.themedLayers(id, func(root nodeID) { e.markTree(root, bits) })
+		if bits&dirtyLayout != 0 && e.n(id).first != 0 {
+			e.changed(e.themeSig) // what it holds and reads the theme's sizes
+		}
 	}
 	switch x := any(t).(type) {
 	case *Theme:
