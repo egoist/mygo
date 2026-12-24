@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"bytes"
 	"image/color"
 	"math"
 	"slices"
@@ -256,6 +257,38 @@ func TestDiffOutlinesInvisibleCharacters(t *testing.T) {
 
 func (l *lineLayout) hasSeg(kind uint8) bool {
 	return slices.ContainsFunc(l.segs, func(s dispSeg) bool { return s.kind == kind })
+}
+
+// An edit that leaves the text a line shows as it was, as a character boxed
+// before a tab, which takes a column less, or a tab in place of spaces, still
+// draws its boxes and whitespace marks anew.
+func TestEditShowingTheSameSpacesRepaints(t *testing.T) {
+	for _, c := range []struct {
+		name, text string
+		edit       Edit
+		opts       func(*State)
+	}{
+		{"boxed before a tab", "ab\tc", Edit{Start: 2, End: 2, Text: "\u200b"}, nil},
+		{"removed before a tab", "ab\u200b\tc", Edit{Start: 2, End: 2 + len("\u200b")}, nil},
+		{"boxed for a space", "a b", Edit{Start: 1, End: 2, Text: "\u202e"}, nil},
+		{"a space for a boxed one", "a\u202eb", Edit{Start: 1, End: 1 + len("\u202e"), Text: " "}, nil},
+		{"a tab for spaces", "a   b", Edit{Start: 1, End: 4, Text: "\t"}, func(st *State) {
+			st.TabSize, st.Whitespace = 4, WhitespaceAll
+		}},
+	} {
+		ct := invisibleTest(t, c.text, c.opts)
+		shown := ct.st.ed.view.line(0).disp
+		ct.st.Buffer.Edit(c.edit)
+		ct.st.Select(0, 0)
+		ct.tt.Frame()
+		if got := ct.st.ed.view.line(0).disp; got != shown {
+			t.Fatalf("%s: the line shows %q, was %q: the edit is to leave it", c.name, got, shown)
+		}
+		fresh := invisibleTest(t, ct.st.Buffer.String(), c.opts)
+		if !bytes.Equal(ct.tt.Image().Pix, fresh.tt.Image().Pix) {
+			t.Errorf("%s: does not look as an editor opened with the text", c.name)
+		}
+	}
 }
 
 // The scans' shortcuts miss no character: each that shows as invisible

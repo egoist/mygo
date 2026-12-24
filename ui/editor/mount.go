@@ -66,6 +66,7 @@ func (ed *editor) mount(c *ui.Context, st *State, buf *Buffer, opts func() optio
 	ed.texts = l10n.In(c.Locale())
 	// The theme as the editor is made, which followOptions follows.
 	ed.uiTheme = ui.Untrack(c.Theme)
+	ed.windowTheme = ed.uiTheme
 	ed.init(buf, opts(), ed.uiTheme)
 	ed.sync()
 	ed.rows = map[int]*rowNode{}
@@ -613,9 +614,14 @@ func (ed *editor) followOptions() {
 	if ed.c == nil {
 		return
 	}
+	// uiTheme is not the window's while it is drawn inactive, but the copy
+	// of it with its accent faded (followTheme).
 	t := ed.c.Theme()
-	if t != ed.uiTheme || ed.o.theme != ed.themeOpt || ed.theme == nil {
-		ed.uiTheme, ed.themeOpt = t, ed.o.theme
+	if t != ed.windowTheme || ed.o.theme != ed.themeOpt || ed.theme == nil {
+		if t != ed.windowTheme {
+			ed.windowTheme, ed.uiTheme = t, t
+		}
+		ed.themeOpt = ed.o.theme
 		ed.theme = ed.o.theme.resolve(ed.uiTheme)
 		ed.view.setTheme(ed.theme)
 		ed.lookGen++
@@ -791,6 +797,12 @@ func (ed *editor) rowKey(line int, g lineGeometry) uint64 {
 	h.int(int(ed.o.whitespace))
 	l := v.line(line)
 	h.str(l.disp)
+	// What its spaces show: a tab, an invisible character in its box or
+	// plain ones can show the same text.
+	for _, s := range l.segs {
+		h.int(s.disp)
+		h.int(int(s.kind))
+	}
 	h.int(len(l.rows))
 	for _, r := range l.rows {
 		h.int(r.from)
@@ -858,12 +870,19 @@ func (ed *editor) rowKey(line int, g lineGeometry) uint64 {
 			h.int(w.start)
 			h.int(w.end)
 		}
-		if ds, ok := ed.o.decor.(*diffSide); ok && ds.unified {
+		if ds, ok := ed.o.decor.(*diffSide); ok {
 			above, below := v.heights.blocksOf(line)
 			for _, blks := range [][]block{above, below} {
 				for i := range blks {
-					if blks[i].kind == blockDeleted {
-						ds.hashDeleted(h, &blks[i])
+					b := &blks[i]
+					h.int(int(b.kind))
+					h.f32(b.height)
+					switch b.kind {
+					case blockSpacer:
+						// Blank or hatched.
+						h.int(b.from)
+					case blockDeleted:
+						ds.hashDeleted(h, b)
 					}
 				}
 			}
@@ -959,6 +978,7 @@ func (ed *editor) overlayKey() uint64 {
 		h = newHasher()
 		ed.hash = h
 	}
+	sticky := ed.stickyKeys()
 	h.h.Reset()
 	h.int(ed.lookGen)
 	h.bool(ed.caretsOn)
@@ -1003,7 +1023,9 @@ func (ed *editor) overlayKey() uint64 {
 	}
 	h.f64(ed.scrollMax())
 	h.f32(ed.contentWidth())
-	ed.hashSticky(h)
+	for i := range ed.sticky {
+		h.int(int(sticky[i]))
+	}
 	h.bool(ed.pointerIn)
 	h.bool(ed.barsHovered())
 	h.int(int(ed.region))

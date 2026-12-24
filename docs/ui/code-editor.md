@@ -32,10 +32,11 @@ scroll position). Zero values of option fields are the defaults, those of Zed.
 `Focus()` to type in it immediately.
 
 Because `View` is retained, changing option fields on `st` after it is mounted
-takes effect when you call `st.Refresh()` (methods on `State` refresh
-automatically). Bindings that read `st.Version()`, `st.Selections()`,
-`st.Selection()`, `st.Cursor()`, `st.CursorPos()`, or `st.SelectedText()`
-follow edits and cursor moves automatically, as in a status bar:
+takes effect when you call `st.Refresh()` (methods that change the `State`
+refresh automatically, those that only read it don't). Bindings that read
+`st.Version()`, `st.Selections()`, `st.Selection()`, `st.Cursor()`,
+`st.CursorPos()`, or `st.SelectedText()` follow edits and cursor moves
+automatically, as in a status bar:
 
 ```go
 ui.Text(func() string {

@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"image"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -253,13 +254,13 @@ func appendHTMLBlocks(buf []byte, paras []Paragraph) []byte {
 			empty := false
 			// One block per depth and language: a code paragraph dedented out
 			// of a list item is not a line of the block under it.
-			for ; i < len(paras) && paras[i].Style.Indent == st.Indent && sameCodeBlock(st, paras[i].Style); i++ {
+			for ; i < len(paras) && sameCodeBlock(st, paras[i].Style); i++ {
 				empty = true
 				for _, r := range paras[i].Runs {
 					e.buf = appendHTMLEscaped(e.buf, r.Text)
 					empty = empty && r.Text == ""
 				}
-				if i+1 < len(paras) && paras[i+1].Style.Indent == st.Indent && sameCodeBlock(st, paras[i+1].Style) {
+				if i+1 < len(paras) && sameCodeBlock(st, paras[i+1].Style) {
 					e.buf = append(e.buf, '\n')
 				}
 			}
@@ -403,6 +404,7 @@ func blockTag(st ParagraphStyle) string {
 // and a span with the styles of fonts and colors. When forceBold is true,
 // runs with zero weight render bold.
 func appendHTMLRuns(buf []byte, runs []Run, forceBold bool) []byte {
+	runs = shownSpaces(runs)
 	for i := 0; i < len(runs); i++ {
 		r := runs[i]
 		a := r.Attributes
@@ -537,6 +539,65 @@ func appendCSSColor(buf []byte, c style.Color) []byte {
 		return append(buf, '#', hex[c.R>>4], hex[c.R&0xf], hex[c.G>>4], hex[c.G&0xf], hex[c.B>>4], hex[c.B&0xf])
 	}
 	return fmt.Appendf(buf, "rgba(%d,%d,%d,%.3g)", c.R, c.G, c.B, float32(c.A)/255)
+}
+
+// shownSpaces returns runs with the spaces that HTML leaves out, at the ends
+// of a line and before another one, as no-break ones, as browsers copy them.
+func shownSpaces(runs []Run) []Run {
+	if !hidesSpaces(runs) {
+		return runs
+	}
+	const sep = string(LineSeparator)
+	var line strings.Builder
+	line.WriteString(sep)
+	for _, r := range runs {
+		line.WriteString(r.Text)
+	}
+	line.WriteString(sep)
+	text := line.String()
+	out := slices.Clone(runs)
+	at := len(sep)
+	for i, r := range runs {
+		var b strings.Builder
+		for _, c := range []byte(r.Text) {
+			before, after := text[:at], text[at+1:]
+			if c == ' ' && (strings.HasSuffix(before, sep) || strings.HasPrefix(after, sep) || strings.HasPrefix(after, " ")) {
+				b.WriteString("\u00a0")
+			} else {
+				b.WriteByte(c)
+			}
+			at++
+		}
+		out[i].Text = b.String()
+	}
+	return out
+}
+
+// hidesSpaces reports whether HTML leaves out a space of runs.
+func hidesSpaces(runs []Run) bool {
+	const sep = string(LineSeparator)
+	// What is before the next byte: a space, or a line's start.
+	space, start := false, true
+	for _, r := range runs {
+		for i := 0; i < len(r.Text); i++ {
+			switch c := r.Text[i]; {
+			case c == ' ':
+				if space || start {
+					return true
+				}
+				space = true
+			case c == sep[0] && strings.HasPrefix(r.Text[i:], sep):
+				if space {
+					return true
+				}
+				start = true
+				i += len(sep) - 1
+			default:
+				space, start = false, false
+			}
+		}
+	}
+	return space
 }
 
 // cssColor returns c as CSS.
@@ -678,8 +739,11 @@ func (b *htmlBuilder) flush() {
 	// it, and trailing whitespace of a paragraph is not shown.
 	if n := len(p.Runs); n > 0 && b.pre == 0 {
 		p.Runs[n-1].Text = strings.TrimSuffix(p.Runs[n-1].Text, string(LineSeparator))
-		p.Runs[n-1].Text = strings.TrimRight(p.Runs[n-1].Text, " ")
-		if p.Runs[n-1].Text == "" {
+		for ; n > 0; n-- {
+			p.Runs[n-1].Text = strings.TrimRight(p.Runs[n-1].Text, " ")
+			if p.Runs[n-1].Text != "" {
+				break
+			}
 			p.Runs = p.Runs[:n-1]
 		}
 	}
@@ -756,14 +820,7 @@ func (b *htmlBuilder) text(s string, a Attributes) {
 		return
 	}
 	b.begin()
-	t := out.String()
-	if len(b.cur.Runs) == 0 {
-		t = strings.TrimLeft(t, " ")
-		if t == "" {
-			return
-		}
-	}
-	b.cur.Runs = append(b.cur.Runs, Run{Text: t, Attributes: a})
+	b.cur.Runs = append(b.cur.Runs, Run{Text: out.String(), Attributes: a})
 }
 
 // node adds n and what it holds, in attributes a.

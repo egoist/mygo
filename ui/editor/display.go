@@ -93,6 +93,7 @@ const wrapUnknown = 0xffff
 
 func (w *wrapRows) reset(n int, on bool) {
 	w.on = on
+	w.version++
 	if !on {
 		w.extra, w.tree, w.nonzero = nil, nil, 0
 		return
@@ -102,7 +103,6 @@ func (w *wrapRows) reset(n int, on bool) {
 		w.extra[i] = wrapUnknown
 	}
 	w.stale, w.known, w.nonzero = true, 0, 0
-	w.version++
 }
 
 func (w *wrapRows) rows(line int) int {

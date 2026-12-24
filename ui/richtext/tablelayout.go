@@ -43,7 +43,10 @@ type tableSpan struct {
 	gen    uint32
 	a, z   int
 	widths []float32
-	key    string
+	// columns is the first row's style's, for the whole table, as Markdown
+	// writes it: rows joined to it from another table hold that one's.
+	columns string
+	key     string
 }
 
 // tableOf returns the first and last rows of the table holding row p.
@@ -100,8 +103,8 @@ func tableSig(t Text, a, z int) uint64 {
 	return h
 }
 
-// tableKey returns the widths of the columns of row p's table, encoded, at
-// the width the editor lays out at.
+// tableKey returns the widths and alignments of the columns of row p's
+// table, encoded, at the width the editor lays out at.
 func (ed *editor) tableKey(t Text, p int) string {
 	ts := ed.tableWidths(t, p, ed.width)
 	if ts == nil {
@@ -150,7 +153,7 @@ func (ed *editor) tableWidths(t Text, p int, width float32) *tableSpan {
 		}
 	}
 	if found == nil {
-		found = ed.workColumns(t, p, a, z, width)
+		found = ed.workColumns(t, a, z, width)
 		found.first, found.sig = first, sig
 		// The table's columns as they were go.
 		kept := ed.tables[:0]
@@ -180,8 +183,8 @@ type tableRows struct {
 	ts   *tableSpan
 }
 
-// workColumns works out the columns of the table of rows a to z, of row p.
-func (ed *editor) workColumns(t Text, p, a, z int, width float32) *tableSpan {
+// workColumns works out the columns of the table of rows a to z.
+func (ed *editor) workColumns(t Text, a, z int, width float32) *tableSpan {
 	lk := &ed.look
 	var want []float32
 	limit := min(z, a+measuredRows-1)
@@ -194,7 +197,8 @@ func (ed *editor) workColumns(t Text, p, a, z int, width float32) *tableSpan {
 		}
 		return q < limit
 	})
-	n := max(len(want), len(seqAt(t.seq(), p).style.Columns), 1)
+	columns := seqAt(t.seq(), a).style.Columns
+	n := max(len(want), len(columns), 1)
 	for len(want) < n {
 		want = append(want, 0)
 	}
@@ -242,7 +246,8 @@ func (ed *editor) workColumns(t Text, p, a, z int, width float32) *tableSpan {
 		key.WriteString(strconv.FormatFloat(float64(w), 'f', 2, 32))
 		key.WriteByte(' ')
 	}
-	return &tableSpan{width: width, gen: ed.lookGen, widths: out, key: key.String()}
+	key.WriteString(columns)
+	return &tableSpan{width: width, gen: ed.lookGen, widths: out, columns: columns, key: key.String()}
 }
 
 // hasStyledSpans reports whether any span overrides the base text.Style or
@@ -337,8 +342,9 @@ type naturalCells struct {
 func (ed *editor) layRow(p int, s string, spans []text.Span, ts text.Style, st ParagraphStyle, width float32) *rowText {
 	lk := &ed.look
 	var widths []float32
+	columns := st.Columns
 	if tw := ed.tableWidths(ed.text, p, ed.width); tw != nil {
-		widths = tw.widths
+		widths, columns = tw.widths, tw.columns
 	}
 	type cellRange struct{ b0, b1, r0, r1 int }
 	var cellsBuf [8]cellRange
@@ -385,7 +391,7 @@ func (ed *editor) layRow(p int, s string, spans []text.Span, ts text.Style, st P
 			Width:      max(colW-2*padX, 1),
 			KeepSpaces: true,
 		}
-		switch columnAlign(st.Columns, k) {
+		switch columnAlign(columns, k) {
 		case AlignCenter:
 			params.Align = text.Center
 		case AlignEnd:
