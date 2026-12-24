@@ -442,6 +442,95 @@ func TestUpdaterRollback(t *testing.T) {
 	}
 }
 
+// An app that installs an update and then a newer one before it restarts,
+// as one with updates of its own that runs for weeks, goes back to the
+// version it ran, not to the one between, which never started.
+func TestUpdaterTwiceBeforeRestart(t *testing.T) {
+	ctx := context.Background()
+	old := startRestored
+	startRestored = func(string) bool { return true }
+	t.Cleanup(func() { startRestored = old })
+	oldFile := rolledBackFile
+	rolledBack := filepath.Join(t.TempDir(), "mygo-rolled-back")
+	rolledBackFile = func() (string, error) { return rolledBack, nil }
+	t.Cleanup(func() { rolledBackFile = oldFile })
+
+	target, main := installedApp(t)
+	prev := previousDir(target)
+	quit := runningApp(t)
+	for i, version := range []string{"1.2.0", "1.3.0"} {
+		srv, key, m, _ := updateServer(t, version, "v"+version, "")
+		if err := installUpdate(ctx, httpGet, m, key, "1.1.9", target, nil); err != nil {
+			t.Fatalf("installing %s: %v", version, err)
+		}
+		srv.Close()
+		if i == 0 && runtime.GOOS == "windows" {
+			// The app runs from a file that the first update moved into
+			// prev, and Windows deletes no file that is open.
+			f, err := os.Open(filepath.Join(prev, "main"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+		}
+	}
+	quit()
+	if b, _ := os.ReadFile(main); string(b) != "v1.3.0" {
+		t.Errorf("after both updates main = %q", b)
+	}
+	if v, from, started, err := readPreviousMark(prev); v != "1.3.0" || started || err != nil || runtime.GOOS != "darwin" && from != "1.1.9" {
+		t.Errorf("the mark is %q from %q, %v, %v", v, from, started, err)
+	}
+
+	if checkUpdatedStart(target, "1.3.0") {
+		t.Fatal("the first start was rolled back")
+	}
+	firstStart.Lock()
+	firstStart.lock.Close() // the first start ends without proving itself
+	firstStart.lock, firstStart.target, firstStart.version = nil, "", ""
+	firstStart.Unlock()
+	if runtime.GOOS == "windows" {
+		return // main is open still, as its version runs
+	}
+	if !checkUpdatedStart(target, "1.3.0") {
+		t.Fatal("a start after a first one that died went on")
+	}
+	if b, _ := os.ReadFile(main); string(b) != "v1" {
+		t.Errorf("after the rollback main = %q, want the version that ran", b)
+	}
+	if _, err := os.Stat(prev); err == nil {
+		t.Error("the previous version is still kept")
+	}
+}
+
+// What a rollback failed to delete, the mark without the version it put
+// back, does not pass for that version: the next update keeps it anew.
+func TestUpdaterKeepsAfterRollbackLeftovers(t *testing.T) {
+	target, _ := installedApp(t)
+	prev := previousDir(target)
+	if err := os.MkdirAll(prev, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := writePreviousMark(prev, "1.2.0", "1.1.9", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(prev, "started.lock"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	quit := runningApp(t)
+	_, key, m, _ := updateServer(t, "1.3.0", "v1.3.0", "")
+	if err := installUpdate(context.Background(), httpGet, m, key, "1.1.9", target, nil); err != nil {
+		t.Fatal(err)
+	}
+	quit()
+	if v, _, started, err := readPreviousMark(prev); v != "1.3.0" || started || err != nil {
+		t.Errorf("the mark is %q, %v, %v", v, started, err)
+	}
+	if entries, err := keptEntries(prev); len(entries) == 0 {
+		t.Errorf("the version that ran is not kept: %v", err)
+	}
+}
+
 // The first start of an update proves itself when a window of the app
 // shows: not as it is made hidden.
 func TestUpdaterProvesOnShow(t *testing.T) {
