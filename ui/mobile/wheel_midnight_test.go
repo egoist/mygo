@@ -66,3 +66,20 @@ func TestTimePickerPastSkippedHour(t *testing.T) {
 		t.Errorf("down twice from 1:30: %v, want %v", v.Peek(), want)
 	}
 }
+
+// A month whose last day skips midnight keeps its last day in DatePicker.
+func TestDatePickerSkippedMidnightMonthEnd(t *testing.T) {
+	loc, err := time.LoadLocation("Atlantic/Azores")
+	if err != nil {
+		t.Skip(err)
+	}
+	// The clocks go from 0:00 to 1:00 on Sunday, March 31, 2024.
+	want := time.Date(2024, 3, 31, 1, 0, 0, 0, loc)
+	v := ui.NewSignal(time.Date(2024, 3, 30, 0, 0, 0, 0, loc))
+	tt := ui.NewTester(func() { DatePicker(v) }, 400, 200)
+	tt.Focus("Day")
+	tt.Key(0, ui.KeyDown)
+	if !v.Peek().Equal(want) {
+		t.Errorf("down from March 30: %v, want %v", v.Peek(), want)
+	}
+}

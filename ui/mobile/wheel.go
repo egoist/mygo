@@ -195,7 +195,7 @@ func DatePicker(value *ui.Signal[time.Time]) ui.Element {
 		m, d, y := mdy[0], mdy[1], mdy[2]
 		v := value.Peek()
 		yy, mm := year0+y, time.Month(m+1)
-		dd := min(d+1, time.Date(yy, mm+1, 0, 0, 0, 0, 0, v.Location()).Day())
+		dd := min(d+1, time.Date(yy, mm+1, 0, 0, 0, 0, 0, time.UTC).Day())
 		if v.Year() != yy || v.Month() != mm || v.Day() != dd {
 			value.Set(civil.Time(yy, mm, dd, v.Hour(), v.Minute(), v.Second(), v.Nanosecond(), v.Location()))
 		}
