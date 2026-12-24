@@ -162,9 +162,13 @@ func (sp *SplitElement) Collapsed[V BoolValue](v V) *SplitElement {
 		}
 		s.collapsed = on
 		if on {
-			// A drag of the divider ends with it: the moves of the press
-			// still held leave the size as it is.
+			// A drag of the divider ends with it: cancel the press on its
+			// handle so held moves leave the size as it is, and the pointer
+			// leaves the hidden handle (its hover and resize cursor with it).
 			s.dragging = false
+			if s.e.pressed == s.grip {
+				s.e.cancelPress(s.e.pointer)
+			}
 		}
 		s.hide(sp.c)
 		s.layout()
