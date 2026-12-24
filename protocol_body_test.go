@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/internal/bridge"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/protocol"
@@ -140,5 +141,41 @@ func TestProtocolRejectedBody(t *testing.T) {
 	wait.For(t, "response", rec.finished)
 	if rec.status != 413 || called {
 		t.Errorf("status %d, handler called %v", rec.status, called)
+	}
+}
+
+// A backend does not count the bodies posted to the bridge's path, whose
+// messages the limits leave alone: those that are not the bridge's count
+// before their handler runs.
+func TestProtocolBridgePathBody(t *testing.T) {
+	if err := protocol.SetBodyLimits(protocol.BodyLimits{MaxInFlightRequestBodyBytes: 8}); err != nil {
+		t.Fatal(err)
+	}
+	defer protocol.SetBodyLimits(protocol.BodyLimits{})
+	var called int
+	if err := protocol.HandleFunc("bridgepath", func(w http.ResponseWriter, r *http.Request) {
+		called++
+		var other platform.SchemeBodyReservation
+		if status := other.Reserve(1); status != 503 {
+			t.Errorf("another body beside the one being served: status %d, want 503", status)
+			other.Release()
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	defer protocol.Unhandle("bridgepath")
+	_, fw := testWindow(t, WindowOptions{})
+	for _, tc := range []struct {
+		body   string
+		status int
+		called int
+	}{{"12345678", 200, 1}, {"123456789", 413, 1}, {"12345678", 200, 2}} {
+		rec := &recorder{finished: make(chan struct{})}
+		req := &platform.SchemeRequest{Context: t.Context(), Method: "POST", URL: "bridgepath://localhost" + bridge.IPCPath, Body: platform.BytesBody([]byte(tc.body)), Responder: rec}
+		onMain(func() { fw.H.SchemeRequest(req) })
+		wait.For(t, "response", rec.finished)
+		if rec.status != tc.status || called != tc.called {
+			t.Errorf("%d bytes: status %d after %d calls, want %d after %d", len(tc.body), rec.status, called, tc.status, tc.called)
+		}
 	}
 }

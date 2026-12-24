@@ -112,6 +112,9 @@ func (w *Window) ipcRequest(req *platform.SchemeRequest) bool {
 // serveSchemeRequest runs on the main thread when the webview requests a
 // custom scheme.
 func serveSchemeRequest(w *Window, req *platform.SchemeRequest) {
+	if req.RejectStatus == 0 {
+		req.RejectStatus = req.CountBody()
+	}
 	if req.RejectStatus != 0 {
 		// The backend refused the body (protocol.SetBodyLimits): answer
 		// without the handler, with CORS headers so the page reads the

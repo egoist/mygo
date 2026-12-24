@@ -11,6 +11,7 @@ import (
 
 	"github.com/ebitengine/purego/objc"
 
+	"github.com/egoist/mygo/internal/bridge"
 	"github.com/egoist/mygo/internal/platform"
 )
 
@@ -83,7 +84,12 @@ func readRequest(task id) (*platform.SchemeRequest, int) {
 			header.Add(goString(k), goString(send(fields, "objectForKey:", uintptr(k))))
 		}
 		if data := send(r, "HTTPBody"); data != 0 {
-			status = req.BodyReservation.Reserve(int64(sendInt(data, "length")))
+			// The bridge's messages don't count (BridgeFetch): they are no
+			// uploads, and a page never learns that one was refused. The
+			// core counts what else is posted to their path.
+			if goString(send(send(r, "URL"), "path")) != bridge.IPCPath {
+				status = req.BodyReservation.Reserve(int64(sendInt(data, "length")))
+			}
 			if status == 0 {
 				req.Body = platform.BytesBody(goBytes(data))
 			}

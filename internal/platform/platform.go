@@ -1263,6 +1263,17 @@ func (r *SchemeRequest) BodyBytes() ([]byte, bool) {
 	return bb.b, true
 }
 
+// CountBody counts a body held in memory against the limits on request
+// bodies if the backend left it uncounted, as it does those posted to the
+// bridge's path, and returns the status to refuse it with, or 0.
+func (r *SchemeRequest) CountBody() int {
+	b, ok := r.BodyBytes()
+	if !ok || r.BodyReservation.size != 0 {
+		return 0
+	}
+	return r.BodyReservation.Reserve(int64(len(b)))
+}
+
 func (*bytesBody) Close() error { return nil }
 
 // SchemeResponder delivers a custom protocol response to the webview.
