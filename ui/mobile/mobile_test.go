@@ -630,6 +630,35 @@ func TestDrawer(t *testing.T) {
 	}
 }
 
+// The window turned right to left after the drawer was made, as an app's
+// language is chosen while it runs, the drawer comes in from the right; one
+// open then goes over there.
+func TestDrawerFollowsDirection(t *testing.T) {
+	open := ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		Drawer(open, DrawerOptions{Width: 200}, func() {
+			ui.Box().Style(style.Width(style.Fill), style.Grow(1)).Label("menu")
+		})
+	}, 400, 600)
+	at := func(when string, want float32) {
+		t.Helper()
+		advance(tt, time.Second)
+		if r, ok := tt.Find("menu"); !ok || abs(r.X-want) > 0.5 {
+			t.Errorf("%s: the drawer shows %v at %v, want %v", when, ok, r.X, want)
+		}
+	}
+	tt.SetDirection(ui.RightToLeft)
+	open.Set(true)
+	at("opened right to left", 200)
+	tt.SetDirection(ui.LeftToRight)
+	at("turned left to right while open", 0)
+	// A finger drags it away to its new side.
+	swipe(tt, ui.Point{X: 180, Y: 300}, ui.Point{X: 20, Y: 300})
+	if open.Peek() {
+		t.Error("dragged to the left, it stays open")
+	}
+}
+
 // A sheet gone while it closes leaves no timer set.
 func TestSheetCancelsTimers(t *testing.T) {
 	open := ui.NewSignal(true)
@@ -801,6 +830,104 @@ func TestSwipeRowRounded(t *testing.T) {
 	face := 300 + ui.Untrack(s.offset().Get)
 	if gap, edge := tile.X-face, 300-(tile.X+tile.W); gap < swipeTileInset-0.5 || gap > edge+0.5 || gap < edge-0.5 {
 		t.Errorf("the tile %v: %v from the face, %v from the row's edge", tile, gap, edge)
+	}
+}
+
+// Right to left, the window's direction or an element's own, a row's
+// Trailing actions are on the left and its Leading ones on the right, each
+// from its edge in as left to right: a finger going right shows Trailing.
+// One open as the window turns shows the same actions, on their new side.
+func TestSwipeRowRightToLeft(t *testing.T) {
+	for _, whole := range []bool{true, false} {
+		for _, rounded := range []bool{false, true} {
+			var s SwipeState
+			ran := ""
+			action := func(label string) SwipeAction {
+				return SwipeAction{Label: label, OnTap: func() { ran += label }}
+			}
+			tt := ui.NewTester(func() {
+				el := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill))
+				if !whole {
+					el.Direction(ui.RightToLeft)
+				}
+				el.Children(func() {
+					SwipeRow(&s, SwipeOptions{Rounded: rounded, Leading: []SwipeAction{action("Pin")}, Trailing: []SwipeAction{action("Archive"), action("Delete")}},
+						func() { ui.Box().Style(style.Height(60), style.Width(style.Fill)).Label("face") })
+				})
+			}, 400, 200)
+			if whole {
+				tt.SetDirection(ui.RightToLeft)
+			}
+			// where returns the middles of the face and of an action.
+			where := func(label string) (face, x float32) {
+				f, _ := tt.Find("face")
+				a, ok := tt.Find(label)
+				if !ok {
+					t.Errorf("whole %v, rounded %v: %s does not show", whole, rounded, label)
+				}
+				return f.X + f.W/2, a.X + a.W/2
+			}
+			room := float32(0)
+			if rounded {
+				room = swipeTileInset
+			}
+			left, right := ui.Point{X: 100, Y: 30}, ui.Point{X: 300, Y: 30}
+			swipe(tt, left, right)
+			face, del := where("Delete")
+			_, archive := where("Archive")
+			if want := 200 + 2*swipeActionWidth + room; abs(face-want) > 1 || del >= archive || archive > 2*swipeActionWidth {
+				t.Errorf("whole %v, rounded %v: swiped right, the face is at %v (want %v), Archive at %v, Delete at %v", whole, rounded, face, want, archive, del)
+			}
+			if whole {
+				tt.SetDirection(ui.LeftToRight)
+				advance(tt, time.Second)
+				if face, del := where("Delete"); face >= 200 || del < 400-swipeActionWidth {
+					t.Errorf("rounded %v: turned left to right while open, the face is at %v, Delete at %v", rounded, face, del)
+				}
+				tt.SetDirection(ui.RightToLeft)
+				advance(tt, time.Second)
+			}
+			tt.Click("Delete")
+			advance(tt, time.Second)
+			if ran != "Delete" || ui.Untrack(s.Open) {
+				t.Errorf("whole %v, rounded %v: tapping Delete ran %q, open %v", whole, rounded, ran, ui.Untrack(s.Open))
+			}
+			swipe(tt, right, left)
+			if face, pin := where("Pin"); abs(face-(200-swipeActionWidth-room)) > 1 || pin < 400-swipeActionWidth {
+				t.Errorf("whole %v, rounded %v: swiped left, the face is at %v, Pin at %v", whole, rounded, face, pin)
+			}
+		}
+	}
+}
+
+// Right to left, a closing row's actions go toward their edge, the left.
+func TestSwipeRowClosesOverActionsRightToLeft(t *testing.T) {
+	var s SwipeState
+	tt := ui.NewTester(func() {
+		SwipeRow(&s, SwipeOptions{Trailing: []SwipeAction{{Label: "Delete", Destructive: true}}},
+			func() { ui.Box().Style(style.Height(60), style.Width(style.Fill)) })
+	}, 300, 200)
+	tt.SetDirection(ui.RightToLeft)
+	at := func() color.RGBA {
+		img := tt.Image()
+		k := img.Bounds().Dx() / 300
+		return img.RGBAAt(5*k, 30*k)
+	}
+	rest := at()
+	swipe(tt, ui.Point{X: 20, Y: 30}, ui.Point{X: 130, Y: 30})
+	action := at()
+	if action == rest {
+		t.Fatal("open, the row's left edge does not show its action")
+	}
+	s.Close()
+	tt.Advance(16 * time.Millisecond)
+	tt.Advance(16 * time.Millisecond)
+	if got := at(); got != action {
+		t.Errorf("two frames into closing, the row's left edge shows %v, not the action's %v", got, action)
+	}
+	advance(tt, time.Second)
+	if got := at(); got != rest {
+		t.Errorf("closed, the row's left edge shows %v, not the face's %v", got, rest)
 	}
 }
 

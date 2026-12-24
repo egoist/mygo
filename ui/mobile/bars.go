@@ -155,13 +155,6 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, content func()) {
 	if width <= 0 {
 		width = 300
 	}
-	// The side it slides in from, physical: the start is the right right
-	// to left.
-	right := o.End != (c.Direction() == ui.RightToLeft)
-	sign := float32(-1)
-	if right {
-		sign = 1
-	}
 	in := ui.NewSignal(false)
 	shown := ui.NewSignal(false)
 	d := newDrag(c, style.Horizontal)
@@ -184,60 +177,70 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, content func()) {
 		}
 	})
 	ui.Show(shown, func() {
-		ui.Overlay(func() {
-			back := ui.Box().Style(style.Dynamic(func() style.Attr {
-				frac := float32(0)
-				if in.Get() {
-					frac = 1 - abs(d.at.Get())/width
-				}
-				return style.Of(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
-					style.Background(scrim(frac)), ui.Animate(d.transition()))
-			})).Modal().OverlayShortcut(0, ui.KeyEscape, func() { open.Set(false) }).OnClick(func() { open.Set(false) })
-			back.Children(func() {
-				st := style.Of(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Width(width), style.Background(style.Palette.Background),
-					style.Shadow(style.BoxShadow{Blur: 16, Color: style.RGBA(0, 0, 0, 0.2)}))
-				if right {
-					st = style.Of(st, style.Right(0))
-				} else {
-					st = style.Of(st, style.Left(0))
-				}
-				safe := c.SafeArea()
-				panel := ui.Column().Style(style.Dynamic(func() style.Attr {
-					s := st
-					area := safe.Get()
-					s = style.Of(s, style.Padding(area.Top, 0, area.Bottom, 0))
-					x := d.at.Get()
-					if !in.Get() {
-						x = sign * width
+		// Made anew as the direction turns, as a PageView's pages.
+		ui.Dynamic(func() {
+			// The side it slides in from, physical: the start is the right
+			// right to left.
+			right := o.End != (c.Direction() == ui.RightToLeft)
+			sign := float32(-1)
+			if right {
+				sign = 1
+			}
+			ui.Overlay(func() {
+				back := ui.Box().Style(style.Dynamic(func() style.Attr {
+					frac := float32(0)
+					if in.Get() {
+						frac = 1 - abs(d.at.Get())/width
 					}
-					s = style.Of(s, style.X(x), style.Scale(1), ui.Animate(d.transition()))
-					return s
-				})).Role(ui.RoleDialog).OnClick(func() {})
-				d.on(panel)
-				d.bounds = func() (float32, float32) {
+					return style.Of(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
+						style.Background(scrim(frac)), ui.Animate(d.transition()))
+				})).Modal().OverlayShortcut(0, ui.KeyEscape, func() { open.Set(false) }).OnClick(func() { open.Set(false) })
+				back.Children(func() {
+					st := style.Of(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Width(width), style.Background(style.Palette.Background),
+						style.Shadow(style.BoxShadow{Blur: 16, Color: style.RGBA(0, 0, 0, 0.2)}))
 					if right {
-						return 0, width
+						st = style.Of(st, style.Right(0))
+					} else {
+						st = style.Of(st, style.Left(0))
 					}
-					return -width, 0
-				}
-				d.release = func(pos, velocity float32) {
-					if abs(pos+throw(velocity)) > width/2 {
-						open.Set(false)
-					}
-				}
-				panel.Children(func() {
-					// Its color goes on a window out from its middle: pulled
-					// on past open, as far as band lets it, it leaves no gap
-					// at the window's edge.
-					ui.Box().Style(style.Dynamic(func() style.Attr {
-						st := style.Of(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Width(width/2+c.Size().Get().Width),
-							style.Background(style.Palette.Background))
-						if right {
-							return style.Of(st, style.Left(style.Percent(50)))
+					safe := c.SafeArea()
+					panel := ui.Column().Style(style.Dynamic(func() style.Attr {
+						s := st
+						area := safe.Get()
+						s = style.Of(s, style.Padding(area.Top, 0, area.Bottom, 0))
+						x := d.at.Get()
+						if !in.Get() {
+							x = sign * width
 						}
-						return style.Of(st, style.Right(style.Percent(50)))
-					}))
-					content()
+						s = style.Of(s, style.X(x), style.Scale(1), ui.Animate(d.transition()))
+						return s
+					})).Role(ui.RoleDialog).OnClick(func() {})
+					d.on(panel)
+					d.bounds = func() (float32, float32) {
+						if right {
+							return 0, width
+						}
+						return -width, 0
+					}
+					d.release = func(pos, velocity float32) {
+						if abs(pos+throw(velocity)) > width/2 {
+							open.Set(false)
+						}
+					}
+					panel.Children(func() {
+						// Its color goes on a window out from its middle: pulled
+						// on past open, as far as band lets it, it leaves no gap
+						// at the window's edge.
+						ui.Box().Style(style.Dynamic(func() style.Attr {
+							st := style.Of(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Width(width/2+c.Size().Get().Width),
+								style.Background(style.Palette.Background))
+							if right {
+								return style.Of(st, style.Left(style.Percent(50)))
+							}
+							return style.Of(st, style.Right(style.Percent(50)))
+						}))
+						content()
+					})
 				})
 			})
 		})
