@@ -148,6 +148,7 @@ func (ed *editor) detach() {
 	ed.caretGlide = nil
 	ed.gesture = gesture{}
 	ed.scrollbar = scrollbarDrag{}
+	ed.stopBars()
 	ed.root, ed.content, ed.overlay, ed.c = ui.Element{}, ui.Element{}, ui.Element{}, nil
 	ed.rows = nil
 }
@@ -444,6 +445,7 @@ func (ed *editor) Place(w, h float32) {
 	ed.elemBox.Place(0, 0, w, h)
 	ed.content.Place(0, 0, w, h)
 	ed.overlay.Place(0, 0, w, h)
+	ed.timeBars()
 	if k := ed.overlayKey(); k != ed.overlayPainted {
 		ed.overlayPainted = k
 		ed.overlay.Repaint()
@@ -713,6 +715,7 @@ func (ed *editor) optionsKey() uint64 {
 	h.color(bs.Thumb)
 	h.color(bs.Hover)
 	h.color(bs.Active)
+	h.int(int(bs.Show))
 	h.int(o.minDigits)
 	h.f32(o.gutterPad)
 	h.int(int(o.wrapIndent))
@@ -1006,6 +1009,7 @@ func (ed *editor) overlayKey() uint64 {
 	ed.hashSticky(h)
 	h.bool(ed.pointerIn)
 	h.bool(ed.barsHovered())
+	h.int(int(ed.barTime.look))
 	h.int(int(ed.region))
 	h.bool(ed.scrollbar.active)
 	h.bool(ed.scrollbar.horizontal)

@@ -242,6 +242,14 @@ t.ScrollbarStyle = ui.ScrollbarStyle{
 }
 ```
 
+`Show` 决定滚动条何时显示。默认的 `ui.ScrollbarsOnHover` 如上所述。`ui.ScrollbarsWhileScrolling` 只在内容滚动期间（不论以何种方式）及之后片刻显示，与 macOS 的覆盖式滚动条一样：指针停在容器上时不显示，因此占满窗口的文档不会一直留着一条滚动条；指针位于正在显示的滚动条上或拖动滑块时，滚动条保持显示。容器自己的 `Show` 优先于主题的；零值 `ui.ScrollbarsAuto` 跟随主题。不论取哪个值，桌面偏好始终显示滚动条或设置了 `KeepScrollbars` 时滚动条都一直显示，触摸屏则显示它的指示器：
+
+```go
+t.ScrollbarStyle.Show = ui.ScrollbarsWhileScrolling
+```
+
+代码编辑器、差异查看器和终端也遵循它；文本区域的滚动条不会隐藏。
+
 容器自己的滚动条：
 
 - `Element.ScrollbarStyle(st)` 设置它们的样式。
@@ -251,7 +259,7 @@ t.ScrollbarStyle = ui.ScrollbarStyle{
 
 从右到左时，垂直滚动条沿左边缘。容器被裁剪得比自身盒子更矮时（例如高出视口的宽表格或代码块），横向滚动条停在可见部分的底部，拖动时仍映射整条轨道。
 
-自己滚动的视图，如代码编辑器或终端，用 `ui.Scrollbar` 和 `Painter.Scrollbar` 画出同样的滚动条：给出滚动条的盒子、视图和内容的长度以及偏移，单位不限。`Scrollbar.Thumb` 和 `OffsetAt` 把对滑块的拖动换算成偏移：
+自己滚动的视图，如代码编辑器或终端，用 `ui.Scrollbar` 和 `Painter.Scrollbar` 画出同样的滚动条：给出滚动条的盒子、视图和内容的长度以及偏移，单位不限。`Scrollbar.Thumb` 和 `OffsetAt` 把对滑块的拖动换算成偏移。何时绘制由视图决定，这里是在悬停时；`ScrollbarStyle.Resolve` 返回主题所要求的 `Show`：
 
 ```go
 bar := ui.Scrollbar{Box: r, View: viewH, Content: contentH, Offset: scrollY}

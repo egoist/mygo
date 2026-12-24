@@ -458,6 +458,23 @@ t.ScrollbarStyle = ui.ScrollbarStyle{
 }
 ```
 
+`Show` is when the bars show. `ui.ScrollbarsOnHover`, the default, is as
+above. `ui.ScrollbarsWhileScrolling` shows them only as the content
+scrolls, by any means, and for a moment after, as macOS's overlay scroll
+bars: the pointer resting over the container shows none, so a document that
+fills its window does not keep a bar on screen, while over a bar that shows,
+or dragging its thumb, it keeps the bar. A container's own `Show` wins over
+the theme's; its zero value, `ui.ScrollbarsAuto`, takes the theme's. Desktops
+that prefer bars always visible, and `KeepScrollbars`, show them at all times
+whichever it is, and touch screens show their indicators:
+
+```go
+t.ScrollbarStyle.Show = ui.ScrollbarsWhileScrolling
+```
+
+The code editor, the diff viewer and the terminal follow it too; a text
+area's bar does not hide.
+
 A container's own bars:
 
 - `Element.ScrollbarStyle(st)` styles them.
@@ -477,7 +494,9 @@ of it, while dragging it still maps the whole track.
 A view that scrolls itself, as a code editor or a terminal does, draws
 the same bars with `ui.Scrollbar` and `Painter.Scrollbar`: the bar's box,
 the lengths of the view and of the content and the offset, in any unit.
-`Scrollbar.Thumb` and `OffsetAt` map a drag of the thumb to an offset:
+`Scrollbar.Thumb` and `OffsetAt` map a drag of the thumb to an offset. The
+view decides when to paint it, as here on hover; `ScrollbarStyle.Resolve`
+returns the `Show` its theme asks for:
 
 ```go
 bar := ui.Scrollbar{Box: r, View: viewH, Content: contentH, Offset: scrollY}

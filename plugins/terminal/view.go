@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/internal/bartime"
 	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/plugins/terminal/internal/vt"
 	"github.com/egoist/mygo/style"
@@ -381,6 +382,12 @@ type view struct {
 	// inView that the pointer is over the terminal, which shows the bar.
 	barHeld, overBar, barHover, inView bool
 	barGrab                            float32
+	// barTime times a bar that shows as the terminal scrolls
+	// (ui.ScrollbarsWhileScrolling), from where barAt says it was as of the
+	// last refresh; barTimer wakes the view as the bar starts to go.
+	barTime  bartime.Timer
+	barAt    barPlace
+	barTimer func()
 	// hover is the hovered link as a single span, and hoverSpans the cells
 	// it covers row by row, which may skip the indent of a continuation
 	// row of a link an app supplies. linkPress keeps the press that opened
@@ -478,7 +485,7 @@ func (v *view) resetPointer() {
 
 // stopTimers stops what the view waits on.
 func (v *view) stopTimers() {
-	for _, stop := range []*func(){&v.blinkTimer, &v.holdTimer, &v.tickTimer, &v.searchTimer} {
+	for _, stop := range []*func(){&v.blinkTimer, &v.holdTimer, &v.tickTimer, &v.searchTimer, &v.barTimer} {
 		if *stop != nil {
 			(*stop)()
 			*stop = nil
@@ -676,6 +683,7 @@ type overlayLook struct {
 	cursor                  [2]int
 	bar                     vt.Scrollbar
 	show, hovered, dragging bool
+	going                   bool
 	fg, bg                  vt.RGB
 	cellW, cellH            int
 }
@@ -900,9 +908,10 @@ func (v *view) update(now time.Time, all bool) {
 		v.shownImages = append(v.shownImages[:0], v.images...)
 		v.shownVirtual = nv
 	}
+	bar, going := v.timeBar(now)
 	ol := overlayLook{
 		preedit: v.preedit, caret: v.preeditCaret, cursor: [2]int{v.cursor.X, v.cursor.Y}, bar: v.scrollbar,
-		show: v.inView || v.barHeld, hovered: v.barHover, dragging: v.barHeld,
+		show: bar, going: going, hovered: v.barHover, dragging: v.barHeld,
 		fg: v.colors.Foreground, bg: v.colors.Background, cellW: v.cellW, cellH: v.cellH,
 	}
 	if !v.focused {
@@ -2182,8 +2191,65 @@ func (v *view) overScrollbar(x, y float32) bool {
 	if x < w-width || x >= w || y < 0 || y >= h {
 		return false
 	}
+	if v.barStyle.Show == ui.ScrollbarsWhileScrolling && v.barAlpha(v.now(), v.preferences()) <= 0 {
+		return false // gone, it takes no pointer
+	}
 	sb := v.t.term.Scrollbar()
 	return sb.Total > sb.Len
+}
+
+// barPlace is where the viewport is in the scrollback: rows from its top
+// and from its bottom, and the part of a row it is pulled down by.
+type barPlace struct {
+	top, below uint64
+	pull       float32
+	known      bool
+}
+
+// timeBar follows the viewport's scrolling as of a refresh at now, and
+// reports whether the bar shows, and whether it is on its way out. Output
+// alone, which moves the viewport off the top as it follows the screen, or
+// the bottom off a viewport that stays, is no scrolling.
+func (v *view) timeBar(now time.Time) (shown, going bool) {
+	sb := v.scrollbar
+	at := barPlace{top: sb.Offset, pull: v.pull, known: true}
+	if end := sb.Offset + sb.Len; end < sb.Total {
+		at.below = sb.Total - end
+	}
+	was := v.barAt
+	v.barAt = at
+	pr := v.preferences()
+	if v.barStyle.Show != ui.ScrollbarsWhileScrolling {
+		return v.barAlpha(now, pr) > 0, false
+	}
+	moved := was.known && (at.top != was.top && at.below != was.below || at.pull != was.pull)
+	v.barTime.Step(now, moved, v.barHover || v.barHeld)
+	if d := v.barTime.Wait(now); d > 0 && v.barTimer == nil {
+		v.after(&v.barTimer, d)
+	}
+	return v.barAlpha(now, pr) > 0, v.barTime.Going(now)
+}
+
+// barAlpha returns how opaque the scroll bar is at now: 1 while it shows, 0
+// while it doesn't, and between as it goes after the user scrolled.
+func (v *view) barAlpha(now time.Time, pr ui.Preferences) float32 {
+	switch {
+	case v.barHeld, pr.AlwaysShowScrollbars:
+		return 1
+	case v.barStyle.Show == ui.ScrollbarsWhileScrolling:
+		return v.barTime.Alpha(now, pr.ReduceMotion)
+	case v.inView:
+		return 1
+	}
+	return 0
+}
+
+// preferences returns the desktop's settings, none outside a window.
+func (v *view) preferences() ui.Preferences {
+	if v.c == nil {
+		return ui.Preferences{}
+	}
+	return v.c.Preferences()
 }
 
 // scrollbarEvent drags the scroll bar, and reports whether it took the

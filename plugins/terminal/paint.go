@@ -961,16 +961,24 @@ func (v *view) drawPreedit(p *ui.Painter, ox, oy, cw, ch, base float32) {
 
 // drawScrollbar shows where the viewport is in the scrollback, as a
 // scroll container's bar does (ui.Scrollbar), while the pointer is over
-// the terminal or drags the thumb, or always where the desktop keeps
-// scroll bars showing (ui.Preferences); in the terminal's text color, as
-// its colors are its own.
+// the terminal or drags the thumb, or as the user scrolls it
+// (ui.ScrollbarStyle.Show), or always where the desktop keeps scroll bars
+// showing (ui.Preferences); in the terminal's text color, as its colors are
+// its own.
 func (v *view) drawScrollbar(p *ui.Painter, r ui.Rect) {
 	v.barStyle = ui.ScrollbarStyle{}.Resolve(p.Theme())
-	if !v.inView && !v.barHeld && !p.Preferences().AlwaysShowScrollbars {
+	alpha := v.barAlpha(p.Now(), p.Preferences())
+	if alpha <= 0 {
 		return
 	}
 	b := bar(v.scrollbar, r)
 	b.Style = v.barStyle
+	if alpha < 1 {
+		b.Style.Track, b.Style.Thumb = b.Style.Track.Alpha(alpha), b.Style.Thumb.Alpha(alpha)
+	}
+	if v.shownOverlay.going && v.barTime.Alpha(p.Now(), p.ReduceMotion()) > 0 {
+		p.AnimationFrame()
+	}
 	if ch := float32(v.cellH) / v.scale; ch > 0 {
 		b.Offset = max(b.Offset-v.pull/ch, 0) // the thumb moves by pixels too
 	}
