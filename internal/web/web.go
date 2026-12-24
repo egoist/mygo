@@ -640,7 +640,19 @@ func (c clipboard) AvailableFormats() []string {
 
 type shell struct{}
 
-func (shell) OpenExternal(url string) error {
+// OpenExternal opens url in a new tab. The browser throws for one it can't
+// parse, as http://localhost:80800, which may be a link in text the app
+// did not write.
+func (shell) OpenExternal(url string) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			e, ok := r.(js.Error)
+			if !ok {
+				panic(r)
+			}
+			err = e
+		}
+	}()
 	js.Global().Call("open", url, "_blank", "noopener")
 	return nil
 }

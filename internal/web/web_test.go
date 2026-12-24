@@ -671,6 +671,29 @@ func TestMainBeforeInit(t *testing.T) {
 	}
 }
 
+// TestOpenExternal: what window.open throws, for a URL the browser can't
+// parse, is the error, not the end of the app.
+func TestOpenExternal(t *testing.T) {
+	g := js.Global()
+	before := g.Get("open")
+	defer g.Set("open", before)
+	// Browsers parse the URL first, against the page's.
+	g.Set("open", g.Get("Function").New("url", "target", "features", "globalThis.opened = [new URL(url, 'https://app.example/').href, target, features].join(' ')"))
+	defer g.Delete("opened")
+
+	if err := (shell{}).OpenExternal("https://example.com/a"); err != nil {
+		t.Error(err)
+	}
+	if got := g.Get("opened").String(); got != "https://example.com/a _blank noopener" {
+		t.Errorf("opened %q", got)
+	}
+	for _, url := range []string{"http://localhost:80800/", "http://[::1/", "http://"} {
+		if err := (shell{}).OpenExternal(url); err == nil {
+			t.Errorf("%s: no error", url)
+		}
+	}
+}
+
 // A window showing takes away the spinner of mygo build's page
 // (#mygo-loading), which it would cover still turning, and which screen
 // readers would read as loading for as long as the app runs.
