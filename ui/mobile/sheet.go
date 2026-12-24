@@ -28,7 +28,7 @@ type SheetOptions struct {
 }
 
 // closing is how long a sheet or a drawer takes to go, before it leaves
-// the window.
+// the window, and the face of a full swipe, before its action runs.
 const closing = 400 * time.Millisecond
 
 // Sheet shows a panel coming up from the bottom of the window while open

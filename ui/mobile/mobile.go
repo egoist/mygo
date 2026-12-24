@@ -90,10 +90,13 @@ type drag struct {
 	lo, hi  float32
 	// moved says the last press moved past a tap's slop: its release is no
 	// click.
-	moved   bool
-	from    float32
-	samples [4]sample
-	n       int
+	moved bool
+	// canceled says the system took the finger away, as release hears it:
+	// nobody let go.
+	canceled bool
+	from     float32
+	samples  [4]sample
+	n        int
 }
 
 type sample struct {
@@ -163,6 +166,7 @@ func (d *drag) pointer(ev ui.PointerEvent) {
 			vel = d.velocity(now)
 		}
 		d.dragging.Set(false)
+		d.canceled = ev.Kind == ui.PointerCancel
 		if d.release != nil {
 			d.release(pos, vel)
 		}
