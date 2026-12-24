@@ -683,9 +683,9 @@ func newMarkScanner(runs []Run) markScanner {
 	return markScanner{runs: runs, rem: rem}
 }
 
-// next returns the next rune and its effective Markdown marks, or false at
-// the end of the scanned prefix.
-func (s *markScanner) next() (rune, runMarks, bool) {
+// ready advances s to the next non-empty run with remaining bytes, updating
+// s.cur whenever entering a new run.
+func (s *markScanner) ready() bool {
 	for s.rem > 0 && s.ri < len(s.runs) {
 		r := &s.runs[s.ri]
 		if s.bi >= len(r.Text) {
@@ -694,22 +694,54 @@ func (s *markScanner) next() (rune, runMarks, bool) {
 			continue
 		}
 		if s.bi == 0 {
-			a := r.Attributes
+			a := &r.Attributes
 			s.cur = runMarks{bold: a.Bold(), italic: a.Italic, strike: a.Strikethrough, under: a.Underline, code: a.Code, link: a.Link}
 			if a.Attachment != nil {
 				s.cur.atName, s.cur.atURL = a.Attachment.Name, a.Attachment.URL
 			}
 		}
-		c, size := utf8.DecodeRuneInString(r.Text[s.bi:])
-		s.bi += size
-		s.rem -= size
-		m := s.cur
-		if unicode.IsSpace(c) && !m.code {
-			m = runMarks{}
-		}
-		return c, m, true
+		return true
 	}
-	return 0, runMarks{}, false
+	return false
+}
+
+// skipEmpty advances s past empty runs without computing runMarks.
+func (s *markScanner) skipEmpty() bool {
+	for s.rem > 0 && s.ri < len(s.runs) {
+		if s.bi < len(s.runs[s.ri].Text) {
+			return true
+		}
+		s.ri++
+		s.bi = 0
+	}
+	return false
+}
+
+// next returns the next rune and its effective Markdown marks, or false at
+// the end of the scanned prefix.
+func (s *markScanner) next() (rune, runMarks, bool) {
+	if !s.ready() {
+		return 0, runMarks{}, false
+	}
+	text := s.runs[s.ri].Text
+	var c rune
+	var size int
+	if b := text[s.bi]; b < utf8.RuneSelf {
+		c, size = rune(b), 1
+	} else {
+		c, size = utf8.DecodeRuneInString(text[s.bi:])
+	}
+	s.bi += size
+	s.rem -= size
+	m := s.cur
+	if s.bi == len(text) {
+		s.ri++
+		s.bi = 0
+	}
+	if !m.code && (c < utf8.RuneSelf && (c == ' ' || c >= '\t' && c <= '\r') || c >= utf8.RuneSelf && unicode.IsSpace(c)) {
+		m = runMarks{}
+	}
+	return c, m, true
 }
 
 // sameMarkRuns reports whether a and b have the same runes and Markdown
@@ -717,14 +749,60 @@ func (s *markScanner) next() (rune, runMarks, bool) {
 func sameMarkRuns(a, b []Run) bool {
 	sa, sb := newMarkScanner(a), newMarkScanner(b)
 	for {
-		ca, ma, oka := sa.next()
-		cb, mb, okb := sb.next()
+		// Whole-run fast path: identical text and attributes decode to
+		// identical runes and marks without constructing runMarks.
+		for sa.bi == 0 && sb.bi == 0 {
+			oka, okb := sa.skipEmpty(), sb.skipEmpty()
+			if oka != okb {
+				return false
+			}
+			if !oka {
+				return true
+			}
+			ra, rb := &sa.runs[sa.ri], &sb.runs[sb.ri]
+			la, lb := len(ra.Text), len(rb.Text)
+			if la != lb || la > sa.rem || lb > sb.rem || ra.Text != rb.Text || ra.Attributes != rb.Attributes {
+				break
+			}
+			sa.ri++
+			sa.rem -= la
+			sb.ri++
+			sb.rem -= lb
+		}
+		oka, okb := sa.ready(), sb.ready()
 		if oka != okb {
 			return false
 		}
 		if !oka {
 			return true
 		}
+		// When both active runs carry identical Markdown marks, equal byte
+		// slices ending on UTF-8 rune boundaries in both strings decode to
+		// identical runes and identical effective marks.
+		if sa.cur == sb.cur {
+			ra, rb := sa.runs[sa.ri].Text, sb.runs[sb.ri].Text
+			n := min(len(ra)-sa.bi, sa.rem, len(rb)-sb.bi, sb.rem)
+			for n > 0 && (sa.bi+n < len(ra) && !utf8.RuneStart(ra[sa.bi+n]) || sb.bi+n < len(rb) && !utf8.RuneStart(rb[sb.bi+n])) {
+				n--
+			}
+			if n > 0 && ra[sa.bi:sa.bi+n] == rb[sb.bi:sb.bi+n] {
+				sa.bi += n
+				sa.rem -= n
+				if sa.bi == len(ra) {
+					sa.ri++
+					sa.bi = 0
+				}
+				sb.bi += n
+				sb.rem -= n
+				if sb.bi == len(rb) {
+					sb.ri++
+					sb.bi = 0
+				}
+				continue
+			}
+		}
+		ca, ma, _ := sa.next()
+		cb, mb, _ := sb.next()
 		if ca != cb || ma != mb {
 			return false
 		}

@@ -405,9 +405,13 @@ func TextOf(paragraphs ...Paragraph) Text {
 		baseID := paraIDs.Add(uint64(n)) - uint64(n)
 		slab := make([]attrRun, 0, min(n, slabRuns))
 		var runNodes runLeafSlab
+		ascii := rope.CountRunes(s) == len(s)
 		for idx, rest := 0, s; ; idx++ {
 			line, after, more := strings.Cut(rest, "\n")
-			rn := rope.CountRunes(line)
+			rn := len(line)
+			if !ascii {
+				rn = rope.CountRunes(line)
+			}
 			if len(slab) == cap(slab) {
 				slab = make([]attrRun, 0, min(n-idx, slabRuns))
 			}
@@ -433,6 +437,7 @@ func TextOf(paragraphs ...Paragraph) Text {
 		content.Grow(size)
 	}
 	hasNewlines := n > len(paragraphs)
+	hasAttachment := false
 	paras := make([]richPara, 0, n)
 	baseID := paraIDs.Add(uint64(n)) - uint64(n)
 	remRuns := runHint
@@ -487,6 +492,9 @@ func TextOf(paragraphs ...Paragraph) Text {
 		for j := range p.Runs {
 			r := &p.Runs[j]
 			last = r.Attributes
+			if r.Attributes.Attachment != nil {
+				hasAttachment = true
+			}
 			if !single {
 				content.WriteString(r.Text)
 			}
@@ -528,7 +536,11 @@ func TextOf(paragraphs ...Paragraph) Text {
 	if single {
 		body = paragraphs[0].Runs[0].Text
 	}
-	return Text{text: rope.Build(body), paras: seqBuild(paras), blocks: countBlocks(paras)}
+	blocks := 0
+	if hasAttachment {
+		blocks = countBlocks(paras)
+	}
+	return Text{text: rope.Build(body), paras: seqBuild(paras), blocks: blocks}
 }
 
 // appendRuns appends the runs of s with attributes a: an object
@@ -592,11 +604,31 @@ func splitRunsAt(s *seq[attrRun], off int) (left, right *seq[attrRun]) {
 	if off >= seqWeight(s) {
 		return s, nil
 	}
+	if s.left == nil {
+		items := s.items
+		at := 0
+		i := 0
+		for i < len(items) && at+items[i].n <= off {
+			at += items[i].n
+			i++
+		}
+		if n := off - at; n > 0 {
+			r := items[i]
+			lItems := make([]attrRun, i+1)
+			copy(lItems, items[:i])
+			lItems[i] = attrRun{n, r.a}
+			rItems := make([]attrRun, len(items)-i)
+			rItems[0] = attrRun{r.n - n, r.a}
+			copy(rItems[1:], items[i+1:])
+			return seqLeafWeighted(lItems, off), seqLeafWeighted(rItems, s.w-off)
+		}
+		return seqLeafWeighted(items[:i:i], off), seqLeafWeighted(items[i:len(items):len(items)], s.w-off)
+	}
 	i, at, r := seqLocate(s, off+1)
 	left, rest := seqSplit(s, i)
 	if n := off - at; n > 0 {
 		_, next := seqSplit(rest, 1)
-		return seqJoin(left, seqLeaf([]attrRun{{n, r.a}})), seqJoin(seqLeaf([]attrRun{{r.n - n, r.a}}), next)
+		return seqJoin(left, seqLeafWeighted([]attrRun{{n, r.a}}, n)), seqJoin(seqLeafWeighted([]attrRun{{r.n - n, r.a}}, r.n-n), next)
 	}
 	return left, rest
 }
@@ -615,20 +647,475 @@ func joinRuns(a, b *seq[attrRun]) *seq[attrRun] {
 	if last.a != first.a || first.a.Attachment != nil {
 		return seqJoin(a, b)
 	}
-	head, _ := seqSplit(a, seqLen(a)-1)
-	_, tail := seqSplit(b, 1)
-	return seqJoin(seqJoin(head, seqLeaf([]attrRun{{last.n + first.n, last.a}})), tail)
+	if a.left == nil && b.left == nil && a.n+b.n-1 <= seqChunk {
+		items := make([]attrRun, a.n+b.n-1)
+		copy(items, a.items)
+		items[a.n-1].n += first.n
+		copy(items[a.n:], b.items[1:])
+		return seqLeafWeighted(items, a.w+b.w)
+	}
+	merged := attrRun{last.n + first.n, last.a}
+	a2 := seqSet(a, a.n-1, merged)
+	if b.n == 1 {
+		return a2
+	}
+	var b2 *seq[attrRun]
+	if b.left == nil {
+		b2 = seqLeafWeighted(b.items[1:len(b.items):len(b.items)], b.w-first.n)
+	} else {
+		_, b2 = seqSplit(b, 1)
+	}
+	return seqJoin(a2, b2)
 }
 
 // sliceRuns returns the runs of s from rune from up to rune to.
 func sliceRuns(s *seq[attrRun], from, to int) *seq[attrRun] {
 	from = max(from, 0)
-	if from >= to {
+	if from >= to || s == nil {
 		return nil
+	}
+	if from == 0 && to >= s.w {
+		return s
+	}
+	if s.left == nil {
+		items := s.items
+		to = min(to, s.w)
+		if from >= to {
+			return nil
+		}
+		off := 0
+		i := 0
+		for i < len(items) && off+items[i].n <= from {
+			off += items[i].n
+			i++
+		}
+		startIdx := i
+		startTrim := from - off
+		endOff := off
+		j := i
+		for j < len(items) && endOff+items[j].n < to {
+			endOff += items[j].n
+			j++
+		}
+		if j >= len(items) {
+			j = len(items) - 1
+		}
+		endKeep := to - endOff
+		if startTrim == 0 && endKeep == items[j].n {
+			return seqLeafWeighted(items[startIdx:j+1:j+1], to-from)
+		}
+		cnt := j - startIdx + 1
+		out := make([]attrRun, cnt)
+		if cnt == 1 {
+			out[0] = attrRun{to - from, items[startIdx].a}
+		} else {
+			out[0] = attrRun{items[startIdx].n - startTrim, items[startIdx].a}
+			copy(out[1:cnt-1], items[startIdx+1:j])
+			out[cnt-1] = attrRun{endKeep, items[j].a}
+		}
+		return seqLeafWeighted(out, to-from)
 	}
 	_, rest := splitRunsAt(s, from)
 	mid, _ := splitRunsAt(rest, to-from)
 	return mid
+}
+
+// prevLeafLast returns the last run of the leaf immediately preceding the leaf
+// reached along path[0..depth-1]. Returns zero and false when at the leftmost leaf.
+func prevLeafLast(path *[64]*seq[attrRun], wentLeft *[64]bool, depth int) (attrRun, bool) {
+	for d := depth - 1; d >= 0; d-- {
+		if !wentLeft[d] {
+			return runLast(path[d].left), true
+		}
+	}
+	return attrRun{}, false
+}
+
+// nextLeafFirst returns the first run of the leaf immediately following the leaf
+// reached along path[0..depth-1]. Returns zero and false when at the rightmost leaf.
+func nextLeafFirst(path *[64]*seq[attrRun], wentLeft *[64]bool, depth int) (attrRun, bool) {
+	for d := depth - 1; d >= 0; d-- {
+		if wentLeft[d] {
+			return runFirst(path[d].right), true
+		}
+	}
+	return attrRun{}, false
+}
+
+// rebuildRunPath replaces the leaf at path[depth-1] with newItems (weight newW)
+// using a single contiguous node slice for the root-to-leaf path.
+func rebuildRunPath(path *[64]*seq[attrRun], wentLeft *[64]bool, depth int, newItems []attrRun, newW int) *seq[attrRun] {
+	nodes := make([]seq[attrRun], depth+1)
+	child := &nodes[depth]
+	*child = seq[attrRun]{items: newItems, n: len(newItems), height: 1, w: newW}
+	for d := depth - 1; d >= 0; d-- {
+		p := path[d]
+		node := &nodes[d]
+		if wentLeft[d] {
+			*node = seq[attrRun]{left: child, right: p.right, n: child.n + p.right.n, height: p.height, w: child.w + p.right.w}
+		} else {
+			*node = seq[attrRun]{left: p.left, right: child, n: p.left.n + child.n, height: p.height, w: p.left.w + child.w}
+		}
+		child = node
+	}
+	return child
+}
+
+// spliceRunsSlice splices ins in place of rune range [from, to) of src into dst,
+// coalescing adjacent equal non-attachment runs.
+func spliceRunsSlice(src []attrRun, from, to int, ins []attrRun, dst []attrRun) []attrRun {
+	emit := func(r attrRun) {
+		if r.n <= 0 {
+			return
+		}
+		if k := len(dst) - 1; k >= 0 && dst[k].a == r.a && r.a.Attachment == nil {
+			dst[k].n += r.n
+			return
+		}
+		dst = append(dst, r)
+	}
+	off := 0
+	i := 0
+	for i < len(src) && off+src[i].n <= from {
+		emit(src[i])
+		off += src[i].n
+		i++
+	}
+	if i < len(src) && off < from {
+		emit(attrRun{from - off, src[i].a})
+	}
+	for _, r := range ins {
+		emit(r)
+	}
+	for i < len(src) && off+src[i].n <= to {
+		off += src[i].n
+		i++
+	}
+	if i < len(src) && off < to {
+		emit(attrRun{off + src[i].n - to, src[i].a})
+		off += src[i].n
+		i++
+	}
+	for ; i < len(src); i++ {
+		emit(src[i])
+	}
+	return dst
+}
+
+// spliceRuns replaces rune range [from, to) of s with canonical runs ins
+// (with total weight insW), preserving run coalescing and AVL invariants.
+func spliceRuns(s *seq[attrRun], from, to int, ins []attrRun, insW int) *seq[attrRun] {
+	if s.left == nil {
+		var stack [seqChunk + 4]attrRun
+		dst := spliceRunsSlice(s.items, from, to, ins, stack[:0])
+		out := make([]attrRun, len(dst))
+		copy(out, dst)
+		if len(out) <= seqChunk {
+			return seqLeafWeighted(out, s.w-(to-from)+insW)
+		}
+		return seqBuild(out)
+	}
+	// Multi-leaf fast path: if [from, to) lies within a single leaf and the
+	// resulting leaf stays in [1, seqChunk] without coalescing across its
+	// left or right leaf boundary, update that single leaf in O(log R).
+	var path [64]*seq[attrRun]
+	var wentLeft [64]bool
+	depth := 0
+	leafStart := 0
+	cur := s
+	for cur.left != nil {
+		path[depth] = cur
+		if from < leafStart+cur.left.w {
+			wentLeft[depth] = true
+			cur = cur.left
+		} else {
+			wentLeft[depth] = false
+			leafStart += cur.left.w
+			cur = cur.right
+		}
+		depth++
+	}
+	leafEnd := leafStart + cur.w
+	if from >= leafStart && to <= leafEnd {
+		localFrom, localTo := from-leafStart, to-leafStart
+		if len(cur.items) > seqSetCopyLimit {
+			// Large leaf: locate the minimal touched sub-slice [a, b) of
+			// cur.items (including any adjacent run that may coalesce with
+			// ins) so untouched prefix and suffix runs are shared without copy.
+			src := cur.items
+			off := 0
+			a := 0
+			for a < len(src) && off+src[a].n <= localFrom {
+				off += src[a].n
+				a++
+			}
+			// Include the run immediately before a if ins could coalesce with it.
+			if a > 0 && off == localFrom {
+				a--
+				off -= src[a].n
+			}
+			aOff := off
+			b := a
+			for b < len(src) && off < localTo {
+				off += src[b].n
+				b++
+			}
+			// Include the run immediately after b if the spliced tail could coalesce with it.
+			if b < len(src) {
+				off += src[b].n
+				b++
+			}
+			if a > 0 || b < len(src) {
+				var stack [seqChunk + 4]attrRun
+				subDst := spliceRunsSlice(src[a:b], localFrom-aOff, localTo-aOff, ins, stack[:0])
+				if len(subDst) >= 1 && len(subDst) <= seqChunk {
+					canUpdate := true
+					if a == 0 {
+						if subDst[0].a != src[0].a && subDst[0].a.Attachment == nil {
+							if prev, ok := prevLeafLast(&path, &wentLeft, depth); ok && prev.a == subDst[0].a {
+								canUpdate = false
+							}
+						}
+					} else if subDst[0].a == src[a-1].a && subDst[0].a.Attachment == nil {
+						canUpdate = false
+					}
+					if canUpdate {
+						lastDst := subDst[len(subDst)-1]
+						if b == len(src) {
+							if lastDst.a != src[len(src)-1].a && lastDst.a.Attachment == nil {
+								if next, ok := nextLeafFirst(&path, &wentLeft, depth); ok && next.a == lastDst.a {
+									canUpdate = false
+								}
+							}
+						} else if lastDst.a == src[b].a && lastDst.a.Attachment == nil {
+							canUpdate = false
+						}
+					}
+					if canUpdate {
+						midItems := make([]attrRun, len(subDst))
+						copy(midItems, subDst)
+						midW := off - aOff - (localTo - localFrom) + insW
+						return seqSplitLeafAndRebalance(&path, &wentLeft, depth,
+							src[:a:a], aOff, midItems, midW, src[b:len(src):len(src)], cur.w-off)
+					}
+				}
+			}
+		}
+		var stack [seqChunk + 4]attrRun
+		dst := spliceRunsSlice(cur.items, localFrom, localTo, ins, stack[:0])
+		if len(dst) >= 1 && len(dst) <= seqChunk {
+			canUpdate := true
+			if dst[0].a != cur.items[0].a && dst[0].a.Attachment == nil {
+				if prev, ok := prevLeafLast(&path, &wentLeft, depth); ok && prev.a == dst[0].a {
+					canUpdate = false
+				}
+			}
+			if canUpdate {
+				lastDst := dst[len(dst)-1]
+				if lastDst.a != cur.items[len(cur.items)-1].a && lastDst.a.Attachment == nil {
+					if next, ok := nextLeafFirst(&path, &wentLeft, depth); ok && next.a == lastDst.a {
+						canUpdate = false
+					}
+				}
+			}
+			if canUpdate {
+				out := make([]attrRun, len(dst))
+				copy(out, dst)
+				return rebuildRunPath(&path, &wentLeft, depth, out, cur.w-(to-from)+insW)
+			}
+		}
+	}
+	head := sliceRuns(s, 0, from)
+	tail := sliceRuns(s, to, s.w)
+	var mid *seq[attrRun]
+	if len(ins) > 0 {
+		copied := make([]attrRun, len(ins))
+		copy(copied, ins)
+		if len(copied) <= seqChunk {
+			mid = seqLeafWeighted(copied, insW)
+		} else {
+			mid = seqBuild(copied)
+		}
+	}
+	return joinRuns(joinRuns(head, mid), tail)
+}
+
+// runBufSlab packs small formatted run slices into bounded slabs with exact
+// cap == len on each subslice.
+type runBufSlab struct {
+	buf []attrRun
+	rem int
+}
+
+func (s *runBufSlab) copy(src []attrRun) []attrRun {
+	n := len(src)
+	if len(s.buf)+n > cap(s.buf) {
+		var next int
+		if s.rem > 0 {
+			next = min(s.rem, slabRuns)
+		} else {
+			next = min(max(cap(s.buf)*2, 32), slabRuns)
+		}
+		s.buf = make([]attrRun, 0, max(next, n))
+	}
+	if s.rem > n {
+		s.rem -= n
+	} else {
+		s.rem = 0
+	}
+	from := len(s.buf)
+	s.buf = append(s.buf, src...)
+	return s.buf[from : from+n : from+n]
+}
+
+// formatRunsSlice applies fn to runes in [from, to) of src, writing canonical
+// merged runs into dst and reporting whether any attribute changed. scratch is
+// reused across calls so passing &scratch to fn does not allocate per run.
+func formatRunsSlice(src []attrRun, from, to, totalW int, fn func(a *Attributes), scratch *Attributes, dst []attrRun) ([]attrRun, bool) {
+	changed := false
+	if from <= 0 && to >= totalW {
+		for i := range src {
+			r := &src[i]
+			*scratch = r.a
+			fn(scratch)
+			scratch.Attachment = r.a.Attachment
+			if *scratch != r.a {
+				changed = true
+			}
+			if k := len(dst) - 1; k >= 0 && dst[k].a == *scratch && scratch.Attachment == nil {
+				dst[k].n += r.n
+			} else {
+				dst = append(dst, attrRun{r.n, *scratch})
+			}
+		}
+		return dst, changed
+	}
+	emit := func(r attrRun) {
+		if r.n <= 0 {
+			return
+		}
+		if k := len(dst) - 1; k >= 0 && dst[k].a == r.a && r.a.Attachment == nil {
+			dst[k].n += r.n
+			return
+		}
+		dst = append(dst, r)
+	}
+	off := 0
+	for i := range src {
+		r := &src[i]
+		end := off + r.n
+		lo := max(off, from)
+		hi := min(end, to)
+		if lo >= hi {
+			emit(*r)
+		} else {
+			*scratch = r.a
+			fn(scratch)
+			scratch.Attachment = r.a.Attachment
+			if *scratch == r.a {
+				emit(*r)
+			} else {
+				changed = true
+				if lo > off {
+					emit(attrRun{lo - off, r.a})
+				}
+				emit(attrRun{hi - lo, *scratch})
+				if hi < end {
+					emit(attrRun{end - hi, r.a})
+				}
+			}
+		}
+		off = end
+	}
+	return dst, changed
+}
+
+// formatRuns applies fn to rune range [from, to) of s and returns the updated
+// run sequence and whether any run changed.
+func formatRuns(s *seq[attrRun], from, to int, fn func(a *Attributes), scratch *Attributes, bufSlab *runBufSlab, nodeSlab *runLeafSlab, remParas int) (*seq[attrRun], bool) {
+	if from >= to || s == nil {
+		return s, false
+	}
+	if s.left == nil {
+		var stack [seqChunk + 4]attrRun
+		dst, changed := formatRunsSlice(s.items, from, to, s.w, fn, scratch, stack[:0])
+		if !changed {
+			return s, false
+		}
+		if len(dst) <= seqChunk {
+			if bufSlab != nil && nodeSlab != nil {
+				return nodeSlab.make(bufSlab.copy(dst), s.w, remParas), true
+			}
+			out := make([]attrRun, len(dst))
+			copy(out, dst)
+			return seqLeafWeighted(out, s.w), true
+		}
+		out := make([]attrRun, len(dst))
+		copy(out, dst)
+		return seqBuild(out), true
+	}
+	// Multi-leaf fast path: if [from, to) lies within a single leaf, format
+	// that leaf directly with zero splits/joins when boundaries stay valid.
+	var path [64]*seq[attrRun]
+	var wentLeft [64]bool
+	depth := 0
+	leafStart := 0
+	cur := s
+	for cur.left != nil {
+		path[depth] = cur
+		if from < leafStart+cur.left.w {
+			wentLeft[depth] = true
+			cur = cur.left
+		} else {
+			wentLeft[depth] = false
+			leafStart += cur.left.w
+			cur = cur.right
+		}
+		depth++
+	}
+	if from >= leafStart && to <= leafStart+cur.w {
+		var stack [seqChunk + 4]attrRun
+		dst, changed := formatRunsSlice(cur.items, from-leafStart, to-leafStart, cur.w, fn, scratch, stack[:0])
+		if !changed {
+			return s, false
+		}
+		if len(dst) >= 1 && len(dst) <= seqChunk {
+			canUpdate := true
+			if dst[0].a != cur.items[0].a && dst[0].a.Attachment == nil {
+				if prev, ok := prevLeafLast(&path, &wentLeft, depth); ok && prev.a == dst[0].a {
+					canUpdate = false
+				}
+			}
+			if canUpdate {
+				lastDst := dst[len(dst)-1]
+				if lastDst.a != cur.items[len(cur.items)-1].a && lastDst.a.Attachment == nil {
+					if next, ok := nextLeafFirst(&path, &wentLeft, depth); ok && next.a == lastDst.a {
+						canUpdate = false
+					}
+				}
+			}
+			if canUpdate {
+				out := make([]attrRun, len(dst))
+				copy(out, dst)
+				return rebuildRunPath(&path, &wentLeft, depth, out, cur.w), true
+			}
+		}
+	}
+	left, rest := splitRunsAt(s, from)
+	mid, right := splitRunsAt(rest, to-from)
+	runs := make([]attrRun, 0, seqLen(mid))
+	paraChanged := false
+	for r := range eachRun(mid) {
+		*scratch = r.a
+		fn(scratch)
+		scratch.Attachment = r.a.Attachment
+		paraChanged = paraChanged || *scratch != r.a
+		runs = appendRun(runs, attrRun{r.n, *scratch})
+	}
+	if !paraChanged {
+		return s, false
+	}
+	return joinRuns(joinRuns(left, seqBuild(runs)), right), true
 }
 
 // runsEqual reports whether a and b hold the same runs, passing over the
@@ -696,6 +1183,9 @@ func (t Text) Equal(u Text) bool {
 
 // paraAt returns the paragraph holding rune i, whose newline is its.
 func (t Text) paraAt(i int) int {
+	if rope.Sum(t.text).Lines == 0 {
+		return 0
+	}
 	i = max(0, min(i, t.Len()))
 	return rope.Prefix(t.text, rope.ByteOfRune(t.text, i)).Lines
 }
@@ -998,36 +1488,53 @@ func (t Text) Slice(start, end int) Text {
 	if start == 0 && end == n {
 		return t
 	}
-	pa, pz := t.paraAt(start), t.paraAt(end)
-	sa, sz := t.paraStart(pa), t.paraStart(pz)
-	paras := make([]richPara, 0, pz-pa+1)
-	seqEach(t.seq(), pa, func(i int, p *richPara) bool {
-		from, to := 0, p.n+1
-		if i == pa {
-			from = start - sa
-		}
-		last := i == pz
-		if last {
-			to = end - sz
-		}
-		// A whole paragraph already has the runs and end attributes
-		// the slice needs. Text versions share these immutable runs.
-		if from == 0 && (!last || to == p.n) {
-			paras = append(paras, *p)
-			return !last
+	s := t.seq()
+	startByte := rope.ByteOfRune(t.text, start)
+	var pa, sa int
+	if rope.Sum(t.text).Lines > 0 {
+		pa = rope.Prefix(t.text, startByte).Lines
+		sa = t.paraStart(pa)
+	}
+	first := seqAt(s, pa)
+	pz, sz, last := pa, sa, first
+	if end > sa+first.n {
+		pz = t.paraAt(end)
+		sz = t.paraStart(pz)
+		last = seqAt(s, pz)
+	}
+	slicePara := func(p *richPara, from, to int, isLast bool) richPara {
+		if from == 0 && (!isLast || to == p.n) {
+			return *p
 		}
 		runs := sliceRuns(p.runs, from, to)
-		n := to - from - 1
-		if last {
-			runs = joinRuns(runs, seqLeaf([]attrRun{{1, runLast(p.runs).a}}))
-			n++
+		cnt := to - from - 1
+		if isLast {
+			runs = joinRuns(runs, seqLeafWeighted([]attrRun{{1, runLast(p.runs).a}}, 1))
+			cnt++
 		}
-		paras = append(paras, richPara{id: p.id, style: p.style, n: n, runs: runs})
-		return !last
-	})
-	_, rest := rope.Split(t.text, rope.ByteOfRune(t.text, start))
+		return richPara{id: p.id, style: p.style, n: cnt, runs: runs}
+	}
+	var outParas *seq[richPara]
+	if pa == pz {
+		p := slicePara(first, start-sa, end-sz, true)
+		outParas = seqLeafWeighted([]richPara{p}, 0)
+	} else if pa+1 == pz {
+		p0 := slicePara(first, start-sa, first.n+1, false)
+		p1 := slicePara(last, 0, end-sz, true)
+		outParas = seqLeafWeighted([]richPara{p0, p1}, 0)
+	} else {
+		p0 := slicePara(first, start-sa, first.n+1, false)
+		mid := seqSlice(s, pa+1, pz)
+		p1 := slicePara(last, 0, end-sz, true)
+		outParas = seqJoin(seqJoin(seqLeafWeighted([]richPara{p0}, 0), mid), seqLeafWeighted([]richPara{p1}, 0))
+	}
+	_, rest := rope.Split(t.text, startByte)
 	mid, _ := rope.Split(rest, rope.ByteOfRune(rest, end-start))
-	return Text{text: mid, paras: seqBuild(paras), blocks: countBlocks(paras)}
+	blocks := 0
+	if t.blocks > 0 {
+		blocks = countBlocksIn(outParas, 0, seqLen(outParas)-1)
+	}
+	return Text{text: mid, paras: outParas, blocks: blocks}
 }
 
 // Replace returns the text with the runes from start to end replaced by
@@ -1045,29 +1552,62 @@ func (t Text) Replace(start, end int, with Text) Text {
 	// Copy the paragraph headers once so changing their IDs cannot
 	// affect the source document. The runs remain immutable.
 	src := with.seq()
+	if seqLen(src) == 1 {
+		var one [1]richPara
+		one[0] = *seqAt(src, 0)
+		return t.replaceFragment(start, end, with.text, one[:], with.blocks > 0)
+	}
 	frag := make([]richPara, seqLen(src))
 	seqEach(src, 0, func(i int, p *richPara) bool {
 		frag[i] = *p
 		return true
 	})
-	return t.replaceFragment(start, end, with.text, frag)
+	return t.replaceFragment(start, end, with.text, frag, with.blocks > 0)
 }
 
 // replaceFragment takes ownership of the nonempty paragraph slice.
-func (t Text) replaceFragment(start, end int, text *rope.Node, frag []richPara) Text {
+func (t Text) replaceFragment(start, end int, text *rope.Node, frag []richPara, fragHasBlocks bool) Text {
 	n := t.Len()
 	start, end = max(0, min(start, end, n)), max(0, min(max(start, end), n))
-	pa, pz := t.paraAt(start), t.paraAt(end)
-	sa, sz := t.paraStart(pa), t.paraStart(pz)
 	s := t.seq()
-	first, last := seqAt(s, pa), seqAt(s, pz)
-	head := sliceRuns(first.runs, 0, start-sa)
-	tail := sliceRuns(last.runs, end-sz, last.n+1)
+	startByte := rope.ByteOfRune(t.text, start)
+	var pa, sa int
+	if rope.Sum(t.text).Lines > 0 {
+		pa = rope.Prefix(t.text, startByte).Lines
+		sa = t.paraStart(pa)
+	}
+	first := seqAt(s, pa)
+	pz, sz, last := pa, sa, first
+	if end > sa+first.n {
+		pz = t.paraAt(end)
+		sz = t.paraStart(pz)
+		last = seqAt(s, pz)
+	}
 	headN, tailN := start-sa, last.n-(end-sz)
 
 	if len(frag) == 1 {
 		f := frag[0]
-		runs := joinRuns(joinRuns(head, sliceRuns(f.runs, 0, f.n)), tail)
+		var runs *seq[attrRun]
+		if pa == pz && (f.n == 0 || f.runs.left == nil) {
+			var fBuf [seqChunk]attrRun
+			var ins []attrRun
+			if f.n > 0 {
+				items := f.runs.items
+				rc := len(items)
+				if items[rc-1].n == 1 {
+					ins = items[:rc-1]
+				} else {
+					copy(fBuf[:rc], items)
+					fBuf[rc-1].n--
+					ins = fBuf[:rc]
+				}
+			}
+			runs = spliceRuns(first.runs, start-sa, end-sz, ins, f.n)
+		} else {
+			head := sliceRuns(first.runs, 0, start-sa)
+			tail := sliceRuns(last.runs, end-sz, last.n+1)
+			runs = joinRuns(joinRuns(head, sliceRuns(f.runs, 0, f.n)), tail)
+		}
 		style := last.style
 		switch {
 		case headN > 0:
@@ -1082,6 +1622,8 @@ func (t Text) replaceFragment(start, end int, text *rope.Node, frag []richPara) 
 		}
 		frag[0] = richPara{id: id, style: style, n: headN + f.n + tailN, runs: runs}
 	} else {
+		head := sliceRuns(first.runs, 0, start-sa)
+		tail := sliceRuns(last.runs, end-sz, last.n+1)
 		// Split at its start, the paragraph's text goes to the last part,
 		// with its ID.
 		moved := pa == pz && headN == 0
@@ -1123,12 +1665,36 @@ func (t Text) replaceFragment(start, end int, text *rope.Node, frag []richPara) 
 		runs := joinRuns(sliceRuns(f.runs, 0, f.n), tail)
 		frag[len(frag)-1] = richPara{id: id, style: style, n: f.n + tailN, runs: runs}
 	}
-	left, rest := rope.Split(t.text, rope.ByteOfRune(t.text, start))
-	_, right := rope.Split(rest, rope.ByteOfRune(rest, end-start))
+	left, rest := rope.Split(t.text, startByte)
+	right := rest
+	if end > start {
+		_, right = rope.Split(rest, rope.ByteOfRune(rest, end-start))
+	}
+	var newText *rope.Node
+	if text == nil {
+		newText = rope.Join(left, right)
+	} else {
+		newText = rope.Join(rope.Join(left, text), right)
+	}
+	blocks := t.blocks
+	if blocks > 0 || fragHasBlocks {
+		blocks = t.blocks - countBlocksIn(s, pa, pz) + countBlocks(frag)
+	} else {
+		// Neither t nor with had any block attachments, so only the modified
+		// boundary paragraphs frag[0] and frag[len-1] could become blocks (e.g.
+		// when a table-row attachment is pasted into a body paragraph or a
+		// paragraph shrinks around an attachment).
+		if blockAttachment(&frag[0]) != nil {
+			blocks++
+		}
+		if len(frag) > 1 && blockAttachment(&frag[len(frag)-1]) != nil {
+			blocks++
+		}
+	}
 	return Text{
-		text:   rope.Join(rope.Join(left, text), right),
+		text:   newText,
 		paras:  seqReplace(s, pa, pz+1, frag),
-		blocks: t.blocks - countBlocksIn(s, pa, pz) + countBlocks(frag),
+		blocks: blocks,
 	}
 }
 
@@ -1136,6 +1702,67 @@ func (t Text) replaceFragment(start, end int, text *rope.Node, frag []richPara) 
 // by s, which takes attributes a and, for the paragraphs it adds, the style
 // of the paragraph holding start.
 func (t Text) ReplaceString(start, end int, s string, a Attributes) Text {
+	total := t.Len()
+	start, end = max(0, min(start, end, total)), max(0, min(max(start, end), total))
+	if start == end && s == "" {
+		return t
+	}
+	// Fast path for single-line edits within a single paragraph (every typing
+	// keystroke and intra-paragraph edit): splice runs directly without
+	// allocating intermediate paragraph/slab fragments or rebuilding the tree.
+	if strings.IndexByte(s, '\n') < 0 {
+		seq := t.seq()
+		startByte := rope.ByteOfRune(t.text, start)
+		var pa, sa int
+		if rope.Sum(t.text).Lines > 0 {
+			pa = rope.Prefix(t.text, startByte).Lines
+			sa = t.paraStart(pa)
+		}
+		first := seqAt(seq, pa)
+		if end <= sa+first.n {
+			var insBuf [4]attrRun
+			ins := insBuf[:0]
+			rn := 0
+			if s != "" {
+				if a.Attachment == nil {
+					rn = rope.CountRunes(s)
+					ins = append(ins, attrRun{rn, a})
+				} else {
+					ins = appendRuns(ins, s, a)
+					for _, r := range ins {
+						rn += r.n
+					}
+				}
+			}
+			newRuns := spliceRuns(first.runs, start-sa, end-sa, ins, rn)
+			updated := richPara{id: first.id, style: first.style, n: first.n - (end - start) + rn, runs: newRuns}
+			left, rest := rope.Split(t.text, startByte)
+			right := rest
+			if end > start {
+				_, right = rope.Split(rest, rope.ByteOfRune(rest, end-start))
+			}
+			var newText *rope.Node
+			if s == "" {
+				newText = rope.Join(left, right)
+			} else {
+				newText = rope.Join(rope.Join(left, rope.Build(s)), right)
+			}
+			blocks := t.blocks
+			if blocks > 0 || a.Attachment != nil || updated.n == 1 && blockAttachment(&updated) != nil {
+				if blockAttachment(first) != nil {
+					blocks--
+				}
+				if blockAttachment(&updated) != nil {
+					blocks++
+				}
+			}
+			return Text{
+				text:   newText,
+				paras:  seqSet(seq, pa, updated),
+				blocks: blocks,
+			}
+		}
+	}
 	style := t.ParagraphStyleAt(start)
 	n := 1 + strings.Count(s, "\n")
 	frag := make([]richPara, 0, n)
@@ -1152,9 +1779,13 @@ func (t Text) ReplaceString(start, end int, s string, a Attributes) Text {
 			slab = make([]attrRun, 0, min(rem*perPara, slabRuns))
 		}
 		allocSlab(n)
+		ascii := rope.CountRunes(s) == len(s)
 		for idx, rest := 0, s; ; idx++ {
 			line, after, more := strings.Cut(rest, "\n")
-			rn := rope.CountRunes(line)
+			rn := len(line)
+			if !ascii {
+				rn = rope.CountRunes(line)
+			}
 			if len(slab)+perPara > cap(slab) {
 				allocSlab(n - idx)
 			}
@@ -1172,7 +1803,7 @@ func (t Text) ReplaceString(start, end int, s string, a Attributes) Text {
 			}
 			rest = after
 		}
-		return t.replaceFragment(start, end, rope.Build(s), frag)
+		return t.replaceFragment(start, end, rope.Build(s), frag, false)
 	}
 	for rest := s; ; {
 		line, after, more := strings.Cut(rest, "\n")
@@ -1183,7 +1814,7 @@ func (t Text) ReplaceString(start, end int, s string, a Attributes) Text {
 		}
 		rest = after
 	}
-	return t.replaceFragment(start, end, rope.Build(s), frag)
+	return t.replaceFragment(start, end, rope.Build(s), frag, true)
 }
 
 // Insert returns the text with with inserted at rune i.
@@ -1209,45 +1840,87 @@ func (t Text) Format(start, end int, fn func(a *Attributes)) Text {
 	if start >= end {
 		return t
 	}
-	pa, pz := t.paraAt(start), t.paraAt(end)
-	if end == t.paraStart(pz) && pz > pa && end < n {
-		pz-- // up to the newline ending the paragraph before
-	}
+	s := t.seq()
+	pa := t.paraAt(start)
 	at := t.paraStart(pa)
-	out := make([]richPara, 0, pz-pa+1)
+	first := seqAt(s, pa)
+	pz := pa
+	if end > at+first.n {
+		if end == at+first.n+1 && end < n {
+			// Ends right at the start of paragraph pa+1: formats up to and
+			// including paragraph pa's newline only.
+			pz = pa
+		} else {
+			pz = t.paraAt(end)
+			if end == t.paraStart(pz) && pz > pa && end < n {
+				pz-- // up to the newline ending the paragraph before
+			}
+		}
+	}
+	var scratch Attributes
+	if pa == pz {
+		from, to := max(start-at, 0), min(end-at, first.n+1)
+		if end == n {
+			to = first.n + 1
+		}
+		runs, paraChanged := formatRuns(first.runs, from, to, fn, &scratch, nil, nil, 1)
+		if !paraChanged {
+			return t
+		}
+		q := *first
+		q.runs = runs
+		return Text{text: t.text, paras: seqSet(s, pa, q), blocks: t.blocks}
+	}
+	paraCount := pz - pa + 1
+	runEst := 0
+	var cur seqCursor[richPara]
+	cur.init(s, pa)
+	for i := pa; i <= pz; i++ {
+		p := cur.next()
+		if p == nil {
+			break
+		}
+		if p.runs.left == nil {
+			runEst += len(p.runs.items)
+			if i == pa || i == pz {
+				runEst += 2
+			}
+		}
+	}
+	var outBuf [16]richPara
+	var out []richPara
+	if paraCount <= len(outBuf) {
+		out = outBuf[:0]
+	} else {
+		out = make([]richPara, 0, paraCount)
+	}
+	bufSlab := runBufSlab{rem: runEst}
+	var nodeSlab runLeafSlab
 	changed := false
-	seqEach(t.seq(), pa, func(i int, p *richPara) bool {
+	cur.init(s, pa)
+	for i := pa; i <= pz; i++ {
+		p := cur.next()
+		if p == nil {
+			break
+		}
 		from, to := max(start-at, 0), min(end-at, p.n+1)
 		if end == n && i == pz {
 			// To the end of the text: what typing gets there too.
 			to = p.n + 1
 		}
-		left, rest := splitRunsAt(p.runs, from)
-		mid, right := splitRunsAt(rest, to-from)
-		var runs []attrRun
-		paraChanged := false
-		for r := range eachRun(mid) {
-			b := r.a
-			fn(&b)
-			b.Attachment = r.a.Attachment
-			paraChanged = paraChanged || b != r.a
-			runs = appendRun(runs, attrRun{r.n, b})
-		}
+		runs, paraChanged := formatRuns(p.runs, from, to, fn, &scratch, &bufSlab, &nodeSlab, pz-i+1)
 		changed = changed || paraChanged
 		q := *p
 		if paraChanged {
-			// Only the runs formatted are new: those around them are
-			// the paragraph's.
-			q.runs = joinRuns(joinRuns(left, seqBuild(runs)), right)
+			q.runs = runs
 		}
 		out = append(out, q)
 		at += p.n + 1
-		return i < pz
-	})
+	}
 	if !changed {
 		return t
 	}
-	return Text{text: t.text, paras: seqReplace(t.seq(), pa, pz+1, out), blocks: t.blocks - countBlocksIn(t.seq(), pa, pz) + countBlocks(out)}
+	return Text{text: t.text, paras: seqSetRange(s, pa, out), blocks: t.blocks}
 }
 
 // FormatParagraphs returns the text with fn changing the styles of the
@@ -1261,20 +1934,65 @@ func (t Text) FormatParagraphs(start, end int, fn func(p *ParagraphStyle)) Text 
 // formatParas returns the text with fn changing the styles of paragraphs
 // pa to pz.
 func (t Text) formatParas(pa, pz int, fn func(p *ParagraphStyle)) Text {
-	out := make([]richPara, 0, pz-pa+1)
-	changed := false
-	seqEach(t.seq(), pa, func(i int, p *richPara) bool {
+	s := t.seq()
+	if pa == pz {
+		p := seqAt(s, pa)
 		q := *p
 		fn(&q.style)
 		q.style = q.style.normalized()
-		changed = changed || q.style != p.style
+		if q.style == p.style {
+			return t
+		}
+		blocks := t.blocks
+		if q.style.Row != p.style.Row {
+			if blockAttachment(p) != nil {
+				blocks--
+			}
+			if blockAttachment(&q) != nil {
+				blocks++
+			}
+		}
+		return Text{text: t.text, paras: seqSet(s, pa, q), blocks: blocks}
+	}
+	paraCount := pz - pa + 1
+	var outBuf [16]richPara
+	var out []richPara
+	if paraCount <= len(outBuf) {
+		out = outBuf[:0]
+	} else {
+		out = make([]richPara, 0, paraCount)
+	}
+	var st ParagraphStyle
+	changed := false
+	rowChanged := false
+	var cur seqCursor[richPara]
+	cur.init(s, pa)
+	for range paraCount {
+		p := cur.next()
+		if p == nil {
+			break
+		}
+		st = p.style
+		fn(&st)
+		st = st.normalized()
+		q := *p
+		if st != p.style {
+			q.style = st
+			changed = true
+			if st.Row != p.style.Row {
+				rowChanged = true
+			}
+		}
 		out = append(out, q)
-		return i < pz
-	})
+	}
 	if !changed {
 		return t
 	}
-	return Text{text: t.text, paras: seqReplace(t.seq(), pa, pz+1, out), blocks: t.blocks - countBlocksIn(t.seq(), pa, pz) + countBlocks(out)}
+	blocks := t.blocks
+	if rowChanged {
+		blocks = t.blocks - countBlocksIn(s, pa, pz) + countBlocks(out)
+	}
+	return Text{text: t.text, paras: seqSetRange(s, pa, out), blocks: blocks}
 }
 
 // paragraphSpan returns the paragraphs a selection from start to end
