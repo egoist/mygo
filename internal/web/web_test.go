@@ -662,6 +662,31 @@ func TestToStraightRGBA(t *testing.T) {
 	}
 }
 
+// TestStorageDenied: a page may not use its storage in a sandboxed frame, or
+// where the user blocks cookies: reading window.localStorage throws there.
+// The app starts all the same, in the page's language.
+func TestStorageDenied(t *testing.T) {
+	global, object := js.Global(), js.Global().Get("Object")
+	before := object.Call("getOwnPropertyDescriptor", global, "localStorage")
+	t.Cleanup(func() {
+		if before.IsUndefined() {
+			global.Delete("localStorage")
+		} else {
+			object.Call("defineProperty", global, "localStorage", before)
+		}
+	})
+	object.Call("defineProperty", global, "localStorage", map[string]any{
+		"configurable": true,
+		"get":          global.Get("Function").New(`throw new DOMException("denied", "SecurityError")`),
+	})
+	if tag, kept := (app{}).SavedLocale(); tag != "" || kept {
+		t.Errorf("SavedLocale is %q, %v without storage", tag, kept)
+	}
+	if (app{}).SaveLocale("fr") {
+		t.Error("SaveLocale kept a language without storage")
+	}
+}
+
 // TestMainBeforeInit checks that before Init only the goroutine main runs
 // on, which initializes packages, passes for the main thread: a test runs
 // on another (#3678).
