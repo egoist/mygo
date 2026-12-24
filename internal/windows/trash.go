@@ -59,6 +59,20 @@ const (
 // deletes that would not go to the recycle bin, PostDeleteItem notes one
 // that did not all the same and takes the path of the item the recycle
 // bin holds; the other methods succeed.
+// zzTrace notes what the shell told the sink. A probe, not to be merged.
+var zzTrace []string
+
+func zzName(item uintptr) string {
+	if item == 0 {
+		return "none"
+	}
+	var name uintptr
+	if r := comCall(item, siGetDisplayName, sigdnFileSysPath, uintptr(unsafe.Pointer(&name))); failed(r) {
+		return fmt.Sprintf("unnamed %#x", uint32(r))
+	}
+	return takeWstr(name)
+}
+
 type trashSink struct {
 	vtbl    *[19]uintptr
 	refs    int32
@@ -95,6 +109,7 @@ func initTrashSink() {
 		ok6, // PostCopyItem
 		// PreDeleteItem(flags, item)
 		cb(func(this, flags, item uintptr) uintptr {
+			zzTrace = append(zzTrace, fmt.Sprintf("pre %#x %s", uint32(flags), zzName(item)))
 			if uint32(flags)&tsfDeleteRecycleIfPossible == 0 {
 				trashSinks[this].refused = true
 				return eAbort
@@ -107,6 +122,7 @@ func initTrashSink() {
 		// deletes its items one by one.
 		cb(func(this, flags, item, hrDelete, newlyCreated uintptr) uintptr {
 			s := trashSinks[this]
+			zzTrace = append(zzTrace, fmt.Sprintf("post %#x hr %#x %s, new %s", uint32(flags), uint32(hrDelete), zzName(item), zzName(newlyCreated)))
 			if !failed(hrDelete) && uint32(hrDelete) != copyEngineSNotHandled && newlyCreated == 0 {
 				s.deleted = true
 			}
@@ -144,6 +160,7 @@ func trashItem(path string) (string, error) {
 		}
 	}
 	trashSinkOnce.Do(initTrashSink)
+	zzTrace = nil
 	var item uintptr
 	if r, _, _ := procSHCreateItemFromParsingName.Call(uintptr(unsafe.Pointer(u16(path))), 0, uintptr(unsafe.Pointer(&iidIShellItem)), uintptr(unsafe.Pointer(&item))); failed(r) || item == 0 {
 		return "", fmt.Errorf("mygo: cannot move %s to the recycle bin: %w", path, hresultError("SHCreateItemFromParsingName", r))
@@ -169,6 +186,7 @@ func trashItem(path string) (string, error) {
 	r := comCall(op, foPerformOperations)
 	var aborted int32
 	comCall(op, foGetAnyOperationsAborted, uintptr(unsafe.Pointer(&aborted)))
+	zzTrace = append(zzTrace, fmt.Sprintf("done %#x aborted %d result %s", uint32(r), aborted, sink.result))
 	switch {
 	case sink.refused:
 		return "", fmt.Errorf("mygo: cannot move %s to the recycle bin: it would be deleted permanently", path)

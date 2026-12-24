@@ -237,6 +237,7 @@ func TestTrashItem(t *testing.T) {
 		}
 		if !inRecycleBin(t, path) {
 			t.Errorf("TrashItem(%s): not in the recycle bin", path)
+			zzReport(t, dir)
 		}
 	}
 
@@ -392,6 +393,7 @@ func TestTrashItemRecyclesAFileAsBigAsTheRecycleBin(t *testing.T) {
 	}
 	if !inRecycleBin(t, path) {
 		t.Errorf("TrashItem(%s): not in the recycle bin", path)
+		zzReport(t, dir)
 	}
 }
 
