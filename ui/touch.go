@@ -1856,15 +1856,18 @@ func (f *fingers) tellBack() {
 	}
 }
 
+// tellTitleScroll tells the system how far the page is scrolled, after each
+// frame: what scrolls at the middle of the window, under any layers, as a
+// dialog over the page is not what the title collapses with.
 func (f *fingers) tellTitleScroll() {
 	e := f.e
 	surf := e.titleScrollSurface()
 	if surf == nil {
 		return
 	}
-	x, y := e.width/2, e.height/2
+	middle := Point{e.width / 2, e.height / 2}
 	var off float64
-	for id := e.deepHit(Point{x, y}); id != 0; id = e.n(id).parent {
+	for id := e.hitAny(e.root, middle, 0, 0, false); id != 0; id = e.n(id).parent {
 		v, _ := f.scrollsAlong(id)
 		if !v {
 			continue

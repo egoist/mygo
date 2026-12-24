@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/style"
 )
@@ -137,6 +138,57 @@ func TestTitleScrollAndExtendUnderTop(t *testing.T) {
 	tt.Frame()
 	if first := box(t, tt, "first"); first.Y != 0 || x.contentH != 1140 {
 		t.Fatalf("without insets, first child Y = %v in %v, want 0 in 1140", first.Y, x.contentH)
+	}
+}
+
+// TestTitleScrollUnderLayers: the title bar follows the page alone, not a
+// dialog or a menu over it, nor what scrolls in them.
+func TestTitleScrollUnderLayers(t *testing.T) {
+	dialog, popover := NewSignal(false), NewSignal(false)
+	scroller := func(label string) Element {
+		return ScrollView().Label(label).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Box().Style(style.Height(3000), style.NoShrink(true))
+		})
+	}
+	tt := NewTester(func() {
+		scroller("page")
+		Dialog(dialog, func(panel Element) { scroller("dialog").Style(style.Height(300)) })
+		at := Box().Style(style.Position(style.Absolute), style.Left(100), style.Top(150), style.Width(100), style.Height(20))
+		Popover(at, popover, func(panel Element) { scroller("popover").Style(style.Width(200), style.Height(300)) })
+	}, 300, 600)
+	h := &titleScrollHost{testHost: tt.h}
+	tt.e.host = h
+	tt.e.enableTouch()
+	tt.SetInsets(148, 0, 34, 0)
+
+	middle := Point{X: 150, Y: 300}
+	tt.Scroll(middle, 0, 120)
+	tt.Frame()
+	last := func() float64 { return h.scrolls[len(h.scrolls)-1] }
+	if last() != 120 {
+		t.Fatalf("the page scrolled to 120, SetTitleScroll(%v)", last())
+	}
+	for name, open := range map[string]*Signal[bool]{"dialog": dialog, "popover": popover} {
+		open.Set(true)
+		tt.Advance(time.Second)
+		if last() != 120 {
+			t.Errorf("a %s open over the page: SetTitleScroll(%v)", name, last())
+		}
+		tt.Scroll(middle, 0, 50)
+		tt.Frame()
+		if y := tt.e.ext[tt.find(name)].scrollY; y != 50 {
+			t.Fatalf("the %s scrolled to %v, want 50", name, y)
+		}
+		if last() != 120 {
+			t.Errorf("a %s scrolled over the page: SetTitleScroll(%v)", name, last())
+		}
+		open.Set(false)
+		tt.Advance(time.Second)
+	}
+	tt.Scroll(middle, 0, 30)
+	tt.Frame()
+	if last() != 150 {
+		t.Errorf("the page scrolled on to 150, SetTitleScroll(%v)", last())
 	}
 }
 
