@@ -96,8 +96,12 @@ func TestWindowsInstallerCloseAppCancel(t *testing.T) {
 	if err := app.Start(); err != nil {
 		t.Fatalf("starting installed app: %v", err)
 	}
-	appDone := make(chan error, 1)
-	go func() { appDone <- app.Wait() }()
+	var appErr error
+	appDone := make(chan struct{})
+	go func() {
+		appErr = app.Wait()
+		close(appDone)
+	}()
 	t.Cleanup(func() {
 		select {
 		case <-appDone:
@@ -115,8 +119,12 @@ func TestWindowsInstallerCloseAppCancel(t *testing.T) {
 		if err := cmd.Start(); err != nil {
 			t.Fatalf("%s: start: %v", name, err)
 		}
-		done := make(chan error, 1)
-		go func() { done <- cmd.Wait() }()
+		var waitErr error
+		done := make(chan struct{})
+		go func() {
+			waitErr = cmd.Wait()
+			close(done)
+		}()
 		t.Cleanup(func() {
 			select {
 			case <-done:
@@ -158,13 +166,13 @@ func TestWindowsInstallerCloseAppCancel(t *testing.T) {
 		}
 		clickDlgButton(msgHwnd, 2, cancelBtn)
 
-		err := wait.For(t, name+" to exit after declining close-app prompt", done)
+		wait.For(t, name+" to exit after declining close-app prompt", done)
 		var exitErr *exec.ExitError
-		if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
-			t.Errorf("%s exited with %v, want exit code 1", name, err)
+		if !errors.As(waitErr, &exitErr) || exitErr.ExitCode() != 1 {
+			t.Errorf("%s exited with %v, want exit code 1", name, waitErr)
 		}
 		select {
-		case appErr := <-appDone:
+		case <-appDone:
 			t.Fatalf("%s closed the running app (%v) after user clicked Cancel", name, appErr)
 		default:
 		}
