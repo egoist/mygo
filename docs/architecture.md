@@ -3794,7 +3794,9 @@ closed window is retained.
   actions on them do nothing. A widget keeping its own text tells it
   with `Element.AccessText` (`ui.AccessText`: value, selection in
   runes, placeholder, runs, line boxes relative to the element), which
-  `ui/editor` and `ui/richtext` use too; both convert at the boundary to
+  `ui/editor` and `ui/richtext` use too, for a large text telling a part
+  of it and where that starts (`Start`), by which `clientEditor.accessEdit`
+  selects and replaces in that part; both convert at the boundary to
   `platform.AccessNode`, which stays internal (it is the backends' wire
   format: parent indices, IDs, actions, web views). Inside `ui`, widgets
   describe their node with the unexported `Element.access`; the module's
