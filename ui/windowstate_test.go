@@ -85,6 +85,58 @@ func TestThemeWithPreferences(t *testing.T) {
 	}
 }
 
+// TestInactiveFocusRing: the focus ring goes while the window is not drawn
+// active, as AppKit's in a window that is not key, and comes back with it.
+func TestInactiveFocusRing(t *testing.T) {
+	testInactiveFocusRing(t, LightTheme().InactiveAccent)
+	// Nor in a theme whose accent does not fade.
+	testInactiveFocusRing(t, style.Color{})
+}
+
+func testInactiveFocusRing(t *testing.T, faded style.Color) {
+	ring := style.RGB(200, 10, 20)
+	tt := NewTester(func() {
+		th := *LightTheme()
+		th.Focus, th.InactiveAccent = ring, faded
+		Current().SetTheme(&th)
+		Column().Style(style.Padding(10), style.Gap(10), style.Align(style.Start)).Children(func() {
+			Button("Send")
+			Checkbox(NewSignal(false), "Check")
+			box := Box().Focusable().FocusRing(false).Style(style.Width(40), style.Height(20))
+			box.Draw(func(p *Painter, r Rect) {
+				if box.FocusVisible() {
+					p.FocusRing(r, 4)
+				}
+			})
+			RichText(func() { Link("link", "https://example.com") })
+		})
+	}, 200, 200)
+	defer tt.Close()
+	rings := func() bool {
+		img := tt.Image()
+		for i := 0; i < len(img.Pix); i += 4 {
+			if img.Pix[i] == ring.R && img.Pix[i+1] == ring.G && img.Pix[i+2] == ring.B {
+				return true
+			}
+		}
+		return false
+	}
+	for _, name := range []string{"button", "check box", "FocusRing", "link"} {
+		tt.Key(0, KeyTab)
+		if !rings() {
+			t.Errorf("%s: no ring with the keyboard focus", name)
+		}
+		tt.SetWindowActive(false)
+		if rings() {
+			t.Errorf("%s: a ring in a window not drawn active", name)
+		}
+		tt.SetWindowActive(true)
+		if !rings() {
+			t.Errorf("%s: no ring as the window is active again", name)
+		}
+	}
+}
+
 // TestInactiveCaret: a window drawn inactive that never had the keyboard,
 // so that none left it, shows no caret, as one that lost it.
 func TestInactiveCaret(t *testing.T) {
