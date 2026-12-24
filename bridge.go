@@ -405,11 +405,7 @@ func (w *Window) handleMessage(msg string) {
 		// the reply is of no use to it.
 		w.cancelCall(m.ID, m.K)
 	case "dom-ready":
-		w.outMu.Lock()
-		w.domReady = true
-		w.outbox = append(w.outbox, w.held...)
-		w.held = nil
-		w.outMu.Unlock()
+		w.releaseHeld()
 		// The script at document start may tell a later page the room of
 		// the controls before a change.
 		w.sendTitleBar()

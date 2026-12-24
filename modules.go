@@ -1425,9 +1425,10 @@ func (t *Tray) OnVisibleChange(fn func(visible bool)) (off func()) {
 
 // NotificationOptions configures a desktop notification.
 type NotificationOptions struct {
-	// ID identifies the notification: App.OnNotificationClick receives
-	// it, also after the app has quit and been launched again, and showing
-	// a notification with the ID of one still shown replaces that one.
+	// ID identifies the notification: App.OnNotificationClick and
+	// App.OnNotificationAction receive it, also after the app has quit and
+	// been launched again, and showing a notification with the ID of one
+	// still shown replaces that one.
 	// Empty gives it an ID of its own.
 	ID       string
 	Title    string
@@ -1459,6 +1460,54 @@ type NotificationOptions struct {
 	// the communication fails, it shows the ordinary notification.
 	// Other platforms ignore Sender. NewNotification copies it and Avatar.
 	Sender *NotificationSender
+	// Actions are buttons on the notification, such as "Mark as read",
+	// in their order. The user's tap of one reaches the notification's
+	// OnAction and App.OnNotificationAction with the action's ID, removes
+	// the notification, and is no click: OnClick does not hear it. macOS
+	// shows them as the notification's buttons, through a category that
+	// MyGo registers for each set of actions before it adds the first
+	// notification with the set. Linux gives them to the desktop's
+	// notification service, which shows them as buttons where it can.
+	// iOS shows them as macOS does, with categories of the same names.
+	// Android adds them to the notification as its action buttons.
+	// Windows, whose notification-area balloons have no buttons, and
+	// browsers ignore them.
+	//
+	// NewNotification copies them, leaves out an action whose ID or Title
+	// is empty or whose ID an earlier one has, and keeps the first 3 of
+	// the rest, as phones show no more.
+	Actions []NotificationAction
+}
+
+// maxNotificationActions is the number of actions a notification keeps,
+// Android's limit.
+const maxNotificationActions = 3
+
+// NotificationAction is a button on a notification
+// (NotificationOptions.Actions).
+type NotificationAction struct {
+	// ID is what Notification.OnAction and App.OnNotificationAction
+	// receive when the user taps the action.
+	ID string
+	// Title is the button's label.
+	Title string
+	// Foreground marks an action that opens the app, as a click does.
+	// Without it the action is for the app to do in the background, such
+	// as marking a message read. macOS activates the app for it, and
+	// launches an app that is not running for any action. On Linux the
+	// app's listener presents its window, as for a click, with the
+	// activation token the notification service gave the tap, which the
+	// listener of a background action does not get. iOS and Android open
+	// the app for a Foreground action; for another one they start an app
+	// that is not running in the background, without showing it, and may
+	// end it soon after the listeners ran: work that takes longer holds
+	// Power.KeepRunning, from the listener, as Android lets an app start
+	// its foreground service right after the user tapped its notification.
+	Foreground bool
+	// Destructive marks an action that deletes or cannot be undone, for
+	// the systems that show such buttons apart: macOS and iOS show its
+	// title in red. Linux and Android ignore it.
+	Destructive bool
 }
 
 // NotificationLevel is how much a notification interrupts the user, as
@@ -1511,9 +1560,10 @@ type NotificationSender struct {
 
 // Notification is a desktop notification.
 type Notification struct {
-	id      string
-	opts    NotificationOptions
-	onClick listeners[func()]
+	id       string
+	opts     NotificationOptions
+	onClick  listeners[func()]
+	onAction listeners[func(string)]
 }
 
 var notifications struct {
@@ -1573,7 +1623,7 @@ func NotificationSendersSupported() bool {
 // which leaves WebView2 out, reports false.
 func WebViewAvailable() bool { return backend().WebViewAvailable() }
 
-var notificationImagesOnce sync.Once
+var notificationImagesOnce, notificationActionsOnce sync.Once
 
 // NewNotification creates a notification; call Show to display it.
 func NewNotification(opts NotificationOptions) *Notification {
@@ -1593,7 +1643,28 @@ func NewNotification(opts NotificationOptions) *Notification {
 		opts.Sender = &sender
 		enableNotificationSenders()
 	}
+	opts.Actions = notificationActions(opts.Actions)
+	if len(opts.Actions) > 0 {
+		notificationActionsOnce.Do(linkNotificationActions)
+	}
 	return &Notification{id: id, opts: opts}
+}
+
+// notificationActions returns a copy of actions without those whose ID or
+// Title is empty or whose ID an earlier one has, the first
+// maxNotificationActions of them.
+func notificationActions(actions []NotificationAction) []NotificationAction {
+	var out []NotificationAction
+	for _, a := range actions {
+		if len(out) == maxNotificationActions {
+			break
+		}
+		if a.ID == "" || a.Title == "" || slices.ContainsFunc(out, func(b NotificationAction) bool { return b.ID == a.ID }) {
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
 }
 
 // ID returns the notification's ID: NotificationOptions.ID, or the one it
@@ -1655,6 +1726,9 @@ func (n *Notification) ShowContext(ctx context.Context) error {
 		}
 		if s := n.opts.Sender; s != nil {
 			note.Sender = &platform.NotificationSender{ID: s.ID, Name: s.Name, Avatar: s.Avatar}
+		}
+		for _, a := range n.opts.Actions {
+			note.Actions = append(note.Actions, platform.NotificationAction(a))
 		}
 		backend().ShowNotification(note, func(err error) {
 			complete(err, false)
@@ -1734,6 +1808,29 @@ func ClearNotifications() {
 
 // OnClick is called when the user clicks the notification.
 func (n *Notification) OnClick(fn func()) (off func()) { return n.onClick.add(fn, false) }
+
+// OnAction is called with the ID of the action
+// (NotificationOptions.Actions) the user taps on the notification, which
+// is gone then: the system removed it, or MyGo did.
+func (n *Notification) OnAction(fn func(action string)) (off func()) {
+	return n.onAction.add(fn, false)
+}
+
+// notificationAction reports the user's tap of an action: the
+// notification is gone, and a Notification showing its ID again is a new
+// one, which Close of this one must not remove.
+func notificationAction(id, action string) {
+	notifications.Lock()
+	n := notifications.byID[id]
+	delete(notifications.byID, id)
+	notifications.Unlock()
+	if n != nil {
+		fire1(&n.onAction, action)
+	}
+	for _, fn := range App.onNotificationAction.snapshot() {
+		fn(id, action)
+	}
+}
 
 func notificationClicked(id string) {
 	notifications.Lock()

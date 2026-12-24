@@ -50,7 +50,7 @@ func View(t *Terminal) ui.Element {
 	v := t.viewOf(c)
 	// A terminal's grid is left to right in a right-to-left interface too:
 	// the view places its cells itself.
-	root := ui.Box().BaseStyle(style.Overflow(style.Clip)).Label("Terminal")
+	root := ui.Box().BaseStyle(style.Overflow(style.Clip)).Label(func() string { return l10n.In(c.Locale()).Terminal() })
 	v.root = root
 	// A view made again keeps its row caches but posts its own refresh.
 	// A post to the old window can run after the move, or never run if

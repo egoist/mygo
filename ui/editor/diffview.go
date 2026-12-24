@@ -98,6 +98,8 @@ type DiffState struct {
 	// bars stay with the pointer away, or are taken away with their room.
 	KeepScrollbars bool
 	NoScrollbars   bool
+	// NoInvisibleCharacters is that of State, for both sides.
+	NoInvisibleCharacters bool
 	// ScrollMarks adds app marks, such as review comments, to the
 	// shared vertical scroll bar. Both sides use the diff's row
 	// positions, including collapsed context and unified deletions. The
@@ -131,6 +133,12 @@ type DiffState struct {
 	// Flagged marks lines of the sides in the warning color, as those of a
 	// merge conflict. A unified view marks the old side's on its rows too.
 	Flagged []DiffFlag
+	// GutterMarks mark lines of the sides in their gutters, as State's
+	// GutterMarks do: a dot or an icon in its color, with its Tooltip, as
+	// of a finding of a linter or a scanner on a line. Lines are numbered
+	// as Flagged's. A unified view shows the old side's on its rows too:
+	// an unchanged line's, and a deleted line's in its block.
+	GutterMarks []DiffGutterMark
 	// LineSelection lets the numbers of lines be clicked and dragged to
 	// select lines, which OnLineSelection reports. A drag selects from the
 	// line pressed to the one under the pointer, on the side it started
@@ -253,7 +261,10 @@ type DiffState struct {
 	move          func(dx float32)
 	// told is the range and place of the divider assistive technology
 	// was last told (tellRange).
-	told    [3]float32
+	told [3]float32
+	// watched are the texts the viewer follows the edits of, until
+	// unwatch.
+	watched [2]*Buffer
 	unwatch func()
 	// mounts counts the viewer's mounts: a cleanup leaves the viewer to
 	// a mount made after its own.
@@ -360,6 +371,12 @@ type DiffLineAction struct {
 type DiffFlag struct {
 	Side        DiffSide
 	First, Last int
+}
+
+// DiffGutterMark is a GutterMark on a line of a side of a diff.
+type DiffGutterMark struct {
+	Side DiffSide
+	GutterMark
 }
 
 // DiffHunk is a change: the old lines OldStart to OldEnd, exclusive,
@@ -867,13 +884,18 @@ func (d *DiffState) editable() bool { return d.Editable || d.oldEditable() }
 // sideOptions are the options of the editor of the old side, or the new.
 func (d *DiffState) sideOptions(old bool) options {
 	// Both gutters as wide, so that both sides wrap alike.
-	digits := max(3, len(strconv.Itoa(max(d.Old.LineCount(), d.New.LineCount()))))
+	maxLine := max(d.Old.LineCount(), d.New.LineCount())
+	if pt := d.partial; pt != nil && pt.old == d.Old && pt.new == d.New {
+		maxLine = max(maxLine, pt.maxLine)
+	}
+	digits := max(3, len(strconv.Itoa(maxLine)))
 	o := options{
 		readOnly: old && !d.oldEditable() || !old && !d.Editable, font: d.Font, lineHeight: d.LineHeight, tabSize: d.TabSize,
 		wrap: d.Wrap, lineNumbers: LineNumbersOn, whitespace: WhitespaceNone, autoClose: true, bracketColors: d.BracketColors,
 		theme: d.Theme, bindings: d.Bindings, multiCursorModifier: d.MultiCursorModifier, fitContent: d.FitContent, minDigits: digits,
 		scrollPastEnd:  d.ScrollPastEnd && !d.FitContent,
 		keepScrollbars: d.KeepScrollbars, hideScrollbars: d.NoScrollbars,
+		noInvisibles:  d.NoInvisibleCharacters,
 		noCaretFind:   d.NoCaretFind,
 		renderFindBar: d.RenderFindBar, renderGoToLine: d.RenderGoToLine,
 	}
@@ -885,7 +907,42 @@ func (d *DiffState) sideOptions(old bool) options {
 	if old {
 		o.diffSide = diffOldSide
 	}
+	o.gutterMarks, o.outerMarks = d.sideMarks(old)
 	return o
+}
+
+// sideMarks returns the GutterMarks the editor of the old side, or the
+// new, shows by its lines, and the rest, by the other side's, which size
+// its icon column too: a split view's gutters stay as wide, so that both
+// sides wrap alike. A unified view's new side shows the old side's marks
+// on the rows of its unchanged lines, and on its deleted lines, which
+// paintDeleted paints of the rest.
+func (d *DiffState) sideMarks(old bool) (marks, rest []GutterMark) {
+	if len(d.GutterMarks) == 0 {
+		return nil, nil
+	}
+	side := DiffNew
+	if old {
+		side = DiffOld
+	}
+	unified := !old && d.Layout == DiffUnified
+	if unified {
+		d.ensure()
+	}
+	for _, m := range d.GutterMarks {
+		gm := m.GutterMark
+		if m.Side == side {
+			marks = append(marks, gm)
+			continue
+		}
+		if n, ok := d.model.newLineOf(gm.Line); ok && unified {
+			gm.Line = n
+			marks = append(marks, gm)
+			continue
+		}
+		rest = append(rest, gm)
+	}
+	return marks, rest
 }
 
 // diffSplit is how a split view shares its width between its sides.
@@ -929,6 +986,7 @@ func (d *DiffState) fit() {
 		d.oldView.setStyle(ed.view.font, ed.o.lineHeight, max(1, ed.view.scale), ed.tabSize())
 		d.oldView.setWrapIndent(ed.view.wrapIndentMode)
 		d.oldView.setWrap(ed.view.wrap, ed.view.wrapWidth)
+		d.oldView.setInvisibles(!d.NoInvisibleCharacters)
 	}
 	d.split.gap = d.bridgeGap()
 	layout := func() {

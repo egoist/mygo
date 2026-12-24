@@ -260,6 +260,10 @@ func newTester(setup func(h *testHost), view func(), width, height float32, o Te
 		// tests before drew (testerTexts).
 		useTesterText(e)
 	}
+	if o.FontRendering != (FontRendering{}) {
+		r := o.FontRendering
+		e.text.SetFontRendering(r.Antialias, r.Hinting, r.Subpixels, r.HintMetrics)
+	}
 	if h.fingers {
 		e.enableTouch()
 	}

@@ -101,15 +101,15 @@ func (el Element) ScrollIntoView(o ScrollIntoViewOptions) {
 			// A list or a grid of rows it makes: it scrolls by its rows,
 			// lined up and gliding as o says, and the containers around
 			// it show it.
-			box := e.absRect(p)
+			box, k := e.shownScroll(p)
 			if s, ok := x.virt.(sideRevealer); ok {
-				s.revealX(r.X-box.X, r.W)
+				s.revealX((r.X-box.X)/k, r.W/k)
 			}
-			if dy := intoView(r.Y, r.H, box.Y, box.H, o.Align); dy != 0 {
+			if dy := intoView(r.Y, r.H, box.Y, box.H, o.Align) / k; dy != 0 {
 				off, total, view := v.bar()
 				ty := min(max(float32(off)+dy, 0), max(float32(total-view), 0))
 				e.scrollTo(p, 0, ty, a)
-				r.Y -= ty - float32(off)
+				r.Y -= (ty - float32(off)) * k
 			}
 			if o.NearestContainer {
 				return
@@ -120,14 +120,14 @@ func (el Element) ScrollIntoView(o ScrollIntoViewOptions) {
 			continue
 		}
 		if x.virt != nil {
-			box := e.absRect(p)
-			x.virt.reveal(r.Y-box.Y, r.H)
+			box, k := e.shownScroll(p)
+			x.virt.reveal((r.Y-box.Y)/k, r.H/k)
 			if s, ok := x.virt.(sideRevealer); ok {
-				s.revealX(r.X-box.X, r.W)
+				s.revealX((r.X-box.X)/k, r.W/k)
 			}
 			return
 		}
-		box := e.absRect(p)
+		box, k := e.shownScroll(p)
 		ax := o.Align
 		if e.rtlAt(p) {
 			// Sideways, the start is at the right.
@@ -138,7 +138,7 @@ func (el Element) ScrollIntoView(o ScrollIntoViewOptions) {
 				ax = style.Start
 			}
 		}
-		dx, dy := intoView(r.X, r.W, box.X, box.W, ax), intoView(r.Y, r.H, box.Y, box.H, o.Align)
+		dx, dy := intoView(r.X, r.W, box.X, box.W, ax)/k, intoView(r.Y, r.H, box.Y, box.H, o.Align)/k
 		snaps := e.snap != nil && x.snap != nil
 		if dx == 0 && dy == 0 && !snaps {
 			if o.NearestContainer {
@@ -153,8 +153,8 @@ func (el Element) ScrollIntoView(o ScrollIntoViewOptions) {
 			// into view.
 			ox, oy := x.scrollX, x.scrollY
 			if sx, sy, ok := e.snap.reveal(p, id, tx, ty, a); ok {
-				r.X -= sx - ox
-				r.Y -= sy - oy
+				r.X -= (sx - ox) * k
+				r.Y -= (sy - oy) * k
 				if o.NearestContainer {
 					return
 				}
@@ -169,8 +169,8 @@ func (el Element) ScrollIntoView(o ScrollIntoViewOptions) {
 		}
 		dx, dy = tx-x.scrollX, ty-x.scrollY
 		e.scrollTo(p, tx, ty, a)
-		r.X -= dx
-		r.Y -= dy
+		r.X -= dx * k
+		r.Y -= dy * k
 		if o.NearestContainer {
 			return
 		}
@@ -195,6 +195,23 @@ func intoView(r, n, at, size float32, a style.Alignment) float32 {
 		return min(r+n-at-size, r-at)
 	}
 	return 0
+}
+
+// shownScroll returns the box scroll container p shows in, in window
+// DIPs, and how much larger its poses show what it scrolls by: a dialog
+// sliding or growing in moves what it scrolls along with it. What goes on
+// under the top or bottom inset, as under a bar or the keyboard, is out
+// of view there, and not in the box.
+func (e *engine) shownScroll(p nodeID) (Rect, float32) {
+	box, k := e.shownBox(p), float32(1)
+	if lay := e.absRect(p); lay.H > 0 && box.H > 0 {
+		k = box.H / lay.H
+	}
+	if x := e.ext[p]; x != nil {
+		box.Y += x.underTop * k
+		box.H = max(box.H-(x.under+x.underTop)*k, 0)
+	}
+	return box, k
 }
 
 // shownBox returns the box id shows in, in window DIPs: where the layout

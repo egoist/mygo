@@ -165,6 +165,22 @@ func (ed *editor) key(ev InputEvent) bool {
 	return true
 }
 
+// takesInnerKey reports whether the editor takes a key that a control
+// inside it let go, as a button of the find bar or an input of a block:
+// those that search, copy what was found and take back what was replaced.
+// The others are not the text's.
+func (ed *editor) takesInnerKey(k ui.KeyEvent) bool {
+	b, _ := keymap{app: ed.o.bindings, def: defaultCodeBindings()}.lookup(nil, k.Mods, k.Key)
+	if b == nil {
+		return false
+	}
+	switch b.Command {
+	case Find, FindReplace, FindNext, FindPrevious, GoToLine, Copy, Undo, Redo:
+		return true
+	}
+	return false
+}
+
 // commandEdits reports whether a command edits the text.
 func commandEdits(c Command) bool {
 	switch c {

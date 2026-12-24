@@ -514,8 +514,9 @@ as its lines, as code does.
 
 ## Styling
 
-A view inherits the window's theme and appearance (light and dark). `Theme`
-overrides only the non-zero fields over `markdown.DefaultTheme(c.Theme())`:
+A view inherits the window's theme and appearance (light and dark), and
+follows them as they change, the text size too. `Theme` overrides only the
+non-zero fields over `markdown.DefaultTheme(c.Theme())`:
 
 ```go
 opts.Theme = &markdown.Theme{

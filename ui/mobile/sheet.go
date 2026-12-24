@@ -242,7 +242,7 @@ func ActionSheet(open *ui.Signal[bool], o ActionSheetOptions, actions ...Action)
 				})
 				cancel := ui.Row().BaseStyle(style.Direction(style.Horizontal), style.Height(57), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center),
 					style.Background(style.Palette.Surface), style.Radius(14), pressStyle()).Role(ui.RoleButton).Label(o.Cancel).
-					OnClick(func() { open.Set(false) })
+					Focusable().OnClick(func() { open.Set(false) })
 				cancel.Children(func() {
 					ui.Text(o.Cancel).Style(style.FontWeight(style.Bold), style.TextColor(style.Palette.Accent), style.FontSize(20))
 				})
@@ -276,7 +276,7 @@ func actionRow(a Action, open *ui.Signal[bool], height float32, centered bool) {
 	}
 	row := ui.Row().BaseStyle(style.Direction(style.Horizontal), style.Height(height), style.Align(style.Center), style.Justify(justify),
 		style.Padding(0, 24), pressStyle(), style.Disabled(style.Opacity(0.4))).
-		Role(ui.RoleButton).Label(a.Label).Disabled(a.Disabled).OnClick(func() {
+		Role(ui.RoleButton).Label(a.Label).Disabled(a.Disabled).Focusable().FocusRingOffset(insideRing).OnClick(func() {
 		open.Set(false)
 		if a.OnTap != nil {
 			a.OnTap()

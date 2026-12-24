@@ -8,18 +8,14 @@
 
 ## 开启
 
-应用要启用它，只需导入这个包。用一个构建标签把它排除在应用的发布版本之外，单独放在一个文件里：
+应用要启用它，只需导入这个包。`mygo build` 的发布版本构建（以及 `go build -tags mygo_noinspector`）会自动排除这个插件，因此导入本身不需要额外加构建标签：
 
 ```go
-//go:build e2e
-
-package main
-
 import _ "github.com/egoist/mygo/plugins/automation"
 ```
 
 ```sh
-go build -tags e2e -o app .
+go build -o app .
 MYGO_AUTOMATION=/tmp/app.sock ./app
 ```
 
@@ -38,12 +34,12 @@ mygo-automation windows --session work
 
 应用退出时没有关闭套接字，留在该路径上的套接字会被替换；但另一个应用正在监听的套接字不会被替换，不是套接字的文件也不会。应用退出时会删除自己的套接字。
 
-如果需要在没有显示服务器的 CI 中运行构建好的二进制文件，可以在同一个带构建标签的文件中、在 `App.Run` 之前调用 `apptest.Install`（见[测试](../native.md#测试)）：`App.Run` 会在假桌面上运行，泵送事件并按 60 Hz 绘制请求的帧，直到应用退出。
+如果需要在没有显示服务器的 CI 中运行构建好的二进制文件，可以在一个带构建标签的文件中、在 `App.Run` 之前调用 `apptest.Install`（见[测试](../native.md#测试)）：`App.Run` 会在假桌面上运行，泵送事件并按 60 Hz 绘制请求的帧，直到应用退出。
 
 
 ## 在手机上
 
-同一套协议也能驱动模拟器或设备上的应用，因此一个测试写一次就能在所有这些环境中运行。发布版本构建会排除这个插件，所以导入时不需要构建标签。
+同一套协议也能驱动模拟器或设备上的应用，因此一个测试写一次就能在所有这些环境中运行。
 
 iOS 模拟器与 Mac 共享文件，通过 `simctl` 接收环境变量：
 
@@ -330,7 +326,7 @@ Do not probe first with --help or --version. Only if the command is missing, ins
 
 ## 安全
 
-任何打开套接字的人都能像应用的用户一样驱动应用，并在其页面中运行脚本：不要把插件放进对外发布的构建版本中。`mygo-automation` 与其他客户端一样只是套接字的客户端：它不添加监听器，只连接正在监听的应用。在带有检查器的桌面构建中，导入插件就会启用自动化。用构建标签限制导入范围。不含检查器的构建无论导入了什么都会把它排除。
+任何打开套接字的人都能像应用的用户一样驱动应用，并在其页面中运行脚本：不要把插件放进对外发布的构建版本中。`mygo-automation` 与其他客户端一样只是套接字的客户端：它不添加监听器，只连接正在监听的应用。在带有检查器的桌面构建中，导入插件就会启用自动化；`mygo build` 的发布版本构建（以及 `go build -tags mygo_noinspector`）无论导入了什么都会把它排除。如果你发布的构建保留了检查器，可以用构建标签限制导入范围。
 
 发现记录位于 `mygo-automation` 目录中，其上级目录在 Linux 上为 `$XDG_RUNTIME_DIR`（未设置时使用用户缓存目录），在 macOS 上为 `~/Library/Caches`，在 Windows 上为 `%LOCALAPPDATA%`。套接字通常与记录放在一起。如果 macOS 或 Linux 上的路径过长，只有套接字会改用 `/tmp/mygo-automation-<uid>`。在 Unix 上，所用目录必须属于当前用户，权限为 `0700`，记录文件的权限为 `0600`。在 Windows 上，如果目录向当前用户、LocalSystem 和 Administrators 以外的账户或组授予访问权限，发现功能会拒绝使用该目录。只有应用会创建目录。应用退出时会删除自己的记录。`list` 和 `open --pid` 都会向监听器核对 PID 和启动时间，并清理过期记录。
 

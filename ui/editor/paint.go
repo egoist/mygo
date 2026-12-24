@@ -123,7 +123,7 @@ func mergeSpans(spans []lineSpan) []lineSpan {
 // its background, and the gutter's past the last line.
 func (ed *editor) paintBackground(p *ui.Painter, r ui.Rect) {
 	ed.followTheme(p)
-	if ed.theme.Background.A > 0 {
+	if ed.theme.Background.A > 0 && !ed.theme.Transparent {
 		p.Fill(r, ed.theme.Background, 0)
 	}
 }
@@ -684,6 +684,7 @@ func (ed *editor) paintLine(p *ui.Painter, r ui.Rect, f *frame, line int, g line
 		ed.paintText(p, l, row, ox, y, &f.colors, link)
 		ed.paintTokenDecorations(p, f, l, row, ox, y)
 		ed.paintWhitespace(p, f, l, row, ox, y)
+		v.paintInvisibles(p, l, row, ox, y, ed.rowX+ed.gutterW, ed.rowX+ed.r.W, ct.Warning)
 		ed.paintMarked(p, f, l, row, ox, y)
 		// Diagnostics under the text.
 		for _, d := range ed.diags {
@@ -1261,23 +1262,10 @@ func (ed *editor) paintGutterLine(p *ui.Painter, r ui.Rect, f *frame, line int, 
 				v.paintRow(p, &lineLayout{disp: s}, &row, numRight-lay.Width, ny, -1e9, 2e9, &cc, func(int, style.Color) style.Color { return col })
 			}
 		}
-		markX := r.X + 3
+		markX := r.X + ed.markLeft()
 		hinted := ed.markHintLine(line)
-		// Bookmarks first, so another icon on the line draws over a bookmark's
-		// room; with both, the bookmark is a small dot beside the icon.
-		for pass := range 2 {
-			for _, m := range ed.o.gutterMarks {
-				if m.Line != line || (m.Icon == GutterBookmark) != (pass == 0) {
-					continue
-				}
-				if m.Icon == GutterBookmark && ed.lineHasIconAndBookmark(line) {
-					from, size := ed.bookmarkDotZone()
-					p.Fill(ui.Rect{X: markX + from, Y: ny + (lh-size)/2, W: size, H: size}, m.Color, size/2)
-				} else {
-					paintGutterMark(p, m, markX, ny, lh, ed.lightTheme())
-				}
-				hinted = false
-			}
+		if ed.paintLineMarks(p, ed.o.gutterMarks, line, markX, ny) {
+			hinted = false
 		}
 		if hinted {
 			paintGutterMark(p, GutterMark{Line: line, Color: ed.o.markHint.Color, Icon: ed.o.markHint.Icon}, markX, ny, lh, ed.lightTheme())

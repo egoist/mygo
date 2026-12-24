@@ -520,7 +520,8 @@ func iconFromPNG(data []byte, size int) (uintptr, error) {
 
 // Notifications are notification area balloons, which Windows 10 and later
 // show as toasts. They need an icon: the first tray icon, else a temporary
-// one with the application's icon.
+// one with the application's icon. Balloons have no buttons: a
+// notification's Actions are not shown, and only clicks are reported.
 
 type notification struct{ tray *tray }
 

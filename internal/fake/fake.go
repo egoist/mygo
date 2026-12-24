@@ -670,6 +670,7 @@ func (b *Backend) ShowNotification(n *platform.Notification, done func(error)) {
 	}
 	// A copy, as a real backend keeps its own.
 	c := *n
+	c.Actions = slices.Clone(n.Actions)
 	b.notifications = append(b.removeNotification(n.ID), &c)
 	b.mu.Unlock()
 	done(nil)
@@ -720,6 +721,14 @@ func (b *Backend) Notification(id string) *platform.Notification {
 // ClickNotification reports a click on a notification, as the platform
 // does. It runs on the main thread, like the backends report it.
 func (b *Backend) ClickNotification(id string) { b.h.NotificationClicked(id) }
+
+// ClickNotificationAction reports the user's tap of an action of a
+// notification, as the platform does: the notification is gone first. It
+// runs on the main thread, like the backends report it.
+func (b *Backend) ClickNotificationAction(id, action string) {
+	b.RemoveNotification(id)
+	b.h.NotificationAction(id, action)
+}
 
 // Window is a fake native window. Scripts evaluated in it are recorded.
 type Window struct {

@@ -532,3 +532,78 @@ func TestMarkdownUnderItem(t *testing.T) {
 		}
 	}
 }
+
+// TestMarkdownNestedLists writes lists as the editor makes them, an empty
+// item just indented or a level skipped included, so that every item reads
+// back as an item with its text.
+func TestMarkdownNestedLists(t *testing.T) {
+	p := func(kind ListKind, indent int, s string) Paragraph {
+		para := Paragraph{Style: ParagraphStyle{List: kind, Indent: indent}}
+		if s != "" {
+			para.Runs = []Run{{Text: s}}
+		}
+		return para
+	}
+	quoted := func(p Paragraph) Paragraph {
+		p.Style.Quote = true
+		return p
+	}
+	var many []Paragraph
+	for range 100 {
+		many = append(many, p(Numbers, 0, "a"))
+	}
+	for _, c := range []struct {
+		name     string
+		in, want []Paragraph // want is nil for in
+		md       string      // "" to not check it
+	}{
+		// An empty item right after its parent's text would be the
+		// underline of a heading, or more of the text.
+		{"empty bullet", []Paragraph{p(Bullets, 0, "a"), p(Bullets, 1, "")}, nil, "- a\n\n    - "},
+		{"empty number", []Paragraph{p(Numbers, 0, "a"), p(Numbers, 1, ""), p(Numbers, 0, "b")}, nil, "1. a\n\n    1. \n2. b"},
+		{"empty in a task", []Paragraph{p(Tasks, 0, ""), p(Bullets, 1, "")}, nil, "- [ ] \n\n    - "},
+		{"empty in a quotation", []Paragraph{quoted(p(Bullets, 0, "a")), quoted(p(Bullets, 1, ""))}, nil, "> - a\n>\n>     - "},
+		{"after text in a quotation", []Paragraph{quoted(p(Bullets, 0, "a")), quoted(p(NoList, 1, "b")), quoted(p(Bullets, 1, "c"))}, nil,
+			"> - a\n>\n>   b\n>\n>     - c"},
+		{"empty beside", []Paragraph{p(Bullets, 0, "a"), p(Bullets, 0, ""), p(Bullets, 1, "")}, nil, "- a\n- \n    - "},
+		// Four spaces more than the item above would be code or its text.
+		{"level skipped", []Paragraph{p(Bullets, 0, "a"), p(Bullets, 2, "b"), p(Bullets, 1, "c")},
+			[]Paragraph{p(Bullets, 0, "a"), p(Bullets, 1, "b"), p(Bullets, 1, "c")}, "- a\n    - b\n    - c"},
+		{"first indented", []Paragraph{p(Tasks, 1, "a"), p(Tasks, 2, "b"), p(Tasks, 0, "c")},
+			[]Paragraph{p(Tasks, 0, "a"), p(Tasks, 1, "b"), p(Tasks, 0, "c")}, "- [ ] a\n    - [ ] b\n- [ ] c"},
+		{"in item 100", append(many, p(Bullets, 1, "b")), nil, ""},
+		// Text can't be in an empty item, nor what is under the text.
+		{"text in an empty item", []Paragraph{p(Bullets, 0, ""), p(NoList, 1, "a"), p(Bullets, 1, "b")},
+			[]Paragraph{p(Bullets, 0, ""), p(NoList, 0, "a"), p(Bullets, 0, "b")}, "- \n\na\n\n- b"},
+	} {
+		if c.want == nil {
+			c.want = c.in
+		}
+		md, want := TextOf(c.in...).Markdown(), TextOf(c.want...)
+		if c.md != "" && md != c.md {
+			t.Errorf("%s: written as %q, want %q", c.name, md, c.md)
+		}
+		if got := ParseMarkdown(md); dump(got) != dump(want) {
+			t.Errorf("%s: %q reads\n%s want\n%s", c.name, md, dump(got), dump(want))
+		}
+	}
+}
+
+// TestCodeBlocksAtOtherDepths keeps a block of code apart from the one
+// before it in a quotation or an item, in Markdown and in HTML.
+func TestCodeBlocksAtOtherDepths(t *testing.T) {
+	for _, src := range []string{
+		"> ```\n> a\n> ```\n\n```\nb\n```",
+		"```\na\n```\n\n> ```\n> b\n> ```",
+		"> > ```\n> > a\n> > ```\n\n> ```\n> b\n> ```",
+		"- a\n\n  ```\n  b\n  ```\n\n```\nc\n```",
+	} {
+		text := ParseMarkdown(src)
+		if got := text.Markdown(); got != src {
+			t.Errorf("%q written %q", src, got)
+		}
+		if got := ParseHTML(text.HTML()); dump(got) != dump(text) {
+			t.Errorf("%q as HTML %q reads\n%s want\n%s", src, text.HTML(), dump(got), dump(text))
+		}
+	}
+}

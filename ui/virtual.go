@@ -131,8 +131,12 @@ type virtual[T any, K comparable] struct {
 	// it changes, for what assistive technology reads of it.
 	placed func(r *vrow[T, K])
 	// sized, when set, is told of the width of the view before the rows
-	// are placed, as GridView fits its columns to it.
+	// are placed.
 	sized func(w float32)
+	// columns, when set, is told of the width of the view and of the room
+	// between its columns before the rows are placed, as GridView fits
+	// its columns to them.
+	columns func(w, gap float32)
 	// selected reports whether the row of a key is chosen, and focused
 	// whether it is the one the keys are on, with the focus, following it.
 	selected, focused func(K) bool
@@ -1131,12 +1135,18 @@ func (v *virtual[T, K]) layout(full bool) {
 	n := e.n(v.id)
 	st := e.style(v.id)
 	l, t, r, b := st.edges()
-	w, h := max(n.w-l-r, 0), max(n.h-t-b, 0)
+	// What goes on under the window's inset at the bottom is no part of the
+	// view, whose end shows above it: rows fill it below the view's.
+	w, h := max(n.w-l-r, 0), max(n.h-e.ext[v.id].under-t-b, 0)
 	if w != v.w && v.sized != nil {
 		v.sized(w)
 	}
+	gapX, gapY := st.gaps()
+	if v.columns != nil {
+		v.columns(w, gapX)
+	}
 	before := v.content
-	v.w, v.h, v.gap = w, h, st.Gap
+	v.w, v.h, v.gap = w, h, gapY
 	if v.spaced > 0 {
 		v.fixed = v.spaced * e.spacingOf(v.id)
 	}
@@ -1239,6 +1249,7 @@ func (v *virtual[T, K]) layout(full bool) {
 	}
 	gap := float64(v.gap)
 	H := float64(h)
+	fill := H + float64(e.insets.Bottom)
 	// Down from the anchor, to fill the view and the rows beyond it.
 	var end int
 	// lead is where Justify puts rows that do not fill the view.
@@ -1258,7 +1269,7 @@ func (v *virtual[T, K]) layout(full bool) {
 		v.last = v.anchor
 		for ; i < v.n && i-v.anchor < virtualMaxRows; i++ {
 			if y >= H {
-				if below >= v.overscan && y+tail >= H {
+				if below >= v.overscan && y+tail >= fill {
 					break
 				}
 				below++

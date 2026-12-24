@@ -705,9 +705,10 @@ The terminal's methods are safe from any goroutine:
   changes `CursorPainter`, nil giving the cursor back to the view.
 - `Resize` sets the size of a terminal no view shows, and `Snapshot`
   returns what a terminal shows as escape sequences: its scrollback and
-  screen with their styles, the cursor and the modes programs set. Fed to
-  a new terminal of the same size, it shows the same, as when a server
-  keeps a session's screen for the windows that attach to it.
+  screen with their styles, links and soft wraps, the cursor and the modes
+  programs set. Fed to a new terminal of the same size, it shows the same,
+  as when a server keeps a session's screen for the windows that attach to
+  it.
 - `Close` hangs up the program, which gets SIGHUP, and frees the terminal.
 
 ## Selection overlays
