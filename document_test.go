@@ -254,6 +254,62 @@ func TestDocumentSaveKeepsTheNewContentsWhenReplacingFails(t *testing.T) {
 	}
 }
 
+// A file with other hard links is written in place. When the app's Write
+// fails, the file keeps what it had, as one that a new file replaces does.
+func TestDocumentSaveInPlaceKeepsTheFile(t *testing.T) {
+	fail := false
+	ds := testDocs(t, DocumentsOptions[string]{
+		Autosave: AutosaveOff,
+		Write: func(w io.Writer, s string) error {
+			_, err := io.WriteString(w, s)
+			if fail {
+				err = errors.New("cannot encode")
+			}
+			return err
+		},
+	})
+	path := writeTemp(t, "a.txt", "one")
+	if err := os.Link(path, path+".link"); err != nil {
+		t.Skip(err)
+	}
+	d, _ := ds.Open(path)
+	d.Set("two")
+	fail = true
+	if err := d.Save(); err == nil {
+		t.Error("the save did not fail")
+	}
+	if got := readString(t, path); got != "one" {
+		t.Errorf("the file has %q after a save that failed", got)
+	}
+	fail = false
+	if err := d.Save(); err != nil {
+		t.Error(err)
+	}
+	if got := readString(t, path); got != "two" {
+		t.Errorf("the file has %q after a save", got)
+	}
+}
+
+// The new file a save writes next to the document has a longer name than
+// the document's, which may be as long as names get.
+func TestDocumentSaveLongName(t *testing.T) {
+	ds := testDocs(t, DocumentsOptions[string]{Autosave: AutosaveOff})
+	for _, name := range []string{strings.Repeat("a", 251) + ".txt", "ab" + strings.Repeat("文", 83) + ".txt"} {
+		path := writeTemp(t, name, "one")
+		d, err := ds.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.Set("two")
+		if err := d.Save(); err != nil {
+			t.Error(err)
+		}
+		if got := readString(t, path); got != "two" {
+			t.Errorf("the file of %d bytes in its name has %q", len(name), got)
+		}
+	}
+}
+
 // A sibling that could not be written goes, even when the file went
 // meanwhile: it holds no new contents to keep.
 func TestDocumentSaveDropsASiblingNotWritten(t *testing.T) {
