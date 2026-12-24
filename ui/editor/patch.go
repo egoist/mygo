@@ -310,6 +310,8 @@ type diffPartial struct {
 	// oldVer and newVer SetPatch made (noLines).
 	oldBlank, newBlank bool
 	oldVer, newVer     uint64
+	// maxLine is the largest 1-based file line number shown on either side.
+	maxLine int
 }
 
 // SetPatch shows a file's patch without the files: its hunks' lines,
@@ -327,10 +329,12 @@ func (d *DiffState) SetPatch(p FilePatch) {
 	var hunks []diff.Hunk
 	for _, h := range p.Hunks {
 		hunks = patchRuns(hunks, h, oldLine, newLine)
-		pt.oldStarts = append(pt.oldStarts, oldLine)
-		pt.newStarts = append(pt.newStarts, newLine)
-		pt.oldFile = append(pt.oldFile, max(0, h.OldStart-1))
-		pt.newFile = append(pt.newFile, max(0, h.NewStart-1))
+		oldStart, newStart := oldLine, newLine
+		oldFile, newFile := max(0, h.OldStart-1), max(0, h.NewStart-1)
+		pt.oldStarts = append(pt.oldStarts, oldStart)
+		pt.newStarts = append(pt.newStarts, newStart)
+		pt.oldFile = append(pt.oldFile, oldFile)
+		pt.newFile = append(pt.newFile, newFile)
 		header := fmt.Sprintf("@@ -%d,%d +%d,%d @@", h.OldStart, h.OldLines, h.NewStart, h.NewLines)
 		if h.Section != "" {
 			header += " " + h.Section
@@ -355,6 +359,7 @@ func (d *DiffState) SetPatch(p FilePatch) {
 				}
 				old.WriteString(text)
 				oldLine++
+				pt.maxLine = max(pt.maxLine, oldFile+oldLine-oldStart)
 			}
 			if l[0] != '-' {
 				if newLine > 0 {
@@ -362,6 +367,7 @@ func (d *DiffState) SetPatch(p FilePatch) {
 				}
 				nw.WriteString(text)
 				newLine++
+				pt.maxLine = max(pt.maxLine, newFile+newLine-newStart)
 			}
 		}
 	}
