@@ -1648,11 +1648,15 @@ no JavaScriptCore in the app's process. One request goes at a time, with
 the messages posted meanwhile a line each in the next, so that Go gets
 them in order; what the user does that Go acts on before the web view goes
 on (a context menu, a drag, a drop, Escape) goes at once. A page being
-left posts at once too, and a fetch that fails, as when a Content Security
-Policy refuses it, sends its messages, and the page's later ones, to the
-script message handler. There `CallAsyncFunction` has the function throw
-its result between two marks of the process's own, and reads it back from
-the exception's message, which WebKit hands over as a string.
+left posts at once too, with `keepalive`, as WebKit refuses its other
+requests; it takes 64 KB of those, and what is over that goes to the
+script message handler. A fetch that fails, as when a Content Security
+Policy refuses it, sends its messages, and the page's later ones, there
+too. The bridge takes the browser's `fetch` before the page's scripts run:
+one that a page puts in its place may call Go itself, or send nothing.
+On these versions `CallAsyncFunction` has the function throw its result
+between two marks of the process's own, and reads it back from the
+exception's message, which WebKit hands over as a string.
 
 ### The `mygo-runtime` package (`packages/runtime`)
 
