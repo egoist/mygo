@@ -369,7 +369,7 @@ func (a appController) SetDockIcon(png []byte) error {
 
 func (a appController) ShowAboutPanel(o platform.AboutPanelOptions) {
 	d := gtkAboutDialogNew()
-	gtkAboutDialogSetProgramName(d, cs(o.ApplicationName))
+	gtkAboutDialogSetProgramName(d, textCS(o.ApplicationName))
 	version := o.ApplicationVersion
 	if o.Version != "" {
 		version += " (" + o.Version + ")"
