@@ -97,6 +97,9 @@ type node struct {
 	// glyphs take subpixels (Painter.opaque): what it painted is copied
 	// only on one again.
 	lcd bool
+	// holes is how many holes of web views were painted before it
+	// (Painter.holes), 255 for more.
+	holes uint8
 	// live says the node has a Pose or an Opacity of its own beyond its
 	// style's (Element.Pose, live.go): it paints what its motion state
 	// shows (paintStyle).

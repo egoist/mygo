@@ -106,7 +106,7 @@ func (e *engine) paint() {
 			under = append(under, opaqueBox{r: Rect{0, 0, e.width, e.height}, opaque: true})
 		}
 		e.painter = Painter{e: e, s: cur, prev: prev, scale: s, opacity: 1, reuse: reuse,
-			clip: Rect{0, 0, e.width, e.height}, under: under, holes: e.holes[:0]}
+			clip: Rect{0, 0, e.width, e.height}, under: under, holes: e.holes[:0], sameHoles: true}
 		e.painter.node(e.root, 0, 0, [3]int32{}, [3]int32{}, true)
 		lift, _ := e.matches.(lifter)
 		if lift != nil {
@@ -150,7 +150,9 @@ func (e *engine) paint() {
 		if corner > 0 {
 			cur.Ops = append(cur.Ops, scene.Op{Kind: scene.OpPopClip})
 		}
-		e.opaqueUnder, e.holes = e.painter.under[:0], e.painter.holes[:0] // kept for the next paint's
+		// Kept for the next paint's.
+		e.opaqueUnder = e.painter.under[:0]
+		e.holes, e.lastHoles = e.lastHoles[:0], e.painter.holes
 		// A scene painted from the last one whose ops point past its
 		// lists, as glyph ops past its glyphs, would have the renderers
 		// read past them (index out of range in scene.Differ.opBounds, on
@@ -256,15 +258,17 @@ type Painter struct {
 	// a pane beside a sidebar over the window's material. under holds the
 	// boxes of the elements painting with a background around the one
 	// painting, and holes those painted for web views since the frame
-	// began, under which nothing is opaque. pin is the pose under which
+	// began, under which nothing is opaque; sameHoles tells that the last
+	// scene has the same ones first. pin is the pose under which
 	// glyphs keep subpixels: one that only moves what an element moving
 	// in a transition, or flying, by what is left to its resting pixels,
 	// which renderers make gray while it moves, so that they are the text
 	// at rest once there (Painter.lcd).
-	opaque bool
-	pin    scene.Affine
-	under  []opaqueBox
-	holes  []Rect
+	opaque    bool
+	pin       scene.Affine
+	under     []opaqueBox
+	holes     []Rect
+	sameHoles bool
 }
 
 // opaqueBox is the box of a background an element painted, and how many
@@ -456,6 +460,10 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 		lcd = p.lcdAt(Rect{x, y, n.w, n.h})
 	}
 	clean = clean && n.lcd == lcd
+	// What is inside it, perhaps out of its box, may lie over a web view
+	// where it does not: it asks anew once those under it change.
+	holes := uint8(min(len(p.holes), 255))
+	clean = clean && (n.first == 0 || p.sameHoles && n.holes == holes)
 	if p.reuse && prevOK && n.painted && clean && n.px == x && n.py == y {
 		p.copy(n, prevBase)
 		p.s.Keep(start[0], prevBase[0]+n.opA, n.opN)
@@ -508,7 +516,7 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 	n = e.n(id)
 	n.opA, n.glA, n.stA = start[0]-curBase[0], start[1]-curBase[1], start[2]-curBase[2]
 	n.opN, n.glN, n.stN = int32(len(p.s.Ops))-start[0], int32(len(p.s.Glyphs))-start[1], int32(len(p.s.Stops))-start[2]
-	n.px, n.py, n.painted, n.lcd = x, y, true, lcd
+	n.px, n.py, n.painted, n.lcd, n.holes = x, y, true, lcd, holes
 	// Whole: nothing of it was left out for being out of view, so that
 	// what it painted can be replayed elsewhere.
 	var pf uint8
@@ -674,9 +682,16 @@ func (p *Painter) copiedHoles(from int32) {
 	}
 	for _, op := range p.s.Ops[from:] {
 		if op.Kind == scene.OpHole {
-			p.holes = append(p.holes, holeRect(op, p.scale))
+			p.addHole(op)
 		}
 	}
+}
+
+// addHole notes the hole op of a web view, over which nothing is opaque.
+func (p *Painter) addHole(op scene.Op) {
+	r, i := holeRect(op, p.scale), len(p.holes)
+	p.sameHoles = p.sameHoles && i < len(p.e.lastHoles) && p.e.lastHoles[i] == r
+	p.holes = append(p.holes, r)
 }
 
 // holeRect returns the box of the hole op, in window DIPs.

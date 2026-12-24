@@ -218,9 +218,9 @@ type engine struct {
 	// paths is what painting paths reuses, once one is (path.go).
 	paths *pathState
 	// opaqueUnder and holes are the painter's, kept from one paint to the next
-	// (Painter.under).
-	opaqueUnder []opaqueBox
-	holes       []Rect
+	// (Painter.under), and lastHoles the holes of the last scene.
+	opaqueUnder      []opaqueBox
+	holes, lastHoles []Rect
 
 	// The scenes: cur is built from prev, reusing what did not change.
 	cur, prev *scene.Scene
