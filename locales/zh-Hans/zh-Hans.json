@@ -211,6 +211,8 @@
   "codeDigits": "{n} 位数字验证码",
   "codeCharacters": "{n} 位验证码",
   "desktopShortcut": "创建桌面快捷方式",
+  "installerAppRunning": "{app}正在运行。是否关闭它以继续？",
+  "installerAppStillRunning": "{app}仍在运行。请先退出，然后重试。",
   "selected": "已选择",
   "listSeparator": "、",
   "permissionAccessibility": "辅助功能",

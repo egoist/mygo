@@ -211,6 +211,8 @@
   "codeDigits": "{n} 桁のコード",
   "codeCharacters": "{n} 文字のコード",
   "desktopShortcut": "デスクトップにショートカットを作成",
+  "installerAppRunning": "{app}は実行中です。続行するために終了しますか？",
+  "installerAppStillRunning": "{app}はまだ実行中です。終了してからもう一度お試しください。",
   "selected": "選択済み",
   "listSeparator": "、",
   "permissionAccessibility": "アクセシビリティ",

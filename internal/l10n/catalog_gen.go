@@ -3544,6 +3544,42 @@ func (msgs Messages) DesktopShortcut() string {
 	return Catalog.Format(msgs.locale, "desktopShortcut", nil)
 }
 
+// InstallerAppRunning says "{app} is running. Close it to continue?"
+// in the language the app shows.
+//
+// Asks the user whether the Windows installer or uninstaller may close the
+// running app before replacing or removing its files.
+func InstallerAppRunning(app string) string {
+	return Catalog.Say("installerAppRunning", map[string]any{"app": app})
+}
+
+// InstallerAppRunning says "{app} is running. Close it to continue?"
+// in the language of msgs.
+//
+// Asks the user whether the Windows installer or uninstaller may close the
+// running app before replacing or removing its files.
+func (msgs Messages) InstallerAppRunning(app string) string {
+	return Catalog.Format(msgs.locale, "installerAppRunning", map[string]any{"app": app})
+}
+
+// InstallerAppStillRunning says "{app} is still running. Quit it, then try again."
+// in the language the app shows.
+//
+// Shown by the Windows installer or uninstaller when the running app did
+// not close.
+func InstallerAppStillRunning(app string) string {
+	return Catalog.Say("installerAppStillRunning", map[string]any{"app": app})
+}
+
+// InstallerAppStillRunning says "{app} is still running. Quit it, then try again."
+// in the language of msgs.
+//
+// Shown by the Windows installer or uninstaller when the running app did
+// not close.
+func (msgs Messages) InstallerAppStillRunning(app string) string {
+	return Catalog.Format(msgs.locale, "installerAppStillRunning", map[string]any{"app": app})
+}
+
 // Selected says "selected"
 // in the language the app shows.
 //

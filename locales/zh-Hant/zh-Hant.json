@@ -211,6 +211,8 @@
   "codeDigits": "{n} 位數字驗證碼",
   "codeCharacters": "{n} 位驗證碼",
   "desktopShortcut": "建立桌面捷徑",
+  "installerAppRunning": "{app}正在執行。是否關閉它以繼續？",
+  "installerAppStillRunning": "{app}仍在執行。請先結束，然後重試。",
   "selected": "已選取",
   "listSeparator": "、",
   "permissionAccessibility": "輔助功能",

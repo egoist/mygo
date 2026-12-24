@@ -210,6 +210,8 @@
   "codeDigits": "{n}-digit code",
   "codeCharacters": "{n}-character code",
   "desktopShortcut": "Create a desktop shortcut",
+  "installerAppRunning": "{app} is running. Close it to continue?",
+  "installerAppStillRunning": "{app} is still running. Quit it, then try again.",
   "selected": "selected",
   "listSeparator": ", ",
   "permissionAccessibility": "Accessibility",
