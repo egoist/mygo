@@ -83,18 +83,26 @@ func readRequest(task id) (*platform.SchemeRequest, int) {
 		for _, k := range arrayItems(send(fields, "allKeys")) {
 			header.Add(goString(k), goString(send(fields, "objectForKey:", uintptr(k))))
 		}
+		// The bridge's messages don't count (BridgeFetch): they are no
+		// uploads, and a page never learns that one was refused. The
+		// core counts what else is posted to their path.
+		deferLimit := webKitConvertsWithJSC() && req.Method == "POST" && goString(send(send(r, "URL"), "path")) == bridge.IPCPath
 		if data := send(r, "HTTPBody"); data != 0 {
-			// The bridge's messages don't count (BridgeFetch): they are no
-			// uploads, and a page never learns that one was refused. The
-			// core counts what else is posted to their path.
-			if goString(send(send(r, "URL"), "path")) != bridge.IPCPath {
+			if deferLimit {
+				req.BodyUncounted = true
+			} else {
 				status = req.BodyReservation.Reserve(int64(sendInt(data, "length")))
 			}
 			if status == 0 {
 				req.Body = platform.BytesBody(goBytes(data))
 			}
 		} else if stream := send(r, "HTTPBodyStream"); stream != 0 {
-			req.Body, status = readStream(stream, &req.BodyReservation)
+			if deferLimit {
+				req.BodyUncounted = true
+				req.Body, status = readStream(stream, nil)
+			} else {
+				req.Body, status = readStream(stream, &req.BodyReservation)
+			}
 		}
 	})
 	return req, status

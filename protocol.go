@@ -104,6 +104,7 @@ func (w *Window) ipcRequest(req *platform.SchemeRequest) bool {
 	for line := range bytes.SplitSeq(body, []byte{'\n'}) {
 		w.handleMessage(stringOf(line))
 	}
+	req.BodyReservation.Release()
 	req.Responder.Respond(statusNoContent, nil)
 	req.Responder.Finish()
 	return true
