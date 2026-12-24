@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -162,10 +163,12 @@ func TestDownloadProgressAndControl(t *testing.T) {
 }
 
 // TestDownloadsOfOneName downloads two files of the same name at once,
-// which end up in two files, each whole.
+// which end up in two files, each whole. Each has its own window: WebView2
+// asks the user before a page's second download that no click started.
 func TestDownloadsOfOneName(t *testing.T) {
 	content := func(url string) string { return strings.Repeat("file "+url[len(url)-1:]+"\n", 100_000) }
-	both := make(chan struct{})
+	both, end := context.WithCancel(t.Context())
+	defer end()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body := content(r.URL.RawQuery)
 		w.Header().Set("Content-Type", "application/octet-stream")
@@ -173,30 +176,30 @@ func TestDownloadsOfOneName(t *testing.T) {
 		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 		io.WriteString(w, body[:len(body)/2])
 		w.(http.Flusher).Flush()
-		select {
-		case <-both:
-			io.WriteString(w, body[len(body)/2:])
-		case <-r.Context().Done():
-		}
+		<-both.Done()
+		io.WriteString(w, body[len(body)/2:])
 	}))
-	defer srv.Close()
+	t.Cleanup(srv.Close)
 
-	w := newWindow(t, mygo.WindowOptions{Title: "Downloads of one name", Width: 300, Height: 200})
-	if err := w.Page().LoadURL("app://localhost/"); err != nil {
-		t.Fatal(err)
-	}
-	waitFor(t, w, `window.run`)
 	mygo.App.SetPath(mygo.PathDownloads, t.TempDir())
 	defer mygo.App.SetPath(mygo.PathDownloads, "")
 	started := make(chan struct{}, 2)
 	done := make(chan *mygo.Download, 2)
-	w.Page().OnWillDownload(func(*mygo.DownloadEvent) { started <- struct{}{} })
-	w.Page().OnDownloadDone(func(d *mygo.Download) { done <- d })
 	for _, n := range []string{"1", "2"} {
+		w := newWindow(t, mygo.WindowOptions{Title: "Downloads of one name", Width: 300, Height: 200})
+		if err := w.Page().LoadURL("app://localhost/"); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, w, `window.run`)
+		w.Page().OnWillDownload(func(e *mygo.DownloadEvent) {
+			t.Logf("SUM %s: path %s", e.URL, filepath.Base(e.Path))
+			started <- struct{}{}
+		})
+		w.Page().OnDownloadDone(func(d *mygo.Download) { done <- d })
 		mustEval(t, w, fmt.Sprintf(`(location.href = %q, true)`, srv.URL+"/export?"+n))
 		wait.For(t, "download "+n+" to start", started)
 	}
-	close(both)
+	end()
 	for range 2 {
 		d := wait.For(t, "a download to end", done)
 		if d.Err != nil {
@@ -205,6 +208,33 @@ func TestDownloadsOfOneName(t *testing.T) {
 		}
 		if b, err := os.ReadFile(d.Path); err != nil || string(b) != content(d.URL) {
 			t.Errorf("%s, saved at %s, has %d bytes that start with %q, %v", d.URL, filepath.Base(d.Path), len(b), b[:min(len(b), 6)], err)
+		}
+	}
+}
+
+// TestZZOnePage starts two downloads in one page, without a click.
+func TestZZOnePage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Disposition", `attachment; filename="export.csv"`)
+		io.WriteString(w, r.URL.RawQuery)
+	}))
+	defer srv.Close()
+	w := newWindow(t, mygo.WindowOptions{Title: "ZZ one page", Width: 300, Height: 200})
+	if err := w.Page().LoadURL("app://localhost/"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, w, `window.run`)
+	mygo.App.SetPath(mygo.PathDownloads, t.TempDir())
+	defer mygo.App.SetPath(mygo.PathDownloads, "")
+	done := make(chan *mygo.Download, 2)
+	w.Page().OnDownloadDone(func(d *mygo.Download) { done <- d })
+	for _, n := range []string{"1", "2"} {
+		mustEval(t, w, fmt.Sprintf(`(location.href = %q, true)`, srv.URL+"/export?"+n))
+		select {
+		case d := <-done:
+			t.Logf("SUM one page, download %s: %s, %v", n, filepath.Base(d.Path), d.Err)
+		case <-time.After(20 * time.Second):
+			t.Fatalf("SUM one page, download %s never came", n)
 		}
 	}
 }

@@ -616,6 +616,7 @@ func (w *window) downloadStarting(_, args uintptr) {
 func (w *window) permissionRequested(_, args uintptr) {
 	var kind int32
 	comCall(args, permGetKind, uintptr(unsafe.Pointer(&kind)))
+	fmt.Printf("SUM permission of kind %d asked\n", kind)
 	name := map[int32]string{1: "microphone", 2: "camera", 3: "geolocation", 4: "notifications"}[kind]
 	if name == "" {
 		return

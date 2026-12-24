@@ -170,6 +170,10 @@ func TestMain(m *testing.M) {
 		w.Header().Set("Content-Disposition", `attachment; filename="report.bin"`)
 		io.WriteString(w, "binary report")
 	})
+	mux.HandleFunc("/notes.txt", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		io.WriteString(w, "plain notes")
+	})
 	mux.HandleFunc("/big.bin", func(w http.ResponseWriter, r *http.Request) {
 		serveBigDownload(w)
 	})
@@ -2812,6 +2816,16 @@ func TestDownloads(t *testing.T) {
 	// A response sent as an attachment.
 	mustEval(t, w, `(location.href = "report.bin", true)`)
 	check("attachment", "report.bin", "binary report")
+	// Links with the attribute to what the app's own scheme serves, which
+	// the engine cannot download: a file the page could show, named after
+	// its URL, and an attachment, which names itself.
+	mustEval(t, w, `(() => { const a = document.createElement("a"); a.href = "notes.txt"; a.download = ""; document.body.append(a); a.click(); return true })()`)
+	check("download link to a page of the app", "notes.txt", "plain notes")
+	mustEval(t, w, `(() => { const a = document.createElement("a"); a.href = "report.bin?again"; a.download = "other.bin"; document.body.append(a); a.click(); return true })()`)
+	check("download link to an attachment of the app", "report.bin", "binary report")
+	if got := mustEval(t, w, `!!window.run`); got != true {
+		t.Error("a download link left the page")
+	}
 }
 
 func TestClearBrowsingData(t *testing.T) {
