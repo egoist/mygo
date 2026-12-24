@@ -505,6 +505,10 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             holder.addCallback(this)
             isFocusable = true
             isFocusableInTouchMode = true
+            // Native UI rings what has the focus itself: Android's own
+            // highlight would gray the whole window, which has the focus
+            // from the start, wherever a remote or a keyboard is used.
+            defaultFocusHighlightEnabled = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
 
