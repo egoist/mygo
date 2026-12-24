@@ -818,11 +818,17 @@ func (f *fingers) follows(id nodeID) bool {
 	return !f.scrollsItself(id) || xe.touch != nil && xe.touch.drags != 0
 }
 
+// handlesScroll reports whether id handles scrolling itself via OnScroll,
+// rather than through a scroll container or virtual list.
+func (f *fingers) handlesScroll(id nodeID) bool {
+	xe := f.e.ext[id]
+	return xe != nil && xe.appScroll && virtualList(xe) == nil
+}
+
 // scrollsItself reports whether id is an editor that scrolls what it
 // draws in its OnScroll, as the code editor and a terminal.
 func (f *fingers) scrollsItself(id nodeID) bool {
-	xe := f.e.ext[id]
-	return xe != nil && xe.appScroll && virtualList(xe) == nil && f.e.n(id).flags&flagTextInput != 0
+	return f.handlesScroll(id) && f.e.n(id).flags&flagTextInput != 0
 }
 
 // overScroller reports whether a finger at x, y is on what scrolls, whose
@@ -836,6 +842,9 @@ func (f *fingers) overScroller(x, y float32) bool {
 		}
 		if f.follows(id) && e.n(id).flags&flagDisabled == 0 {
 			return false
+		}
+		if f.handlesScroll(id) && e.n(id).flags&flagDisabled == 0 {
+			return true
 		}
 		if v, h := f.scrollsAlong(id); v || h {
 			return true
@@ -1023,6 +1032,11 @@ func (f *fingers) dragsPress(axis panAxes) bool {
 		if id, _ := f.panTarget(f.t.x0, f.t.y0, axis); id != 0 {
 			return false
 		}
+		for id := e.n(p).parent; id != 0; id = e.n(id).parent {
+			if f.handlesScroll(id) && e.n(id).flags&flagDisabled == 0 {
+				return false
+			}
+		}
 	}
 	return true
 }
@@ -1079,6 +1093,8 @@ func (f *fingers) takesVerticalDrag(x, y, dy float32) bool {
 			} else if n.h > n.w {
 				return true
 			}
+		} else if f.handlesScroll(id) {
+			return true
 		}
 		if v, _ := f.scrollsAlong(id); v {
 			if dy <= 0 || f.pulls(id) || !f.atStart(id, panY) {
