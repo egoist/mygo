@@ -481,7 +481,7 @@ jobs:
               return 1
             fi
           }
-          jstest ./internal/web ./internal/gpu/gl
+          jstest ./internal/web ./internal/gpu/gl ./plugins/preferences
           # The canvas engine's line breaking, with a canvas of its test's.
           jstest -run 'TestCanvas|TestKeepWords|TestClusterRunHost' ./internal/text
           # The router in the tab's URL and history, with a history of its test's.
