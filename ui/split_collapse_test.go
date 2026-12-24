@@ -114,3 +114,38 @@ func TestSplitCollapsedSideways(t *testing.T) {
 		t.Errorf("the second pane is at %v, want all of it", r)
 	}
 }
+
+// TestSplitCollapsedWhileDragged: collapsing a split while its divider is
+// held ends the drag, so the moves of the press still held leave the size
+// as it is, and the held divider's line is not drawn over the pane left.
+func TestSplitCollapsedWhileDragged(t *testing.T) {
+	for _, second := range []bool{false, true} {
+		size := NewSignal[float32](100)
+		hidden := NewSignal(false)
+		tt := splitLimitsTester(400, 300, Split, size, func(sp *SplitElement) {
+			if second {
+				sp.Second()
+			}
+			sp.Gap(8).Collapsed(hidden)
+		})
+		tt.Frame()
+		at := float32(104) // the middle of the gap
+		if second {
+			at = 400 - 104
+		}
+		tt.Press(Point{at, 150}, 0)
+		hidden.Set(true)
+		tt.Frame()
+		tt.MoveTo(Point{at + 100, 150})
+		tt.Frame()
+		img := tt.Image()
+		if c, bg := img.RGBAAt(int(at), 150), img.RGBAAt(10, 150); c != bg {
+			t.Errorf("second %v: collapsed while held, the divider's line shows at x=%v: %v, background %v", second, at, c, bg)
+		}
+		tt.Release(Point{at + 100, 150})
+		tt.Frame()
+		if size.Peek() != 100 {
+			t.Errorf("second %v: a drag of the hidden divider changed the size to %v, want 100", second, size.Peek())
+		}
+	}
+}
