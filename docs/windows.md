@@ -1350,10 +1350,14 @@ radicals.
 ### Downloads
 
 A page downloads a file when it follows a link with the `download`
-attribute, or gets a response it cannot show, such as an attachment. By
-default the file goes to the Downloads directory, under the name the page
-or the server suggests. `OnWillDownload` chooses another path or cancels
-the download, and `OnDownloadDone` reports how it ended:
+attribute, or gets a response it cannot show, such as an attachment, and
+when the user chooses to in its context menu. By default the file goes to
+the Downloads directory, under the name the page or the server suggests. A
+download of what the app itself serves (`app://` and other custom schemes)
+is named by the response's `Content-Disposition`, or else its URL: the name
+in the link's `download` attribute does not reach the app. `OnWillDownload`
+chooses another path or cancels the download, and `OnDownloadDone` reports
+how it ended:
 
 ```go
 win.Page().OnWillDownload(func(e *mygo.DownloadEvent) {
