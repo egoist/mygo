@@ -42,7 +42,8 @@ func (d Direction) String() string {
 // direction around it: Direction(ui.LeftToRight) keeps a code sample, a
 // phone number or a media player's controls left to right in a
 // right-to-left window, as Flutter's Directionality and SwiftUI's
-// layoutDirection environment do.
+// layoutDirection environment do. The popovers, menus, tooltips and
+// dialogs opened from inside it are laid out in d too.
 //
 // Give it right after making the element, before its children: widgets
 // read the direction as they are made.
@@ -62,7 +63,7 @@ func (el Element) Direction(d Direction) Element {
 	}
 	x.dir = uint8(d) + 1
 	if (d == RightToLeft) != oldRTL {
-		e.notifyDir(e.redirect(id, nil))
+		e.notifyDir(e.redirectLayers(id, e.redirect(id, nil)))
 	}
 	return el
 }
@@ -119,12 +120,29 @@ func (e *engine) rtlAt(id nodeID) bool {
 	if e.dirs == 0 {
 		return e.rtl
 	}
-	for ; id != 0; id = e.n(id).parent {
-		if x := e.ext[id]; x != nil && x.dir != 0 {
-			return x.dir == uint8(RightToLeft)+1
-		}
+	if id = e.directedBy(id); id != 0 {
+		return e.ext[id].dir == uint8(RightToLeft)+1
 	}
 	return e.rtl
+}
+
+// directedBy returns the element whose Element.Direction id is laid out
+// in: the innermost around it, or around the element its layer was opened
+// from, as its theme is (scopedTheme); 0 for the window's direction.
+func (e *engine) directedBy(id nodeID) nodeID {
+	for range 64 { // against layers opened from one another in a cycle
+		top := id
+		for ; id != 0; id = e.n(id).parent {
+			if x := e.ext[id]; x != nil && x.dir != 0 {
+				return id
+			}
+			top = id
+		}
+		if id = e.openedFrom(top); id == 0 {
+			break
+		}
+	}
+	return 0
 }
 
 // setDirection lays the window out right to left, or left to right.
@@ -138,7 +156,7 @@ func (e *engine) setDirection(rtl bool) {
 		notify = e.redirect(e.root, notify)
 	}
 	for _, l := range e.layers {
-		if x := e.ext[l.root]; x == nil || x.dir == 0 {
+		if e.directedBy(l.root) == 0 {
 			notify = e.redirect(l.root, notify)
 		}
 	}
@@ -180,6 +198,18 @@ func (e *engine) redirect(id nodeID, notify []changeSig) []changeSig {
 	}
 	walk(id)
 	e.moved++
+	return notify
+}
+
+// redirectLayers is redirect for the layers opened from inside id, whose
+// direction changed, that are laid out in the direction id is.
+func (e *engine) redirectLayers(id nodeID, notify []changeSig) []changeSig {
+	by := e.directedBy(id)
+	for _, l := range e.layers {
+		if e.directedBy(l.root) == by && e.openedInside(l.root, id) {
+			notify = e.redirect(l.root, notify)
+		}
+	}
 	return notify
 }
 

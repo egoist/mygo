@@ -75,6 +75,9 @@ type engine struct {
 	// themed says a Themed was made, whose elements show in a theme of
 	// their own (themeOf).
 	themed bool
+	// langs says an element was given a language (Element.Lang), which the
+	// layers opened from inside it take.
+	langs bool
 	// follows is the default theme the window follows the desktop's
 	// preferences with, made from from for prefs.
 	follows struct {

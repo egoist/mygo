@@ -131,7 +131,7 @@ func (el Element) reparent(parent Element, before nodeID) bool {
 		e.movedInput(id)
 	}
 	if rtlChanged {
-		e.notifyDir(e.collectDirSigs(id, nil))
+		e.notifyDir(e.redirectLayers(id, e.collectDirSigs(id, nil)))
 	}
 	return true
 }
