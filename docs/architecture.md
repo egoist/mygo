@@ -4169,11 +4169,15 @@ closed window is retained.
     points to with a comparer built from the layout (`equalFunc`); any
     other type bumps on every Update reaching it, its `Select` memos
     cutting off. A node's own `Update` diffs its subtree and calls
-    `touched` up its parents, which rediff only siblings that overlap the
-    write's span or reach through pointers. `ForStore`'s view compares the
-    slice's keys with its rows': unchanged, it diffs each row's node;
-    changed, it notifies a shape signal and `ForStore` places the rows again,
-    keeping the nodes of the keys that stay. `ForStore` is `For` with kept
+    `touched` up its parents, which rediff its siblings: one may be found
+    through what was written, as the item an index picks. `ForStore`'s
+    view compares the slice's keys with its rows': unchanged, it diffs
+    each row's node; changed, it notifies a shape signal and `ForStore`
+    places the rows again, keeping the nodes of the keys that stay. Until
+    it has, no Update diffs them, and a node under one tells its parent of
+    an `Update` of its own even when its value is what it was told last
+    (`moving`). A row made while the rows are placed may change the slice:
+    they are placed as it is then, and once more. `ForStore` is `For` with kept
     rows, apart from it so that apps whose `For`s show values link none
     of the store (each `For` instantiation would otherwise grow by about
     26 KB). With
