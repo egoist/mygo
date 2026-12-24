@@ -91,6 +91,44 @@ sys, err := audiocapture.SystemDevice()
 
 在 macOS 上请求麦克风权限需在 `mygo.config.ts` 的 `macos.infoPlist` 中声明 `NSMicrophoneUsageDescription`，系统音频采集需声明 `NSAudioCaptureUsageDescription`。在 iOS 上 `mygo-plugin.json` 已附带默认 `NSMicrophoneUsageDescription`（可在 `mygo.config.ts` 的 `ios.infoPlist` 中覆盖），Android 已声明 `RECORD_AUDIO` 并在启动录音时自动申请运行时权限。桌面端可配合 [PermissionFlow](permissionflow.md) 完成权限检测与引导。
 
+## 语音处理
+
+语音转写、通话及边播边听的助手可以选择开启系统的语音处理：
+
+```go
+rec, err := audiocapture.Open(audiocapture.Options{
+	Format:          audiocapture.PresetSpeech,
+	VoiceProcessing: true,
+})
+if err != nil {
+	return err
+}
+defer rec.Close()
+if err := rec.Start(); err != nil {
+	return err
+}
+p := rec.Processing() // EchoCancellation、NoiseSuppression、AutoGainControl
+```
+
+这是尽力而为的请求，不保证每个设备都支持所有处理。`Processing()` 报告最近一次成功启动的会话中后端确认启用的效果，false 也包括无法确认的情况，并不衡量实际消除的回声量。默认录音路径不变，系统内录不会请求语音处理。
+
+| 平台 | 语音处理方式 |
+| --- | --- |
+| macOS | VoiceProcessingIO（48 kHz 单声道，由录音器转换至目标格式） |
+| Windows | WASAPI 通信流；Windows 11 22H2+ 可通过 IAudioEffectsManager 报告已启用的端点效果 |
+| Linux | PulseAudio/PipeWire module-echo-cancel（WebRTC 或 Speex，取决于服务器），不可用时回退到普通录音 |
+| 浏览器（js/wasm） | MediaDevices 的回声消除、降噪和自动增益约束，通过音轨设置确认 |
+| iOS / Android | 暂不处理该选项，保持普通录音 |
+
+macOS 和 Linux 需要留空 DeviceID 使用默认麦克风。启用期间，`audio` 包的播放会切换至语音处理单元或虚拟回声消除 sink（不包含 WebView 独立播放的声音）。同一进程只能有一个此类播放路由；其他录音会话可回退为普通录音。安装或移除路由会重新打开输出设备，可能有短暂播放中断。Linux 正常 Close 会卸载模块，但进程被强制结束可能留下虚拟设备，音频服务器也可能禁止加载模块。Windows 通信流的音量衰减和路由依赖系统设置。
+
+WebView 也支持：
+
+```ts
+const session = await startCapture({ ...PRESETS.speech, voiceProcessing: true });
+console.log(session.processing);
+```
+
 ## 格式预设与高性能 DSP 管线
 
 | 预设 | 格式 | 适用场景 |

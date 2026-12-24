@@ -3,6 +3,7 @@
 package audiocapture
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"runtime"
@@ -293,6 +294,7 @@ func (windowsBackend) Devices() ([]Device, error) {
 
 type wasapiCaptureStream struct {
 	format     Format
+	processing Processing
 	ring       *RingBuffer
 	readyCh    chan struct{}
 	workerDone chan struct{}
@@ -304,11 +306,22 @@ type wasapiCaptureStream struct {
 }
 
 type wasapiStartRes struct {
-	format Format
-	err    error
+	format     Format
+	processing Processing
+	err        error
 }
 
 func (windowsBackend) Open(req StreamRequest) (Stream, error) {
+	s, err := openWASAPICapture(req)
+	if err != nil && req.VoiceProcessing && !req.SystemAudio && !strings.HasPrefix(req.DeviceID, winLoopbackPrefix) &&
+		!errors.Is(err, ErrPermissionDenied) && !errors.Is(err, ErrNoDevice) && !errors.Is(err, ErrDeviceNotFound) {
+		req.VoiceProcessing = false
+		return openWASAPICapture(req)
+	}
+	return s, err
+}
+
+func openWASAPICapture(req StreamRequest) (Stream, error) {
 	stopEv, _, err := procCreateEventW.Call(0, 1, 0, 0) // manual-reset event
 	if stopEv == 0 {
 		return nil, fmt.Errorf("audiocapture: CreateEvent failed: %w", err)
@@ -329,6 +342,7 @@ func (windowsBackend) Open(req StreamRequest) (Stream, error) {
 		return nil, res.err
 	}
 	s.format = res.format
+	s.processing = res.processing
 	return s, nil
 }
 
@@ -394,6 +408,7 @@ func (s *wasapiCaptureStream) worker(req StreamRequest, started chan<- wasapiSta
 		return
 	}
 	defer comRelease(client)
+	voice := !loopback && req.VoiceProcessing && requestCommunications(client)
 
 	bufDur := max(req.FrameDuration*4, 80*time.Millisecond)
 	duration100ns := uintptr(bufDur / 100)
@@ -472,7 +487,11 @@ func (s *wasapiCaptureStream) worker(req StreamRequest, started chan<- wasapiSta
 	defer comCall(client, 11) // IAudioClient.Stop
 
 	s.ring = NewRingBuffer(max(actualFmt.SampleRate*actualFmt.Channels, 4096))
-	started <- wasapiStartRes{format: actualFmt}
+	var processing Processing
+	if voice {
+		processing = audioEffects(client)
+	}
+	started <- wasapiStartRes{format: actualFmt, processing: processing}
 
 	ch := actualFmt.Channels
 	silentBuf := make([]float32, max(1024/ch*ch, actualFmt.FramesForDuration(req.FrameDuration)*ch))
@@ -554,6 +573,8 @@ func (s *wasapiCaptureStream) worker(req StreamRequest, started chan<- wasapiSta
 		}
 	}
 }
+
+func (s *wasapiCaptureStream) Processing() Processing { return s.processing }
 
 func (s *wasapiCaptureStream) Format() Format { return s.format }
 

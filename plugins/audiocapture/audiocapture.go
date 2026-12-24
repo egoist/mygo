@@ -241,12 +241,29 @@ type Result struct {
 
 // StreamRequest describes the hardware stream parameters passed to a [Backend].
 type StreamRequest struct {
-	DeviceID      string
-	BuiltInMic    bool
-	SystemAudio   bool
-	ExcludePIDs   []int
-	Format        Format
-	FrameDuration time.Duration
+	DeviceID        string
+	BuiltInMic      bool
+	VoiceProcessing bool
+	SystemAudio     bool
+	ExcludePIDs     []int
+	Format          Format
+	FrameDuration   time.Duration
+}
+
+// Processing reports the voice-processing stages enabled when the stream
+// opened. False means a stage was not enabled or the backend could not
+// confirm it; it does not measure how much echo or noise was removed.
+type Processing struct {
+	EchoCancellation bool `json:"echoCancellation"`
+	NoiseSuppression bool `json:"noiseSuppression"`
+	AutoGainControl  bool `json:"autoGainControl"`
+}
+
+// ProcessedStream is an optional extension of Stream for backends that can
+// report installed voice-processing effects.
+type ProcessedStream interface {
+	Stream
+	Processing() Processing
 }
 
 // Stream is an open low-level audio capture stream returned by a [Backend].
@@ -287,6 +304,14 @@ type Options struct {
 	// ErrNoDevice when the built-in microphone can't be used. Other
 	// platforms ignore it.
 	BuiltInMic bool
+	// VoiceProcessing requests the system's voice processing for a microphone
+	// (echo cancellation, noise suppression and automatic gain control).
+	// It is best effort: see Recorder.Processing after Start. It has no
+	// effect on system audio or when the platform cannot enable it.
+	// On macOS and Linux this uses the default microphone and may route
+	// playback from package audio through the voice-processing device;
+	// an explicitly selected microphone is recorded without this processing.
+	VoiceProcessing bool
 	// SystemAudio captures desktop/system output audio (loopback) instead of a
 	// microphone. Supported natively on macOS 14.2+ (CoreAudio Process Tap),
 	// Windows (WASAPI loopback), and Linux (PulseAudio/PipeWire monitor).

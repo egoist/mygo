@@ -114,6 +114,60 @@ in `macos.infoPlist` (`mygo.config.ts`), and CoreAudio Process Tap requires
 permission automatically. Combine with [PermissionFlow](permissionflow.md) on
 desktops to check and guide users through permissions.
 
+## Voice processing
+
+For dictation, voice chat, or an assistant that speaks while listening, opt in
+to the system's microphone voice processing:
+
+```go
+rec, err := audiocapture.Open(audiocapture.Options{
+	Format:          audiocapture.PresetSpeech,
+	VoiceProcessing: true,
+})
+if err != nil {
+	return err
+}
+defer rec.Close()
+if err := rec.Start(); err != nil {
+	return err
+}
+p := rec.Processing() // EchoCancellation, NoiseSuppression, AutoGainControl
+```
+
+This is a best-effort request, not a promise that the device supports every
+effect. `Processing()` describes the most recent successful Start; false
+includes effects the backend cannot confirm. It says nothing about the
+amount of echo removed. The same capture, resampling, callbacks, VAD and WAV
+pipeline is used. Ordinary recording is unchanged, and system loopback
+never requests voice processing.
+
+| Platform | Voice processing |
+| --- | --- |
+| macOS | VoiceProcessingIO, with PCM converted by the recorder from 48 kHz mono |
+| Windows | WASAPI communications category; reports active endpoint effects via IAudioEffectsManager where supported (Windows 11 22H2+) |
+| Linux | PulseAudio/PipeWire module-echo-cancel (WebRTC or Speex, depending on server); ordinary capture if the module cannot be loaded |
+| Browser (js/wasm) | MediaDevices echoCancellation, noiseSuppression and autoGainControl constraints, confirmed by track settings |
+| iOS / Android | Ordinary recording; this option has no effect yet |
+
+On macOS and Linux, leave DeviceID empty to use the default microphone.
+While a duplex voice route is active, playback from package `audio` is
+sent to the unit's output or the virtual echo-cancel sink. Other audio
+(e.g. a webview's own playback) is not routed by this plugin. On these
+platforms only one voice route can be active per process; another capture
+can fall back to ordinary input. The output reopens when the route is
+installed or removed, so a brief playback interruption is possible.
+On Linux, the module is unloaded on Close (a process killed without cleanup
+can leave a virtual source/sink on the audio server). A server's policy can
+deny module loading. On Windows, communications streams may change audio
+ducking or routing according to system settings.
+
+For WebView clients:
+
+```ts
+const session = await startCapture({ ...PRESETS.speech, voiceProcessing: true });
+console.log(session.processing);
+```
+
 ## Format presets & DSP pipeline
 
 | Preset | Format | Best for |

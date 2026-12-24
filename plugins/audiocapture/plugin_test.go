@@ -250,3 +250,33 @@ func TestPluginServiceUnicodeCaseFoldReservation(t *testing.T) {
 		t.Fatalf("canceled context invoked backend or succeeded: code=%q openCalled=%v", outCanceled.Code, openCalled)
 	}
 }
+
+func TestVoiceProcessingReady(t *testing.T) {
+	want := Processing{EchoCancellation: true}
+	for _, system := range []bool{false, true} {
+		backend := NewFakeBackend(nil, func(req StreamRequest) (Stream, error) {
+			if req.VoiceProcessing == system {
+				t.Errorf("request = %+v", req)
+			}
+			return processedTestStream{&sliceStream{format: PresetSpeech, data: make([]float32, 320)}, want}, nil
+		})
+		service := newPluginService(PluginOptions{Backend: backend})
+		var ready *Processing
+		out := service.startStream(context.Background(), new(int), CaptureRequest{VoiceProcessing: true, SystemAudio: system, SampleRate: 16000, Channels: 1}, func(p StreamPart) error {
+			if p.Type == "ready" {
+				ready = p.Processing
+			}
+			return nil
+		})
+		if out.Code != "" {
+			t.Fatalf("capture: %+v", out)
+		}
+		expected := want
+		if system {
+			expected = Processing{}
+		}
+		if ready == nil || *ready != expected {
+			t.Fatalf("ready = %+v, want %+v", ready, expected)
+		}
+	}
+}

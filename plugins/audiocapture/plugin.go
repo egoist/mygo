@@ -94,18 +94,19 @@ func newPluginService(opts PluginOptions) *pluginService {
 
 // CaptureRequest is sent by @mygo-plugins/audiocapture to start a capture session.
 type CaptureRequest struct {
-	DeviceID    string      `json:"deviceId,omitzero"`
-	SystemAudio bool        `json:"systemAudio,omitzero"`
-	SampleRate  int         `json:"sampleRate,omitzero"`
-	Channels    int         `json:"channels,omitzero"`
-	FrameMs     int         `json:"frameMs,omitzero"`
-	Gain        float32     `json:"gain,omitzero"`
-	Muted       bool        `json:"muted,omitzero"`
-	HighPass    bool        `json:"highPass,omitzero"`
-	StreamPCM   bool        `json:"streamPCM,omitzero"`
-	FileName    string      `json:"fileName,omitzero"`
-	WAVEncoding string      `json:"wavEncoding,omitzero"` // "pcm16", "pcm24", "float32"
-	VAD         *VADRequest `json:"vad,omitzero"`
+	DeviceID        string      `json:"deviceId,omitzero"`
+	SystemAudio     bool        `json:"systemAudio,omitzero"`
+	SampleRate      int         `json:"sampleRate,omitzero"`
+	Channels        int         `json:"channels,omitzero"`
+	FrameMs         int         `json:"frameMs,omitzero"`
+	Gain            float32     `json:"gain,omitzero"`
+	Muted           bool        `json:"muted,omitzero"`
+	HighPass        bool        `json:"highPass,omitzero"`
+	VoiceProcessing bool        `json:"voiceProcessing,omitzero"`
+	StreamPCM       bool        `json:"streamPCM,omitzero"`
+	FileName        string      `json:"fileName,omitzero"`
+	WAVEncoding     string      `json:"wavEncoding,omitzero"` // "pcm16", "pcm24", "float32"
+	VAD             *VADRequest `json:"vad,omitzero"`
 }
 
 // VADRequest configures VAD from JavaScript using millisecond durations.
@@ -123,14 +124,15 @@ type VADRequest struct {
 
 // StreamPart is streamed over mygo.Channel to @mygo-plugins/audiocapture.
 type StreamPart struct {
-	Type       string  `json:"type"` // "ready", "audio", "level", "speech-start", "speech-end"
-	ID         string  `json:"id,omitzero"`
-	Format     *Format `json:"format,omitzero"`
-	PCM16      string  `json:"pcm16,omitzero"`
-	Level      *Level  `json:"level,omitzero"`
-	PositionMs int64   `json:"positionMs,omitzero"`
-	DurationMs int64   `json:"durationMs,omitzero"`
-	Speaking   bool    `json:"speaking,omitzero"`
+	Type       string      `json:"type"` // "ready", "audio", "level", "speech-start", "speech-end"
+	ID         string      `json:"id,omitzero"`
+	Format     *Format     `json:"format,omitzero"`
+	Processing *Processing `json:"processing,omitzero"`
+	PCM16      string      `json:"pcm16,omitzero"`
+	Level      *Level      `json:"level,omitzero"`
+	PositionMs int64       `json:"positionMs,omitzero"`
+	DurationMs int64       `json:"durationMs,omitzero"`
+	Speaking   bool        `json:"speaking,omitzero"`
 }
 
 // CaptureOutcome is returned when a streaming capture session ends.
@@ -351,15 +353,16 @@ func (s *pluginService) startStream(ctx context.Context, page any, req CaptureRe
 	}
 
 	opts := Options{
-		DeviceID:      realDeviceID,
-		SystemAudio:   resolvedSystem,
-		Format:        Format{SampleRate: req.SampleRate, Channels: req.Channels},
-		FrameDuration: time.Duration(req.FrameMs) * time.Millisecond,
-		Gain:          req.Gain,
-		Muted:         req.Muted,
-		HighPass:      req.HighPass,
-		VAD:           vadOpts,
-		Backend:       s.backend(),
+		DeviceID:        realDeviceID,
+		SystemAudio:     resolvedSystem,
+		Format:          Format{SampleRate: req.SampleRate, Channels: req.Channels},
+		FrameDuration:   time.Duration(req.FrameMs) * time.Millisecond,
+		Gain:            req.Gain,
+		Muted:           req.Muted,
+		HighPass:        req.HighPass,
+		VoiceProcessing: req.VoiceProcessing && !resolvedSystem,
+		VAD:             vadOpts,
+		Backend:         s.backend(),
 		OnSpeechStart: func(at time.Duration) {
 			pushVAD(StreamPart{Type: "speech-start", PositionMs: at.Milliseconds(), Speaking: true})
 		},
@@ -475,7 +478,8 @@ func (s *pluginService) startStream(ctx context.Context, page any, req CaptureRe
 	// Send "ready" strictly first before draining any audio or VAD events.
 	f := rec.Format()
 	ipcClosed := false
-	if err := send(StreamPart{Type: "ready", ID: id, Format: &f}); err != nil {
+	processing := rec.Processing()
+	if err := send(StreamPart{Type: "ready", ID: id, Format: &f, Processing: &processing}); err != nil {
 		ipcClosed = true
 		rec.RequestStop()
 	}
