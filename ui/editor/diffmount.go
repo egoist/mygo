@@ -83,10 +83,10 @@ func DiffView(d *DiffState) ui.Element {
 		}
 		d.eds[1].barsLater = true
 		d.sideEls[1] = d.eds[1].mount(c, nil, d.New, opts(1))
-		d.over = ui.Box().Placer(diffOver{d})
+		d.over = ui.Box().Placer(diffOver{d}).PassThrough(true)
 		for i := range d.eds {
 			if d.eds[i].c != nil {
-				d.bars[i] = ui.Box().Placer(placedByEditor{})
+				d.bars[i] = ui.Box().Placer(placedByEditor{}).PassThrough(true)
 				d.eds[i].mountBarsIn(c, d.bars[i])
 			}
 		}
@@ -131,8 +131,9 @@ func DiffView(d *DiffState) ui.Element {
 			return false
 		}
 		// The side the pointer is over, which scrolls sideways as far as
-		// its own lines run.
-		if old := &d.eds[0]; old.c != nil && old.pointerIn {
+		// its own lines run. A touch pan clears pointerIn, so also check
+		// ev.X against the old side's width.
+		if old := &d.eds[0]; old.c != nil && (old.pointerIn || d.width > 0 && ev.X < d.split.widths(d.width)[0]) {
 			return old.onScroll(dx, dy)
 		}
 		return d.eds[1].onScroll(dx, dy)
@@ -635,7 +636,7 @@ func (d *DiffState) placeSeparators(ed *editor, x, width float32, side int) {
 			key = fmt.Sprint(key, " side ", side)
 		}
 		n := d.elem(key, func(e ui.Element) {
-			e.Style(style.Cursor(style.CursorDefault)).OnPointer(func(ui.PointerEvent) {})
+			e.Style(style.Cursor(style.CursorDefault)).OnPress(func(bool) {})
 			switch {
 			case s.Blank:
 				// Read once, as the old side's half.
@@ -762,7 +763,7 @@ func (d *DiffState) placeAnnotations(ed *editor, x float32, old bool) {
 			}
 		}
 		el := d.elem(key, func(e ui.Element) {
-			e.OnPointer(func(ui.PointerEvent) {})
+			e.OnPress(func(bool) {})
 			// RenderAnnotation runs when this element is mounted. A keyed
 			// element is not mounted again when only its line changes, so a
 			// is that mount's annotation; content following the annotation's
@@ -824,7 +825,7 @@ func (d *DiffState) placeHunkActions(ed *editor, x float32) {
 	hunk := DiffHunk{hk.A0, hk.A1, hk.B0, hk.B1}
 	key := fmt.Sprint("hunk actions ", active, " ", hunk)
 	n := d.elem(key, func(e ui.Element) {
-		e.Style(style.Direction(style.Horizontal), style.Cursor(style.CursorDefault)).OnPointer(func(ui.PointerEvent) {})
+		e.Style(style.Direction(style.Horizontal), style.Cursor(style.CursorDefault)).OnPress(func(bool) {})
 		d.hold(e, overPart{key: key, hunk: active, line: -1})
 		render(e, &DiffHunkActions{Index: active, Hunk: hunk, d: d})
 	})
@@ -886,7 +887,7 @@ func (d *DiffState) placeLineActions(ed *editor, x float32, side DiffSide) {
 		}
 		key := fmt.Sprint("line actions ", a.Side, " ", a.Line, " ", a.Key)
 		n := d.elem(key, func(e ui.Element) {
-			e.Style(style.Direction(style.Horizontal), style.Cursor(style.CursorDefault)).OnPointer(func(ui.PointerEvent) {})
+			e.Style(style.Direction(style.Horizontal), style.Cursor(style.CursorDefault)).OnPress(func(bool) {})
 			d.RenderLineActions(e, a)
 		})
 		bw, bh := n.el.MeasureWithin(ed.r.W, 1e30)
