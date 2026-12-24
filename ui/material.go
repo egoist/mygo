@@ -162,6 +162,11 @@ func (e *engine) setPreferences(pr Preferences) {
 	if motion && e.reduceChanged != nil {
 		e.reduceChanged()
 	}
+	if motion && !e.reduceMotion && e.loops != nil {
+		// What rested while it asked for less motion and plays for ever
+		// plays again.
+		e.loops.moveAgain()
+	}
 	e.changed(e.prefsSig)
 }
 

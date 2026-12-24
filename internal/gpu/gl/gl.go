@@ -203,6 +203,7 @@ type Renderer struct {
 	diff      scene.Differ
 	pipelines gpu.Pipelines
 	held      bool
+	noPartial bool
 	redrew    redrawn
 	part      gpu.Part
 }
@@ -269,7 +270,11 @@ func New() (*Renderer, error) {
 	if err := load(); err != nil {
 		return nil, err
 	}
-	r := &Renderer{images: map[uint64]*texture{}, context: currentContext()}
+	r := &Renderer{
+		images:    map[uint64]*texture{},
+		context:   currentContext(),
+		noPartial: noPartial || os.Getenv("MYGO_PARTIAL") == "0",
+	}
 	r.b.Classes, r.b.Opaque = true, true
 	// Quads reach a pixel out of their shapes, glyphs half a pixel more, as
 	// they draw at whole pixels.
@@ -759,10 +764,11 @@ func (r *Renderer) draw(s *scene.Scene) error {
 // drawFrame draws the frame s into the framebuffer bound, only where it
 // changed since the last frame drawn when it holds that one (Partial).
 func (r *Renderer) drawFrame(s *scene.Scene) error {
-	if !r.Partial && r.Unchanged {
+	partial := r.Partial && !noPartial && !r.noPartial
+	if !partial && r.Unchanged {
 		return r.drawChanged(s)
 	}
-	if !r.Partial || noPartial {
+	if !partial {
 		r.redrew = redrewWhole
 		return r.drawScene(s, &r.b)
 	}

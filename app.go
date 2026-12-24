@@ -97,7 +97,8 @@ type Application struct {
 	onOpenFile        listeners[func(string)]
 	onWindowCreated   listeners[func(*Window)]
 
-	onNotificationClick listeners[func(string)]
+	onNotificationClick  listeners[func(string)]
+	onNotificationAction listeners[func(string, string)]
 
 	// fileExtensions is the immutable set of runtime extensions. mu guards
 	// replacing it and taking a snapshot for command-line file delivery.
@@ -695,14 +696,25 @@ func (a *Application) OnOpenFile(fn func(path string)) (off func()) {
 	return a.onOpenFile.add(fn, false)
 }
 
-// OnNotificationClick is called with the ID of every notification of the
-// app that the user clicks, after its OnClick listeners: also one of an
-// earlier run, which no Notification of this run holds, such as the one
-// whose click launched the app (macOS). Register it before Run to receive
-// that one. Give notifications IDs of the app's own, such as the
-// conversation they are about, to know what to open.
+// OnNotificationClick is called on the main thread with the ID of every
+// notification of the app that the user clicks, after its OnClick
+// listeners: also one of an earlier run, which no Notification of this run
+// holds, such as the one whose click launched the app (macOS). Register it
+// before Run to receive that one. Give notifications IDs of the app's own,
+// such as the conversation they are about, to know what to open.
 func (a *Application) OnNotificationClick(fn func(id string)) (off func()) {
 	return a.onNotificationClick.add(fn, false)
+}
+
+// OnNotificationAction is called on the main thread with the ID of every
+// notification of the app on which the user taps an action
+// (NotificationOptions.Actions), and the action's ID, after the
+// notification's OnAction listeners: also one of an earlier run, which no
+// Notification of this run holds. Register it before Run to receive one
+// that started the app. The notification is gone then.
+func (a *Application) OnNotificationAction(fn func(id, action string)) (off func()) {
+	notificationActionsOnce.Do(linkNotificationActions)
+	return a.onNotificationAction.add(fn, false)
 }
 
 // OnWindowCreated is called for every new window.
@@ -856,6 +868,9 @@ func (appHandler) PowerEvent(event string) {
 }
 func (appHandler) HotkeyPressed(id int)          { GlobalShortcut.pressed(id) }
 func (appHandler) NotificationClicked(id string) { notificationClicked(id) }
+func (appHandler) NotificationAction(id, action string) {
+	notificationAction(id, action)
+}
 
 func (appHandler) NetworkChanged(s platform.NetworkStatus) { Network.changed(networkStatus(s)) }
 func (appHandler) HotkeyBound(id int, keys string)         { GlobalShortcut.bound(id, keys) }

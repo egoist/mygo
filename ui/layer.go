@@ -250,11 +250,18 @@ func (e *engine) popLayer(l *layer) {
 		// Its elements go to their Exit in a layer of their own, in its
 		// place, which takes no input; l can open again meanwhile.
 		// It keeps the side it was on, which its pose grows from, and
-		// the theme it showed in.
+		// the theme, the direction and the language it showed in.
 		if e.themed {
 			if t := e.scopedTheme(root); t != nil {
 				e.x(root).theme = t
 			}
+		}
+		if by := e.directedBy(root); by != 0 && by != root {
+			e.x(root).dir = e.ext[by].dir
+			e.dirs++
+		}
+		if e.langs && e.x(root).lang == "" {
+			e.x(root).lang = e.openerLang(root)
 		}
 		if !l.open && i >= 0 {
 			e.layers[i] = &layer{root: root, flags: layerNoInput, ghost: true, at: l.at, side: l.side}
@@ -419,7 +426,7 @@ func (e *engine) layoutLayer(l *layer) {
 	var x, y float32
 	// Right to left, a layer below or above what opens it starts at its
 	// right, as a context menu opens to the left of the pointer.
-	rtl := e.rtlAt(l.anchor)
+	rtl := e.rtlAt(e.openedFrom(l.root))
 	along := func(start, size, length, room float32, mirror bool) float32 {
 		var v float32
 		align := l.place.Align
@@ -551,7 +558,15 @@ func (e *engine) anchorRect(l *layer) (Rect, bool) {
 			l.gone = true
 			if l.dismiss != nil {
 				dismiss := l.dismiss
-				e.host.post(func() { e.handle(dismiss) })
+				e.host.post(func() {
+					if l.open && !l.gone {
+						// It closed meanwhile and opened again, by another
+						// anchor, as the tip of the row a list scrolled
+						// under the pointer.
+						return
+					}
+					e.handle(dismiss)
+				})
 			}
 		}
 	}

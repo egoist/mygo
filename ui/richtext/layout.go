@@ -417,20 +417,23 @@ func (ed *editor) listNumber(t Text, p int) int {
 	if n, ok := ed.numbers[p]; ok {
 		return n
 	}
-	st := seqAt(t.seq(), p).style
+	s := t.seq()
+	st := seqAt(s, p).style
 	n := 1
-	for q := p - 1; q >= 0; q-- {
-		qs := seqAt(t.seq(), q).style
-		if qs.List == NoList || qs.Indent < st.Indent {
-			break
-		}
-		if qs.Indent > st.Indent {
-			continue
-		}
-		if qs.List == Numbers {
-			n = ed.listNumber(t, q) + 1
-		}
-		break
+	if p > 0 {
+		seqEachBack(s, p-1, func(q int, rp *richPara) bool {
+			qs := rp.style
+			if qs.List == NoList || qs.Indent < st.Indent {
+				return false
+			}
+			if qs.Indent > st.Indent {
+				return true
+			}
+			if qs.List == Numbers {
+				n = ed.listNumber(t, q) + 1
+			}
+			return false
+		})
 	}
 	ed.numbers[p] = n
 	return n
@@ -612,7 +615,7 @@ func (ed *editor) layout(pv *paraView, p int, para *richPara, width float32) {
 			r.oh, r.ow = r.oh*w/r.ow, w
 		}
 		b.WriteString(s)
-		end += utf8.RuneCountInString(s)
+		end += rope.CountRunes(s)
 		r.end, sp.End = end, end
 		if r.attachment != nil {
 			sp.ObjectWidth, sp.ObjectHeight = r.ow, r.oh
@@ -620,6 +623,7 @@ func (ed *editor) layout(pv *paraView, p int, para *richPara, width float32) {
 		pv.runs = append(pv.runs, r)
 		spans = append(spans, sp)
 	}
+	oneByte := len(line) == para.n
 	off, at := 0, 0
 	cAt := -1
 	if k.compose != "" {
@@ -630,10 +634,13 @@ func (ed *editor) layout(pv *paraView, p int, para *richPara, width float32) {
 			break
 		}
 		n := min(r.n, para.n-at)
-		e := off
-		for i := 0; i < n && e < len(line); i++ {
-			_, size := utf8.DecodeRuneInString(line[e:])
-			e += size
+		var e int
+		if at+n >= para.n {
+			e = len(line)
+		} else if oneByte {
+			e = min(off+n, len(line))
+		} else {
+			e = advanceRunes(line, off, n)
 		}
 		s := line[off:e]
 		if cAt >= at && cAt < at+n {

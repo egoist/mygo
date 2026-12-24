@@ -402,13 +402,16 @@ func (s *devSession) run(ctx context.Context, c *Config) error {
 		}
 		building, pending, restart, changed = true, false, false, nil
 		t := con.start(strings.TrimSpace(title + s.name + " " + why))
+		began := time.Now()
 		go func() {
 			p, sum, err := s.buildAndLaunch(builds, t, running)
 			s.report(t, verb, why, err)
 			// What the build reads may have changed, e.g. a new import.
 			var inputs *buildInputs
 			if c, cerr := loadConfig(s.root); cerr == nil {
-				inputs, _ = listBuildInputs(c)
+				if inputs, _ = listBuildInputs(c); inputs != nil {
+					inputs.built = began
+				}
 			}
 			results <- result{p, sum, err, inputs}
 		}()

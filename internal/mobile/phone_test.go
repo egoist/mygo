@@ -251,6 +251,42 @@ func TestReturnKeepsMarkedText(t *testing.T) {
 	}
 }
 
+// A hardware keyboard's keys are the ones the desktop tells: letters, digits
+// and punctuation by what they type, the others by their names.
+func TestHardwareKeys(t *testing.T) {
+	b, h := startBackend(t)
+	w, wh := surfaceWindow(t, b, h)
+	for _, tc := range []struct {
+		name string
+		want platform.Key
+	}{
+		{"a", platform.KeyA}, {"Z", platform.KeyZ}, {"0", platform.Key0}, {"9", platform.Key9},
+		{"-", platform.KeyMinus}, {"=", platform.KeyEqual}, {",", platform.KeyComma}, {".", platform.KeyPeriod},
+		{"/", platform.KeySlash}, {";", platform.KeySemicolon}, {"'", platform.KeyQuote},
+		{"[", platform.KeyBracketLeft}, {"]", platform.KeyBracketRight}, {"\\", platform.KeyBackslash},
+		{"`", platform.KeyBackquote}, {"Enter", platform.KeyEnter}, {"Space", platform.KeySpace},
+		{"", platform.KeyUnknown}, {"é", platform.KeyUnknown}, {"UIKeyInputF1", platform.KeyUnknown},
+	} {
+		h.onUI(func() {
+			deliver(encodeEvent(func(wr *wire.Writer) {
+				wr.Uvarint(wire.EventKey)
+				wr.Int(w.id)
+				wr.Bool(true)
+				wr.String(tc.name)
+				wr.String("")
+				wr.Int(0)
+				wr.Bool(false)
+			}), true)
+		})
+		wh.mu.Lock()
+		got := wh.events[len(wh.events)-1]
+		wh.mu.Unlock()
+		if got.Kind != platform.KeyPressed || got.Key != tc.want {
+			t.Errorf("%q pressed is key %v, want %v", tc.name, got.Key, tc.want)
+		}
+	}
+}
+
 // A password's document does not show: what the keyboard deletes goes as keys.
 func TestSecureDeletesByKeys(t *testing.T) {
 	b, h := startBackend(t)
@@ -757,6 +793,109 @@ func TestRequestFrameDeferredInBackground(t *testing.T) {
 	}
 	bg(false)
 	wait.Until(t, "the deferred frame to be asked for", func() bool { return h.called(wire.CallRequestFrame) })
+}
+
+// A mouse's or a trackpad's quick presses count, as on the desktop: a
+// double click selects a word, a triple one a line. A pen's taps do too.
+func TestMouseDoubleClicks(t *testing.T) {
+	b, h := startBackend(t)
+	w, wh := surfaceWindow(t, b, h)
+	for _, c := range []struct {
+		what    string
+		kind    string
+		x, time float64
+		buttons int
+		want    int
+	}{
+		{"a click", "mouse", 100, 10, 1, 1},
+		{"a second one soon after", "mouse", 102, 10.2, 1, 2},
+		{"a third", "mouse", 102, 10.4, 1, 3},
+		{"one of the other button", "mouse", 102, 10.5, 2, 1},
+		{"one elsewhere", "mouse", 140, 10.6, 2, 1},
+		{"one later", "mouse", 140, 12, 2, 1},
+		// Up for 60 days: past what 32 bits of milliseconds hold.
+		{"a click after months", "mouse", 100, 5184000, 1, 1},
+		{"a slow second one", "mouse", 100, 5184001, 1, 1},
+		{"a quick third", "mouse", 100, 5184001.2, 1, 2},
+		{"a pen's tap", "pen", 200, 5184010, 1, 1},
+		{"a pen's second, further off than a mouse's", "pen", 207, 5184010.2, 1, 2},
+	} {
+		wh.mu.Lock()
+		before := len(wh.events)
+		wh.mu.Unlock()
+		onMain(b, func() {
+			for _, phase := range []string{"down", "up"} {
+				w.s.touch(&wire.TouchEvent{ID: w.id, Pointer: 1, Phase: phase, Kind: c.kind, X: c.x, Y: 50, Buttons: c.buttons, Time: c.time})
+			}
+		})
+		wh.mu.Lock()
+		var got []int
+		for _, e := range wh.events[before:] {
+			if e.Kind == platform.PointerDown || e.Kind == platform.PointerUp {
+				got = append(got, e.Clicks)
+			}
+		}
+		wh.mu.Unlock()
+		if len(got) != 2 || got[0] != c.want || got[1] != c.want {
+			t.Errorf("%s: pressed and released with clicks %v, want %d both", c.what, got, c.want)
+		}
+	}
+}
+
+// A mouse's buttons and the modifier keys held with it come as on the
+// desktop: the secondary button opens menus, Shift+click selects up to there.
+func TestMouseButtonsAndModifiers(t *testing.T) {
+	b, h := startBackend(t)
+	w, wh := surfaceWindow(t, b, h)
+	onMain(b, func() {
+		for _, e := range []wire.TouchEvent{
+			{Phase: "down", Kind: "mouse", Buttons: 2, Time: 1},
+			{Phase: "up", Kind: "mouse", Buttons: 1, Time: 1.1},
+			{Phase: "down", Kind: "mouse", Buttons: 4, Time: 2, Mods: 2},
+			{Phase: "up", Kind: "mouse", Buttons: 1, Time: 2.1, Mods: 2},
+			{Phase: "down", Kind: "mouse", Buttons: 1, Time: 3, Mods: 1},
+			{Phase: "up", Kind: "mouse", Buttons: 1, Time: 3.1},
+			{Phase: "down", Kind: "touch", Buttons: 1, Time: 4, Mods: 8},
+			{Phase: "up", Kind: "touch", Buttons: 1, Time: 4.1, Mods: 8},
+		} {
+			e.ID, e.Pointer = w.id, 1
+			w.s.touch(&e)
+		}
+		r := wire.Reader{Buf: encodeEvent(func(ev *wire.Writer) {
+			ev.Int(w.id)
+			for range 4 {
+				ev.Float(1)
+			}
+			ev.Bool(true)
+			ev.String("")
+			ev.Int(3)
+		})}
+		b.handleSurface(wire.EventScroll, &r, &wire.Writer{})
+	})
+	wh.mu.Lock()
+	defer wh.mu.Unlock()
+	type press struct {
+		kind   platform.SurfaceEventKind
+		button int
+		mods   platform.Modifiers
+	}
+	var got []press
+	for _, e := range wh.events {
+		switch e.Kind {
+		case platform.PointerDown, platform.PointerUp, platform.PointerScroll:
+			got = append(got, press{e.Kind, e.Button, e.Mods})
+		}
+	}
+	want := []press{
+		{platform.PointerDown, 1, 0}, {platform.PointerUp, 1, 0},
+		{platform.PointerDown, 2, platform.ModCtrl}, {platform.PointerUp, 2, platform.ModCtrl},
+		{platform.PointerDown, 0, platform.ModShift}, {platform.PointerUp, 0, 0},
+		{platform.PointerDown, 0, platform.ModSuper}, {platform.PointerUp, 0, platform.ModSuper},
+		{platform.PointerScroll, 0, platform.ModShift | platform.ModCtrl},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
 }
 
 // A pen (an Apple Pencil, a stylus) presses, moves and lifts as a pointer

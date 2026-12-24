@@ -8,6 +8,7 @@ import (
 	"hash/fnv"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -948,14 +949,45 @@ var (
 	notifications      = map[uint32]string{}
 	notifyDBusIDs      = map[string]uint32{}
 	notificationTokens = map[uint32]string{}
-	notifySubscribed   bool
+	// notificationActions are the actions of the notifications that have
+	// any, by the server's ID.
+	notificationActions = map[uint32][]platform.NotificationAction{}
+	notifySubscribed    bool
+	// closeNotification asks the server to close a notification (a
+	// variable, for tests).
+	closeNotification = func(dbusID uint32) {
+		if res, err := dbusCall("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "CloseNotification", tuple(gVariantNewUint32(dbusID)), ""); err == nil {
+			gVariantUnref(res)
+		}
+	}
 )
+
+// notifyActionPrefix starts the keys of a notification's actions on the
+// bus, which keeps an action's ID apart from "default", the click's key.
+const notifyActionPrefix = "mygo-action:"
+
+// notifyActions returns the action list of Notify: keys and labels in
+// turn, "default" first, which the server invokes on a click on the
+// notification, then the notification's actions, whose keys
+// notifyActionPrefix starts.
+func notifyActions(actions []platform.NotificationAction) []string {
+	list := []string{"default", "Open"}
+	for _, a := range actions {
+		list = append(list, notifyActionPrefix+a.ID, a.Title)
+	}
+	return list
+}
 
 // notificationSignal handles the signals of the notifications daemon:
 // ActivationToken, which the spec sends just before ActionInvoked, holds
 // the token to present the window with as the action is invoked, which
 // Mutter's focus-stealing prevention refuses to present without (#2907),
-// as the tray's click does; ActionInvoked is a click on the notification.
+// as the tray's click does; ActionInvoked is a click on the notification,
+// or with the key of one of its actions the user's tap of that, which
+// presents the window with the token only for a Foreground action. The
+// notification is gone after an action: MyGo closes it, as servers need
+// not, before the app hears of it, so that a notification the app shows
+// with the same ID in its listener stays.
 func notificationSignal(signal string, params ptr) {
 	switch signal {
 	case "ActivationToken":
@@ -972,10 +1004,27 @@ func notificationSignal(signal string, params ptr) {
 		child := gVariantGetChildValue(params, 0)
 		dbusID := gVariantGetUint32(child)
 		gVariantUnref(child)
-		if id, ok := notifications[dbusID]; ok {
-			withActivationToken(notificationTokens[dbusID], func() { theBackend.h.NotificationClicked(id) })
-			delete(notificationTokens, dbusID)
+		id, ok := notifications[dbusID]
+		if !ok {
+			return
 		}
+		child = gVariantGetChildValue(params, 1)
+		key := goStr(gVariantGetString(child, nil))
+		gVariantUnref(child)
+		token := notificationTokens[dbusID]
+		delete(notificationTokens, dbusID)
+		action, isAction := strings.CutPrefix(key, notifyActionPrefix)
+		if !isAction {
+			withActivationToken(token, func() { theBackend.h.NotificationClicked(id) })
+			return
+		}
+		i := slices.IndexFunc(notificationActions[dbusID], func(a platform.NotificationAction) bool { return a.ID == action })
+		foreground := i >= 0 && notificationActions[dbusID][i].Foreground
+		theBackend.RemoveNotification(id)
+		if !foreground {
+			token = ""
+		}
+		withActivationToken(token, func() { theBackend.h.NotificationAction(id, action) })
 	}
 }
 
@@ -1007,7 +1056,10 @@ func (b *Backend) showNotification(n *platform.Notification) error {
 		gDBusConnectionSignalSubscribe(conn, cs("org.freedesktop.Notifications"), cs("org.freedesktop.Notifications"),
 			cs("ActivationToken"), cs("/org/freedesktop/Notifications"), nil, 0, cbNotification, 0, 0)
 	}
-	actions := []ptr{gVariantNewString(cs("default")), gVariantNewString(cs("Open"))}
+	var actions []ptr
+	for _, s := range notifyActions(n.Actions) {
+		actions = append(actions, gVariantNewString(cs(s)))
+	}
 	var hints []ptr
 	if n.Silent {
 		hints = append(hints, gVariantNewDictEntry(gVariantNewString(cs("suppress-sound")), gVariantNewVariant(gVariantNewBoolean(true))))
@@ -1042,6 +1094,11 @@ func (b *Backend) showNotification(n *platform.Notification) error {
 	gVariantUnref(res)
 	notifications[dbusID] = n.ID
 	notifyDBusIDs[n.ID] = dbusID
+	if len(n.Actions) > 0 {
+		notificationActions[dbusID] = slices.Clone(n.Actions)
+	} else {
+		delete(notificationActions, dbusID)
+	}
 	return nil
 }
 
@@ -1053,9 +1110,8 @@ func (b *Backend) RemoveNotification(id string) {
 	delete(notifyDBusIDs, id)
 	delete(notifications, dbusID)
 	delete(notificationTokens, dbusID)
-	if res, err := dbusCall("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "CloseNotification", tuple(gVariantNewUint32(dbusID)), ""); err == nil {
-		gVariantUnref(res)
-	}
+	delete(notificationActions, dbusID)
+	closeNotification(dbusID)
 }
 
 func (b *Backend) RemoveAllNotifications() {

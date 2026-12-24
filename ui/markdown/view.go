@@ -284,6 +284,8 @@ type viewState struct {
 	doc *parser.Document
 	ext parser.Extensions
 	th  Theme
+	// worn is what th took of the theme the view shows in (wear).
+	worn worn
 	// gen counts the documents the view showed: their blocks' rows are
 	// not another's.
 	gen    int
@@ -384,9 +386,10 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 		o = &defaultOptions
 	}
 	st := &viewState{c: c, o: o, revealed: ui.NewSignal(false), tick: ui.NewSignal(0).OwnedWrite()}
-	// The theme as the view is made: its colors are the palette's, which
-	// follow the window's theme.
-	st.th = resolve(o.Theme, DefaultTheme(ui.Untrack(c.Theme)))
+	// Its colors are the palette's, which follow the window's theme; its
+	// font and sizes are the theme's as the view is made, until wear.
+	t := ui.Untrack(c.Theme)
+	st.th, st.worn = resolve(o.Theme, DefaultTheme(t)), wornOf(t)
 	ext := o.Extensions
 	if ext == 0 {
 		ext = parser.Default
@@ -397,8 +400,10 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 	kidsSignal(st.root)
 	kidsSignal(st.footnotes)
 	th := &st.th
-	sv := style.Of(style.FontSize(th.FontSize), style.LineHeight(th.LineHeight), style.TextColor(th.Text), style.Font(th.Font))
-	root := ui.Column().BaseStyle(sv)
+	look := func() style.Attr {
+		return style.Of(style.FontSize(th.FontSize), style.LineHeight(th.LineHeight), style.TextColor(th.Text), style.Font(th.Font))
+	}
+	root := ui.Column().BaseStyle(look())
 	ui.OnCleanup(func() {
 		if st.ticking {
 			st.stopTick()
@@ -447,10 +452,20 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 	root.Children(func() {
 		st.blocks(c, st.root)
 		ui.Show(func() bool { return len(st.footnotes.kids.Get()) > 0 }, func() {
-			ui.Column().Style(style.Padding(th.em(1.2), 0, 0, 0)).Children(func() {
+			ui.Column().Style(style.Dynamic(func() style.Attr {
+				st.tick.Get() // as wear changes the size
+				return style.Padding(th.em(1.2), 0, 0, 0)
+			})).Children(func() {
 				ui.Box().Style(style.Height(1), style.Background(th.Rule))
 			})
 			ui.For(st.footnotes.kids, rowKey, func(r *blockRow) { st.footnote(c, r) })
+		})
+		// Makes nothing: in a Dynamic, Context.Theme is that of the Themed
+		// around the view as the window's changes too.
+		ui.Dynamic(func() {
+			if st.wear(c.Theme()) {
+				root.BaseStyle(look())
+			}
 		})
 	})
 	st.followResolvers()
@@ -467,6 +482,32 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 		})
 	}
 	return &ViewElement{Element: root, revealed: st.revealed, st: st}
+}
+
+// worn is what DefaultTheme takes of a window's theme: its colors are the
+// palette's, which follow the theme by themselves.
+type worn struct {
+	font         string
+	size, radius float32
+}
+
+func wornOf(t *ui.Theme) worn { return worn{t.Font, t.FontSize, t.Radius} }
+
+// wear takes the font, the text size and the radius of t, the theme the
+// view shows in, where Options.Theme sets none, and reports whether that
+// changed the view's: its blocks are then made anew, at their new sizes.
+func (st *viewState) wear(t *ui.Theme) bool {
+	if w := wornOf(t); w != st.worn {
+		st.worn = w
+		th := resolve(st.o.Theme, DefaultTheme(t))
+		if th.Font != st.th.Font || th.FontSize != st.th.FontSize || th.CodeBlockRadius != st.th.CodeBlockRadius {
+			st.th = th
+			st.gen++
+			st.tick.Update(func(n int) int { return n + 1 })
+			return true
+		}
+	}
+	return false
 }
 
 var defaultOptions Options
@@ -1172,7 +1213,7 @@ func (st *viewState) syncNoteReturn(docChanged, parsed bool) {
 	if st.noteReturn == nil || st.noteReturn.Peek() == nil {
 		return
 	}
-	if docChanged {
+	if docChanged || st.noteReturn.Peek().pass != st.pass {
 		st.clearNoteReturn()
 		return
 	}

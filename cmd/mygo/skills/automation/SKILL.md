@@ -31,19 +31,16 @@ mygo-automation close
 
 ## The app
 
-The app must import the plugin. Keep the import in a file with a build
-tag so only test builds include it.
+The app must import the plugin. Release builds of `mygo build` (and
+`go build -tags mygo_noinspector`) leave it out automatically, so the
+import needs no build tag.
 
 ```go
-//go:build e2e
-
-package main
-
 import _ "github.com/egoist/mygo/plugins/automation"
 ```
 
 ```sh
-go build -tags e2e -o /tmp/app .
+go build -o /tmp/app .
 /tmp/app &
 mygo-automation list
 mygo-automation open --pid 1234 # use the PID from list
@@ -51,7 +48,8 @@ mygo-automation open --pid 1234 # use the PID from list
 
 A desktop app started by hand works too. It listens on a private socket
 once ready. Builds without the inspector (`-tags mygo_noinspector`,
-release builds of `mygo build` without `-debug`) never listen.
+release builds of `mygo build` without `-debug` or `MYGO_INSPECTOR=1`)
+never listen.
 
 For an isolated test, start the app with `MYGO_AUTOMATION=/tmp/app.sock`
 and use `open --socket /tmp/app.sock`. Use a directory only you can write

@@ -24,6 +24,8 @@ func notificationSendersSupported(b platform.Backend) bool {
 
 func linkNotificationImages() { darwin.LinkNotificationImages() }
 
+func linkNotificationActions() { darwin.LinkNotificationActions() }
+
 func linkContentRules() { darwin.LinkContentRules() }
 
 func linkDownloadControls(progress platform.DownloadProgress) func(platform.Page, string, string, platform.DownloadAction) error {

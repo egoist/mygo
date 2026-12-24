@@ -155,6 +155,13 @@ Shift+Alt+F5 off macOS) jump between changes, as does `GoToHunk`.
 - `Flagged` marks lines of a side (`DiffFlag`: `Side`, `First`, `Last`) in
   the warning color, with a `!` sign in `DiffClassic`, as the lines of a
   merge conflict. A unified view marks the old side's on its rows too.
+- `GutterMarks` mark lines of a side in its gutter (`DiffGutterMark`: `Side`
+  and a `GutterMark`: `Line`, `Color`, `Icon`, `Tooltip`), as a `State`'s
+  do: an icon by the line number, its tooltip shown while the pointer rests
+  on it, as a linter's or a scanner's finding on an added line. Lines are
+  numbered as `Flagged`'s. Both sides of a split view keep as wide an icon
+  column, so that they wrap alike; a unified view shows the old side's on
+  its rows too, a deleted line's in its block.
 - `NoCaretFind` opens the find bar without the word at the caret: only a
   selection seeds its query. `BarOpen()` reports whether a find or go-to-line
   bar shows over the view.
