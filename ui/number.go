@@ -247,6 +247,9 @@ func (f numberFit) fit(v float64) float64 {
 		v = f.top
 	} else if v < f.lo {
 		v = f.bottom
+	} else if v == 0 {
+		// A number just below zero rounds to -0, which shows as "-0".
+		v = 0
 	}
 	return v
 }

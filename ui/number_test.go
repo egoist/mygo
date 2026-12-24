@@ -663,3 +663,25 @@ func TestNumberInputDisabledCursor(t *testing.T) {
 		})
 	}
 }
+
+// TestNumberInputNoNegativeZero: a number typed just below zero rounds to
+// 0, not -0, so the input shows "0" or "0.0" once it loses the focus, as
+// it does with KeepPrecision.
+func TestNumberInputNoNegativeZero(t *testing.T) {
+	for _, c := range []struct {
+		step  float64
+		typed string
+		want  string
+	}{{0.1, "-0.01", "0.0"}, {1, "-0.4", "0"}, {1, "-0", "0"}} {
+		v := NewSignal(3.0)
+		tt := numberTester(v, -5, 5, c.step)
+		ed := inputIn(t, tt, "Count")
+		retype(t, tt, "Count", c.typed)
+		tt.Focus("Note")
+		tt.Frame()
+		if math.Signbit(v.Peek()) || ed.text != c.want {
+			t.Errorf("step %v, typed %q: value %v (sign bit %v), shows %q, want 0 shown as %q",
+				c.step, c.typed, v.Peek(), math.Signbit(v.Peek()), ed.text, c.want)
+		}
+	}
+}
