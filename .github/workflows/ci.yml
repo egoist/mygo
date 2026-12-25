@@ -32,13 +32,9 @@ jobs:
           go test -c -o "$RUNNER_TEMP/new.test.exe" .
           go test -c -o "$RUNNER_TEMP/new-e2e.test.exe" ./internal/e2e
       - run: |
-          git fetch --depth 1 https://github.com/egoist/mygo 8d47634d3e46dfbd89e57a2cfbfafd99c2365a3e
-          git checkout FETCH_HEAD -- downloads.go
-          go test -c -o "$RUNNER_TEMP/old-e2e.test.exe" ./internal/e2e
-      - run: |
           "$RUNNER_TEMP/new.test.exe" -test.v -test.run '^TestDownload' && code=0 || code=$?
           echo "SUM core new: exit $code"
-          for v in old new; do
+          for v in new; do
             for t in TestDownloadsOfOneName TestDownloads TestZZOnePage TestDownloadProgressAndControl; do
               (cd internal/e2e && MYGO_E2E=1 "$RUNNER_TEMP/$v-e2e.test.exe" -test.v -test.timeout 3m -test.run "^$t\$") && code=0 || code=$?
               echo "SUM $t $v: exit $code"
