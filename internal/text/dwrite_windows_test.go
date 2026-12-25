@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"slices"
 	"testing"
+	"unsafe"
 
 	"golang.org/x/image/font/gofont/gomono"
 	"golang.org/x/image/font/gofont/goregular"
@@ -326,6 +327,27 @@ func makeOverlapTTF(family string) []byte {
 	return out
 }
 
+// simulatedBoldFace returns a copy of face with DWRITE_FONT_SIMULATIONS_BOLD
+// set via IDWriteFontFace5, or 0 before Windows 10 1803.
+func simulatedBoldFace(face uintptr) uintptr {
+	f5 := queryInterface(face, &iidIDWriteFontFace5)
+	if f5 == 0 {
+		return 0
+	}
+	defer release(f5)
+	n := uint32(call(f5, face5GetFontAxisValueCount))
+	values := make([]axisValue, max(n, 1))
+	var res, sim uintptr
+	if !failed(call(f5, face5GetFontAxisValues, uintptr(unsafe.Pointer(&values[0])), uintptr(n))) &&
+		!failed(call(f5, face5GetFontResource, uintptr(unsafe.Pointer(&res)))) && res != 0 {
+		if failed(call(res, resourceCreateFontFace, simulationBold, uintptr(unsafe.Pointer(&values[0])), uintptr(n), uintptr(unsafe.Pointer(&sim)))) {
+			sim = 0
+		}
+		release(res)
+	}
+	return sim
+}
+
 func TestDWriteSimulatedBoldOverlap(t *testing.T) {
 	const family = "MyGo Test Overlap Bold"
 	s := newSystem()
@@ -360,19 +382,25 @@ func TestDWriteSimulatedBoldOverlap(t *testing.T) {
 
 	for _, size := range []float32{24, 120} {
 		regLay := s.Layout(Params{Text: "+", Style: Style{Family: family, Size: size, Weight: 400}})
-		boldLay := s.Layout(Params{Text: "+", Style: Style{Family: family, Size: size, Weight: 700}})
 		rg := regLay.Lines[0].Glyphs[0]
-		bg := boldLay.Lines[0].Glyphs[0]
 
 		s.mu.Lock()
-		if call(bg.Font.native, faceGetSimulations)&simulationBold == 0 {
-			s.mu.Unlock()
-			t.Fatalf("size %.0f: expected DWRITE_FONT_SIMULATIONS_BOLD on single-weight bold face", size)
-		}
-		plain := e.plainFace(bg.Font.native)
-		if plain == 0 {
+		simFace := simulatedBoldFace(rg.Font.native)
+		if simFace == 0 {
 			s.mu.Unlock()
 			t.Skip("no IDWriteFontFace5 (Windows 10 version 1803)")
+		}
+		boldFont := e.fontOf(simFace, size, false, false)
+		release(simFace)
+
+		if call(boldFont.native, faceGetSimulations)&simulationBold == 0 {
+			s.mu.Unlock()
+			t.Fatalf("size %.0f: expected DWRITE_FONT_SIMULATIONS_BOLD on simulated bold face", size)
+		}
+		plain := e.plainFace(boldFont.native)
+		if plain == 0 {
+			s.mu.Unlock()
+			t.Fatalf("size %.0f: plainFace returned 0 for simulated bold face", size)
 		}
 		if call(plain, faceGetSimulations)&simulationBold != 0 {
 			s.mu.Unlock()
@@ -384,11 +412,11 @@ func TestDWriteSimulatedBoldOverlap(t *testing.T) {
 		}
 
 		regBmp := e.glyph(rg.Font, rg.ID, 1, 0, 0, false)
-		boldBmp := e.glyph(bg.Font, bg.ID, 1, 0, 0, false)
-		mode, gridFit := e.mode(bg.Font, 1)
-		idx := uint16(bg.ID)
+		boldBmp := e.glyph(boldFont, rg.ID, 1, 0, 0, false)
+		mode, gridFit := e.mode(boldFont, 1)
+		idx := uint16(rg.ID)
 		var adv float32
-		simRun := dwGlyphRun{fontFace: bg.Font.native, fontEmSize: size, glyphCount: 1, glyphIndices: &idx, glyphAdvances: &adv}
+		simRun := dwGlyphRun{fontFace: boldFont.native, fontEmSize: size, glyphCount: 1, glyphIndices: &idx, glyphAdvances: &adv}
 		rawDWrite := e.rasterize(&simRun, 0, 0, mode, gridFit, false)
 		plainRun := dwGlyphRun{fontFace: plain, fontEmSize: size, glyphCount: 1, glyphIndices: &idx, glyphAdvances: &adv}
 
@@ -409,8 +437,8 @@ func TestDWriteSimulatedBoldOverlap(t *testing.T) {
 		}
 
 		// Verify subpixel and unhinted paths produce solid centers.
-		subBmp := e.glyph(bg.Font, bg.ID, 1, 0, 0, true)
-		unhintedBmp := e.unhintedGlyph(bg.Font, bg.ID, 1.5, 0.3, 0, false)
+		subBmp := e.glyph(boldFont, rg.ID, 1, 0, 0, true)
+		unhintedBmp := e.unhintedGlyph(boldFont, rg.ID, 1.5, 0.3, 0, false)
 		s.mu.Unlock()
 
 		if boldBmp.w == 0 || boldBmp.h == 0 || subBmp.w == 0 || unhintedBmp.w == 0 {
@@ -465,13 +493,15 @@ func TestDWriteSimulatedBoldOverlap(t *testing.T) {
 		}
 	}
 
-	// Also verify a real single-weight font ("H" in Go Regular) thickens in
+	// Verify a real font ("H" in Go Regular) with simulated bold thickens in
 	// both directions without dropping pixels.
 	regH := s.Layout(Params{Text: "H", Style: Style{Family: "MyGo Test Single Regular", Size: 16, Weight: 400}}).Lines[0].Glyphs[0]
-	boldH := s.Layout(Params{Text: "H", Style: Style{Family: "MyGo Test Single Regular", Size: 16, Weight: 700}}).Lines[0].Glyphs[0]
 	s.mu.Lock()
+	simH := simulatedBoldFace(regH.Font.native)
+	boldHFont := e.fontOf(simH, 16, false, false)
+	release(simH)
 	regHBmp := e.glyph(regH.Font, regH.ID, 1, 0, 0, false)
-	boldHBmp := e.glyph(boldH.Font, boldH.ID, 1, 0, 0, false)
+	boldHBmp := e.glyph(boldHFont, regH.ID, 1, 0, 0, false)
 	s.mu.Unlock()
 	if colSum(boldHBmp, boldHBmp.w/2) <= colSum(regHBmp, regHBmp.w/2) {
 		t.Errorf("Go Regular bold H crossbar did not thicken (reg=%d, bold=%d)",
@@ -480,6 +510,37 @@ func TestDWriteSimulatedBoldOverlap(t *testing.T) {
 	if rowSum(boldHBmp, boldHBmp.h/4) <= rowSum(regHBmp, regHBmp.h/4) {
 		t.Errorf("Go Regular bold H stems did not thicken (reg=%d, bold=%d)",
 			rowSum(regHBmp, regHBmp.h/4), rowSum(boldHBmp, boldHBmp.h/4))
+	}
+
+	// Also exercise the end-to-end Layout -> DWRITE_FONT_SIMULATIONS_BOLD path
+	// on a built-in single-weight Windows system font.
+	for _, sysFam := range []string{"Lucida Console", "Impact", "Sylfaen", "MS Gothic", "SimSun"} {
+		s.mu.Lock()
+		has := e.hasSystem(sysFam)
+		s.mu.Unlock()
+		if !has {
+			continue
+		}
+		regSys := s.Layout(Params{Text: "H", Style: Style{Family: sysFam, Size: 16, Weight: 400}}).Lines[0].Glyphs[0]
+		boldSys := s.Layout(Params{Text: "H", Style: Style{Family: sysFam, Size: 16, Weight: 700}}).Lines[0].Glyphs[0]
+		s.mu.Lock()
+		sim := call(boldSys.Font.native, faceGetSimulations)
+		if sim&simulationBold == 0 {
+			s.mu.Unlock()
+			continue
+		}
+		regSysBmp := e.glyph(regSys.Font, regSys.ID, 1, 0, 0, false)
+		boldSysBmp := e.glyph(boldSys.Font, boldSys.ID, 1, 0, 0, false)
+		s.mu.Unlock()
+		if colSum(boldSysBmp, boldSysBmp.w/2) <= colSum(regSysBmp, regSysBmp.w/2) {
+			t.Errorf("%s bold H crossbar did not thicken (reg=%d, bold=%d)",
+				sysFam, colSum(regSysBmp, regSysBmp.w/2), colSum(boldSysBmp, boldSysBmp.w/2))
+		}
+		if rowSum(boldSysBmp, boldSysBmp.h/4) <= rowSum(regSysBmp, regSysBmp.h/4) {
+			t.Errorf("%s bold H stems did not thicken (reg=%d, bold=%d)",
+				sysFam, rowSum(regSysBmp, regSysBmp.h/4), rowSum(boldSysBmp, boldSysBmp.h/4))
+		}
+		break
 	}
 
 	// Verify forgetFonts releases and clears cached plain faces.
