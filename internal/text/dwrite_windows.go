@@ -439,7 +439,8 @@ type dwrite struct {
 	wrapFonts map[formatKey]*wrapFont
 	textSeed  maphash.Seed
 	frame     uint64
-	thin      map[uintptr]bool // whether a font face is too thin for antialiasing
+	thin      map[uintptr]bool    // whether a font face is too thin for antialiasing
+	plain     map[uintptr]uintptr // the face without its simulated bold (plainFace)
 
 	// The system's settings for text (settings): its rendering parameters,
 	// the correction renderers apply, whether it smooths fonts with
@@ -560,6 +561,7 @@ func newDWrite() (*dwrite, error) {
 		wrapFonts: map[formatKey]*wrapFont{},
 		textSeed:  maphash.MakeSeed(),
 		thin:      map[uintptr]bool{},
+		plain:     map[uintptr]uintptr{},
 		aliases:   map[string]string{},
 	}
 	hr, _, _ := procDWriteCreate.Call(factoryTypeShared, uintptr(unsafe.Pointer(&iidIDWriteFactory)), uintptr(unsafe.Pointer(&e.factory)))
@@ -1890,7 +1892,190 @@ func (e *dwrite) hinted(f *Font, id uint32, scale, dx float32, subpixel, hint bo
 		}
 	}
 	subpixel = subpixel && e.clearType
-	a, r, ok := e.analyzeAs(&run, dx, 0, mode, gridFit, subpixel)
+	var b bitmap
+	if plain := e.plainFace(f.native); plain != 0 && mode != renderingModeAliased {
+		run.fontFace = plain
+		b = e.embolden(&run, dx, mode, gridFit, subpixel)
+	} else {
+		b = e.rasterize(&run, dx, 0, mode, gridFit, subpixel)
+	}
+	return b.scaleCoverage(ratio)
+}
+
+// simulationBold is DWRITE_FONT_SIMULATIONS_BOLD.
+const simulationBold = 1
+
+// plainFace returns the face of a font whose bold DirectWrite simulates,
+// without the simulation; 0 for other faces, and before Windows 10 1803.
+func (e *dwrite) plainFace(face uintptr) uintptr {
+	sim := call(face, faceGetSimulations)
+	if sim&simulationBold == 0 {
+		return 0
+	}
+	if p, ok := e.plain[face]; ok {
+		return p
+	}
+	var plain uintptr
+	if f5 := queryInterface(face, &iidIDWriteFontFace5); f5 != 0 {
+		n := uint32(call(f5, face5GetFontAxisValueCount))
+		values := make([]axisValue, max(n, 1))
+		var res uintptr
+		if !failed(call(f5, face5GetFontAxisValues, uintptr(unsafe.Pointer(&values[0])), uintptr(n))) &&
+			!failed(call(f5, face5GetFontResource, uintptr(unsafe.Pointer(&res)))) && res != 0 {
+			if failed(call(res, resourceCreateFontFace, sim&^simulationBold, uintptr(unsafe.Pointer(&values[0])), uintptr(n), uintptr(unsafe.Pointer(&plain)))) {
+				plain = 0
+			}
+			release(res)
+		}
+		release(f5)
+	}
+	// The key stays the face's own: a face freed could give its address to
+	// another.
+	call(face, comAddRef)
+	e.plain[face] = plain
+	return plain
+}
+
+// embolden rasterizes a run of a plain face as bold: thicker by a 50th of
+// the em, as much as DirectWrite's simulation widens advances, across and
+// down alike. DirectWrite's own thickens only vertical strokes at text
+// sizes, and thins strokes whose contours overlap others, as those of
+// fonts instanced from variable ones do.
+func (e *dwrite) embolden(run *dwGlyphRun, dx float32, mode, gridFit uintptr, subpixel bool) bitmap {
+	t := run.fontEmSize / 50
+	if t <= 0 {
+		return e.rasterize(run, dx, 0, mode, gridFit, subpixel)
+	}
+	y0 := -t / 2
+	if t < 1 {
+		return lighten(
+			e.rasterize(run, dx, y0, mode, gridFit, subpixel),
+			e.rasterize(run, dx+t, y0, mode, gridFit, subpixel),
+			e.rasterize(run, dx+t/2, 0, mode, gridFit, subpixel),
+			e.rasterize(run, dx, y0+t, mode, gridFit, subpixel),
+			e.rasterize(run, dx+t, y0+t, mode, gridFit, subpixel),
+		)
+	}
+	// Beyond one pixel of thickening, tile the [0, t] x [-t/2, t/2] span by
+	// dilating fractional rasterizations over integer pixel shifts so large
+	// sizes stay solid without ghosting.
+	r0 := int(t)
+	f := t - float32(r0)
+	r5 := int(t - 0.5)
+	var bs [5]bitmap
+	n := 0
+	bs[n] = dilateBitmap(e.rasterize(run, dx, y0, mode, gridFit, subpixel), r0, r0)
+	n++
+	if f > 0 {
+		bs[n] = dilateBitmap(e.rasterize(run, dx+f, y0, mode, gridFit, subpixel), r0, r0)
+		n++
+		bs[n] = dilateBitmap(e.rasterize(run, dx, y0+f, mode, gridFit, subpixel), r0, r0)
+		n++
+		bs[n] = dilateBitmap(e.rasterize(run, dx+f, y0+f, mode, gridFit, subpixel), r0, r0)
+		n++
+	}
+	if f != 0.5 {
+		bs[n] = dilateBitmap(e.rasterize(run, dx+0.5, y0+0.5, mode, gridFit, subpixel), r5, r5)
+		n++
+	}
+	return lighten(bs[:n]...)
+}
+
+// dilateBitmap returns the per-pixel maximum of b shifted by every integer
+// offset (kx, ky) with 0 <= kx <= dx and 0 <= ky <= dy.
+func dilateBitmap(b bitmap, dx, dy int) bitmap {
+	if dx < 0 {
+		dx = 0
+	}
+	if dy < 0 {
+		dy = 0
+	}
+	if (dx == 0 && dy == 0) || len(b.pix) == 0 || b.w == 0 || b.h == 0 {
+		return b
+	}
+	n := 1
+	if b.subpixel {
+		n = 4
+	}
+	w, h := b.w+dx, b.h+dy
+	tmp := make([]byte, n*w*b.h)
+	for y := range b.h {
+		srcRow := b.pix[n*y*b.w : n*(y+1)*b.w]
+		dstRow := tmp[n*y*w : n*(y+1)*w]
+		for k := range dx + 1 {
+			to := dstRow[n*k:]
+			for i, v := range srcRow {
+				to[i] = max(to[i], v)
+			}
+		}
+	}
+	if dy == 0 {
+		return bitmap{left: b.left, top: b.top, w: w, h: b.h, pix: tmp, subpixel: b.subpixel}
+	}
+	out := make([]byte, n*w*h)
+	rowBytes := n * w
+	for y := range b.h {
+		srcRow := tmp[y*rowBytes : (y+1)*rowBytes]
+		for k := range dy + 1 {
+			to := out[(y+k)*rowBytes:]
+			for i, v := range srcRow {
+				to[i] = max(to[i], v)
+			}
+		}
+	}
+	return bitmap{left: b.left, top: b.top, w: w, h: h, pix: out, subpixel: b.subpixel}
+}
+
+// lighten returns the greater coverage of non-empty bitmaps of a kind at
+// each pixel.
+func lighten(bs ...bitmap) bitmap {
+	var first bitmap
+	count := 0
+	var left, top, right, bottom int
+	for _, m := range bs {
+		if len(m.pix) == 0 || m.w == 0 || m.h == 0 {
+			continue
+		}
+		if count == 0 {
+			first = m
+			left, top, right, bottom = m.left, m.top, m.left+m.w, m.top+m.h
+		} else {
+			left = min(left, m.left)
+			top = min(top, m.top)
+			right = max(right, m.left+m.w)
+			bottom = max(bottom, m.top+m.h)
+		}
+		count++
+	}
+	if count == 0 {
+		return bitmap{}
+	}
+	if count == 1 {
+		return first
+	}
+	n := 1
+	if first.subpixel {
+		n = 4
+	}
+	out := bitmap{left: left, top: top, w: right - left, h: bottom - top, subpixel: first.subpixel}
+	out.pix = make([]byte, n*out.w*out.h)
+	for _, m := range bs {
+		if len(m.pix) == 0 || m.w == 0 || m.h == 0 {
+			continue
+		}
+		for y := range m.h {
+			to := out.pix[n*((y+m.top-top)*out.w+m.left-left):]
+			for i, v := range m.pix[n*y*m.w : n*(y+1)*m.w] {
+				to[i] = max(to[i], v)
+			}
+		}
+	}
+	return out
+}
+
+// rasterize returns the coverage of a run drawn at (x, y).
+func (e *dwrite) rasterize(run *dwGlyphRun, x, y float32, mode, gridFit uintptr, subpixel bool) bitmap {
+	a, r, ok := e.analyzeAs(run, x, y, mode, gridFit, subpixel)
 	if !ok {
 		return bitmap{}
 	}
@@ -1901,13 +2086,13 @@ func (e *dwrite) hinted(f *Font, id uint32, scale, dx float32, subpixel, hint bo
 		if pix == nil {
 			return bitmap{}
 		}
-		return bitmap{left: int(r.left), top: int(r.top), w: w, h: h, pix: pix, subpixel: true}.scaleCoverage(ratio)
+		return bitmap{left: int(r.left), top: int(r.top), w: w, h: h, pix: pix, subpixel: true}
 	}
 	alpha := e.alpha(a, r)
 	if alpha == nil {
 		return bitmap{}
 	}
-	return bitmap{left: int(r.left), top: int(r.top), w: w, h: h, pix: alpha}.scaleCoverage(ratio)
+	return bitmap{left: int(r.left), top: int(r.top), w: w, h: h, pix: alpha}
 }
 
 // scaleCoverage resizes a mask around the glyph origin, counting the
@@ -2668,6 +2853,11 @@ func (e *dwrite) forgetFonts() {
 	clear(e.ascii)
 	clear(e.wholes)
 	clear(e.wrapFonts)
+	for face, plain := range e.plain {
+		release(face)
+		release(plain)
+	}
+	clear(e.plain)
 	e.dropShapingBufs(true)
 	e.dropScratch()
 }
