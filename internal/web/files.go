@@ -317,6 +317,24 @@ func jsFileList(list js.Value) []js.Value {
 	return out
 }
 
+func jsReason(v js.Value) string {
+	switch v.Type() {
+	case js.TypeUndefined, js.TypeNull:
+		return ""
+	case js.TypeString:
+		return v.String()
+	case js.TypeObject, js.TypeFunction:
+		if v.Get("toString").Type() == js.TypeFunction {
+			if s := v.Call("toString"); s.Type() == js.TypeString {
+				return s.String()
+			}
+		}
+		return ""
+	default:
+		return js.Global().Call("String", v).String()
+	}
+}
+
 // readJSFiles reads browser File objects asynchronously and calls done on the
 // main goroutine with the files whose reads succeeded, and an error naming
 // those whose reads failed, nil for none.
@@ -350,7 +368,10 @@ func readJSFiles(b *Backend, files []js.Value, done func(names, mimes []string, 
 					if failed != "" {
 						failed += "\n"
 					}
-					failed += "mygo: could not read " + name + ": " + r.Get("reason").Call("toString").String()
+					failed += "mygo: could not read " + name
+					if reason := jsReason(r.Get("reason")); reason != "" {
+						failed += ": " + reason
+					}
 					continue
 				}
 				buf := js.Global().Get("Uint8Array").New(r.Get("value"))

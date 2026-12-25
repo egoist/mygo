@@ -995,16 +995,19 @@ func TestShowOpenDialogUnreadable(t *testing.T) {
 
 	good, release := makeMockJSFile("good.txt", "text/plain", []byte("hello"))
 	defer release()
-	refuse := js.FuncOf(func(js.Value, []js.Value) any {
-		return js.Global().Get("Promise").Call("reject", js.Global().Get("Error").New("permission problems"))
-	})
-	defer refuse.Release()
-	locked := func(name string) js.Value {
+	rejectWith := func(name string, reason any) js.Value {
+		fn := js.FuncOf(func(js.Value, []js.Value) any {
+			return js.Global().Get("Promise").Call("reject", reason)
+		})
+		t.Cleanup(fn.Release)
 		f := js.Global().Get("Object").New()
 		f.Set("name", name)
 		f.Set("type", "text/plain")
-		f.Set("arrayBuffer", refuse)
+		f.Set("arrayBuffer", fn)
 		return f
+	}
+	locked := func(name string) js.Value {
+		return rejectWith(name, js.Global().Get("Error").New("permission problems"))
 	}
 
 	for _, tc := range []struct {
@@ -1013,8 +1016,13 @@ func TestShowOpenDialogUnreadable(t *testing.T) {
 		read   int
 		failed []string
 	}{
-		{"none read", []any{locked("a.txt"), locked("b.txt")}, 0, []string{"a.txt", "b.txt"}},
-		{"one read", []any{locked("a.txt"), good}, 1, []string{"a.txt"}},
+		{"none read", []any{locked("a.txt"), locked("b.txt")}, 0, []string{"could not read a.txt: Error: permission problems", "could not read b.txt: Error: permission problems"}},
+		{"one read", []any{locked("a.txt"), good}, 1, []string{"could not read a.txt: Error: permission problems"}},
+		{"non-object reasons", []any{
+			rejectWith("str.txt", "denied"),
+			rejectWith("empty.txt", js.Undefined()),
+			rejectWith("nullproto.txt", js.Global().Get("Object").Call("create", js.Null())),
+		}, 0, []string{"mygo: could not read str.txt: denied", "mygo: could not read empty.txt", "mygo: could not read nullproto.txt"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			listeners := map[string]js.Value{}
@@ -1053,10 +1061,13 @@ func TestShowOpenDialogUnreadable(t *testing.T) {
 			if res.err == nil {
 				t.Fatal("no error for files that could not be read")
 			}
-			for _, name := range tc.failed {
-				if want := "could not read " + name + ": Error: permission problems"; !strings.Contains(res.err.Error(), want) {
+			for _, want := range tc.failed {
+				if !strings.Contains(res.err.Error(), want) {
 					t.Errorf("err = %q, want it to say %q", res.err, want)
 				}
+			}
+			if strings.Contains(res.err.Error(), "empty.txt:") || strings.Contains(res.err.Error(), "nullproto.txt:") {
+				t.Errorf("err = %q, want no trailing colon for empty reasons", res.err)
 			}
 			for _, p := range res.paths {
 				if got, err := os.ReadFile(p); err != nil || string(got) != "hello" {
