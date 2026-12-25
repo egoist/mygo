@@ -103,14 +103,17 @@ func newPopup(c *Context, open *Signal[bool]) *popupBase {
 // trigger makes el open the popup below it: as the pointer goes down on
 // it, a release on an item choosing the item, and for Enter, Space and
 // Down, on the first item, or Up, on the last. A click from assistive
-// technology opens and closes it.
+// technology opens and closes it, and so does a finger's tap, as on a
+// menu button (menu.go): a finger that goes on to swipe pans what scrolls
+// around el and opens nothing.
 func (p *popupBase) triggeredBy(el Element) {
 	e, id := p.e, el.id
 	p.trigger, p.l.anchor = id, id
 	expands(el, p.open.Get)
 	el.OnClick(func() { p.toggle(1) })
-	el.OnPointer(func(ev PointerEvent) {
-		if ev.Kind != PointerPress || ev.Button != 0 || e.pressed != id {
+	x := e.x(id)
+	x.onPointer, x.fingerPans = beforePointer(func(ev PointerEvent) {
+		if ev.Kind != PointerPress || ev.Button != 0 || e.pressed != id || e.byFinger {
 			return
 		}
 		// The popup takes the press: no click follows its release.
@@ -120,7 +123,7 @@ func (p *popupBase) triggeredBy(el Element) {
 		if p.open.Peek() {
 			e.menuRelease = p.releaseFrom(ev.Window)
 		}
-	})
+	}, x.onPointer), x.onPointer == nil || x.fingerPans
 	el.OnKey(func(k KeyEvent) bool {
 		if k.Mods != 0 || p.open.Peek() || e.clicksInside(id, k) {
 			return false
@@ -971,7 +974,8 @@ type SelectParts[T comparable] struct {
 // SelectBase returns a select without a look, choosing one value into
 // selected: Trigger is a button opening its options below it as the
 // pointer goes down on it, releasing the pointer on an option choosing
-// it, or for Enter, Space, Up or Down; Popup makes the options with Item.
+// it, as a finger taps it, or for Enter, Space, Up or Down; Popup makes
+// the options with Item.
 // Show the choice in the trigger, and name it with Label:
 //
 //	sel := ui.SelectBase(size)
