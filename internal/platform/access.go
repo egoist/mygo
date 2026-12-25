@@ -495,4 +495,12 @@ const (
 	// AccessInsertText replaces the selection of a text field with Text,
 	// as typing it does: at the caret when nothing is selected.
 	AccessInsertText
+	// AccessScrollUp, AccessScrollDown, AccessScrollLeft and
+	// AccessScrollRight show what is above, below, left or right by about
+	// a page, scrolling the innermost container around the element that can
+	// go that way; the event is handled if one did.
+	AccessScrollUp
+	AccessScrollDown
+	AccessScrollLeft
+	AccessScrollRight
 )

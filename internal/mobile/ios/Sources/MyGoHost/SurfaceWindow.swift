@@ -39,6 +39,8 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
     private var elements: [AccessElement]?
     /// The element with Go's keyboard focus, 0 for none.
     private var accessFocus = 0
+    /// Whether VoiceOver scrolled, and the elements are yet to move.
+    private var accessScrolled = false
 
     /// What Go's renderer adds its layer to, from its thread. The view's own
     /// layer is UIKit's, which allows changes on the main thread alone.
@@ -738,7 +740,19 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
         accessFocus = c.focus
         if elements != nil || moved && c.focus != 0 { readElements() }
         guard c.layout else { return }
+        if accessScrolled {
+            accessScrolled = false
+            UIAccessibility.post(notification: .pageScrolled, argument: nil)
+            return
+        }
         let target = moved && c.focus != 0 ? elements?.first { $0.node == c.focus } : nil
+        // Told of a new layout as a row scrolls into view under it, VoiceOver
+        // leaves the row for the list around it: while its element stays it
+        // is told nothing, and finds what came as it goes on.
+        if target == nil, let on = UIAccessibility.focusedElement(using: .notificationVoiceOver) as? AccessElement,
+           elements?.contains(where: { $0 === on }) == true {
+            return
+        }
         UIAccessibility.post(notification: .layoutChanged, argument: target)
     }
 
@@ -767,6 +781,23 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
 
     func accessAction(_ node: Int, _ action: String) -> Bool {
         Go.answer(Event.accessibilityAction(id: id, node: node, action: action)) { AccessibilityActionReply(&$0).handled } ?? false
+    }
+
+    /// Scrolls what is around node by a page, for a swipe of three fingers.
+    func accessScroll(_ node: Int, _ direction: UIAccessibilityScrollDirection) -> Bool {
+        let action: String
+        switch direction {
+        // Up and down say where the page goes, left and right where the
+        // fingers do.
+        case .up: action = "scrollUp"
+        case .down: action = "scrollDown"
+        case .left: action = "scrollRight"
+        case .right: action = "scrollLeft"
+        default: return false
+        }
+        guard accessAction(node, action) else { return false }
+        accessScrolled = true
+        return true
     }
 
     // The system's edit menu: UIEditMenuInteraction asks this view, the first
@@ -872,6 +903,8 @@ final class AccessElement: UIAccessibilityElement {
     /// What makes VoiceOver say "text field", which UIKit's text fields have
     /// and names no constant for.
     private static let textEntry = UIAccessibilityTraits(rawValue: 1 << 18)
+    /// platform.ActionScrollIntoView.
+    private static let scrollIntoView = 1 << 5
 
     // platform.AccessRole and its states, as Go numbers them.
     private enum Role: Int {
@@ -929,4 +962,11 @@ final class AccessElement: UIAccessibilityElement {
     override func accessibilityActivate() -> Bool { surface?.accessAction(node, "press") ?? false }
     override func accessibilityIncrement() { _ = surface?.accessAction(node, "increment") }
     override func accessibilityDecrement() { _ = surface?.accessAction(node, "decrement") }
+    override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool { surface?.accessScroll(node, direction) ?? false }
+
+    /// VoiceOver goes on to elements past the edge of what scrolls, which
+    /// come into view then.
+    override func accessibilityElementDidBecomeFocused() {
+        if actions & AccessElement.scrollIntoView != 0 { _ = surface?.accessAction(node, "scrollIntoView") }
+    }
 }

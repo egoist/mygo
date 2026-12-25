@@ -321,7 +321,7 @@ var events = []msg{
 	{name: "TextInputEnded", doc: "the keyboard went away", args: []field{f("ID", "int")}},
 	{name: "AccessibilityTree", doc: "the accessible elements, encoded as Nodes: for each, its ID, parent, role, label, value, hint, frame and actions", wait: true,
 		args: []field{f("ID", "int")}, reply: []field{f("Nodes", "bytes")}},
-	{name: "AccessibilityAction", doc: `an assistive technology's action on an element: "press", "increment", "decrement", "focus", "scrollForward", …`, wait: true,
+	{name: "AccessibilityAction", doc: `an assistive technology's action on an element: "press", "increment", "decrement", "focus", "scrollIntoView", "scrollDown", …`, wait: true,
 		args: []field{f("ID", "int"), f("Node", "int"), f("Action", "string")}, reply: []field{f("Handled", "bool")}},
 	{name: "SheetDismissed", doc: "the sheet left the screen: dragged away, tapped outside, back, or DismissSheet",
 		args: []field{f("ID", "int")}},

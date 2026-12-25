@@ -2397,7 +2397,7 @@ object Event {
         w.int(id)
         return w.toByteArray()
     }
-    /** an assistive technology's action on an element: "press", "increment", "decrement", "focus", "scrollForward", … */
+    /** an assistive technology's action on an element: "press", "increment", "decrement", "focus", "scrollIntoView", "scrollDown", … */
     @JvmStatic fun accessibilityAction(id: Long, node: Long, action: String): ByteArray {
         val w = WireWriter()
         w.uvarint(64)

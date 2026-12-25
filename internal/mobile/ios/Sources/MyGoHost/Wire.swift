@@ -2594,7 +2594,7 @@ public enum Event {
         w.int(id)
         return w.buf
     }
-    /// an assistive technology's action on an element: "press", "increment", "decrement", "focus", "scrollForward", …
+    /// an assistive technology's action on an element: "press", "increment", "decrement", "focus", "scrollIntoView", "scrollDown", …
     public static func accessibilityAction(id: Int, node: Int, action: String) -> [UInt8] {
         var w = WireWriter()
         w.uvarint(64)

@@ -723,13 +723,17 @@ func (s *surface) accessAction(node int, action string) bool {
 		"press": platform.AccessPress, "focus": platform.AccessFocus, "increment": platform.AccessIncrement,
 		"decrement": platform.AccessDecrement, "scrollIntoView": platform.AccessScrollIntoView,
 		"expand": platform.AccessExpand, "collapse": platform.AccessCollapse,
+		"scrollUp": platform.AccessScrollUp, "scrollDown": platform.AccessScrollDown,
+		"scrollLeft": platform.AccessScrollLeft, "scrollRight": platform.AccessScrollRight,
 	}
 	k, ok := kinds[action]
 	if !ok {
 		return false
 	}
-	s.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: uint64(node), Action: k})
-	return true
+	did := s.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: uint64(node), Action: k})
+	// Scrolling alone says whether it did anything: the screen reader
+	// tells that an end is reached.
+	return did || k < platform.AccessScrollUp
 }
 
 // handleSurface handles the events of surfaces, and reports whether op
