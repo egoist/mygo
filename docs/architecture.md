@@ -662,6 +662,16 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   avoids setting `JSC_SIGNAL_FOR_GC` in the environment, which
   `JSC::Options::initialize` rejects with `ERROR: invalid option:
   JSC_SIGNAL_FOR_GC=...` in both the UI process and `WebKitWebProcess`.
+- Inside a Flatpak (`flatpak_app.go`), `webKit` creates an unregistered
+  `GApplication` (`G_APPLICATION_DEFAULT_FLAGS`) with `$FLATPAK_ID` (or
+  the `[Application]` `name` in `/.flatpak-info`) when GLib has no default
+  application yet, before the first call into WebKitGTK. On Flatpak 1.16
+  and newer (portal v7+), WebKitGTK passes
+  `--sandbox-a11y-own-name=<WTF::applicationID()>.Sandboxed.WebProcess-<uuid>`
+  to the Flatpak portal, which aborts the web process unless the prefix
+  matches the Flatpak's application ID; keeping the `GApplication`
+  unregistered supplies that ID without changing `g_get_prgname`, window
+  classes, data directories or taking a D-Bus name.
 - XDG desktop portal calls go through `portalCall` (`portal.go`), which
   first registers the app's ID, the name of its desktop entry, with
   `org.freedesktop.host.portal.Registry`: the portal only accepts that

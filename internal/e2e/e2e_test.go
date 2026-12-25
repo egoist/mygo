@@ -151,6 +151,10 @@ func TestMain(m *testing.M) {
 		programName()
 		return
 	}
+	if os.Getenv("MYGO_E2E_FLATPAK_APP") == "1" {
+		flatpakApp()
+		return
+	}
 	if os.Getenv("MYGO_E2E_SHOW_INACTIVE_MAXIMIZED") == "1" {
 		showInactiveMaximized()
 		return
