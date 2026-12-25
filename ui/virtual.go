@@ -1542,9 +1542,12 @@ func (v *virtual[T, K]) layout(full bool) {
 	if v.content != before && n.hpass != 0 {
 		_, t, _, b := st.edges()
 		// Only where its box may change: one taller than it was and is
-		// both times, shrunk to the room it has, stays as it is.
+		// both times, shrunk to the room it has, stays as it is. The
+		// paddings around it round its height a hair below the one it was
+		// measured at, which is not shrunk.
+		const hair = 0.01
 		want := float32(v.content) + t + b
-		if _, fixed := st.Height.Resolve(inf); !fixed && want != n.hh && (want <= n.h || n.hh <= n.h) {
+		if _, fixed := st.Height.Resolve(inf); !fixed && want != n.hh && (want <= n.h+hair || n.hh <= n.h+hair) {
 			e.mark(v.id, dirtyLayout)
 		}
 	}
