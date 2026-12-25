@@ -214,7 +214,7 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             clip.visibility = if (on) View.VISIBLE else View.GONE
             val w = window as? WebWindow ?: return
             if (!w.throttles) return
-            if (on) w.web.onResume() else w.web.onPause()
+            w.paused = !on
         }
     }
 
