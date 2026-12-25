@@ -185,13 +185,15 @@ func (ed *textEdit) commit() {
 
 // restore makes the text and the selection those of s.
 func (ed *textEdit) restore(s textSnapshot) {
+	was := ed.text
 	if ed.buf == nil {
 		ed.setText(s.doc.String())
+		// Keep the prior text so commit sees the change and fires OnChange.
+		ed.text = was
 	} else {
 		ed.load(s.doc)
 	}
 	ed.doc = s.doc
-	ed.commit()
 	n := ed.n()
 	ed.caret, ed.anchor = min(s.caret, n), min(s.anchor, n)
 	if v := s.vis; v != nil && ed.caret == v.caret && ed.anchor == v.anchor {
@@ -201,6 +203,7 @@ func (ed *textEdit) restore(s textSnapshot) {
 		ed.vis.root = ed.doc.Root()
 	}
 	ed.goal = false
+	ed.commit()
 	ed.changed()
 }
 
