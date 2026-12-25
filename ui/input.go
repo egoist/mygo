@@ -1585,9 +1585,15 @@ func (e *engine) moveFocus(back bool) {
 	default:
 		at = (at + 1) % len(order)
 	}
-	e.setFocus(order[at], true)
-	e.reveal(order[at])
-	if x := e.ext[order[at]]; x != nil && x.onTabIn != nil {
+	e.focusTab(order[at], back)
+}
+
+// focusTab moves focus to id as a Tab / Shift+Tab navigation, reveals it,
+// and notifies its onTabIn hook if any.
+func (e *engine) focusTab(id nodeID, back bool) {
+	e.setFocus(id, true)
+	e.reveal(id)
+	if x := e.ext[id]; x != nil && x.onTabIn != nil {
 		x.onTabIn(back)
 	}
 }
