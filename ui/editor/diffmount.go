@@ -264,7 +264,7 @@ func (p *diffPlacer) Place(w, h float32) {
 // (prepare), and the scroll the sides share.
 func (d *DiffState) placing(ed *editor, w, h float32) {
 	scale := ed.scaleOr1()
-	beforeVer := d.model.version
+	beforeVer, beforeComparing := d.model.version, d.model.comparing()
 	d.ensure()
 	d.split.gap = d.bridgeGap()
 	if d.Layout == DiffUnified {
@@ -280,6 +280,9 @@ func (d *DiffState) placing(ed *editor, w, h float32) {
 		ed.layout(w, h, scale)
 		if k := d.takeKept(); k != nil && ed.reveal == revealNone {
 			ed.setScroll(d.LineTop(DiffOld, k.line) - k.at)
+		}
+		if d.model.version != beforeVer || d.model.comparing() != beforeComparing {
+			d.notifyChanges()
 		}
 		return
 	}
@@ -330,7 +333,7 @@ func (d *DiffState) placing(ed *editor, w, h float32) {
 			d.scroll.set(ed.scrollY)
 		}
 	}
-	if d.blocksV != before || d.model.version != beforeVer {
+	if d.blocksV != before || d.model.version != beforeVer || d.model.comparing() != beforeComparing {
 		// The other side's blocks or changes changed with this one's: it
 		// places its lines and updates its scroll bar again.
 		for i := range d.eds {
@@ -990,6 +993,9 @@ func (d *DiffState) watchTexts(c *ui.Context) {
 // place their lines again, and it what is over them.
 func (d *DiffState) update() {
 	d.followBuffers()
+	if d.c != nil {
+		d.ensure()
+	}
 	for i := range d.eds {
 		d.eds[i].update()
 	}
