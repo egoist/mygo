@@ -318,10 +318,18 @@ func (p power) KeepRunning(reason string) func() {
 }
 
 // KeepAwake keeps the screen on, as phones keep apps running while their
-// screens show them.
+// screens show them, until the last of the app's holds is released.
 func (p power) KeepAwake(_ bool, _ string) func() {
-	p.b.call(&wire.KeepAwake{On: true}, nil)
-	return func() { p.b.call(&wire.KeepAwake{On: false}, nil) }
+	p.b.keepAwake++
+	if p.b.keepAwake == 1 {
+		p.b.call(&wire.KeepAwake{On: true}, nil)
+	}
+	return func() {
+		p.b.keepAwake--
+		if p.b.keepAwake == 0 {
+			p.b.call(&wire.KeepAwake{On: false}, nil)
+		}
+	}
 }
 
 func (p power) OnBattery() bool {
