@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"unicode"
@@ -478,7 +479,7 @@ func (ed *editor) manipulateLines(cmd Command) bool {
 		case SortLines:
 			slices.Sort(lines)
 		case SortLinesCaseInsensitive:
-			slices.SortStableFunc(lines, func(x, y string) int { return strings.Compare(strings.ToLower(x), strings.ToLower(y)) })
+			slices.SortStableFunc(lines, compareLowercase)
 		case ReverseLines:
 			slices.Reverse(lines)
 		case UniqueLines:
@@ -524,6 +525,63 @@ func (ed *editor) manipulateLines(cmd Command) bool {
 		}
 		return sels
 	})
+}
+
+// compareLowercase compares the simple Unicode lowercase forms of a and b,
+// as strings.Compare(strings.ToLower(a), strings.ToLower(b)) does, without
+// constructing either string. UTF-8 preserves rune order, and decoding an
+// invalid byte gives the replacement rune that ToLower writes.
+func compareLowercase(a, b string) int {
+	// Only try skipping whole blocks for longer strings.
+	if len(a) >= 64 && len(b) >= 64 && a[:16] == b[:16] {
+		if a == b {
+			return 0
+		}
+		// Skip equal bytes in chunks, without splitting a UTF-8 encoding.
+		n := min(len(a), len(b))
+		i := 16
+		for n-i >= 16 && a[i:i+16] == b[i:i+16] {
+			i += 16
+		}
+		if (i < len(a) && !utf8.RuneStart(a[i])) || (i < len(b) && !utf8.RuneStart(b[i])) {
+			// Any rune crossing the chunk boundary starts at most three bytes back.
+			for j := i - 1; j > i-utf8.UTFMax; j-- {
+				if utf8.RuneStart(a[j]) {
+					i = j
+					break
+				}
+			}
+		}
+		a, b = a[i:], b[i:]
+	}
+	for len(a) > 0 && len(b) > 0 {
+		x, y := a[0], b[0]
+		if x < utf8.RuneSelf && y < utf8.RuneSelf {
+			if x != y {
+				if 'A' <= x && x <= 'Z' {
+					x += 'a' - 'A'
+				}
+				if 'A' <= y && y <= 'Z' {
+					y += 'a' - 'A'
+				}
+				if x != y {
+					return cmp.Compare(x, y)
+				}
+			}
+			a, b = a[1:], b[1:]
+			continue
+		}
+		ra, na := utf8.DecodeRuneInString(a)
+		rb, nb := utf8.DecodeRuneInString(b)
+		if ra != rb {
+			ra, rb = unicode.ToLower(ra), unicode.ToLower(rb)
+			if ra != rb {
+				return cmp.Compare(ra, rb)
+			}
+		}
+		a, b = a[na:], b[nb:]
+	}
+	return cmp.Compare(len(a), len(b))
 }
 
 // convertCase converts the case of each selection, or of the word at a
