@@ -230,3 +230,41 @@ func tipBox(t *testing.T, tt *Tester, text string, px, py float32) Rect {
 	r := box(t, tt, text)
 	return Rect{r.X - px, r.Y - py, r.W + 2*px, r.H + 2*py}
 }
+
+// TestSetTooltipAtPointer: the window's tips show below the pointer, their
+// left edge at it, and stay there; one placed by its element goes where that
+// says, and one for the keyboard focus by the element.
+func TestSetTooltipAtPointer(t *testing.T) {
+	tt := NewTester(func() {
+		Current().SetTooltipAtPointer(Placement{Side: SideBottom, Align: style.Start, Offset: 18})
+		Column().Style(style.Padding(80, 0)).Children(func() {
+			Button("First row").Style(style.Width(style.Fill)).Tooltip("First")
+			Button("Second row").Style(style.Width(style.Fill)).Tooltip("Second").TooltipPlacement(Placement{Side: SideTop, Align: style.Center, Offset: 6})
+		})
+	}, 400, 300)
+	first := box(t, tt, "First row")
+	at := Point{first.X + 100, first.Y + first.H/2}
+	tt.MoveTo(at)
+	tt.Advance(time.Second)
+	r := tipBox(t, tt, "First", 8, 4)
+	if absf(r.X-at.X) > 0.5 || absf(r.Y-at.Y-18) > 0.5 {
+		t.Errorf("the tip is at %v, not 18 below %v from its left edge", r, at)
+	}
+	tt.MoveTo(Point{at.X + 40, at.Y})
+	tt.Advance(16 * time.Millisecond)
+	if r2 := tipBox(t, tt, "First", 8, 4); r2 != r {
+		t.Errorf("the tip moved from %v to %v with the pointer", r, r2)
+	}
+	second := box(t, tt, "Second row")
+	tt.MoveTo(Point{second.X + 60, second.Y + second.H/2})
+	tt.Advance(16 * time.Millisecond)
+	if r := tipBox(t, tt, "Second", 8, 4); absf(r.X+r.W/2-(second.X+second.W/2)) > 0.5 || absf(r.Y+r.H+6-second.Y) > 0.5 {
+		t.Errorf("the tip placed above its row is at %v, the row at %v", r, second)
+	}
+	tt.MoveTo(Point{390, 290})
+	tt.Advance(time.Second)
+	tt.Key(0, KeyTab)
+	if r := tipBox(t, tt, "First", 8, 4); r.Y+r.H > first.Y || absf(r.X+r.W/2-(first.X+first.W/2)) > 0.5 {
+		t.Errorf("the tip of the focus is at %v, not above the middle of %v", r, first)
+	}
+}

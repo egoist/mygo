@@ -131,6 +131,16 @@ row.Tooltip(path).TooltipAtPointer(s.Horizontal).TooltipPlacement(ui.Placement{S
 
 All three work for `ui.TooltipBase`'s tips too.
 
+`c.SetTooltipAtPointer` does this for every tip of the window at once, as
+`TooltipPlacement` and `TooltipAtPointer` on each element would, but for
+the elements that place their own. Tips shown for the keyboard focus, and
+those of links in a text, go by their element. AppKit's tips show 18
+points below the pointer, their left edge at it:
+
+```go
+ui.Current().SetTooltipAtPointer(ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: 18})
+```
+
 ## Custom tips
 
 A tip shows and goes at once. `c.SetTooltipStyle` styles the window's
