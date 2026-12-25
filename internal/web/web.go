@@ -412,12 +412,14 @@ func (d dialogs) ShowOpenDialog(_ platform.Window, opts *platform.OpenDialogOpti
 			finish(nil, nil)
 			return nil
 		}
-		readJSFiles(d.b, files, func(names, _ []string, data [][]byte) {
+		readJSFiles(d.b, files, func(names, _ []string, data [][]byte, err error) {
+			// No paths and no error is a cancel: files that could not be
+			// read are told, with the paths of those that could.
 			if len(names) == 0 {
-				finish(nil, nil)
+				finish(nil, err)
 				return
 			}
-			finish(drops.add(names, data), nil)
+			finish(drops.add(names, data), err)
 		})
 		return nil
 	})

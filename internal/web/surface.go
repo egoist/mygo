@@ -348,7 +348,7 @@ func (s *surface) listen() {
 			s.send(platform.SurfaceEvent{Kind: platform.FileDragLeave})
 			return
 		}
-		readJSFiles(s.w.b, droppedFiles, func(kept, _ []string, data [][]byte) {
+		readJSFiles(s.w.b, droppedFiles, func(kept, _ []string, data [][]byte, _ error) {
 			if s.closed {
 				return
 			}
@@ -455,7 +455,7 @@ func (s *surface) paste(e js.Value) {
 		s.send(platform.SurfaceEvent{Kind: platform.SurfaceCommand, Text: "paste"})
 		return
 	}
-	readJSFiles(s.w.b, pastedFiles, func(kept, mimes []string, blobs [][]byte) {
+	readJSFiles(s.w.b, pastedFiles, func(kept, mimes []string, blobs [][]byte, _ error) {
 		if s.closed {
 			return
 		}
