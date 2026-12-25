@@ -472,7 +472,15 @@ func buildPlatform(c *Config, goos, goarch string, opts buildOptions) ([]string,
 	// runs the Windows installer of the latest version, so a build without
 	// one has none.
 	if goos == "linux" || goos == "darwin" && c.Updates != nil {
-		script, err := writeInstallScript(c, stage)
+		manifestArch := goarch
+		if goos == "darwin" {
+			manifestArch = "amd64"
+		}
+		manifests, err := c.linuxManifests(manifestArch)
+		if err != nil {
+			return nil, err
+		}
+		script, err := writeInstallScript(c, stage, manifests...)
 		if err != nil {
 			return nil, err
 		}

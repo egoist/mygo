@@ -1029,6 +1029,9 @@ The app needs WebKitGTK, which `install.sh` does not install: when the
 system's library cache has none, it says so after installing, with the
 command that installs it on Debian, Ubuntu, Fedora, Arch and openSUSE,
 unless `linux.webview` is `false`.
+It also checks any extra packages named in `linux.depends` and imported
+packages' `mygo-plugin.json` manifests, printing the command that installs
+any that are missing on Debian, Ubuntu, Fedora, Arch and openSUSE.
 When the app updates itself, it registers the desktop entry and file types
 of the new version, so a version that adds URL schemes or file types gets
 them. The Debian and RPM packages suit people who want the system's package manager to
