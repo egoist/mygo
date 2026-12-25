@@ -101,9 +101,10 @@ type Options struct {
 	// one: a chat links `src/app.go:12` to the file it names.
 	CodeLink func(code string) (dest string, ok bool)
 	// Anchor, when set, is the anchor the view scrolls to, with or
-	// without its "#": the heading of that slug, as Slug makes it, or the
-	// block AnchorBlock finds, brought to the top of the scroll
-	// containers around the view, as a browser does. The view follows it, scrolling to it as
+	// without its "#": the block AnchorBlock finds, the heading of that
+	// slug, as Slug makes it, or an HTML anchor (<a id="…"> or
+	// <a name="…">), brought to the top of the scroll containers around
+	// the view, as a browser does. The view follows it, scrolling to it as
 	// the document first shows it, as another document replaces it, and
 	// as Anchor's value changes: a docs reader opens guide.md#install at
 	// its heading. ViewElement.ScrollToAnchor scrolls to one at any time.
@@ -143,9 +144,11 @@ type Options struct {
 	// token of a paragraph streaming in: keep what it makes.
 	InlineMath func(tex string, size float32) (InlineObject, bool)
 	// HTML, when set, makes HTML blocks from their HTML, which show as
-	// their HTML without it, and again as it changes; within text, the
-	// tags of formatting (<b>, <i>, <code>, <br>, <mark>, <sub>, …)
-	// apply, and other tags show as text.
+	// their HTML without it (except empty HTML anchor blocks such as
+	// <a id="…"></a>, which stay hidden), and again as it changes; within
+	// text, formatting tags (<b>, <i>, <code>, <br>, <mark>, <sub>, …),
+	// <img>, <picture>/<source>, and HTML anchors (<a id="…">,
+	// <a name="…">) apply, and other tags show as text.
 	HTML func(html string)
 	// Block, when set, is asked first for each block, given the view's
 	// document and the block's index, and makes the block in its place
@@ -208,10 +211,11 @@ type ViewElement struct {
 func (v *ViewElement) Revealed() ui.Reader[bool] { return v.revealed }
 
 // ScrollToAnchor scrolls the scroll containers around the view to bring
-// to their top the heading of the slug name, with or without its "#", or to the block
-// Options.AnchorBlock finds for it, and reports whether the document has
-// one. A heading still to come, as of a document streaming in, is
-// scrolled to as it shows.
+// to their top the block Options.AnchorBlock finds for name, the heading
+// of the slug name, or an HTML anchor (<a id="…"> or <a name="…">), with
+// or without its "#", and reports whether the document has one. A target
+// still to come, as of a document streaming in, is scrolled to as it
+// shows.
 func (v *ViewElement) ScrollToAnchor(name string) bool {
 	return v.st.scrollToAnchor(name)
 }
@@ -777,7 +781,10 @@ func (st *viewState) shows(j int) bool {
 	case b.Kind == parser.Frontmatter:
 		// Shown only by EnableFrontmatter's block, or Block.
 		return st.o.frontmatter != nil || st.o.Block != nil
-	case b.Kind == parser.Paragraph && st.doc.LineCount(j) == 0:
+	case b.Kind == parser.Paragraph && (st.doc.LineCount(j) == 0 ||
+		strings.IndexByte(st.doc.Source()[b.Start:b.End], '<') >= 0 && isEmptyHTMLAnchorPara(st.doc.Inlines(j))):
+		return false
+	case b.Kind == parser.HTMLBlock && st.o.HTML == nil && isEmptyHTMLAnchorBlock(st.doc.Lines(j)):
 		return false
 	}
 	return true
@@ -1907,19 +1914,32 @@ func (st *viewState) scrollToAnchor(name string) bool {
 }
 
 // anchorNamed returns the block to scroll to for the anchor name: the one
-// Options.AnchorBlock finds, else the heading of that anchor, or -1.
+// Options.AnchorBlock finds, else the heading of that anchor, else an HTML
+// anchor (<a id="…"> or <a name="…">), or -1.
 func (st *viewState) anchorNamed(name string) int {
 	d := st.doc
 	if find := st.o.AnchorBlock; find != nil {
 		if i := find(d, name); i > 0 && i < d.Len() {
-			// A table shows its rows and cells itself.
-			for k := d.Block(i).Kind; k == parser.TableRow || k == parser.TableCell; k = d.Block(i).Kind {
-				i = d.Block(i).Parent
-			}
-			return i
+			return st.anchorBlockTarget(i)
 		}
 	}
-	return st.headingNamed(name)
+	if i := st.headingNamed(name); i >= 0 {
+		return i
+	}
+	if i := st.htmlAnchorNamed(name); i > 0 && i < d.Len() {
+		return st.anchorBlockTarget(i)
+	}
+	return -1
+}
+
+// anchorBlockTarget normalizes a block index for scrolling: a table shows
+// its rows and cells itself.
+func (st *viewState) anchorBlockTarget(i int) int {
+	d := st.doc
+	for k := d.Block(i).Kind; k == parser.TableRow || k == parser.TableCell; k = d.Block(i).Kind {
+		i = d.Block(i).Parent
+	}
+	return i
 }
 
 // scrollToBlock scrolls the containers around the view to show block i:
