@@ -511,13 +511,19 @@ func (b linuxBackend) Open(req StreamRequest) (Stream, error) {
 	} else if dev == linuxDefaultMicID {
 		dev = ""
 	}
+	if req.VoiceProcessing && !wantSystem && dev == "" {
+		s, err := openVoicePulse(req)
+		if err == nil || errors.Is(err, ErrPermissionDenied) || errors.Is(err, errSourceKindMismatch) {
+			return s, err
+		}
+	}
 	s, perr := openPulseCapture(dev, wantSystem, req)
 	if perr == nil {
 		return s, nil
 	}
 	// Fail closed on authorization/source-kind mismatch or system audio: never
 	// fall back to ALSA "default", which may itself route back through PulseAudio.
-	if wantSystem || errors.Is(perr, errSourceKindMismatch) {
+	if wantSystem || errors.Is(perr, errSourceKindMismatch) || errors.Is(perr, ErrPermissionDenied) {
 		return nil, perr
 	}
 	s, aerr := openALSACapture("default", req)
@@ -560,6 +566,13 @@ func (p *pulseCaptureStream) fail(err error) {
 		p.errMu.Unlock()
 		close(p.errCh)
 	})
+}
+
+func pulseCaptureError(what string, code int32) error {
+	if code == 1 { // PA_ERR_ACCESS
+		return fmt.Errorf("%w (%s)", ErrPermissionDenied, what)
+	}
+	return fmt.Errorf("audiocapture: %s: %s", what, paStrerror(code))
 }
 
 func openPulseCapture(dev string, wantSystem bool, req StreamRequest) (Stream, error) {
@@ -613,7 +626,7 @@ func openPulseCapture(dev string, wantSystem bool, req StreamRequest) (Stream, e
 		code := paContextErrno(p.ctx)
 		paMainloopUnlock(ml)
 		cleanup()
-		return nil, fmt.Errorf("audiocapture: PulseAudio connect: %s", paStrerror(code))
+		return nil, pulseCaptureError("PulseAudio connect", code)
 	}
 	for {
 		st := paContextGetState(p.ctx)
@@ -624,7 +637,7 @@ func openPulseCapture(dev string, wantSystem bool, req StreamRequest) (Stream, e
 			code := paContextErrno(p.ctx)
 			paMainloopUnlock(ml)
 			cleanup()
-			return nil, fmt.Errorf("audiocapture: PulseAudio context failed: %s", paStrerror(code))
+			return nil, pulseCaptureError("PulseAudio context failed", code)
 		}
 		paMainloopWait(ml)
 	}
@@ -662,7 +675,7 @@ func openPulseCapture(dev string, wantSystem bool, req StreamRequest) (Stream, e
 		code := paContextErrno(p.ctx)
 		paMainloopUnlock(ml)
 		cleanup()
-		return nil, fmt.Errorf("audiocapture: pa_stream_connect_record: %s", paStrerror(code))
+		return nil, pulseCaptureError("pa_stream_connect_record", code)
 	}
 	for {
 		st := paStreamGetState(p.stream)
@@ -673,7 +686,7 @@ func openPulseCapture(dev string, wantSystem bool, req StreamRequest) (Stream, e
 			code := paContextErrno(p.ctx)
 			paMainloopUnlock(ml)
 			cleanup()
-			return nil, fmt.Errorf("audiocapture: PulseAudio stream failed: %s", paStrerror(code))
+			return nil, pulseCaptureError("PulseAudio stream failed", code)
 		}
 		paMainloopWait(ml)
 	}

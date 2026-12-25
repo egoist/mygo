@@ -6,6 +6,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/egoist/mygo/internal/audioroute"
 )
 
 // A device is the system's audio output, opened by openDevice to hold
@@ -93,6 +95,23 @@ func mixFor(buf []float32, lat Latency, at int) (busy, ok bool) {
 	return mixLocked(buf, at), true
 }
 
+// routedDevice adapts the internal voice-processing output to the mixer.
+type routedDevice struct{ audioroute.Device }
+
+func (d routedDevice) write(samples []float32) error { return d.Write(samples) }
+func (d routedDevice) close()                        { d.Close() }
+
+func openOutputRoute(route *audioroute.Route, ahead time.Duration, rate int) (device, int, int, error) {
+	if route != nil && route.Open != nil {
+		d, frames, at, err := route.Open(ahead, rate)
+		if err != nil {
+			return nil, 0, 0, err
+		}
+		return routedDevice{d}, frames, at, nil
+	}
+	return openOutput(ahead, rate)
+}
+
 // run opens the device while anything plays, and mixes into it.
 func run() {
 	for {
@@ -106,10 +125,11 @@ func run() {
 		if want == 0 {
 			want = sampleRate
 		}
-		dev, n, at, err := openOutput(lat.ahead(), want)
+		route := audioroute.Current()
+		dev, n, at, err := openOutputRoute(route, lat.ahead(), want)
 		if err != nil && want != sampleRate {
 			// The device does not take that rate: the default one will.
-			dev, n, at, err = openOutput(lat.ahead(), sampleRate)
+			dev, n, at, err = openOutputRoute(route, lat.ahead(), sampleRate)
 		}
 		if err != nil {
 			setErr(err)
@@ -125,6 +145,9 @@ func run() {
 		idle := time.Duration(0)
 		per := frames(int64(n), at)
 		for {
+			if audioroute.Current() != route {
+				break
+			}
 			if r := primaryRate(); r != 0 && r != want {
 				// The app marked a voice of another rate primary: the output
 				// opens again at its rate. Without one, it keeps the rate it

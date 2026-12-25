@@ -103,6 +103,8 @@ export interface CaptureOptions {
   muted?: boolean;
   /** Enable 80 Hz DC-blocking / rumble high-pass filter. */
   highPass?: boolean;
+  /** Request native microphone voice processing, when available. */
+  voiceProcessing?: boolean;
   /** Stream PCM chunks to JavaScript (default true in startCapture, false in recordToFile). */
   streamPCM?: boolean;
   /** Maximum decoded PCM chunks buffered when iteration lags (default 256; oldest dropped). */
@@ -166,10 +168,18 @@ export interface CaptureResult {
   stoppedBySilence: boolean;
 }
 
+/** Effects confirmed by the backend at capture start (false includes unknown). */
+export interface Processing {
+  echoCancellation: boolean;
+  noiseSuppression: boolean;
+  autoGainControl: boolean;
+}
+
 /** Active native audio capture session. */
 export interface CaptureSession extends AsyncIterable<AudioChunk> {
   readonly id: string;
   readonly format: AudioFormat;
+  readonly processing: Processing;
   /** Number of decoded PCM chunks dropped on the JS side due to maxQueueChunks overflow. */
   readonly droppedChunks: number;
   /** Resolves with the final CaptureResult once capture ends, or rejects on error. */
@@ -188,6 +198,7 @@ interface StreamPart {
   type: "ready" | "audio" | "level" | "speech-start" | "speech-end";
   id?: string;
   format?: AudioFormat;
+  processing?: Processing;
   pcm16?: string;
   level?: AudioLevel;
   positionMs?: number;
@@ -297,6 +308,7 @@ export async function startCapture(options: CaptureOptions = {}): Promise<Captur
     gain: options.gain ?? 0,
     muted: options.muted ?? false,
     highPass: options.highPass ?? false,
+    voiceProcessing: options.voiceProcessing ?? false,
     streamPCM,
     fileName: options.fileName ?? "",
     wavEncoding: options.wavEncoding ?? "",
@@ -361,6 +373,11 @@ export async function startCapture(options: CaptureOptions = {}): Promise<Captur
   const first = firstOrDone.r;
   sessionId = first.value.id ?? "";
   if (first.value.format) format = first.value.format;
+  const processing = first.value.processing ?? {
+    echoCancellation: false,
+    noiseSuppression: false,
+    autoGainControl: false,
+  };
 
   // Dispatch non-audio events safely and buffer PCM chunks in a bounded queue
   // with FIFO multi-waiter support.
@@ -459,6 +476,9 @@ export async function startCapture(options: CaptureOptions = {}): Promise<Captur
     },
     get format() {
       return format;
+    },
+    get processing() {
+      return processing;
     },
     get droppedChunks() {
       return droppedChunks;
