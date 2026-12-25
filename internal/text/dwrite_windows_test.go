@@ -513,7 +513,8 @@ func TestDWriteSimulatedBoldOverlap(t *testing.T) {
 	}
 
 	// Also exercise the end-to-end Layout -> DWRITE_FONT_SIMULATIONS_BOLD path
-	// on a built-in single-weight Windows system font.
+	// on a built-in single-weight Windows system font at a size where
+	// DirectWrite recommends symmetric (vertical + horizontal) antialiasing.
 	for _, sysFam := range []string{"Lucida Console", "Impact", "Sylfaen", "MS Gothic", "SimSun"} {
 		s.mu.Lock()
 		has := e.hasSystem(sysFam)
@@ -521,17 +522,21 @@ func TestDWriteSimulatedBoldOverlap(t *testing.T) {
 		if !has {
 			continue
 		}
-		regSys := s.Layout(Params{Text: "H", Style: Style{Family: sysFam, Size: 16, Weight: 400}}).Lines[0].Glyphs[0]
-		boldSys := s.Layout(Params{Text: "H", Style: Style{Family: sysFam, Size: 16, Weight: 700}}).Lines[0].Glyphs[0]
+		regSys := s.Layout(Params{Text: "H", Style: Style{Family: sysFam, Size: 24, Weight: 400}}).Lines[0].Glyphs[0]
+		boldSys := s.Layout(Params{Text: "H", Style: Style{Family: sysFam, Size: 24, Weight: 700}}).Lines[0].Glyphs[0]
 		s.mu.Lock()
 		sim := call(boldSys.Font.native, faceGetSimulations)
-		if sim&simulationBold == 0 {
+		mode, _ := e.mode(boldSys.Font, 1)
+		if sim&simulationBold == 0 || (mode != renderingModeNaturalSymmetric && mode != renderingModeDownsampled) {
 			s.mu.Unlock()
 			continue
 		}
 		regSysBmp := e.glyph(regSys.Font, regSys.ID, 1, 0, 0, false)
 		boldSysBmp := e.glyph(boldSys.Font, boldSys.ID, 1, 0, 0, false)
 		s.mu.Unlock()
+		t.Logf("system %s (mode=%d): crossbar reg=%d bold=%d | stems reg=%d bold=%d",
+			sysFam, mode, colSum(regSysBmp, regSysBmp.w/2), colSum(boldSysBmp, boldSysBmp.w/2),
+			rowSum(regSysBmp, regSysBmp.h/4), rowSum(boldSysBmp, boldSysBmp.h/4))
 		if colSum(boldSysBmp, boldSysBmp.w/2) <= colSum(regSysBmp, regSysBmp.w/2) {
 			t.Errorf("%s bold H crossbar did not thicken (reg=%d, bold=%d)",
 				sysFam, colSum(regSysBmp, regSysBmp.w/2), colSum(boldSysBmp, boldSysBmp.w/2))
