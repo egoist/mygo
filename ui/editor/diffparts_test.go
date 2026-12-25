@@ -193,3 +193,22 @@ func TestDefaultSeparatorTextExpandsAll(t *testing.T) {
 		t.Fatalf("the separator's text left %d of %d lines collapsed", got, hidden)
 	}
 }
+
+// The text of a separator is as large as the code around it asks for.
+func TestDefaultSeparatorTextFollowsFont(t *testing.T) {
+	old := numberedLines(1000, "")
+	nw := strings.Replace(old, "line 999 ", "changed 999 ", 1)
+	wide := func(size float32) float32 {
+		d := &DiffState{Old: NewBuffer(old), New: NewBuffer(nw), Font: Font{Size: size}}
+		tt := newTester(func() { DiffView(d).Style(fillStyle) }, 900, 400)
+		tt.Frame()
+		sep, ok := tt.Find(fmt.Sprintf("Expand %d unmodified lines", d.gapList[0].hidden))
+		if !ok {
+			t.Fatal("no separator")
+		}
+		return sep.W
+	}
+	if small, large := wide(13), wide(25); large < small*1.7 {
+		t.Errorf("the text is %v wide with a font of 25, and %v with one of 13", large, small)
+	}
+}
