@@ -299,6 +299,9 @@ type Options struct {
 	// zero value when the selection or view goes away. It does not read
 	// the selection's text; call Terminal.Selection to read it on demand.
 	OnSelectionChange func(SelectionState)
+	// OnFocus runs on the main thread as the view takes or loses the
+	// keyboard focus. It is not called when no view shows the terminal.
+	OnFocus func(focused bool)
 
 	// DisableLinkClick turns off Command+click (Control+click elsewhere)
 	// and link previews. A program tracking the mouse gets the click as
@@ -682,10 +685,11 @@ type Terminal struct {
 	held      bool
 	heldSince time.Time
 
-	draw     atomic.Pointer[func()] // asks for a frame of the view
-	done     chan struct{}
-	doneOnce sync.Once
-	code     atomic.Int64
+	draw         atomic.Pointer[func()] // asks for a frame of the view
+	focusPending atomic.Bool            // Focus was asked before a view showed
+	done         chan struct{}
+	doneOnce     sync.Once
+	code         atomic.Int64
 
 	// find is the search, while one goes (Search).
 	find search
@@ -1463,6 +1467,14 @@ func (t *Terminal) ClearScreen() bool {
 
 // ClearScrollback clears the scrollback, leaving the screen as it is.
 func (t *Terminal) ClearScrollback() { t.write([]byte("\x1b[3J")) }
+
+// Focus gives the view showing the terminal the keyboard focus. When no
+// view shows the terminal, the next view that does takes the focus as it
+// shows.
+func (t *Terminal) Focus() {
+	t.focusPending.Store(true)
+	t.redraw()
+}
 
 // Close closes the terminal: the program is hung up (SIGHUP), or Conn
 // closed, and the terminal frees its memory. A view of it then shows

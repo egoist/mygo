@@ -330,6 +330,8 @@ term, err := terminal.New(terminal.Options{
   	}
   },
   ```
+- `OnFocus` runs on the main thread as the view takes or loses the
+  keyboard focus. It is not called when no view shows the terminal.
 - `OnClear` sees the user's clear on the main thread, before the terminal
   clears: `ClearScreen`, for `ActionClearScreen`'s keys and the context
   menu's Clear. It reports whether it took the
@@ -700,6 +702,9 @@ The terminal's methods are safe from any goroutine:
   `RowMetrics` gives a row's height and the first row's distance from the
   view's top, once a view drew it: with them, an app can draw over rows it
   knows, or move between them, such as a shell's prompts.
+- `Focus` gives the view showing the terminal the keyboard focus, or asks
+  the next view that shows it to take the focus, so an app can return
+  typing to the program after a tab switch or a toolbar action.
 - `SetFont` and `SetTheme` change the font and the colors; `SetFont` also
   sets the size a zoom resets to, and drops the zoom. `SetCursorPainter`
   changes `CursorPainter`, nil giving the cursor back to the view.
