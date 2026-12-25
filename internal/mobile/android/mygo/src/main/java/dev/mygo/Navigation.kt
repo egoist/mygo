@@ -280,6 +280,9 @@ object Navigation {
         val gone = s.pages.subList(i, s.pages.size).toList()
         s.pages.subList(i, s.pages.size).clear()
         val below = s.pages.lastOrNull()
+        // A page still sliding in would go on moving the one below aside, and hide it in the end.
+        for (p in gone) p.view.animate().cancel()
+        below?.view?.animate()?.cancel()
         below?.view?.visibility = View.VISIBLE
         below?.view?.translationX = 0f
         below?.window?.let { tint(it) }
@@ -458,7 +461,13 @@ object Navigation {
             return
         }
         val b = t.bar.getOrCreateBadge(i)
-        badge.toIntOrNull()?.let { b.number = it } ?: run { b.text = badge }
+        val n = badge.toIntOrNull()
+        if (n == null) {
+            b.text = badge
+        } else {
+            b.clearText() // shown before the number
+            b.number = n
+        }
     }
 
     /**
