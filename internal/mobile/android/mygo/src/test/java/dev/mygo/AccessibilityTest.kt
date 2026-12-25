@@ -78,4 +78,13 @@ class AccessibilityTest {
         assertEquals("Starts song", decoded[0].hint)
         assertEquals(3L, decoded[0].actions)
     }
+
+    @Test fun hitTestRowAndInnerButtonStops() {
+        val row = node(id = 2, role = 27, label = "One 3:45 Like One", x = 0.0, y = 0.0, w = 360.0, h = 48.0, states = 0L, actions = 32L)
+        val like = node(id = 6, role = 2, label = "Like One", x = 280.0, y = 4.0, w = 72.0, h = 40.0)
+        val nodes = listOf(row, like)
+
+        assertEquals(2, Node.hitTest(nodes, 40.0, 24.0))
+        assertEquals(6, Node.hitTest(nodes, 310.0, 24.0))
+    }
 }

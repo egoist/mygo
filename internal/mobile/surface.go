@@ -678,6 +678,14 @@ func (s *surface) hardwareKey(e *wire.KeyEvent) bool {
 
 // accessTree encodes the content's accessible elements for the host,
 // asking the content for them first if it was not giving them yet.
+//
+// Phone screen readers read the emitted nodes as a flat list of stops
+// (VoiceOver's accessibilityElements, TalkBack's virtual children of the
+// surface). Unnamed non-control containers add no stop of their own, and
+// inside a named item, row, header, heading, link or tooltip whose label
+// already speaks for its content, only interactive controls and elements
+// with a value remain stops so a list row is not read whole and then
+// again text by text (#4578).
 func (s *surface) accessTree() []byte {
 	if !s.accessOn {
 		s.accessOn = true
@@ -688,22 +696,38 @@ func (s *surface) accessTree() []byte {
 	if s.access == nil {
 		return w.Buf
 	}
-	for i := range s.access.Nodes {
-		n := &s.access.Nodes[i]
-		w.Int(int(n.ID))
+	nodes := s.access.Nodes
+	covered := make([]bool, len(nodes))
+	emitted := make([]int, len(nodes))
+	for i := range nodes {
+		n := &nodes[i]
+		inCovered := false
 		parent := 0
-		if n.Parent >= 0 && n.Parent < len(s.access.Nodes) {
-			parent = int(s.access.Nodes[n.Parent].ID)
+		if n.Parent >= 0 && n.Parent < i {
+			inCovered = covered[n.Parent]
+			parent = emitted[n.Parent]
 		}
-		w.Int(parent)
-		w.Int(int(n.Role))
-		w.String(n.Label)
 		value := n.Value
 		// Now below Min is an unknown length (a Spinner, an indeterminate
 		// progress): there is no percentage to read.
 		if n.Role.Ranged() && value == "" && n.Max > n.Min && n.Now >= n.Min {
 			value = strconv.Itoa(int(math.Round(100*(n.Now-n.Min)/(n.Max-n.Min)))) + "%"
 		}
+		named := n.Label != "" || value != "" || n.Description != ""
+		control := accessControlRole(n.Role)
+		interactive := control || n.States&platform.AccessFocusable != 0 ||
+			n.Actions&^platform.ActionScrollIntoView != 0 || value != ""
+		if !named && !control || inCovered && !interactive {
+			covered[i] = inCovered
+			emitted[i] = parent
+			continue
+		}
+		covered[i] = inCovered || n.Label != "" && accessCoversContent(n.Role)
+		emitted[i] = int(n.ID)
+		w.Int(int(n.ID))
+		w.Int(parent)
+		w.Int(int(n.Role))
+		w.String(n.Label)
 		w.String(value)
 		w.String(n.Description)
 		w.Float(n.Bounds.X)
@@ -715,6 +739,36 @@ func (s *surface) accessTree() []byte {
 		w.Int(n.Level)
 	}
 	return w.Buf
+}
+
+// accessControlRole reports whether nodes of role r are controls or status
+// meters that stay screen-reader stops on their own even when disabled or
+// empty, and inside a named row or item.
+func accessControlRole(r platform.AccessRole) bool {
+	switch r {
+	case platform.RoleButton, platform.RoleLink, platform.RoleCheckBox, platform.RoleRadio,
+		platform.RoleSwitch, platform.RoleSlider, platform.RoleProgress, platform.RoleTextField,
+		platform.RolePopUpButton, platform.RoleTab, platform.RoleSplitter, platform.RoleTreeItem,
+		platform.RoleMenuButton, platform.RoleToggleButton, platform.RoleComboBox, platform.RoleDisclosure,
+		platform.RoleMeter, platform.RoleStepper, platform.RoleColorWell, platform.RoleMenuItem,
+		platform.RoleMenuItemCheckBox, platform.RoleMenuItemRadio:
+		return true
+	}
+	return false
+}
+
+// accessCoversContent reports whether a named node of role r already
+// represents its passive descendants' text (rows, list items, cells,
+// headers, headings, links, tooltips), so flattening the tree for phones
+// does not read them twice.
+func accessCoversContent(r platform.AccessRole) bool {
+	switch r {
+	case platform.RoleListItem, platform.RoleRow, platform.RoleCell,
+		platform.RoleColumnHeader, platform.RoleRowHeader, platform.RoleHeading,
+		platform.RoleLink, platform.RoleTooltip:
+		return true
+	}
+	return false
 }
 
 // accessAction performs an assistive technology's action on an element.
