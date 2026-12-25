@@ -87,6 +87,12 @@ void main() {
 		vec2 e = vec2(abs(d) + abs(c), abs(b) + abs(a)) / abs(a * d - b * c);
 		r = vec4(r.xy - e, r.zw + 2.0 * e);
 	}
+	if (i.transform0.w < 0.5 && i.transform1.w < 0.5 && i.clip.z > 0.0 && i.clip.w > 0.0) {
+		float pad = any(lessThan(i.clipRadii, vec4(0.0))) ? 1.0 : 0.0;
+		vec2 lo = max(r.xy, floor(i.clip.xy) - pad);
+		vec2 hi = min(r.xy + r.zw, ceil(i.clip.xy + i.clip.zw) + pad);
+		r = vec4(lo, max(hi - lo, vec2(0.0)));
+	}
 	vec2 p = r.xy + corner * r.zw;
 	h = frameH(i, p);
 	// Vulkan's clip space has y going down, as the frame's.

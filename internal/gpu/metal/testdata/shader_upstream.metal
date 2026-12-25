@@ -259,8 +259,8 @@ struct Frame {
 Frame frameOf(VSOut v, Inst i) {
 	Frame f;
 	f.persp = any(i.transform2.xy != 0.0f);
-	// In perspective, the pixel's center, as interpolating drifts.
-	f.s = f.persp ? v.pos.xy : v.world.xy / v.world.z;
+	// In perspective or when untransformed, the pixel's center, as interpolating drifts.
+	f.s = (f.persp || i.transform0.w < 0.5f) ? v.pos.xy : v.world.xy / v.world.z;
 	float3 r0 = i.transform0.xyz, r1 = i.transform1.xyz, r2 = float3(i.transform2.xy, 1.0f);
 	f.c0 = cross(r1, r2);
 	f.c1 = cross(r2, r0);
@@ -316,7 +316,7 @@ float clipCoverage(VSOut v, Inst i, texture2d<float> mask, sampler samp) {
 	if (i.transform1.w < 0.5f)
 		return rectCoverage(world, i.clip, i.clipRadii);
 	if (i.transform1.w > 1.5f)
-		return localCoverage(v.p, i.clip, float4(0.0f), i.transform0.w, fr) *
+		return localCoverage(i.transform0.w < 0.5f ? v.pos.xy : v.p, i.clip, float4(0.0f), i.transform0.w, fr) *
 			   mask.sample(samp, (world - i.clipRadii.xy) / i.clipRadii.zw).a;
 	return mask.sample(samp, (world - i.clip.xy) / i.clip.zw).a;
 }
@@ -535,23 +535,24 @@ fragment PSOut ps(VSOut v [[stage_in]], const device Inst *insts [[buffer(0)]],
 				  texture2d<float> colorTex [[texture(1)]], texture2d<float> imageTex [[texture(2)]],
 				  texture2d<float> clipTex [[texture(4)]], sampler samp [[sampler(0)]]) {
 	Inst i = insts[v.inst];
+	float2 p = i.transform0.w < 0.5f ? v.pos.xy : v.p;
 	Frame fr = frameOf(v, i);
 	float2 dtex = fwidth(v.tex);
 	float kind = i.params.x;
 	bool wide = globals.z > 0.5f;
 	float4 res;
-	float glyphCov = i.transform0.w > 0.5f ? localCoverage(v.p, i.rect, float4(0.0f), 1.0f, fr) : 1.0f;
+	float glyphCov = i.transform0.w > 0.5f ? localCoverage(p, i.rect, float4(0.0f), 1.0f, fr) : 1.0f;
 	if (kind < 0.5f) {
-		float outer = localCoverage(v.p, i.rect, i.radii, i.transform0.w, fr);
-		res = paint(v.p, i.params.z, i.rect, i.color, i.color2, i.grad, wide) * outer;
+		float outer = localCoverage(p, i.rect, i.radii, i.transform0.w, fr);
+		res = paint(p, i.params.z, i.rect, i.color, i.color2, i.grad, wide) * outer;
 		float4 bw = i.uv; // top, right, bottom, left
 		if (any(bw > 0.0f)) {
 			float4 ir = float4(i.rect.xy + bw.wx, i.rect.zw - bw.yz - bw.wx);
 			float innerCov =
-				(ir.z > 0.0f && ir.w > 0.0f) ? localCoverage(v.p, ir, i.inner, i.transform0.w, fr) : 0.0f;
+				(ir.z > 0.0f && ir.w > 0.0f) ? localCoverage(p, ir, i.inner, i.transform0.w, fr) : 0.0f;
 			float bc = saturate(outer - innerCov);
 			if (i.params.y > 0.5f) {
-				bc *= dash(v.p, i.rect, bw);
+				bc *= dash(p, i.rect, bw);
 			}
 			float4 b = premul(i.border) * bc;
 			res = b + res * (1.0f - b.a);
@@ -561,20 +562,20 @@ fragment PSOut ps(VSOut v [[stage_in]], const device Inst *insts [[buffer(0)]],
 		float sigma = i.params.z;
 		float hole = 0.0f;
 		if (i.uv.z > 0.0f && i.uv.w > 0.0f) {
-			hole = sigma > 0.0f ? boxShadow(v.p, i.uv, sigma, i.inner)
-							   : localCoverage(v.p, i.uv, i.inner, i.transform0.w, fr);
+			hole = sigma > 0.0f ? boxShadow(p, i.uv, sigma, i.inner)
+							   : localCoverage(p, i.uv, i.inner, i.transform0.w, fr);
 		}
-		res = premul(i.color) * (localCoverage(v.p, i.rect, i.radii, i.transform0.w, fr) * (1.0f - hole));
+		res = premul(i.color) * (localCoverage(p, i.rect, i.radii, i.transform0.w, fr) * (1.0f - hole));
 	} else if (kind < 1.5f) {
 		float sigma = i.params.z;
-		float s = sigma > 0.0f ? boxShadow(v.p, i.rect, sigma, i.radii)
-							   : localCoverage(v.p, i.rect, i.radii, i.transform0.w, fr);
+		float s = sigma > 0.0f ? boxShadow(p, i.rect, sigma, i.radii)
+							   : localCoverage(p, i.rect, i.radii, i.transform0.w, fr);
 		if (i.uv.z > 0.0f && i.uv.w > 0.0f) {
-			s *= 1.0f - localCoverage(v.p, i.uv, i.inner, i.transform0.w, fr); // outside the box casting it
+			s *= 1.0f - localCoverage(p, i.uv, i.inner, i.transform0.w, fr); // outside the box casting it
 		}
 		res = premul(i.color) * s;
 	} else if (kind < 2.5f) {
-		float4 c = paint(v.p, i.params.z, i.rect, i.color, i.color2, i.grad, wide);
+		float4 c = paint(p, i.params.z, i.rect, i.color, i.color2, i.grad, wide);
 		res = c *
 			  textCoverage(sampleLocal(maskTex, samp, v.tex, i.uv, i.transform0.w).r, unpremul(c), i.inner.x,
 						   i.inner.y, i.radii) *
@@ -586,9 +587,9 @@ fragment PSOut ps(VSOut v [[stage_in]], const device Inst *insts [[buffer(0)]],
 		if (i.params.y > 0.5f) {
 			res.rgb = float3(dot(res.rgb, float3(0.2126f, 0.7152f, 0.0722f)));
 		}
-		res = tint(res, i.color) * localCoverage(v.p, i.rect, i.radii, i.transform0.w, fr);
+		res = tint(res, i.color) * localCoverage(p, i.rect, i.radii, i.transform0.w, fr);
 	} else {
-		float4 c = paint(v.p, i.params.z, i.rect, i.color, i.color2, i.grad, wide);
+		float4 c = paint(p, i.params.z, i.rect, i.color, i.color2, i.grad, wide);
 		float3 straight = unpremul(c);
 		if (i.transform0.w > 0.5f) {
 			float3 rgb = sampleLocal(colorTex, samp, v.tex, i.uv, 1.0f).rgb;

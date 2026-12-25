@@ -26,7 +26,7 @@ import (
 type shader struct{ file, codeVar, sumVar string }
 
 func main() {
-	file, tag := "shaders_darwin.go", "darwin"
+	file, tag := "shaders_darwin.go", "darwin && !ios"
 	shaders := []shader{{"glass.metal", "metalLibrary", "metalSum"}, {"blur.metal", "blurMetalLibrary", "blurMetalSum"}}
 	switch runtime.GOOS {
 	case "windows":

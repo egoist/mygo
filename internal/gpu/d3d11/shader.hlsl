@@ -77,6 +77,12 @@ VSOut vs(uint vid : SV_VertexID, Inst i) {
 		float2 e = float2(abs(d) + abs(c), abs(b) + abs(a)) / abs(a * d - b * c);
 		r = float4(r.xy - e, r.zw + 2 * e);
 	}
+	if (i.transform0.w < 0.5 && i.transform1.w < 0.5 && i.clip.z > 0 && i.clip.w > 0) {
+		float pad = any(i.clipRadii < 0) ? 1 : 0;
+		float2 lo = max(r.xy, floor(i.clip.xy) - pad);
+		float2 hi = min(r.xy + r.zw, ceil(i.clip.xy + i.clip.zw) + pad);
+		r = float4(lo, max(hi - lo, 0));
+	}
 	float2 p = r.xy + corner * r.zw;
 	h = frameH(i, p);
 	VSOut o;
@@ -102,8 +108,8 @@ VSOut vs(uint vid : SV_VertexID, Inst i) {
 	// as the shaders of the classes decide (classvs), so that an instance
 	// draws the same pixels whichever shader its batch draws with. Computed,
 	// the coverage can come out a unit in the last place below 1.
-	if (kind < 5.5 && i.transform0.w < 0.5 && i.transform1.w < 0.5 && !any(i.clipRadii) && all(i.clip.xy <= r.xy - 1) &&
-		all(i.clip.xy + i.clip.zw >= r.xy + r.zw + 1)) {
+	if (kind < 5.5 && i.transform0.w < 0.5 && i.transform1.w < 0.5 && !any(i.clipRadii) && all(i.clip.xy <= floor(r.xy)) &&
+		all(i.clip.xy + i.clip.zw >= ceil(r.xy + r.zw))) {
 		o.transform1.w = 3;
 	}
 	return o;
@@ -155,10 +161,10 @@ struct Frame {
 Frame frameOf(VSOut v) {
 	Frame f;
 	f.persp = any(v.transform2.xy != 0);
-	// In perspective, the pixel's center; else the frame point of the
-	// local one, which the affine map moves linearly: Direct3D 10's shaders
-	// pass on 16 values at most.
-	f.s = f.persp ? v.pos.xy : float2(dot(v.transform0.xyz, float3(v.pt.xy, 1)), dot(v.transform1.xyz, float3(v.pt.xy, 1)));
+	// In perspective or when untransformed, the pixel's center; else the frame
+	// point of the local one, which the affine map moves linearly: Direct3D
+	// 10's shaders pass on 16 values at most.
+	f.s = (f.persp || v.transform0.w < 0.5) ? v.pos.xy : float2(dot(v.transform0.xyz, float3(v.pt.xy, 1)), dot(v.transform1.xyz, float3(v.pt.xy, 1)));
 	float3 r0 = v.transform0.xyz, r1 = v.transform1.xyz, r2 = float3(v.transform2.xy, 1 - 2 * v.transform2.z);
 	f.c0 = cross(r1, r2);
 	f.c1 = cross(r2, r0);
@@ -528,6 +534,9 @@ float dash(float2 p, float4 rect, float4 w) {
 }
 
 PSOut ps(VSOut i) {
+	if (i.transform0.w < 0.5) {
+		i.pt.xy = i.pos.xy;
+	}
 	Frame fr = frameOf(i);
 	float2 dtex = fwidth(i.pt.zw);
 	float kind = i.params.x;

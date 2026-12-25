@@ -43,6 +43,12 @@ ClassOut classvs(uint vid : SV_VertexID, Inst i) {
 	float kind = i.params.x;
 	float e = kind < 0.5 ? 1 : kind < 1.5 ? 3 * i.params.z + 1 : 0;
 	float4 r = float4(i.rect.xy - e, i.rect.zw + 2 * e);
+	if (i.transform1.w < 0.5 && i.clip.z > 0 && i.clip.w > 0) {
+		float pad = any(i.clipRadii < 0) ? 1 : 0;
+		float2 lo = max(r.xy, floor(i.clip.xy) - pad);
+		float2 hi = min(r.xy + r.zw, ceil(i.clip.xy + i.clip.zw) + pad);
+		r = float4(lo, max(hi - lo, 0));
+	}
 	float2 p = r.xy + corner * r.zw;
 	ClassOut o;
 	o.pos = float4(p / viewport * float2(2, -2) + float2(-1, 1), 0, 1);
@@ -68,10 +74,10 @@ ClassOut classvs(uint vid : SV_VertexID, Inst i) {
 #endif
 	o.clip = i.clip;
 	o.clipRadii = i.clipRadii;
-	// A square clip holding the whole quad, and what a fragment's pixel reaches
-	// beyond it, covers its fragments by 1: none computes that (3).
+	// A square clip holding every pixel box the quad can rasterize covers its
+	// fragments by 1: none computes that (3).
 	float mode = i.transform1.w;
-	if (mode < 0.5 && !any(i.clipRadii) && all(i.clip.xy <= r.xy - 1) && all(i.clip.xy + i.clip.zw >= r.xy + r.zw + 1)) {
+	if (mode < 0.5 && !any(i.clipRadii) && all(i.clip.xy <= floor(r.xy)) && all(i.clip.xy + i.clip.zw >= ceil(r.xy + r.zw))) {
 		mode = 3;
 	}
 	o.params = float4(kind + 8 * mode, i.params.yzw);
@@ -88,7 +94,7 @@ struct ClassPS {
 // classClip returns how much of the fragment the clip covers, mode saying how
 // it applies.
 float classClip(ClassOut i, float mode) {
-	float2 p = i.pt.xy;
+	float2 p = i.pos.xy;
 	[branch] if (mode > 2.5) {
 		return 1;
 	} else if (mode < 0.5) {
@@ -104,7 +110,7 @@ float classClip(ClassOut i, float mode) {
 #define IS(c, test) (CLASSES == (1 << c) || (test))
 
 ClassPS classps(ClassOut i) {
-	float2 p = i.pt.xy;
+	float2 p = i.pos.xy;
 	float mode = floor(i.params.x / 8);
 	float kind = i.params.x - 8 * mode;
 	float4 res = float4(0, 0, 0, 0);

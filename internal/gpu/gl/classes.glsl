@@ -393,6 +393,12 @@ void main() {
 #endif
 	vec4 r = vec4(aRect.xy - e, aRect.zw + 2.0 * e);
 #endif
+	if (aTransform1.w < 0.5 && aClip.z > 0.0 && aClip.w > 0.0) {
+		float pad = any(lessThan(aClipRadii, vec4(0.0))) ? 1.0 : 0.0;
+		vec2 lo = max(r.xy, floor(aClip.xy) - pad);
+		vec2 hi = min(r.xy + r.zw, ceil(aClip.xy + aClip.zw) + pad);
+		r = vec4(lo, max(hi - lo, vec2(0.0)));
+	}
 	vec2 p = r.xy + corner * r.zw;
 	gl_Position = vec4(p / uSize * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
 #if GLYPH || SUBPIXEL || IMAGE
@@ -424,12 +430,12 @@ void main() {
 #if CLASSES != 2
 	vOpacity = aParams.w;
 #endif
-	// A square clip holding the whole quad, and what a fragment's pixel reaches
-	// beyond it, covers every fragment by 1: skip clip coverage (mode 3).
+	// A square clip holding every pixel box the quad can rasterize covers every
+	// fragment by 1: skip clip coverage (mode 3).
 	float cmode = aTransform1.w;
 	if (cmode < 0.5 && !any(notEqual(aClipRadii, vec4(0.0))) &&
-		all(lessThanEqual(aClip.xy, r.xy - 1.0)) &&
-		all(greaterThanEqual(aClip.xy + aClip.zw, r.xy + r.zw + 1.0))) {
+		all(lessThanEqual(aClip.xy, floor(r.xy))) &&
+		all(greaterThanEqual(aClip.xy + aClip.zw, ceil(r.xy + r.zw)))) {
 		cmode = 3.0;
 	}
 #if CLASSES == 2
@@ -481,6 +487,7 @@ float modeOf() { return float(vFlags >> 5); }
 #endif
 
 uniform sampler2D uClipMask;
+uniform vec2 uSize;
 #if GLYPH
 uniform sampler2D uMask;
 #endif
@@ -503,7 +510,7 @@ float classClip() {
 	if (cm > 2.5) {
 		return 1.0;
 	}
-	vec2 p = vPoint.xy;
+	vec2 p = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);
 	if (cm < 0.5) {
 		return rectCoverage(p, vClip, vClipRadii);
 	}
@@ -514,7 +521,7 @@ float classClip() {
 }
 
 void main() {
-	vec2 p = vPoint.xy;
+	vec2 p = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);
 #if CLASSES == 2
 	vec4 res = premul(vColor) * rectCoverage(p, vRect, vRadii);
 	fragColor = res * classClip();

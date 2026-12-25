@@ -6,7 +6,7 @@ package glass
 
 // spirvSum is the SHA-256 of what spirvModule was compiled from: glass.glsl
 // within the renderer's head and tail.
-const spirvSum = "3ffd5e7fcf644738a44bf8150c0b74c65282d8c93daad35a0cd0bdccf9d22343"
+const spirvSum = "75b19fd3388dfc34970bb797087bad85e14b36862d4ad9b3fca7bcaa4904789e"
 
 var spirvModule = []byte{
 	0x03, 0x02, 0x23, 0x07, 0x00, 0x03, 0x01, 0x00, 0x0b, 0x00, 0x08, 0x00, 0x5d, 0x08, 0x00, 0x00,
@@ -2781,7 +2781,7 @@ var spirvModule = []byte{
 
 // blurSPIRVSum is the SHA-256 of what blurSPIRVModule was compiled from: blur.glsl
 // within the renderer's head and tail.
-const blurSPIRVSum = "20517f37b161439f6421cec36d565fdabbab71dd27247cd2d1a780c22aec5978"
+const blurSPIRVSum = "2a9a5a3520f18b242e7b90f54d0fe15a276eca9bd2569b3629b3cc849dc642aa"
 
 var blurSPIRVModule = []byte{
 	0x03, 0x02, 0x23, 0x07, 0x00, 0x03, 0x01, 0x00, 0x0b, 0x00, 0x08, 0x00, 0x5c, 0x07, 0x00, 0x00,
