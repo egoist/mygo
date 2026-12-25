@@ -870,7 +870,7 @@ final class Host: NSObject, HostCalls, UNUserNotificationCenterDelegate, UIDocum
             item.accessibilityLabel = title
             items.append(item)
         }
-        Navigation.shared.controller(w).navigationItem.rightBarButtonItems = items.reversed()
+        Navigation.shared.setBarItems(w, items.reversed())
     }
 
     func pluginCall(_ c: PluginCallCall) { PluginHost.call(c) }

@@ -263,6 +263,8 @@ final class Navigation: NSObject, UINavigationControllerDelegate, UITabBarContro
     /// moves counts each window's moves from screen to screen, which a
     /// reveal that comes late must not follow.
     private var moves: [Int: Int] = [:]
+    /// The buttons at the end of a window's bar, as last set.
+    private var barItems: [Int: [UIBarButtonItem]] = [:]
     private var root: RootViewController { Host.shared.root }
 
     func controller(_ w: HostWindow) -> WindowController {
@@ -276,6 +278,7 @@ final class Navigation: NSObject, UINavigationControllerDelegate, UITabBarContro
         controllers[w.id] = nil
         routes[w.id] = nil
         moves[w.id] = nil
+        barItems[w.id] = nil
     }
 
     private func stack(_ root: UIViewController) -> UINavigationController {
@@ -480,10 +483,20 @@ final class Navigation: NSObject, UINavigationControllerDelegate, UITabBarContro
         }
         if !fresh.isEmpty { uncover(target) }
         move(w, into: target, back: fresh.isEmpty)
+        if let items = barItems[w.id] { target.navigationItem.rightBarButtonItems = items }
         nav.setViewControllers(base + now, animated: animated)
         // On screen before Go presents the page coming: Metal's frames show
         // as they come, not with UIKit's next commit.
         CATransaction.flush()
+    }
+
+    /// setBarItems puts the buttons at the end of the bar of the screen that
+    /// shows w: a router's page pushed has a bar of its own (RouteController),
+    /// not the window's. A push told after them takes them along (setStack).
+    func setBarItems(_ w: HostWindow, _ items: [UIBarButtonItem]) {
+        barItems[w.id] = items
+        let vc = w.superview?.next as? ScreenController ?? controller(w)
+        vc.navigationItem.rightBarButtonItems = items
     }
 
     /// stackShown shows the window over the snapshot of its screen, once Go
