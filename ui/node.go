@@ -490,6 +490,7 @@ func (e *engine) alloc(k kind) nodeID {
 	e.nodes[id] = node{gen: gen, kind: k, dirty: dirtyLayout | dirtyPaint | dirtyText}
 	e.inks[id] = inkCache{}
 	e.stats.Made++
+	e.treeGen++
 	return id
 }
 
@@ -733,6 +734,7 @@ func (e *engine) retire(id nodeID) {
 		e.barDrag = barDrag{}
 	}
 	e.retired = append(e.retired, id)
+	e.treeGen++
 	if !e.inFrame && !e.tidyChecked {
 		// The first node retired outside a frame since the last
 		// recycle asks once whether the window shows: none comes to

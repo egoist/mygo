@@ -6056,7 +6056,13 @@ closed window is retained.
   out of sight removed since (`engine.tidy`), and the frame
   drawn in memory, as large as the window, which the next frame draws whole,
   and tells the surface it is idle (`platform.IdleSurface`): Linux's frees
-  the spare buffers of its frames and calls glibc's `malloc_trim`. Linux
+  the spare buffers of its frames and calls glibc's `malloc_trim`. Even while
+  small repaints keep presenting frames (such as a seek bar), the host still
+  rests the parts that need no quiet window — the style table (`restStyles`),
+  shaped text (`ReleaseShaping`) and oversized shared glyph atlases
+  (`TrimAtlases`, with one retry once `KeptGlyphFrames` elapse) — once their
+  own activity (node mounts/retirements, style creation or text shaping) has
+  been quiet for `frameIdle`. Linux
   shows a frame drawn in memory as a `GdkMemoryTexture` of a buffer the
   surface keeps (`framePool`), whose `GBytes` tells, as GTK lets go of it,
   that it can take another frame: only what changed since the frame it

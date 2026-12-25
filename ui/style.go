@@ -466,8 +466,9 @@ type styleTable struct {
 	gens []uint16
 	free []uint32
 	// grown counts the styles made since the last sweep, which sweeps
-	// once it passes next.
+	// once it passes next; sweeps counts completed sweeps.
 	grown, next int
+	sweeps      uint64
 	// resolved maps a style id, states and a direction (resolveKey) to the id of the
 	// style with its states' styles merged over it, its logical sides
 	// made physical.
@@ -924,18 +925,19 @@ func (e *engine) eachStyleID() {
 // of the window keeps an id in a variable across a callback of the app's
 // otherwise, which a nested run loop could have idle run under.) Kept
 // from resting so, as by a modal's run loop, it waits for the next idle.
-func (e *engine) restStyles() {
+// It reports whether it ran.
+func (e *engine) restStyles() bool {
 	if e.inFrame || e.handling > 0 || e.replacing != 0 || len(e.layersDue) != 0 {
 		if t, ok := e.host.(tidyHost); ok {
 			t.tidyLater()
 		}
-		return
+		return false
 	}
 	t := &e.styles
 	e.sweepStyles()
 	packed, moved := e.compactStyles()
 	if !packed {
-		return
+		return true
 	}
 	if moved {
 		// It frees the slots the styles moved from.
@@ -945,6 +947,13 @@ func (e *engine) restStyles() {
 	end := len(t.list) - len(t.free)
 	t.free = slices.DeleteFunc(t.free, func(slot uint32) bool { return int(slot) >= end })
 	t.cut(end)
+	return true
+}
+
+// compactable reports whether the table has enough free slots for
+// compactStyles to pack and cut it.
+func (t *styleTable) compactable() bool {
+	return len(t.list) > 256 && 2*len(t.free) > len(t.list)
 }
 
 // compactStyles moves the styles held in slots above the table's lowest
@@ -1096,6 +1105,7 @@ func (t *styleTable) sweep(held func(t *styleTable)) {
 		t.ids[h] = uint32(slot) | uint32(t.gens[slot])<<styleSlotBits + 1
 	}
 	t.grown, t.next = 0, max(styleSweepAt, n)
+	t.sweeps++
 }
 
 // styleWord is the size of the words a Style is made of, a pointer's:

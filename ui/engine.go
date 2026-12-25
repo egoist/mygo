@@ -33,7 +33,11 @@ type engine struct {
 	inks []inkCache
 	// paints counts the frames painted, by which masks made lately are
 	// kept (mask.go).
-	paints  uint64
+	paints uint64
+	// treeGen counts node allocations and retirements, so windowHost can
+	// tell when the tree stopped changing even while small repaints keep
+	// presenting frames.
+	treeGen uint64
 	free    []nodeID
 	retired []nodeID
 	// tidyAsked tells that the host was asked to tidy (engine.tidy);
