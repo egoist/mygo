@@ -754,4 +754,45 @@ func TestTableEnterWithSelection(t *testing.T) {
 			t.Fatalf("table cells: %q", cells)
 		}
 	})
+
+	t.Run("select all on paragraph followed by table leaves plain paragraphs", func(t *testing.T) {
+		doc := NewDocument(ParseMarkdown("Before.\n\n| a | b |\n| --- | --- |\n| 1 | 2 |"))
+		tt := tableTester(t, doc, 600, 300)
+		defer tt.Close()
+		tt.Key(ui.Cmd, ui.KeyA)
+		tt.Key(0, ui.KeyEnter)
+
+		if got := doc.Text().String(); got != "\n" {
+			t.Fatalf("text after Cmd+A Enter: %q, want %q", got, "\n")
+		}
+		noRows(t, "Cmd+A Enter", doc.Text())
+	})
+
+	t.Run("select all on paragraph followed by table and Backspace leaves no rows", func(t *testing.T) {
+		doc := NewDocument(ParseMarkdown("Before.\n\n| a | b |\n| --- | --- |\n| 1 | 2 |"))
+		tt := tableTester(t, doc, 600, 300)
+		defer tt.Close()
+		tt.Key(ui.Cmd, ui.KeyA)
+		tt.Key(0, ui.KeyBackspace)
+
+		if got := doc.Text().String(); got != "" {
+			t.Fatalf("text after Cmd+A Backspace: %q, want empty", got)
+		}
+		noRows(t, "Cmd+A Backspace", doc.Text())
+	})
+
+	t.Run("from paragraph start through whole table leaves plain paragraphs before After", func(t *testing.T) {
+		doc, tt := tableDoc(t)
+		defer tt.Close()
+		text := doc.Text()
+		endOfTable := text.paraStart(3) + len("3\t4")
+		doc.SetSelection(0, endOfTable)
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+
+		if got := doc.Text().String(); got != "\n\nAfter." {
+			t.Fatalf("left %q, want %q", got, "\n\nAfter.")
+		}
+		noRows(t, "0..endOfTable Enter", doc.Text())
+	})
 }

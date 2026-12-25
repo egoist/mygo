@@ -315,6 +315,13 @@ func keepCells(t Text, start, end int, s string) (spans [][2]int, ins string, pl
 	if end > from {
 		spans = append(spans, [2]int{from, end})
 	}
+	// Deleting from a paragraph's start through the end of a removed table
+	// joins that paragraph onto the table's last row, inheriting its Row
+	// style in Text.Replace; clear it unless that row stayed.
+	if !plain && len(spans) > 0 && spans[0][0] == start && start == t.paraStart(pa) {
+		p0 := t.paraAt(spans[0][1])
+		plain = isRow(p0) && !kept(p0)
+	}
 	return spans, s, plain, true
 }
 

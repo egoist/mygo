@@ -669,6 +669,10 @@ func TestKeepCellsDifferential(t *testing.T) {
 		if end > from {
 			spans = append(spans, [2]int{from, end})
 		}
+		if !plain && len(spans) > 0 && spans[0][0] == start && start == txt.paraStart(pa) {
+			p0 := txt.paraAt(spans[0][1])
+			plain = isRow(p0) && !kept(p0)
+		}
 		return spans, s, plain, true
 	}
 
