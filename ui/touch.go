@@ -476,8 +476,7 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 		if h := f.handleAt(x, y); h != handleNone {
 			// A text handle takes the finger before what is under it;
 			// the edit menu goes while it drags.
-			f.tx.held = h
-			f.hideEditMenu()
+			f.holdHandle(h)
 			return true
 		}
 		f.textDown()
