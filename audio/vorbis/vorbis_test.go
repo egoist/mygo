@@ -43,10 +43,38 @@ func TestAfterTag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	plain, _, err := audio.NewDecoder(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
 	tag := []byte("ID3\x04\x00\x00\x00\x00\x00\x03abc")
 	d, name, err := audio.NewDecoder(bytes.NewReader(append(tag, data...)))
 	if err != nil || name != "vorbis" {
 		t.Fatal(name, err)
+	}
+	if d.Len() != plain.Len() {
+		t.Fatalf("Len = %d, want %d", d.Len(), plain.Len())
+	}
+	if err := d.SetPosition(100); err != nil {
+		t.Fatal(err)
+	}
+
+	// An ID3 tag larger than oggvorbis's maxPageSize (65307) must not let
+	// Seek(-maxPageSize, io.SeekEnd) scan back into the tag.
+	const bodySize = 70000
+	big := make([]byte, 10+bodySize)
+	copy(big, "ID3\x04\x00\x00")
+	big[6] = byte((bodySize >> 21) & 0x7f)
+	big[7] = byte((bodySize >> 14) & 0x7f)
+	big[8] = byte((bodySize >> 7) & 0x7f)
+	big[9] = byte(bodySize & 0x7f)
+	copy(big[20000:], "OggS\x00\x04\x01\x00\x00\x00\x00\x00\x00\x00")
+	d, name, err = audio.NewDecoder(bytes.NewReader(append(big, data...)))
+	if err != nil || name != "vorbis" {
+		t.Fatal(name, err)
+	}
+	if d.Len() != plain.Len() {
+		t.Fatalf("large tag Len = %d, want %d", d.Len(), plain.Len())
 	}
 	if err := d.SetPosition(100); err != nil {
 		t.Fatal(err)

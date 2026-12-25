@@ -2,6 +2,7 @@
 package ogg
 
 import (
+	"errors"
 	"io"
 
 	"github.com/egoist/mygo/audio"
@@ -52,6 +53,8 @@ func Register(name, magic string, open func(io.ReadSeeker) (audio.Decoder, error
 	})
 }
 
+var errNegativeSeek = errors.New("ogg: negative position")
+
 // A decoder such as oggvorbis seeks to byte zero to read the headers.
 type stream struct {
 	io.ReadSeeker
@@ -59,9 +62,51 @@ type stream struct {
 }
 
 func (s stream) Seek(off int64, whence int) (int64, error) {
-	if whence == io.SeekStart {
-		off += s.start
+	switch whence {
+	case io.SeekStart:
+		if off < 0 {
+			return 0, errNegativeSeek
+		}
+		pos, err := s.ReadSeeker.Seek(s.start+off, io.SeekStart)
+		if err != nil {
+			return 0, err
+		}
+		return pos - s.start, nil
+	case io.SeekCurrent:
+		cur, err := s.ReadSeeker.Seek(0, io.SeekCurrent)
+		if err != nil {
+			return 0, err
+		}
+		if off == 0 {
+			return cur - s.start, nil
+		}
+		if off < s.start-cur {
+			return 0, errNegativeSeek
+		}
+		pos, err := s.ReadSeeker.Seek(off, io.SeekCurrent)
+		if err != nil {
+			return 0, err
+		}
+		return pos - s.start, nil
+	case io.SeekEnd:
+		cur, err := s.ReadSeeker.Seek(0, io.SeekCurrent)
+		if err != nil {
+			return 0, err
+		}
+		pos, err := s.ReadSeeker.Seek(off, io.SeekEnd)
+		if err != nil {
+			return 0, err
+		}
+		if pos < s.start {
+			_, _ = s.ReadSeeker.Seek(cur, io.SeekStart)
+			return 0, errNegativeSeek
+		}
+		return pos - s.start, nil
+	default:
+		pos, err := s.ReadSeeker.Seek(off, whence)
+		if err != nil {
+			return 0, err
+		}
+		return pos - s.start, nil
 	}
-	pos, err := s.ReadSeeker.Seek(off, whence)
-	return pos - s.start, err
 }

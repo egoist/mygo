@@ -131,7 +131,7 @@ func NewDecoder(r io.ReadSeeker) (Decoder, string, error) {
 		for _, f := range fs {
 			if len(b) > 0 && match(f.magic, b) {
 				d, err := f.open(r)
-				if err == ErrFormat {
+				if errors.Is(err, ErrFormat) {
 					if _, err := r.Seek(start, io.SeekStart); err != nil {
 						return nil, "", err
 					}
