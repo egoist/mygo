@@ -1055,7 +1055,13 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 			// tap (pointerUp), and leaves it there as it pans or the
 			// system takes it: the keyboard hiding would move what the
 			// finger is on from under it, and the tap click nothing.
-			e.liftFocus.on, e.liftFocus.id, e.liftFocus.from = true, focus, e.focused
+			var idGen uint32
+			if focus != 0 {
+				idGen = e.n(focus).gen
+			}
+			e.liftFocus.on = true
+			e.liftFocus.id, e.liftFocus.gen = focus, idGen
+			e.liftFocus.from, e.liftFocus.fromGen = e.focused, e.n(e.focused).gen
 		} else {
 			e.setFocus(focus, false)
 		}
@@ -1132,18 +1138,23 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 			// runs, as setFocus does on a mouse down, while still moving
 			// the focus after the click so the keyboard stays put until it
 			// is done (#4427).
-			if e.focused == lf.from && e.n(lf.from).flags&flagRemoved == 0 &&
-				(lf.id == 0 || e.n(lf.id).flags&flagRemoved == 0 && !e.disabledIn(lf.id, 0) && e.shown(lf.id) && !e.inert(lf.id)) {
+			if e.focused == lf.from && e.alive(lf.from, lf.fromGen) {
 				if x := e.ext[lf.from]; x != nil {
 					if ed, ok := x.widget.(textEditor); ok {
 						e.handle(ed.blur)
 					}
 				}
 			}
-			// After the click, unless it moved the focus itself.
+			// After the click, unless it moved the focus itself. If what
+			// was tapped went away or can no longer take focus, clear
+			// focus as a tap on something that takes no focus does (#4633).
 			defer func() {
-				if e.focused == lf.from && (lf.id == 0 || e.n(lf.id).flags&flagRemoved == 0) {
-					e.setFocus(lf.id, false)
+				if e.focused == lf.from && e.alive(lf.from, lf.fromGen) {
+					id := lf.id
+					if id != 0 && (!e.alive(id, lf.gen) || e.disabledIn(id, 0) || !e.shown(id) || e.inert(id) || e.invisible(id) || e.goingAway(id)) {
+						id = 0
+					}
+					e.setFocus(id, false)
 				}
 			}()
 		}
