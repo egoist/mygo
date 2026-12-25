@@ -3128,7 +3128,10 @@ equivalents; Windows' skips the app's accelerators and gives
 `DefWindowProc` no key (Alt, F10, Alt+Space); Linux's capture-phase
 shortcut controller and Alt/F10 reveal let the key go on; the web backend
 prevents the browser's defaults and its clipboard shortcuts; phones' hosts
-already give hardware keys to the content first. The recorder refuses a
+already give hardware keys to the content first. The recorder stops
+capturing within the press it records, so Windows' and the web's surfaces
+remember that press: its repeats, and on Windows its release, go nowhere
+else either. The recorder refuses a
 shortcut of the window's or the app's menu, which it reads as snapshots
 through `surface.Conn.Menus` (a `surface.MenuShortcuts` held as an `any`,
 so other apps link no method of it).

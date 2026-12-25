@@ -571,6 +571,78 @@ func TestCUAClipboardKeys(t *testing.T) {
 	}
 }
 
+// recordingTestHandler takes the first key pressed and stops capturing keys
+// at it, as a shortcut recorder does with the shortcut it records.
+type recordingTestHandler struct {
+	platform.WindowHandler
+	s        *surface
+	recorded platform.Key
+}
+
+func (h *recordingTestHandler) SurfaceEvent(ev platform.SurfaceEvent) bool {
+	if ev.Kind != platform.KeyPressed || !h.s.capture {
+		return false
+	}
+	h.recorded = ev.Key
+	h.s.CaptureKeys(false)
+	return true
+}
+
+// The browser does nothing with the key that ends the capture until it is
+// up, as reloading at F5. The next press is the browser's again.
+func TestCapturedKeyStaysFromBrowser(t *testing.T) {
+	for _, tc := range []struct {
+		name, key, code string
+		alt             bool
+		want            platform.Key
+	}{
+		{name: "F5", key: "F5", code: "F5", want: platform.KeyF5},
+		{name: "F11", key: "F11", code: "F11", want: platform.KeyF11},
+		{name: "Alt+D", key: "d", code: "KeyD", alt: true, want: platform.KeyD},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := &recordingTestHandler{}
+			s := &surface{w: &window{b: &Backend{}, h: h}}
+			h.s = s
+			s.CaptureKeys(true)
+			prevented := false
+			preventFn := js.FuncOf(func(js.Value, []js.Value) any {
+				prevented = true
+				return nil
+			})
+			defer preventFn.Release()
+			press := func(repeat bool) bool {
+				e := js.Global().Get("Object").New()
+				e.Set("key", tc.key)
+				e.Set("code", tc.code)
+				e.Set("shiftKey", false)
+				e.Set("ctrlKey", false)
+				e.Set("altKey", tc.alt)
+				e.Set("metaKey", false)
+				e.Set("isComposing", false)
+				e.Set("keyCode", 0)
+				e.Set("repeat", repeat)
+				e.Set("preventDefault", preventFn)
+				prevented = false
+				s.key(e, true)
+				return prevented
+			}
+			if !press(false) {
+				t.Error("the browser got the press")
+			}
+			if h.recorded != tc.want || s.capture {
+				t.Fatalf("recorded key %v, capturing %v; want %v and no longer", h.recorded, s.capture, tc.want)
+			}
+			if !press(true) {
+				t.Error("the browser got the repeat")
+			}
+			if press(false) {
+				t.Error("the browser did not get the next press")
+			}
+		})
+	}
+}
+
 // The backend of a browser says so, and answers the check an app makes with
 // errors.Is to find out whether a call it can live without is worth making.
 func TestErrorsAreUnsupported(t *testing.T) {

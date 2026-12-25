@@ -70,6 +70,10 @@ type surface struct {
 
 	// capture gives the content every key pressed first (CaptureKeys).
 	capture bool
+	// captured tells that the key that went down last did while capture was
+	// on: a shortcut recorder stops capturing at the press it records, whose
+	// repeats are not the browser's either.
+	captured bool
 
 	// downX and downY place the last press, where a context menu opens.
 	downX, downY float64
@@ -832,7 +836,9 @@ func (s *surface) mods(e js.Value) platform.Modifiers {
 func (s *surface) key(e js.Value, down bool) {
 	if down {
 		s.copied = false
+		s.captured = s.capture || s.captured && e.Get("repeat").Bool()
 	}
+	captured := s.captured
 	name, code := e.Get("key").String(), e.Get("code").String()
 	mods := s.mods(e)
 	if e.Get("isComposing").Bool() || e.Get("keyCode").Int() == 229 {
@@ -865,7 +871,7 @@ func (s *surface) key(e js.Value, down bool) {
 	}
 	k, physical, keyCode := keyOf(name, code), codeKey(code), platform.KeyCodeForDOM(code)
 	primary := mods&platform.ModCtrl != 0
-	if down && primary && mods&(platform.ModAlt|platform.ModShift) == 0 && !s.capture {
+	if down && primary && mods&(platform.ModAlt|platform.ModShift) == 0 && !captured {
 		switch k {
 		case platform.KeyV:
 			// The paste event brings the clipboard's text.
@@ -878,7 +884,7 @@ func (s *surface) key(e js.Value, down bool) {
 			return
 		}
 	}
-	if down && mods == platform.ModShift && k == platform.KeyInsert && !s.capture {
+	if down && mods == platform.ModShift && k == platform.KeyInsert && !captured {
 		// Shift+Insert pastes, as Ctrl+V: the paste event brings the
 		// clipboard's text, which the content could not read itself.
 		return
@@ -892,7 +898,7 @@ func (s *surface) key(e js.Value, down bool) {
 		return
 	}
 	switch {
-	case s.capture:
+	case captured || s.capture:
 		// What the browser keeps for itself (Cmd+W, Cmd+T, Ctrl+Tab)
 		// it does anyway.
 		e.Call("preventDefault")
