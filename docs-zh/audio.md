@@ -100,7 +100,7 @@ WAV（8 到 32 位整数 PCM，32 或 64 位浮点）开箱即支持。要启用
 | `audio/mp3` | MP3 | [tphakala/go-mp3](https://github.com/tphakala/go-mp3) |
 | `audio/aiff` | AIFF 和未压缩 AIFF-C | 内置 |
 | `audio/flac` | FLAC，也支持 MP4 容器中的 FLAC | [mewkiz/flac](https://github.com/mewkiz/flac) |
-| `audio/aac` | AAC-LC：支持 MP4（.m4a）和 ADTS（.aac） | macOS 使用 AudioToolbox，Windows 使用 Media Foundation；其他平台使用 [tphakala/go-aac](https://github.com/tphakala/go-aac) |
+| `audio/aac` | MP4（.m4a）和 ADTS（.aac）中的 AAC-LC；桌面端和支持的浏览器还可解码 MP4 中的 HE-AAC v1/v2 | AudioToolbox、Media Foundation、GStreamer、WebCodecs 或 [tphakala/go-aac](https://github.com/tphakala/go-aac)（仅 LC） |
 | `audio/mp4` | MP4（.m4a、.mp4、.m4s），含 Apple Lossless（ALAC） | 内置 |
 
 以 ID3 标签开头的文件（MP3 如此，部分 FLAC 和 AAC 文件也如此），按标签之后的格式处理。
@@ -179,7 +179,7 @@ f, _ := os.Open("song.m4a")
 music, err := audio.OpenStream(f)
 ```
 
-它边播放边读取数据包，因此仍在传输中的文件（比如网络流）也能随到随播，前提是读取器会等待所需的字节到达：分片文件从第一个分片开始播放，时长取自片段索引（`sidx`）；没有索引的文件则在打开时通读一遍以确定时长。编辑列表指定跳过的编码器预填充和最后一个包的尾部填充都会被跳过，因此音轨时长与编码前一致。跳转会落在所请求的帧上；AAC 还会解码前一个包，因为它的声音与该帧重叠。
+它边播放边读取数据包，因此仍在传输中的文件（比如网络流）也能随到随播，前提是读取器会等待所需的字节到达：分片文件从第一个分片开始播放，时长取自片段索引（`sidx`）；没有索引的文件则在打开时通读一遍以确定时长。编辑列表指定跳过的编码器预填充和最后一个包的尾部填充都会被跳过，因此音轨时长与编码前一致。跳转会落在所请求的帧上；AAC 还会解码此前的数据包，以还原目标帧的声音。
 
 `mp4.ReadTrack` 无需解码即可从全局媒体头读取音轨信息，适合音乐库扫描文件时使用：包括音轨的编解码器、配置、时长，以及已注册的编解码器是否支持解码（`Decodable`）。`mp4.RegisterCodec` 可按采样条目类型注册自定义编解码器：
 
@@ -189,7 +189,9 @@ mp4.RegisterCodec("Opus", func(config []byte) (mp4.Codec, error) {
 })
 ```
 
-不支持解码 HE-AAC（AAC+，带 SBR）：这类文件打开会失败，`Decodable` 也会这样表明。macOS 和 Windows 通过纯 Go 调用系统的 AudioToolbox 或 Media Foundation，因此这两个平台不会链接 LGPL 编解码库。Linux、iOS 和其他平台使用 [tphakala/go-aac](https://github.com/tphakala/go-aac)，该库采用 LGPL 2.1 或更高版本许可。
+对于在 AudioSpecificConfig 中标明 HE-AAC（SBR）或 HE-AAC v2（SBR 和参数立体声）的 MP4 音轨，macOS 使用 AudioToolbox，Windows 使用 Media Foundation，Linux（amd64、arm64 和 loong64）使用 GStreamer（安装 libav 插件以提供 `avdec_aac`）。浏览器使用 WebCodecs，需要安全上下文和支持 AAC 的 `AudioDecoder`。浏览器的 AAC-LC 解码仍和 iOS、Android 等平台一样使用 [tphakala/go-aac](https://github.com/tphakala/go-aac)（LGPL 2.1 或更高版本）。
+
+浏览器事件回调中可直接调用 `audio.OpenStream`，播放器会在独立的 goroutine 中读取音频。若用 `audio.DecodeSound` 将 HE-AAC 解码到内存，或自行读取数据包，请另起 goroutine 并让回调返回，以便浏览器事件循环交付解码结果。回调内的 `Decodable` 只能根据浏览器的媒体类型提示判断，回调外则会查询 WebCodecs 是否支持具体配置。开始解码后发生的错误可通过 `Player.Err()` 获取。
 
 ## 输出
 
