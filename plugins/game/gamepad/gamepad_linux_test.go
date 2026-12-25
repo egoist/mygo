@@ -3,6 +3,7 @@
 package gamepad
 
 import (
+	"cmp"
 	"encoding/binary"
 	"os"
 	"syscall"
@@ -47,11 +48,33 @@ func TestEvdev(t *testing.T) {
 	}
 	// A DualSense reports its left button, Square, as BTN_WEST; an Xbox
 	// controller its left one, X, as BTN_X, BTN_NORTH's code.
-	t.Run("PlayStation", func(t *testing.T) { testEvdev(t, 0x054c, btnWest) })
-	t.Run("Xbox", func(t *testing.T) { testEvdev(t, 0x045e, btnNorth) })
+	usual := evdevLayout{rx: absRX, ry: absRY, lt: absZ, rt: absRZ}
+	t.Run("PlayStation", func(t *testing.T) { testEvdev(t, 0x054c, btnWest, usual) })
+	t.Run("Xbox", func(t *testing.T) { testEvdev(t, 0x045e, btnNorth, usual) })
+	t.Run("Steam Deck", func(t *testing.T) {
+		testEvdev(t, 0x28de, btnNorth, evdevLayout{rx: absRX, ry: absRY, lt: absHat2Y, rt: absHat2X})
+	})
+	// Pads over Bluetooth, without a driver of their own: Xbox, SteelSeries.
+	hid := evdevLayout{rx: absZ, ry: absRZ, lt: absBrake, rt: absGas, numbered: true}
+	t.Run("Xbox over Bluetooth", func(t *testing.T) { testEvdev(t, 0x045e, btnNorth, hid) })
+	t.Run("HID", func(t *testing.T) { testEvdev(t, 0x1038, btnNorth, hid) })
+	// 8BitDo's have X on top, under their own vendor ID or, the older ones,
+	// another's.
+	t.Run("8BitDo", func(t *testing.T) { testEvdev(t, 0x2dc8, btnWest, hid) })
+	hid.name = "8Bitdo SFC30 GamePad"
+	t.Run("8BitDo of old", func(t *testing.T) { testEvdev(t, 0x2810, btnWest, hid) })
 }
 
-func testEvdev(t *testing.T, vendor uint16, west uint16) {
+// An evdevLayout is where a pad has its right stick and its triggers,
+// whether its buttons are numbered through, BTN_C too, and its name, if not
+// "Virtual Pad".
+type evdevLayout struct {
+	rx, ry, lt, rt uint16
+	numbered       bool
+	name           string
+}
+
+func testEvdev(t *testing.T, vendor uint16, west uint16, l evdevLayout) {
 	fd, err := syscall.Open("/dev/uinput", syscall.O_WRONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		t.Skip(err)
@@ -67,10 +90,13 @@ func testEvdev(t *testing.T, vendor uint16, west uint16) {
 	for _, k := range []int{btnSouth, btnEast, btnNorth, btnWest, btnTL, btnTR, btnSelect, btnStart, btnMode, btnThumbL, btnThumbR} {
 		set(uiSetKeyBit, k)
 	}
+	if l.numbered {
+		set(uiSetKeyBit, btnC)
+	}
 	axes := map[uint16]absInfo{
 		absX: {minimum: -32768, maximum: 32767}, absY: {minimum: -32768, maximum: 32767},
-		absRX: {minimum: -32768, maximum: 32767}, absRY: {minimum: -32768, maximum: 32767},
-		absZ: {maximum: 255}, absRZ: {maximum: 255},
+		l.rx: {minimum: -32768, maximum: 32767}, l.ry: {minimum: -32768, maximum: 32767},
+		l.lt: {maximum: 255}, l.rt: {maximum: 255},
 		absHat0X: {minimum: -1, maximum: 1}, absHat0Y: {minimum: -1, maximum: 1},
 	}
 	for code, info := range axes {
@@ -81,7 +107,8 @@ func testEvdev(t *testing.T, vendor uint16, west uint16) {
 		}
 	}
 	setup := uinputSetup{id: inputID{bustype: 3, vendor: vendor, product: 0x0ce6}}
-	copy(setup.name[:], "Virtual Pad")
+	name := cmp.Or(l.name, "Virtual Pad")
+	copy(setup.name[:], name)
 	if !ioctl(fd, uiDevSetup(), unsafe.Pointer(&setup)) {
 		t.Fatal("UI_DEV_SETUP")
 	}
@@ -93,7 +120,7 @@ func testEvdev(t *testing.T, vendor uint16, west uint16) {
 	wait.Until(t, "the virtual pad", func() bool {
 		scanned = time.Time{}
 		for _, p := range Pads() {
-			if p.Name() == "Virtual Pad" {
+			if p.Name() == name {
 				pad = p
 			}
 		}
@@ -111,8 +138,8 @@ func testEvdev(t *testing.T, vendor uint16, west uint16) {
 	emit(evKey, btnSouth, 1)
 	emit(evKey, west, 1)
 	emit(evAbs, absX, 32767)
-	emit(evAbs, absRY, -32768)
-	emit(evAbs, absRZ, 255)
+	emit(evAbs, l.ry, -32768)
+	emit(evAbs, l.rt, 255)
 	emit(evAbs, absHat0Y, -1)
 	emit(0, 0, 0) // SYN_REPORT
 	// State drains what the kernel passed on so far: wait until it has.

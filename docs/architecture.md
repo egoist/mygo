@@ -2188,7 +2188,11 @@ build` like mygo-runtime and released with the same version.
     reading drains the events waiting into key and axis arrays, with axes
     scaled by `EVIOCGABS`'s range. Xbox controllers (Microsoft's and Valve's
     vendor IDs, or the `xpad` driver) report X and Y under BTN_NORTH's and
-    BTN_WEST's codes, which are swapped back.
+    BTN_WEST's codes, which are swapped back, and so do the pads without a
+    driver of their own, which have BTN_C: those follow Android's HID layout,
+    with the right stick on `ABS_Z`/`RZ` and the triggers on
+    `ABS_BRAKE`/`GAS`. 8BitDo's among them, with Nintendo's letters, have X
+    on top, and are left as they come.
   - Windows: XInput's four slots, through `XInputGetStateEx` (ordinal 100)
     for the Guide button where it exists. Empty slots, slow to ask, are
     asked only by scans.
