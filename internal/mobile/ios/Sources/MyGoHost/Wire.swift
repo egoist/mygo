@@ -625,12 +625,14 @@ public struct OpenFilesCall {
     public var multiple: Bool = false
     public var directories: Bool = false
     public var extensions: [String] = []
+    public var mimeTypes: [String] = []
     public init() {}
     init(_ r: inout WireReader) {
         req = r.int()
         multiple = r.bool()
         directories = r.bool()
         extensions = r.strings()
+        mimeTypes = r.strings()
     }
 }
 

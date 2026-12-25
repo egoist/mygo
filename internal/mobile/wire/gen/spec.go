@@ -97,7 +97,7 @@ var calls = []msg{
 		args: []field{f("Req", "int"), f("Type", "string"), f("Title", "string"), f("Message", "string"),
 			f("Detail", "string"), f("Buttons", "strings"), f("DefaultID", "int"), f("CancelID", "int")}},
 	{name: "OpenFiles", doc: "the system's picker of documents; FilesResult answers with copies the app may read",
-		args: []field{f("Req", "int"), f("Multiple", "bool"), f("Directories", "bool"), f("Extensions", "strings")}},
+		args: []field{f("Req", "int"), f("Multiple", "bool"), f("Directories", "bool"), f("Extensions", "strings"), f("MIMETypes", "strings")}},
 	{name: "ShareFile", doc: "the share sheet of a file, as the place to save it", args: []field{f("Path", "string")}},
 
 	{name: "ClipboardText", wait: true, reply: []field{f("Text", "string"), f("OK", "bool")}},

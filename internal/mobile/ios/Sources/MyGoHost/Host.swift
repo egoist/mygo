@@ -296,7 +296,10 @@ final class Host: NSObject, HostCalls, UNUserNotificationCenterDelegate, UIDocum
     }
 
     func openFiles(_ c: OpenFilesCall) {
-        var types: [UTType] = c.extensions.compactMap { UTType(filenameExtension: $0) }
+        // UTType knows no wildcards.
+        let kinds: [String: UTType] = ["image/*": .image, "audio/*": .audio, "video/*": .movie, "text/*": .text, "font/*": .font]
+        var types = c.extensions.compactMap { UTType(filenameExtension: $0) }
+        types += c.mimeTypes.compactMap { kinds[$0] ?? UTType(mimeType: $0) }
         if c.directories { types = [.folder] } else if types.isEmpty { types = [.item] }
         let p = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: !c.directories)
         p.allowsMultipleSelection = c.multiple
