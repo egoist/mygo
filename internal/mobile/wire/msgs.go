@@ -1608,13 +1608,16 @@ func (m *AccessibilityChanged) Encode(w *Writer) {
 // Wait reports whether the caller waits for the host to run it.
 func (*AccessibilityChanged) Wait() bool { return false }
 
+// Announce is a text for the screen reader to read out: after what it is reading, or at once with Interrupt, as an alert's.
 type Announce struct {
-	Text string
+	Text      string
+	Interrupt bool
 }
 
 func (m *Announce) Encode(w *Writer) {
 	w.Uvarint(CallAnnounce)
 	w.String(m.Text)
+	w.Bool(m.Interrupt)
 }
 
 // Wait reports whether the caller waits for the host to run it.

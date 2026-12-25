@@ -897,7 +897,14 @@ final class Host: NSObject, HostCalls, UNUserNotificationCenterDelegate, UIDocum
     func setTextInput(_ c: SetTextInputCall) { surface(c.id)?.setTextInput(c) }
     func setCursor(_ c: SetCursorCall) { surface(c.id)?.setCursor(c.cursor) }
     func accessibilityChanged(_ c: AccessibilityChangedCall) { surface(c.id)?.accessibilityChanged(focus: c.focus) }
-    func announce(_ c: AnnounceCall) { UIAccessibility.post(notification: .announcement, argument: c.text) }
+    func announce(_ c: AnnounceCall) {
+        // VoiceOver reads one of a low priority after what it is reading,
+        // and one of a high priority at once, which nothing after it cuts
+        // short. One of neither cuts short what it is reading.
+        let priority: UIAccessibilityPriority = c.interrupt ? .high : .low
+        UIAccessibility.post(notification: .announcement,
+                             argument: NSAttributedString(string: c.text, attributes: [.accessibilitySpeechAnnouncementPriority: priority]))
+    }
     func showMenu(_ c: ShowMenuCall) { surface(c.id)?.showMenu(c) }
     func hideMenu(_ c: HideMenuCall) { surface(c.id)?.hideMenu() }
     // iOS's back is the swipe from the edge the content handles itself.

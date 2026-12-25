@@ -37,6 +37,7 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityManager
 import android.webkit.MimeTypeMap
 import android.widget.FrameLayout
 import androidx.core.content.FileProvider
@@ -1241,7 +1242,13 @@ object HostImpl : HostCalls {
     override fun setTextInput(c: SetTextInputCall) { surface(c.id)?.setTextInput(c) }
     override fun setCursor(c: SetCursorCall) { surface(c.id)?.setCursor(c.cursor) }
     override fun accessibilityChanged(c: AccessibilityChangedCall) { surface(c.id)?.accessibilityChanged(c.focus) }
-    override fun announce(c: AnnounceCall) { (front()?.view ?: root).announceForAccessibility(c.text) }
+    override fun announce(c: AnnounceCall) {
+        val view = front()?.view ?: root
+        // TalkBack reads what a view announces after what it is reading.
+        val manager = view.context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+        if (c.interrupt && manager?.isEnabled == true) manager.interrupt()
+        view.announceForAccessibility(c.text)
+    }
     override fun showMenu(c: ShowMenuCall) { surface(c.id)?.showMenu(c) }
     override fun hideMenu(c: HideMenuCall) { surface(c.id)?.hideMenu() }
     override fun setBackAvailable(c: SetBackAvailableCall) {

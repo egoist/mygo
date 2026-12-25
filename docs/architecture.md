@@ -3952,7 +3952,11 @@ closed window is retained.
   in the last tree into `AccessTree.Alerts`, which interrupt:
   `AXAnnouncementRequested` with a high priority, GTK's announcements with
   a high priority, and
-  an assertive live region beside the announcements' on Windows. Alerts
+  an assertive live region beside the announcements' on Windows. On phones
+  both are the host's `Announce`, an alert's with `Interrupt`: on iOS
+  announcements of a low priority, which wait for what VoiceOver is
+  reading as those of no priority do not, and of a high one, and on
+  Android an alert's after `AccessibilityManager.interrupt`. Alerts
   are told apart by their text, as an element's ID shifts when others
   appear before it; the tree assistive technology first gets, and a log
   first showing, read nothing out. Menus drawn in the window are AppKit's `AXMenu`,
