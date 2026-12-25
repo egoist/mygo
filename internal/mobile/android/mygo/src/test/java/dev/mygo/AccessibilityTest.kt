@@ -3,7 +3,9 @@ package dev.mygo
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AccessibilityTest {
@@ -86,5 +88,59 @@ class AccessibilityTest {
 
         assertEquals(2, Node.hitTest(nodes, 40.0, 24.0))
         assertEquals(6, Node.hitTest(nodes, 310.0, 24.0))
+    }
+
+    @Test fun checkedAndSelectedStates() {
+        for (role in longArrayOf(4, 5, 6, 31, 41, 42)) {
+            val off = node(id = 1, role = role, states = 1L)
+            assertTrue("role $role should be checkable", off.isCheckable)
+            assertFalse("role $role unchecked", off.isChecked)
+            assertFalse("role $role unselected", off.isSelected)
+
+            val on = node(id = 2, role = role, states = 1L or 4L)
+            assertTrue("role $role should be checkable", on.isCheckable)
+            assertTrue("role $role checked", on.isChecked)
+            assertFalse("role $role checked is not selected", on.isSelected)
+
+            val selected = node(id = 3, role = role, states = 16L)
+            assertTrue("role $role should be checkable", selected.isCheckable)
+            assertFalse("role $role selected is not checked", selected.isChecked)
+            assertTrue("role $role explicitly selected", selected.isSelected)
+        }
+
+        // Tabs, rows, list items, tree items, cells and headers carry their
+        // chosen state in AccessChecked (4) after ui.platformChoice or
+        // mobile.BottomBar, and TalkBack announces them through isSelected.
+        for (role in longArrayOf(18, 22, 23, 24, 26, 27, 49)) {
+            val off = node(id = 1, role = role, states = 1L)
+            assertFalse("role $role is not checkable", off.isCheckable)
+            assertFalse("role $role unchosen is not checked", off.isChecked)
+            assertFalse("role $role unchosen is not selected", off.isSelected)
+
+            val chosen = node(id = 2, role = role, states = 1L or 4L)
+            assertFalse("role $role is not checkable", chosen.isCheckable)
+            assertFalse("role $role chosen is not checked", chosen.isChecked)
+            assertTrue("role $role chosen via AccessChecked is selected", chosen.isSelected)
+
+            val selected = node(id = 3, role = role, states = 16L)
+            assertFalse("role $role is not checkable", selected.isCheckable)
+            assertFalse("role $role selected is not checked", selected.isChecked)
+            assertTrue("role $role chosen via AccessSelected is selected", selected.isSelected)
+        }
+
+        val buttonOff = node(id = 1, role = 2, states = 1L)
+        assertFalse(buttonOff.isCheckable)
+        assertFalse(buttonOff.isChecked)
+        assertFalse(buttonOff.isSelected)
+
+        val buttonSelected = node(id = 2, role = 2, states = 16L)
+        assertFalse(buttonSelected.isCheckable)
+        assertFalse(buttonSelected.isChecked)
+        assertTrue(buttonSelected.isSelected)
+
+        val buttonChecked = node(id = 3, role = 2, states = 4L)
+        assertFalse(buttonChecked.isCheckable)
+        assertFalse(buttonChecked.isChecked)
+        assertTrue(buttonChecked.isSelected)
     }
 }

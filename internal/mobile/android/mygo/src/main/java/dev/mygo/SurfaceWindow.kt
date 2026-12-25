@@ -1120,9 +1120,9 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             screenBox.offset(loc[0], loc[1])
             info.setBoundsInScreen(screenBox)
             info.isEnabled = n.states and 2 == 0L
-            info.isChecked = n.states and 4 != 0L
-            info.isCheckable = n.role in longArrayOf(4, 5, 6, 31, 41, 42)
-            info.isSelected = n.states and 16 != 0L
+            info.isCheckable = n.isCheckable
+            info.isChecked = n.isChecked
+            info.isSelected = n.isSelected
             compat.isHeading = n.role == 43L
             info.isVisibleToUser = n.states and 1024 == 0L && !parentBox.isEmpty
             val focusable = n.states and 1 != 0L
@@ -1253,6 +1253,22 @@ class Node(
             10L -> "android.widget.ImageView"
             else -> "android.view.View"
         }
+
+    val isCheckable: Boolean
+        get() = when (role) {
+            4L, 5L, 6L, 31L, 41L, 42L -> true
+            else -> false
+        }
+
+    val isChecked: Boolean
+        get() = isCheckable && states and 4L != 0L
+
+    // Go encodes the choice among tabs, tree items, rows, list items and cells
+    // in AccessChecked (4) rather than AccessSelected (16) (ui.platformChoice,
+    // mobile.BottomBar): report it as selected on non-checkable roles so
+    // TalkBack announces it.
+    val isSelected: Boolean
+        get() = states and 16L != 0L || (!isCheckable && states and 4L != 0L)
 
     companion object {
         // Android's AccessibilityNodeInfo action IDs, as constants so unit tests
