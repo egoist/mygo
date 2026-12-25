@@ -268,9 +268,13 @@ func (r *Router) allow(to string, kind NavigationKind) bool {
 		return true
 	}
 	rev := r.signal().Peek()
-	from := r.current().loc
-	if pathOf(from) != pathOf(to) {
-		r.commitComposition()
+	cur := r.current()
+	from := cur.loc
+	if keep, samePath := r.shared(cur, escapedPathOf(to)); !samePath {
+		r.commitComposition(keep)
+		if r.signal().Peek() != rev {
+			return false
+		}
 	}
 	ev := NavigationEvent{From: from, To: to, Kind: kind}
 	r.asking = true
@@ -280,22 +284,42 @@ func (r *Router) allow(to string, kind NavigationKind) bool {
 }
 
 // commitComposition keeps the word an input method composes in a text
-// input of the router's pages, as leaving the page would: what is asked
-// about leaving it finds the word in the input's value. The input keeps
-// the focus, for the page may stay. It reports whether an input of the
-// pages has the focus.
-func (r *Router) commitComposition() (typing bool) {
+// input of a page that is leaving (those not in keep), as leaving the
+// page would: what is asked about leaving it finds the word in the
+// input's value. The input keeps the focus, for the page may stay. It
+// reports whether a composition was committed.
+func (r *Router) commitComposition(keep []uint64) (committed bool) {
 	for _, v := range r.views {
 		e := v.c.e
 		if v.level > 0 || e.focused == 0 || !e.within(e.focused, v.box.id) {
 			continue
 		}
-		if ed, ok := e.editor().(interface{ commitComposition() }); ok {
-			e.handle(ed.commitComposition)
-			typing = true
+		if len(keep) > 0 {
+			if pg := r.pageOf(e, e.focused); pg != nil && slices.Contains(keep, pg.id) {
+				continue
+			}
+		}
+		if ed, ok := e.editor().(interface{ finishComposition() bool }); ok {
+			var did bool
+			e.handle(func() { did = ed.finishComposition() })
+			if did {
+				committed = true
+			}
 		}
 	}
-	return typing
+	return committed
+}
+
+// pageOf returns the innermost page of r containing id, nil if none.
+func (r *Router) pageOf(e *engine, id nodeID) *routePage {
+	for ; id != 0; id = e.n(id).parent {
+		if x := e.ext[id]; x != nil {
+			if pg, ok := x.widget.(*routePage); ok && pg.view.r == r {
+				return pg
+			}
+		}
+	}
+	return nil
 }
 
 // signal returns the signal that changes with the router.
@@ -521,20 +545,63 @@ func (r *Router) Back() { r.Go(-1) }
 // prevents it (Route.PreventPop): the page shown, if it does, hears of the
 // attempt.
 func (r *Router) userBack(n int) {
-	if r.at > 0 && r.commitComposition() {
-		// PreventPop's bindings follow the value.
-		reactive.Flush()
+	if r.at > 0 && n > 0 {
+		cur := r.current()
+		at := max(0, r.at-n)
+		shared, samePath := r.shared(cur, escapedPathOf(r.entries[at].loc))
+		if !samePath || r.hasPreventPop(n) {
+			var keep []uint64
+			for _, id := range shared {
+				if pg := r.live[id]; pg == nil || pg.preventPop.current() == nil {
+					keep = append(keep, id)
+				}
+			}
+			rev := r.signal().Peek()
+			if r.commitComposition(keep) {
+				// PreventPop's bindings follow the value.
+				reactive.Flush()
+				if r.signal().Peek() != rev {
+					r.giveUpPeek()
+					return
+				}
+			}
+		}
 	}
 	if cur := r.current(); r.at > 0 && r.prevents(cur) {
 		r.popAttempt()
+		r.giveUpPeek()
 		return
 	}
 	for i := r.at - 1; i > max(0, r.at-n); i-- {
 		if r.prevents(r.entries[i]) {
+			r.giveUpPeek()
 			return
 		}
 	}
 	r.Go(-n)
+}
+
+// hasPreventPop reports whether any live page being popped by userBack(n)
+// has a PreventPop binding.
+func (r *Router) hasPreventPop(n int) bool {
+	for i := r.at; i > max(0, r.at-n); i-- {
+		for _, id := range r.entries[i].pages {
+			if pg := r.live[id]; pg != nil && pg.preventPop.current() != nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// giveUpPeek slides back any back gesture whose previewed entry is not the
+// one now shown.
+func (r *Router) giveUpPeek() {
+	for _, v := range r.views {
+		if v.giveUp != nil && v.peek.entry != r.entries[r.at] {
+			v.giveUp()
+		}
+	}
 }
 
 // preventingPop returns the innermost page that prevents a pop of e and
@@ -562,6 +629,7 @@ func (r *Router) prevents(e *routeEntry) bool {
 // prevents that.
 func (r *Router) popAttempt() {
 	if pg, _ := r.preventingPop(r.current(), (*reactive.Signal[bool]).Peek); pg != nil {
+		r.commitComposition(nil)
 		if fn := pg.onPopAttempt.current(); fn != nil {
 			fn()
 		}
@@ -586,11 +654,7 @@ func (r *Router) Go(n int) {
 	if !r.allow(r.entries[at].loc, kind) {
 		// A gesture that asked to go back slides its page back, unless
 		// BeforeNavigate went to the page it shows: it goes on from there.
-		for _, v := range r.views {
-			if v.giveUp != nil && v.peek.entry != r.entries[r.at] {
-				v.giveUp()
-			}
-		}
+		r.giveUpPeek()
 		return
 	}
 	r.step = at - r.at

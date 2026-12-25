@@ -222,16 +222,21 @@ func (a *clientEditor) compose(s string, caret int, replace bool, from, to int) 
 	c.SetMarkedText(nil, s, sel)
 }
 
-func (a *clientEditor) blur() { a.commitComposition() }
+func (a *clientEditor) blur() { a.finishComposition() }
 
-// commitComposition keeps what is composed as the client's text.
-func (a *clientEditor) commitComposition() {
+// finishComposition keeps what is composed as the client's text, reporting
+// whether a composition was active.
+func (a *clientEditor) finishComposition() bool {
 	if a.e.n(a.id).gen != a.gen {
-		return
+		return false
 	}
-	if _, marked := a.c.MarkedRange(); marked {
-		a.e.handle(a.c.UnmarkText)
+	if _, marked := a.c.MarkedRange(); !marked {
+		return false
 	}
+	a.e.handle(a.c.UnmarkText)
+	a.e.mark(a.id, dirtyAccess)
+	a.e.wake()
+	return true
 }
 
 func (a *clientEditor) inputState() platform.TextInputState {

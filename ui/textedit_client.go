@@ -72,6 +72,17 @@ func (ed *textEdit) commitComposition() {
 	ed.edit(ed.caret, ed.caret, s, editComposing)
 }
 
+// finishComposition commits what is composed and closes its step of the
+// history, reporting whether a composition was active.
+func (ed *textEdit) finishComposition() bool {
+	if ed.composing == "" {
+		return false
+	}
+	ed.commitComposition()
+	ed.tx, ed.txStep = false, false
+	return true
+}
+
 // takeVirtualRange resolves range r of the virtual document (the text with
 // the composition at the caret) to rune range [a, z) of the underlying text
 // and any prefix/suffix of the composition outside r. When r overlaps or
