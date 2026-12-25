@@ -365,6 +365,9 @@ type Builder struct {
 	// chroma is the chroma texture of the image an instance being added
 	// draws, for its batch.
 	chroma uintptr
+
+	// stripShape is the shape of a gradient clip's strip (linearClipTexture).
+	stripShape [1]scene.ClipShape
 }
 
 // ImageYUV is the code an image instance's Params[1] holds for a frame of

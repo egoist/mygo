@@ -3,6 +3,8 @@ package raster
 import (
 	"image"
 	"math"
+	"slices"
+	"sync"
 
 	"github.com/egoist/mygo/internal/scene"
 )
@@ -38,18 +40,21 @@ func linearClipMask(dst *scene.Image, clips []scene.ClipShape, area image.Rectan
 		return false
 	}
 
-	axes := make([]linearClip, len(clips))
+	m := linearMaskers.Get().(*linearMasker)
+	m.axes = slices.Grow(m.axes[:0], len(clips))[:len(clips)]
+	axes := m.axes
 	fullLeft, fullRight := area.Min.X, area.Max.X
 	for i := range clips {
 		c := &clips[i]
 		x, y, _ := c.Transform.Translation()
-		axes[i] = linearClip{rect: c.Rect, x: x, y: y, mask: newClipMasking(c), moved: c.Transform.Set,
+		axes[i] = linearClip{rect: c.Rect, x: x, y: y, mask: newClipMaskingInto(c, axes[i].mask.paint.stops), moved: c.Transform.Set,
 			masked: c.Paint != scene.PaintSolid, horizontal: c.Gradient[0] != c.Gradient[2]}
 		fullLeft = max(fullLeft, int(math.Ceil(float64(c.Rect.X+x))))
 		fullRight = min(fullRight, int(math.Floor(float64(c.Rect.X+c.Rect.W+x))))
 	}
 
-	weights := make([]float32, area.Dx())
+	m.weights = slices.Grow(m.weights[:0], area.Dx())[:area.Dx()]
+	weights := m.weights
 	for i := range weights {
 		x := float32(area.Min.X+i) + 0.5
 		a := float32(1)
@@ -92,7 +97,20 @@ func linearClipMask(dst *scene.Image, clips []scene.ClipShape, area image.Rectan
 		}
 		last = a
 	}
+	for i := range axes {
+		axes[i].mask.reset()
+	}
+	linearMaskers.Put(m)
 	return true
+}
+
+// linearMaskers are what linearClipMask works in, kept from one mask to the
+// next, as clipMaskers are.
+var linearMaskers = sync.Pool{New: func() any { return new(linearMasker) }}
+
+type linearMasker struct {
+	axes    []linearClip
+	weights []float32
 }
 
 type linearClip struct {

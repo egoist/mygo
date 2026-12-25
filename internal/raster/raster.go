@@ -819,7 +819,12 @@ type paintStop struct {
 }
 
 func newPainter(op *scene.Op, opacity float32, stops []scene.Stop) painter {
-	p := painter{paint: op.Paint, c1: op.Color.Premul(opacity), c2: op.Color2.Premul(opacity), g: op.Gradient, origin: [2]float32{op.Rect.X, op.Rect.Y}}
+	return newPainterInto(op, opacity, stops, nil)
+}
+
+// newPainterInto is newPainter with the painter's stops appended to buf.
+func newPainterInto(op *scene.Op, opacity float32, stops []scene.Stop, buf []paintStop) painter {
+	p := painter{stops: buf, paint: op.Paint, c1: op.Color.Premul(opacity), c2: op.Color2.Premul(opacity), g: op.Gradient, origin: [2]float32{op.Rect.X, op.Rect.Y}}
 	if p.paint == scene.PaintOklab {
 		p.lab1, p.lab2 = oklab(op.Color), oklab(op.Color2)
 		for i := range 3 {

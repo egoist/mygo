@@ -66,7 +66,9 @@ func (b *Builder) linearClipTexture(c *clip) {
 		s.Rect = scene.Rect{X: pixels.X, W: pixels.W, H: 1}
 		s.Gradient[1], s.Gradient[3] = 0, 0
 	}
-	c.gradientTexture = b.clipTexture(&strip, []scene.ClipShape{s})
+	b.stripShape[0] = s
+	c.gradientTexture = b.clipTexture(&strip, b.stripShape[:])
+	b.stripShape[0] = scene.ClipShape{}
 	if c.gradientTexture == 0 {
 		return
 	}
