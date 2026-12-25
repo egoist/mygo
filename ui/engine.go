@@ -100,8 +100,9 @@ type engine struct {
 	// it after touchend: the keyboard does not hide, moving what it held
 	// up from under the finger, before the tap clicks what it pressed.
 	liftFocus struct {
-		on       bool
-		id, from nodeID
+		on           bool
+		id, from     nodeID
+		gen, fromGen uint32
 	}
 	// lastTouch says the last pointer event was a finger's: a finger
 	// hovers nothing, and only a mouse or a trackpad, as on a tablet,

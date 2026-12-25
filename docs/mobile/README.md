@@ -86,9 +86,9 @@ the host, a plugin, the resources or the configuration builds and installs the
 whole app again.
 
 Go can't swap code in a running program, so a change restarts the app, and its
-views start again as made: scroll offsets and where a `ui.Router` is do not
-return by themselves. One line brings back the app's own values, the values of
-its signals, unexported fields and all, with no tags or methods on its types:
+views start again as made, scroll offsets included. One line brings back the
+app's own values, the values of its signals, and its `ui.Router`, unexported
+fields and all, with no tags or methods on its types:
 
 ```go
 a := &app{tab: 0}
