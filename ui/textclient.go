@@ -222,7 +222,10 @@ func (a *clientEditor) compose(s string, caret int, replace bool, from, to int) 
 	c.SetMarkedText(nil, s, sel)
 }
 
-func (a *clientEditor) blur() {
+func (a *clientEditor) blur() { a.commitComposition() }
+
+// commitComposition keeps what is composed as the client's text.
+func (a *clientEditor) commitComposition() {
 	if a.e.n(a.id).gen != a.gen {
 		return
 	}

@@ -267,12 +267,35 @@ func (r *Router) allow(to string, kind NavigationKind) bool {
 	if r.BeforeNavigate == nil || r.asking {
 		return true
 	}
-	ev := NavigationEvent{From: r.current().loc, To: to, Kind: kind}
 	rev := r.signal().Peek()
+	from := r.current().loc
+	if pathOf(from) != pathOf(to) {
+		r.commitComposition()
+	}
+	ev := NavigationEvent{From: from, To: to, Kind: kind}
 	r.asking = true
 	defer func() { r.asking = false }()
 	ok := reactive.Untrack(func() bool { return r.BeforeNavigate(ev) })
 	return ok && r.signal().Peek() == rev
+}
+
+// commitComposition keeps the word an input method composes in a text
+// input of the router's pages, as leaving the page would: what is asked
+// about leaving it finds the word in the input's value. The input keeps
+// the focus, for the page may stay. It reports whether an input of the
+// pages has the focus.
+func (r *Router) commitComposition() (typing bool) {
+	for _, v := range r.views {
+		e := v.c.e
+		if v.level > 0 || e.focused == 0 || !e.within(e.focused, v.box.id) {
+			continue
+		}
+		if ed, ok := e.editor().(interface{ commitComposition() }); ok {
+			e.handle(ed.commitComposition)
+			typing = true
+		}
+	}
+	return typing
 }
 
 // signal returns the signal that changes with the router.
@@ -498,6 +521,10 @@ func (r *Router) Back() { r.Go(-1) }
 // prevents it (Route.PreventPop): the page shown, if it does, hears of the
 // attempt.
 func (r *Router) userBack(n int) {
+	if r.at > 0 && r.commitComposition() {
+		// PreventPop's bindings follow the value.
+		reactive.Flush()
+	}
 	if cur := r.current(); r.at > 0 && r.prevents(cur) {
 		r.popAttempt()
 		return
