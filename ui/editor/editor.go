@@ -411,8 +411,9 @@ type editor struct {
 	// are made under.
 	owner *reactive.Owner
 	// parts are the signals and elements of the parts (parts.go), and
-	// what of the completions they show.
+	// what of the completions they show, and the theme they show it in.
 	parts            parts
+	partsTheme       Theme
 	partsCompVersion uint64
 	partsCompPrefix  string
 	partsCompN       int

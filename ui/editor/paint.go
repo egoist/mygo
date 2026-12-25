@@ -136,6 +136,9 @@ func (ed *editor) followTheme(p *ui.Painter) {
 		ed.theme = ed.o.theme.resolve(t)
 		ed.view.setTheme(ed.theme)
 		ed.lookGen++
+		// The completions and the hover open take its colors as the editor
+		// is placed (syncParts).
+		ed.root.Relayout()
 	}
 	if s := p.Scale(); s != ed.view.scale && s > 0 {
 		ed.view.scale = s
