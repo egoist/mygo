@@ -57,18 +57,27 @@ func (d *differ) histogram(a0, a1, b0, b1, depth int) {
 // element both have occurs too often in a, for Myers's algorithm.
 func (d *differ) lcs(a0, a1, b0, b1 int) (la0, la1, lb0, lb1 int, ok bool) {
 	n := a1 - a0
-	if cap(d.next) < n {
+	if d.numIDs > 0 {
+		var stack [64]int32
+		var next []int32
+		if n <= len(stack) {
+			next = stack[:n]
+		} else {
+			if cap(d.next) < n {
+				d.next = make([]int32, n)
+			}
+			next = d.next[:n]
+		}
+		return d.lcsDense(a0, a1, b0, b1, next)
+	}
+	if cap(d.next) < n || cap(d.cnt) < n {
 		scratch := make([]int32, 2*n)
 		d.next, d.cnt = scratch[:n:n], scratch[n:]
 	}
-	next, cnt := d.next[:n], d.cnt[:n]
-	if d.numIDs > 0 {
-		return d.lcsDense(a0, a1, b0, b1, next, cnt)
-	}
-	return d.lcsMap(a0, a1, b0, b1, next, cnt)
+	return d.lcsMap(a0, a1, b0, b1, d.next[:n], d.cnt[:n])
 }
 
-func (d *differ) lcsDense(a0, a1, b0, b1 int, next, cnt []int32) (la0, la1, lb0, lb1 int, ok bool) {
+func (d *differ) lcsDense(a0, a1, b0, b1 int, next []int32) (la0, la1, lb0, lb1 int, ok bool) {
 	if d.dense == nil {
 		d.dense = make([]denseRec, d.numIDs)
 	}
@@ -81,23 +90,22 @@ func (d *differ) lcsDense(a0, a1, b0, b1 int, next, cnt []int32) (la0, la1, lb0,
 	dense := d.dense
 	a, b := d.a, d.b
 	// From the end, so each record's chain goes forward from its first.
+	// Any count past maxChain+1 can never improve best (initialized to
+	// maxChain+1), so its chain links are never walked.
 	for i := a1 - 1; i >= a0; i-- {
 		r := &dense[a[i]]
 		if r.gen == gen {
-			next[i-a0] = r.first
-			r.count++
+			if r.count <= maxChain+1 {
+				next[i-a0] = r.first
+				r.count++
+				r.first = int32(i)
+			}
 		} else {
 			r.gen = gen
 			next[i-a0] = -1
 			r.count = 1
+			r.first = int32(i)
 		}
-		r.first = int32(i)
-	}
-	// How rare each line is: its record's count in the region, as git's
-	// CNT, not the count from it to the region's end, which makes the last
-	// of many blank lines look unique.
-	for i := a0; i < a1; i++ {
-		cnt[i-a0] = dense[a[i]].count
 	}
 	best := int32(maxChain + 1)
 	common := false
@@ -110,23 +118,69 @@ func (d *differ) lcsDense(a0, a1, b0, b1 int, next, cnt []int32) (la0, la1, lb0,
 			continue
 		}
 		common = true
-		if r.count > best {
+		rc0 := r.count
+		if rc0 > best {
+			bi = bnext
+			continue
+		}
+		if rc0 == 1 {
+			as := int(r.first)
+			s, bs, e, be := as, bi, as+1, bi+1
+			if s > a0 && bs > b0 && a[s-1] == b[bs-1] {
+				s--
+				bs--
+				if s > a0 && bs > b0 {
+					back := min(s-a0, bs-b0)
+					sa := a[s-back : s]
+					sb := b[bs-back : bs]
+					_ = sb[len(sa)-1]
+					k := len(sa) - 1
+					for k >= 0 && sa[k] == sb[k] {
+						k--
+					}
+					step := len(sa) - 1 - k
+					s -= step
+					bs -= step
+				}
+			}
+			if e < a1 && be < b1 && a[e] == b[be] {
+				e++
+				be++
+				if e < a1 && be < b1 {
+					fwd := min(a1-e, b1-be)
+					sa := a[e : e+fwd]
+					sb := b[be : be+fwd]
+					_ = sb[len(sa)-1]
+					k := 0
+					for k < len(sa) && sa[k] == sb[k] {
+						k++
+					}
+					e += k
+					be += k
+				}
+			}
+			if bnext < be {
+				bnext = be
+			}
+			if la1-la0 < e-s || best > 1 {
+				la0, la1, lb0, lb1, best = s, e, bs, be, 1
+			}
 			bi = bnext
 			continue
 		}
 		for as := int(r.first); as >= 0; {
 			s, bs, e, be := as, bi, as+1, bi+1
-			rc := cnt[as-a0]
+			rc := rc0
 			for s > a0 && bs > b0 && a[s-1] == b[bs-1] {
 				s--
 				bs--
 				if rc > 1 {
-					rc = min(rc, cnt[s-a0])
+					rc = min(rc, dense[a[s]].count)
 				}
 			}
 			for e < a1 && be < b1 && a[e] == b[be] {
 				if rc > 1 {
-					rc = min(rc, cnt[e-a0])
+					rc = min(rc, dense[a[e]].count)
 				}
 				e++
 				be++

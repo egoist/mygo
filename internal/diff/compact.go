@@ -1,11 +1,23 @@
 package diff
 
-// compact slides the groups of changed lines of one side (r, its lines
-// interned as ids and as text) up and down where the same lines frame
-// them, as git's xdl_change_compact: groups merge when they meet, line
-// up with a group of the other side (ro) where they can, and otherwise
-// take the place the indent heuristic scores best.
-func compact(r, ro []bool, ids []int32, lines []string) {
+import "bytes"
+
+func zeroRun(s []byte) int {
+	if k := bytes.IndexByte(s, 1); k >= 0 {
+		return k
+	}
+	return len(s)
+}
+
+// compact slides the groups of changed lines of one side (r, strictly 0/1
+// bytes whose lines are interned as ids and as text) up and down where the
+// same lines frame them, as git's xdl_change_compact: groups merge when they
+// meet, line up with a group of the other side (ro) where they can, and
+// otherwise take the place the indent heuristic scores best.
+func compact(r, ro []byte, ids []int32, lines []string) {
+	if bytes.IndexByte(r, 1) < 0 {
+		return
+	}
 	g, gOther := groupInit(r), groupInit(ro)
 	for {
 		if g.end != g.start {
@@ -60,8 +72,25 @@ func compact(r, ro []bool, ids []int32, lines []string) {
 				}
 			}
 		}
-		if !g.next(r) || !gOther.next(ro) {
+		if g.end >= len(r) || gOther.end >= len(ro) {
 			return
+		}
+		i, j := g.end+1, gOther.end+1
+		if i < len(r) && j < len(ro) && r[i] == 0 && ro[j] == 0 {
+			zr := bytes.IndexByte(r[i:], 1)
+			if zr < 0 {
+				return
+			}
+			zro := zeroRun(ro[j:])
+			skip := min(zr, zro)
+			i += skip
+			j += skip
+		}
+		g.start = i
+		for g.end = i; g.end < len(r) && r[g.end] != 0; g.end++ {
+		}
+		gOther.start = j
+		for gOther.end = j; gOther.end < len(ro) && ro[gOther.end] != 0; gOther.end++ {
 		}
 	}
 }
@@ -69,41 +98,41 @@ func compact(r, ro []bool, ids []int32, lines []string) {
 // group is a run of changed lines, maybe empty, between unchanged ones.
 type group struct{ start, end int }
 
-func groupInit(r []bool) group {
+func groupInit(r []byte) group {
 	g := group{}
-	for g.end < len(r) && r[g.end] {
+	for g.end < len(r) && r[g.end] != 0 {
 		g.end++
 	}
 	return g
 }
 
-func (g *group) next(r []bool) bool {
+func (g *group) next(r []byte) bool {
 	if g.end >= len(r) {
 		return false
 	}
 	g.start = g.end + 1
-	for g.end = g.start; g.end < len(r) && r[g.end]; g.end++ {
+	for g.end = g.start; g.end < len(r) && r[g.end] != 0; g.end++ {
 	}
 	return true
 }
 
-func (g *group) previous(r []bool) bool {
+func (g *group) previous(r []byte) bool {
 	if g.start <= 0 {
 		return false
 	}
 	g.end = g.start - 1
-	for g.start = g.end; g.start > 0 && r[g.start-1]; g.start-- {
+	for g.start = g.end; g.start > 0 && r[g.start-1] != 0; g.start-- {
 	}
 	return true
 }
 
-func (g *group) slideDown(r []bool, ids []int32, lines []string) bool {
+func (g *group) slideDown(r []byte, ids []int32, lines []string) bool {
 	if g.start < g.end && g.end < len(r) && sameLine(ids, lines, g.start, g.end) {
-		r[g.start] = false
+		r[g.start] = 0
 		g.start++
-		r[g.end] = true
+		r[g.end] = 1
 		g.end++
-		for g.end < len(r) && r[g.end] {
+		for g.end < len(r) && r[g.end] != 0 {
 			g.end++
 		}
 		return true
@@ -111,13 +140,13 @@ func (g *group) slideDown(r []bool, ids []int32, lines []string) bool {
 	return false
 }
 
-func (g *group) slideUp(r []bool, ids []int32, lines []string) bool {
+func (g *group) slideUp(r []byte, ids []int32, lines []string) bool {
 	if g.start < g.end && g.start > 0 && sameLine(ids, lines, g.start-1, g.end-1) {
 		g.start--
-		r[g.start] = true
+		r[g.start] = 1
 		g.end--
-		r[g.end] = false
-		for g.start > 0 && r[g.start-1] {
+		r[g.end] = 0
+		for g.start > 0 && r[g.start-1] != 0 {
 			g.start--
 		}
 		return true
