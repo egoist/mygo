@@ -39,6 +39,7 @@ import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.webkit.MimeTypeMap
 import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -108,6 +109,8 @@ object HostImpl : HostCalls {
     fun detach(a: Activity) {
         if (activity === a) {
             Navigation.detachActivity()
+            // Unanswered, a message box would keep the app waiting for ever.
+            for (d in boxes.toList()) d.cancel()
             activity = null
         }
     }
@@ -607,10 +610,12 @@ object HostImpl : HostCalls {
             }
         }
         val b = AlertDialog.Builder(a).setTitle(title)
-        if (message.isNotEmpty()) b.setMessage(message)
         // Android's dialogs take three buttons: the default one positive,
-        // the cancel one negative, another neutral; more make a list.
+        // the cancel one negative, another neutral; more make a list, led by
+        // the message, as a dialog shows either a message or a list.
         val buttons = c.buttons
+        val led = buttons.size > 3 && message.isNotEmpty()
+        if (message.isNotEmpty() && !led) b.setMessage(message)
         if (buttons.size <= 3) {
             val order = buttons.indices.sortedBy { if (it.toLong() == c.defaultID) 0 else if (it.toLong() == c.cancelID) 2 else 1 }
             order.forEachIndexed { slot, i ->
@@ -622,10 +627,29 @@ object HostImpl : HostCalls {
                 }
             }
         } else {
-            b.setItems(buttons.toTypedArray()) { _, i -> answer(i.toLong()) }
+            b.setItems(buttons.toTypedArray()) { _, i -> answer(if (led) i - 1L else i.toLong()) }
         }
         b.setOnCancelListener { answer(c.cancelID) }
-        b.show()
+        val d = b.create()
+        if (led) d.listView.addHeaderView(messageView(d.context, message), null, false)
+        d.setOnDismissListener { boxes.remove(d) }
+        boxes.add(d)
+        d.show()
+    }
+
+    /** The message boxes on screen, which go with their Activity. */
+    private val boxes = HashSet<AlertDialog>()
+
+    /** message, as a dialog of c shows one above its buttons. */
+    private fun messageView(c: Context, message: String): TextView {
+        val attrs = c.obtainStyledAttributes(intArrayOf(android.R.attr.dialogPreferredPadding))
+        val side = attrs.getDimensionPixelSize(0, 0)
+        attrs.recycle()
+        val v = TextView(c)
+        v.setTextAppearance(android.R.style.TextAppearance_Material_Subhead)
+        v.setPadding(side, 0, side, (8 * density).toInt())
+        v.text = message
+        return v
     }
 
     override fun openFiles(c: OpenFilesCall) {
