@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
@@ -98,6 +99,19 @@ func TestSidebarKeyboardScrollsAndSkipsDisabled(t *testing.T) {
 				t.Fatalf("KeyUp to item-%02d did not keep it in view: scrollY=%v item=%+v box=%+v",
 					i, scroll.Y(), tt.e.shownBox(items[i].id), tt.e.shownBox(sb.id))
 			}
+		}
+
+		// Pressing Up at the first item after scrolling it off-screen still reveals it.
+		scroll.ScrollTo(0, scroll.MaxY())
+		tt.Frame()
+		if inView(items[0]) {
+			t.Fatalf("setup: expected item-00 off-screen after ScrollTo maxY, scrollY=%v", scroll.Y())
+		}
+		tt.Key(0, KeyUp)
+		tt.Frame()
+		if selected.Peek() != "item-00" || !inView(items[0]) {
+			t.Fatalf("KeyUp at top edge did not reveal item-00: selected=%q scrollY=%v item=%+v box=%+v",
+				selected.Peek(), scroll.Y(), tt.e.shownBox(items[0].id), tt.e.shownBox(sb.id))
 		}
 	})
 
@@ -225,6 +239,59 @@ func TestSidebarKeyboardScrollsAndSkipsDisabled(t *testing.T) {
 		}
 		if selected.Peek() != "" || changes != 0 {
 			t.Fatalf("all disabled sidebar changed selection to %q (changes=%d)", selected.Peek(), changes)
+		}
+	})
+
+	t.Run("AccessFocus respects disabled ancestor above Sidebar", func(t *testing.T) {
+		selected := NewSignal("a")
+		changes := 0
+		tt := NewTester(func() {
+			Box().Disabled(true).Children(func() {
+				Sidebar(selected, func() {
+					SidebarItem("a", nil, "Alpha")
+					SidebarItem("b", nil, "Bravo")
+				}).Style(style.Width(200), style.Height(200)).OnChange(func() { changes++ })
+			})
+		}, 400, 300)
+		defer tt.Close()
+
+		bravo := accessNode(t, tt.accessTree(), platform.RoleTreeItem, "Bravo")
+		tt.e.accessAction(platform.SurfaceEvent{Kind: platform.AccessAction, ID: bravo.ID, Action: platform.AccessFocus})
+		tt.Frame()
+		if selected.Peek() != "a" || changes != 0 {
+			t.Fatalf("AccessFocus inside disabled ancestor selected %q (changes=%d), want a (0)", selected.Peek(), changes)
+		}
+	})
+
+	t.Run("keyboard navigation skips items inside exiting subtrees", func(t *testing.T) {
+		selected := NewSignal("a")
+		showMid := NewSignal(true)
+		leaving := style.Of(
+			Animate(&Transition{Animation: Animation{Duration: 200 * time.Millisecond, Ease: Linear}}),
+			style.Exit(style.Opacity(0)),
+		)
+		tt := NewTester(func() {
+			Sidebar(selected, func() {
+				SidebarItem("a", nil, "Alpha")
+				Show(showMid, func() {
+					Box().Style(leaving).Children(func() {
+						SidebarItem("b", nil, "Bravo")
+					})
+				})
+				SidebarItem("c", nil, "Charlie")
+			}).Style(style.Width(200), style.Height(200))
+		}, 400, 300)
+		defer tt.Close()
+
+		tt.Click("Alpha")
+		tt.Frame()
+
+		showMid.Set(false)
+		tt.Frame()
+		// Mid subtree is exiting now; Down should skip Bravo and land on Charlie.
+		tt.Key(0, KeyDown)
+		if selected.Peek() != "c" {
+			t.Fatalf("Down while mid subtree exiting chose %q, want c", selected.Peek())
 		}
 	})
 }

@@ -72,7 +72,7 @@ type sidebarItem struct {
 // accessFocus chooses the item, assistive technology focusing it, as the
 // keys would: its sidebar takes the focus for it.
 func (it *sidebarItem) accessFocus(e *engine, id nodeID) bool {
-	if it.sb == nil || e.disabledIn(id, it.sb.id) {
+	if it.sb == nil || e.disabledIn(id, 0) {
 		return false
 	}
 	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
@@ -161,16 +161,21 @@ type sidebarEntry struct {
 // items returns the items of the sidebar shown, in order.
 func (s *sidebarState) items(e *engine, id nodeID) []sidebarEntry {
 	var out []sidebarEntry
-	e.eachShown(id, func(n nodeID) {
-		if e.n(n).flags&flagExiting != 0 {
+	var walk func(nodeID, bool)
+	walk = func(n nodeID, disabled bool) {
+		f := e.n(n).flags
+		if f&(flagHidden|flagExiting) != 0 {
 			return
 		}
+		disabled = disabled || f&flagDisabled != 0
 		if x := e.ext[n]; x != nil {
 			if it, ok := x.widget.(*sidebarItem); ok && it.sb == s {
-				out = append(out, sidebarEntry{node: n, item: it, disabled: e.disabledIn(n, id)})
+				out = append(out, sidebarEntry{node: n, item: it, disabled: disabled})
 			}
 		}
-	})
+		e.eachChildInOrder(n, func(c nodeID) { walk(c, disabled) })
+	}
+	walk(id, e.disabledIn(id, 0))
 	return out
 }
 
