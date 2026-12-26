@@ -209,8 +209,8 @@ func (ed *editor) linkAt(p ui.Point, i int) string {
 }
 
 // PointerCursor returns the pointer's shape at (x, y) in the editor: a
-// hand over a link, an arrow over a task's box, the editor's I-beam
-// elsewhere.
+// hand over a link, an arrow over a task's box, and elsewhere the editor's
+// I-beam, or an arrow where the text is only read.
 func (ed *editor) PointerCursor(x, y float32) style.CursorShape {
 	// (x, y) is in the box the layout gave the editor (the pointer is
 	// unposed before it arrives), not where a parent's pose shows it.
@@ -221,6 +221,9 @@ func (ed *editor) PointerCursor(x, y float32) style.CursorShape {
 	}
 	if ed.linkAt(p, 0) != "" {
 		return style.CursorPointer
+	}
+	if ed.opts.ReadOnly {
+		return style.CursorDefault
 	}
 	return 0
 }
