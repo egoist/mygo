@@ -640,8 +640,8 @@ object HostImpl : HostCalls {
         } else {
             Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
-                val types = c.extensions.mapNotNull { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it.lowercase()) }.distinct()
-                type = if (types.size == 1) types[0] else "*/*"
+                val types = pickTypes(c.extensions, c.mimeTypes) { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
+                type = types.singleOrNull() ?: "*/*"
                 if (types.size > 1) putExtra(Intent.EXTRA_MIME_TYPES, types.toTypedArray())
                 putExtra(Intent.EXTRA_ALLOW_MULTIPLE, c.multiple)
             }
@@ -760,7 +760,7 @@ object HostImpl : HostCalls {
         var candidate = File(dir, name)
         var suffix = 2
         while (candidate.exists()) {
-            candidate = File(dir, "$name ($suffix)")
+            candidate = File(dir, numberedName(name, suffix))
             suffix++
         }
         return candidate

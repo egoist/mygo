@@ -643,12 +643,14 @@ class OpenFilesCall(
     @JvmField var multiple: Boolean = false,
     @JvmField var directories: Boolean = false,
     @JvmField var extensions: List<String> = emptyList(),
+    @JvmField var mimeTypes: List<String> = emptyList(),
 ) {
     constructor(r: WireReader) : this() {
         req = r.int()
         multiple = r.bool()
         directories = r.bool()
         extensions = r.strings()
+        mimeTypes = r.strings()
     }
 }
 

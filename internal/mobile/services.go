@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -92,20 +93,32 @@ func (d dialogs) ShowMessageBox(_ platform.Window, o *platform.MessageBoxOptions
 // app copies of the files chosen, in its temporary directory: phones give
 // apps no paths of other apps' files.
 func (d dialogs) ShowOpenDialog(_ platform.Window, o *platform.OpenDialogOptions, cb func([]string, error)) {
-	var exts []string
-	for _, f := range o.Filters {
-		for _, e := range f.Extensions {
-			if e != "*" {
-				exts = append(exts, strings.TrimPrefix(e, "."))
-			}
-		}
-	}
+	exts, mimes := filterTypes(o.Filters)
 	req := d.b.request(func(r wire.Reader) {
 		var e wire.FilesResultEvent
 		e.Decode(&r)
 		cb(e.Paths, errorOf(e.Error))
 	})
-	d.b.call(&wire.OpenFiles{Req: req, Multiple: o.Multiple, Directories: o.OpenDirectories && !o.OpenFiles, Extensions: exts}, nil)
+	d.b.call(&wire.OpenFiles{Req: req, Multiple: o.Multiple, Directories: o.OpenDirectories && !o.OpenFiles, Extensions: exts, MIMETypes: mimes}, nil)
+}
+
+// filterTypes gives the extensions and the MIME types of a dialog's
+// filters, for the phones' pickers, which have no choice of filter: they
+// offer the files of all of them, and none given is every file, as one
+// filter that takes them all makes it.
+func filterTypes(filters []platform.FileFilter) (exts, mimes []string) {
+	for _, f := range filters {
+		if slices.Contains(f.Extensions, "*") || slices.Contains(f.MIMETypes, "*") || slices.Contains(f.MIMETypes, "*/*") {
+			return nil, nil
+		}
+		for _, e := range f.Extensions {
+			exts = append(exts, strings.TrimPrefix(e, "."))
+		}
+		for _, m := range f.MIMETypes {
+			mimes = append(mimes, strings.ToLower(m))
+		}
+	}
+	return exts, mimes
 }
 
 // ShowSaveDialog answers with a temporary file for the app to write, as phones
