@@ -103,6 +103,7 @@ object HostImpl : HostCalls {
         a.setContentView(root)
         ViewCompat.requestApplyInsets(root)
         Navigation.attachActivity(a)
+        for (w in windows.values) (w as? WebWindow)?.activityChanged()
     }
 
     fun detach(a: Activity) {
