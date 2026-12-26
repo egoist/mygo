@@ -184,8 +184,12 @@ func (e *engine) focusGroupKey(k KeyEvent) bool {
 	default:
 		return false
 	}
-	e.setFocus(members[to], true)
-	e.reveal(members[to])
+	target := members[to]
+	targetGen := e.n(target).gen
+	e.setFocus(target, true)
+	if e.focused == target && e.alive(target, targetGen) {
+		e.reveal(target)
+	}
 	return true
 }
 

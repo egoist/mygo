@@ -272,6 +272,12 @@ type engine struct {
 	// focusLost says the node with the focus went (retire), which the
 	// next frame tells.
 	focusLost bool
+	// focusSeq counts focus transitions so a re-entrant setFocus supersedes
+	// an outer one; focusDepth and focusOrigin keep the outermost transition's
+	// starting node for wakeFocus and focusMoved.
+	focusSeq    uint64
+	focusDepth  int
+	focusOrigin nodeID
 	// scopeFocus is the Selectable container whose text has the focus,
 	// which a press on the text gave it (selScope.pointer): the focus
 	// goes back to it as the text goes, is disabled or hidden.
