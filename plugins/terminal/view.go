@@ -2393,10 +2393,17 @@ func (t *Terminal) selectionTextLocked() (string, bool) {
 	if t.term == nil {
 		return "", false
 	}
+	var text string
+	var ok bool
 	if t.opts.CopyVisibleOnly {
-		return t.term.VisibleSelectionText()
+		text, ok = t.term.VisibleSelectionText()
+	} else {
+		text, ok = t.term.SelectionText()
 	}
-	return t.term.SelectionText()
+	if ok {
+		t.afterScrollbackRead()
+	}
+	return text, ok
 }
 
 // selectionScrollDirection follows a Shift-click drag past either edge.
