@@ -433,7 +433,6 @@ func boolVariant(v bool) variant {
 func (s *surface) accessRoot() *uiaElement {
 	uiaOnce.Do(initUIA)
 	t := s.access
-	first := t == nil
 	if t == nil {
 		t = &uiaTree{s: s, nodes: map[uint64]*uiaElement{}}
 		t.root = newUIAElement(t)
@@ -444,9 +443,9 @@ func (s *surface) accessRoot() *uiaElement {
 		t.quiet = true
 		s.send(platform.SurfaceEvent{Kind: platform.AccessibilityOn})
 		t.quiet = false
-	}
-	if first {
-		s.focusAccess()
+		if t.focus != 0 {
+			s.focusAccess()
+		}
 	}
 	return t.root
 }

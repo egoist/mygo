@@ -31,10 +31,6 @@ func TestUIAFirstAccessReportsFocusedElement(t *testing.T) {
 		t.Fatal("cannot create a test window")
 	}
 	defer procDestroyWindow.Call(hwnd)
-	b := &Backend{}
-	w := &window{b: b, opts: &platform.WindowOptions{}}
-	s := &surface{w: w, hwnd: hwnd}
-	w.h = &focusAccessHandler{s: s}
 	oldListening, oldRaise := listening, raiseUIAFocus
 	listening = func() bool { return true }
 	var notified []uint64
@@ -45,11 +41,48 @@ func TestUIAFirstAccessReportsFocusedElement(t *testing.T) {
 	if got, _, _ := procGetFocus.Call(); got != hwnd {
 		t.Fatal("the test surface did not get focus")
 	}
+
+	newSurface := func(immediate bool) (*Backend, *surface) {
+		b := &Backend{}
+		w := &window{b: b, opts: &platform.WindowOptions{}}
+		s := &surface{w: w, hwnd: hwnd}
+		if immediate {
+			w.h = &focusAccessHandler{s: s}
+		} else {
+			w.h = &recordingWindowHandler{}
+		}
+		return b, s
+	}
+
+	// First access on an already focused surface reports the focused element on its own.
+	b, s := newSurface(true)
+	s.accessRoot()
+	b.runPosted()
+	if len(notified) != 1 || notified[0] != 1 {
+		t.Fatalf("first access focus notifications = %v, want the editor once", notified)
+	}
+
+	// Coalesces first access with an immediate WM_SETFOCUS.
+	notified = nil
+	b, s = newSurface(true)
 	s.accessRoot()
 	s.message(hwnd, wmSetFocus, 0, 0)
 	b.runPosted()
 	if len(notified) != 1 || notified[0] != 1 {
-		t.Fatalf("first access focus notifications = %v, want the editor once", notified)
+		t.Fatalf("coalesced first access focus notifications = %v, want the editor once", notified)
+	}
+
+	// If AccessibilityOn precedes the first frame, the first UpdateAccessibility
+	// reports focus once without a duplicate from a pending focusAccess.
+	notified = nil
+	b, s = newSurface(false)
+	s.accessRoot()
+	s.UpdateAccessibility(&platform.AccessTree{Nodes: []platform.AccessNode{
+		{ID: 1, Parent: -1, Role: platform.RoleTextField, Label: "Editor"},
+	}, Focus: 1})
+	b.runPosted()
+	if len(notified) != 1 || notified[0] != 1 {
+		t.Fatalf("deferred first frame focus notifications = %v, want the editor once", notified)
 	}
 }
 
