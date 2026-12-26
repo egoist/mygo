@@ -188,6 +188,7 @@ type window struct {
 	// the keyboard is in the menu bar.
 	autoHideMenu, revealed bool
 	inMenu                 bool    // in a menu loop, of the bar or a popup
+	menuDirty              bool    // UpdateMenuItem deferred a menu bar rebuild while inMenu
 	menusHaveKeyboard      bool    // a menu loop keeps the keyboard from the page (takeKeyboardForMenus, or a page that came during it)
 	menuKey                menuKey // the letter that opened popupMenuBar
 
@@ -1022,6 +1023,10 @@ func (w *window) message(m uint32, wp, lp uintptr) (uintptr, bool) {
 	case wmExitMenuLoop:
 		w.inMenu = false
 		w.giveKeyboardBack()
+		if w.menuDirty && !w.closed {
+			w.menuDirty = false
+			w.installMenu(w.menu)
+		}
 	case wmMenuChar:
 		if r, ok := w.menuChar(wp, lp); ok {
 			return r, true
