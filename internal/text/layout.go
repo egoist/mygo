@@ -582,6 +582,10 @@ type System struct {
 	familiesGen uint64
 	// lang is the language of texts whose style names none (SetLanguage).
 	lang string
+	// fontGen is the fontConfigGen the engine's fonts were found in:
+	// Reuse reads the platform's fonts again when it changed
+	// (ResetForTest).
+	fontGen uint64
 	// apart is a System New made, which takes the app's fonts
 	// (RegisterAppFont) itself: appFonts of them so far.
 	apart    bool
@@ -766,10 +770,14 @@ func (s *System) putLayout(c *cached, h uint64) {
 	s.layoutCount++
 }
 
-var shared = sync.OnceValue(newSystem)
+var (
+	sharedSystem atomic.Pointer[System]
+	sharedMu     sync.Mutex
+)
 
 func newSystem() *System {
 	s := &System{
+		fontGen:   fontConfigGen.Load(),
 		fonts:     map[Style]*Font{},
 		layouts:   map[uint64]*cached{},
 		marks:     map[markKey]float32{},
@@ -798,7 +806,19 @@ func newAtlases() (mask, color *scene.Atlas) {
 const firstAtlasSize = 256
 
 // Shared returns the process-wide text system.
-func Shared() *System { return shared() }
+func Shared() *System {
+	if s := sharedSystem.Load(); s != nil {
+		return s
+	}
+	sharedMu.Lock()
+	defer sharedMu.Unlock()
+	if s := sharedSystem.Load(); s != nil {
+		return s
+	}
+	s := newSystem()
+	sharedSystem.Store(s)
+	return s
+}
 
 // New returns a text system apart from the shared one, as a Tester's or
 // a Recorder's window uses: its shaping and its glyph atlases are its
@@ -828,6 +848,11 @@ func (s *System) Reuse() {
 	releaseClosedFonts()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.fontGen != fontConfigGen.Load() {
+		if fn := onFontConfigReload.Load(); fn != nil {
+			(*fn)(s)
+		}
+	}
 	if s.lang != "" {
 		s.lang = ""
 		s.gen++
@@ -948,11 +973,12 @@ func (s *System) engine() engine {
 	return s.eng
 }
 
-// start makes e the system's engine. The engine of a System New made
-// closes once the System is unreachable (closer); Shared's lives as long
-// as the process.
+// start makes e the system's engine. The engine closes once the System is
+// unreachable (closer): Shared stays reachable through its package
+// variable, and a reset's old Shared closes once no window holds it.
 func (s *System) start(e engine) {
 	s.eng = e
+	s.fontGen = fontConfigGen.Load()
 	if s.closer != nil {
 		s.closer(s)
 	}

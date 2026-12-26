@@ -300,8 +300,8 @@ func newVirtual[T any, K comparable](c *Context, keyOf func(T) K, style style.At
 	v.hs.def = float64(lineHeight(e) + 8)
 	e.n(el.id).flags |= flagVirtual
 	x := e.x(el.id)
-	x.virt = v
-	x.onScroll = v.scroll
+	x.scrollOf().virt = v
+	x.scrollOf().onScroll = v.scroll
 	e.n(el.id).grp |= groupManaged
 	reactive.OnCleanup(func() {
 		for _, r := range v.rows {
@@ -670,7 +670,7 @@ func (v *virtual[T, K]) glideActive() bool {
 	if v.land == nil {
 		return false
 	}
-	m := v.e.ext[v.id].motion
+	m := v.e.ext[v.id].more.motion
 	return m != nil && m.tracks[propScroll] == v.land
 }
 
@@ -725,7 +725,7 @@ func (v *virtual[T, K]) glideTo(i int, align style.Alignment, a []Animation) {
 	v.aiming = true
 	e.scrollTo(v.id, 0, float32(y), a)
 	v.aiming = false
-	if m := e.ext[v.id].motion; m != nil && m.tracks[propScroll] != nil {
+	if m := e.ext[v.id].more.motion; m != nil && m.tracks[propScroll] != nil {
 		v.land, v.landRow, v.landKey, v.landAlign = m.tracks[propScroll], i, v.keyOf(v.at(i)), align
 	}
 }
@@ -733,7 +733,7 @@ func (v *virtual[T, K]) glideTo(i int, align style.Alignment, a []Animation) {
 // landed shows the row a glide went to once it ends there, not when
 // the wheel or another scroll stopped it on its way.
 func (v *virtual[T, K]) landed() {
-	if m := v.e.ext[v.id].motion; m != nil && m.tracks[propScroll] == v.land {
+	if m := v.e.ext[v.id].more.motion; m != nil && m.tracks[propScroll] == v.land {
 		return
 	}
 	if !v.land.moving && !v.land.pending && v.landRow < v.n {
@@ -831,7 +831,7 @@ func (v *virtual[T, K]) make(i int, k K, it T) *vrow[T, K] {
 		run()
 	}
 	x := e.x(id)
-	x.owner = r.owner
+	x.moreOf().owner = r.owner
 	x.role = v.role
 	e.setNodeKey(id, k)
 	r.owner.Run(func() { v.c.in(id, 0, func() { v.mount(r) }) })
@@ -1158,7 +1158,7 @@ func (v *virtual[T, K]) sync() {
 			v.landRow = i
 		}
 	}
-	if m := v.e.ext[v.id].motion; m != nil && m.tracks[propScroll] != nil {
+	if m := v.e.ext[v.id].more.motion; m != nil && m.tracks[propScroll] != nil {
 		// A ScrollTo on its way goes on from where the anchor went with
 		// its item, by as far as the rows that came or went above it, not
 		// back to the offset it had.
@@ -1224,7 +1224,7 @@ func (v *virtual[T, K]) layout(full bool) {
 	l, t, r, b := st.edges()
 	// What goes on under the window's inset at the bottom is no part of the
 	// view, whose end shows above it: rows fill it below the view's.
-	w, h := max(n.w-l-r, 0), max(n.h-e.ext[v.id].under-t-b, 0)
+	w, h := max(n.w-l-r, 0), max(n.h-e.ext[v.id].scroll.under-t-b, 0)
 	if w != v.w && v.sized != nil {
 		v.sized(w)
 	}

@@ -84,7 +84,7 @@ func TestMorphMovesCharacters(t *testing.T) {
 		t.Errorf("halfway from abc to abd, %d glyphs paint", n)
 	}
 	settle(tt)
-	if cm := tt.e.ext[tt.find("abd")].content.(*contentMotion); cm.morphing || morphOf(cm).cur != nil || len(morphOf(cm).from) != 0 {
+	if cm := tt.e.ext[tt.find("abd")].more.content.(*contentMotion); cm.morphing || morphOf(cm).cur != nil || len(morphOf(cm).from) != 0 {
 		t.Error("at rest, the text keeps what it morphed from")
 	}
 	for _, g := range tt.scene().Glyphs {
@@ -175,7 +175,7 @@ func TestMorphReversesWhereItIs(t *testing.T) {
 	tt.Frame()
 	showsAlike(t, "back", was, shown(tt))
 	settle(tt)
-	if cm := tt.e.ext[tt.find("Daily")].content.(*contentMotion); cm.morphing {
+	if cm := tt.e.ext[tt.find("Daily")].more.content.(*contentMotion); cm.morphing {
 		t.Error("once back, the title still morphs")
 	}
 	if n := glyphsPainted(tt); n != 5 {
@@ -200,7 +200,7 @@ func TestMorphTakesOverWhereItIs(t *testing.T) {
 	tt.Frame()
 	showsAlike(t, "taken over", was, shown(tt))
 	settle(tt)
-	if cm := tt.e.ext[tt.find("Daily news")].content.(*contentMotion); cm.morphing {
+	if cm := tt.e.ext[tt.find("Daily news")].more.content.(*contentMotion); cm.morphing {
 		t.Error("once there, the title still morphs")
 	}
 	if n := glyphsPainted(tt); n != 9 {
@@ -275,7 +275,7 @@ func TestMorphFromMatch(t *testing.T) {
 	detail.Set(true)
 	tt.Frame()
 	big := tt.find("Daily deals")
-	cm := tt.e.ext[big].content.(*contentMotion)
+	cm := tt.e.ext[big].more.content.(*contentMotion)
 	if !cm.morphing || len(morphOf(cm).from) != 5 {
 		t.Fatalf("the title morphs from %d glyphs", len(morphOf(cm).from))
 	}
@@ -316,7 +316,7 @@ func TestMatchWithoutMorphFades(t *testing.T) {
 	detail.Set(true)
 	tt.Frame()
 	big := tt.find("Daily deals")
-	if x := tt.e.ext[big]; x.content != nil {
+	if x := tt.e.ext[big]; x.more.content != nil {
 		t.Fatal("the title took a content transition")
 	}
 	if o, ok := tt.e.paintStyle(big).Opacity.Value(); !ok || o > 0.5 {
@@ -338,7 +338,7 @@ func TestMorphLeavingMorphsOn(t *testing.T) {
 	id := tt.find("Ocean at dusk")
 	open.Set(false)
 	tt.Frame()
-	if cm := tt.e.ext[id].content.(*contentMotion); !cm.morphing {
+	if cm := tt.e.ext[id].more.content.(*contentMotion); !cm.morphing {
 		t.Fatal("leaving, the title no longer morphs")
 	}
 	if _, faded := paintedGlyphs(tt); faded == 0 {

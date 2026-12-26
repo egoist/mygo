@@ -199,9 +199,10 @@ type surface struct {
 	dropTarget uintptr // IDropTarget
 	// dm takes a precision touchpad's scrolling (dmanip.go); nil where
 	// DirectManipulation is missing.
-	dm         *dmViewport
-	access     *uiaTree
-	dragSource *oleDragSource
+	dm                 *dmViewport
+	access             *uiaTree
+	accessFocusPending bool
+	dragSource         *oleDragSource
 
 	// comp shows the frames drawn in memory in a window without a
 	// redirection bitmap, where GDI cannot (compositor.go); nil while none
@@ -1332,6 +1333,7 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 		return dlgcWantAllKeys | dlgcWantChars, true
 	case wmSetFocus:
 		s.send(platform.SurfaceEvent{Kind: platform.SurfaceFocus})
+		s.focusAccess()
 		// A field that took the focus before the window had the keyboard
 		// switches now: the content need not tell it again.
 		if s.ime && s.input.Traits.Keyboard.ASCII() && !s.imeASCII {
@@ -1678,7 +1680,7 @@ func (s *surface) menuShortcut(vk uintptr, roles bool) bool {
 		return false
 	}
 	e := w.b.menus.entries[cmd]
-	if e == nil || (e.role != "") != roles {
+	if e == nil || e.disabled || (e.role != "") != roles {
 		return false
 	}
 	if roles {

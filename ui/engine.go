@@ -40,6 +40,7 @@ type engine struct {
 	treeGen uint64
 	free    []nodeID
 	retired []nodeID
+	freeExt []*nodeExt
 	// tidyAsked tells that the host was asked to tidy (engine.tidy);
 	// tidyChecked, that a node was retired outside a frame since the
 	// last recycle, which asked whether the window shows.
@@ -1902,11 +1903,13 @@ func (el Element) OnClick(fn func()) Element {
 }
 
 // OnHover runs fn with true as the pointer enters the element and false
-// as it leaves.
+// as it leaves. It adds to any hover handler already on the element, in
+// order, so widgets that track hover keep working.
 func (el Element) OnHover(fn func(in bool)) Element {
-	if id := el.node(); id != 0 {
+	if id := el.node(); id != 0 && fn != nil {
 		e := el.c.e
-		e.x(id).onHover = fn
+		m := e.x(id).moreOf()
+		m.onHover = chainBool(m.onHover, fn)
 		e.n(id).flags |= flagHovers
 	}
 	return el
@@ -1915,12 +1918,14 @@ func (el Element) OnHover(fn func(in bool)) Element {
 // OnPress runs fn with true as a press of the primary button or a finger
 // on the element begins, or Space held on it with the focus, and false as
 // it ends, released or taken by a drag or a scroll: a scrubber holding
-// its media still while the pointer holds it.
+// its media still while the pointer holds it. It adds to any press
+// handler already on the element, in order.
 //
 //	ui.Slider(at, 0, 1).OnPress(func(down bool) { held = down })
 func (el Element) OnPress(fn func(down bool)) Element {
-	if id := el.node(); id != 0 {
-		el.c.e.x(id).onPress = fn
+	if id := el.node(); id != 0 && fn != nil {
+		m := el.c.e.x(id).moreOf()
+		m.onPress = chainBool(m.onPress, fn)
 		el.c.e.n(id).flags |= flagClickable
 	}
 	return el
@@ -1936,7 +1941,7 @@ func (el Element) OnPress(fn func(down bool)) Element {
 func (el Element) OnPointer(fn func(PointerEvent)) Element {
 	if id := el.node(); id != 0 {
 		x := el.c.e.x(id)
-		x.onPointer, x.fingerPans = beforePointer(fn, x.onPointer), false
+		x.moreOf().onPointer, x.fingerPans = beforePointer(fn, x.more.onPointer), false
 		el.c.e.n(id).flags |= flagClickable
 	}
 	return el
@@ -1968,13 +1973,43 @@ func beforeKey(fn, then func(KeyEvent) bool) func(KeyEvent) bool {
 	return func(k KeyEvent) bool { return fn(k) || then(k) }
 }
 
+// chainBool returns a handler running first, then next, if any.
+func chainBool(first, next func(bool)) func(bool) {
+	if first == nil {
+		return next
+	}
+	if next == nil {
+		return first
+	}
+	return func(v bool) {
+		first(v)
+		next(v)
+	}
+}
+
+// chainMove returns a pointer-move handler running first, then next, if any.
+func chainMove(first, next func(float32, float32)) func(float32, float32) {
+	if first == nil {
+		return next
+	}
+	if next == nil {
+		return first
+	}
+	return func(x, y float32) {
+		first(x, y)
+		next(x, y)
+	}
+}
+
 // OnPointerMove runs fn as the pointer moves over the element, or over
 // what is inside it, without a press, with where it is in the element's
 // box: a chart choosing the point nearest the pointer. OnHover tells when
-// it leaves.
+// it leaves. It adds to any pointer-move handler already on the element,
+// in order.
 func (el Element) OnPointerMove(fn func(x, y float32)) Element {
-	if id := el.node(); id != 0 {
-		el.c.e.x(id).onMove = fn
+	if id := el.node(); id != 0 && fn != nil {
+		m := el.c.e.x(id).moreOf()
+		m.onMove = chainMove(m.onMove, fn)
 		el.c.e.n(id).flags |= flagHovers
 	}
 	return el
@@ -1992,7 +2027,7 @@ func (el Element) OnPointerMove(fn func(x, y float32)) Element {
 func (el Element) OnKey(fn func(KeyEvent) bool) Element {
 	if id := el.node(); id != 0 {
 		x := el.c.e.x(id)
-		x.onKey = beforeKey(fn, x.onKey)
+		x.moreOf().onKey = beforeKey(fn, x.more.onKey)
 	}
 	return el
 }
@@ -2017,10 +2052,12 @@ func (el Element) OnShortcut(mods Modifiers, key Key, fn func()) Element {
 }
 
 // OnFocus runs fn with true as the element takes the focus and false as
-// it loses it.
+// it loses it. It adds to any focus handler already on the element, in
+// order, so widgets that track focus keep working.
 func (el Element) OnFocus(fn func(bool)) Element {
-	if id := el.node(); id != 0 {
-		el.c.e.x(id).onFocus = fn
+	if id := el.node(); id != 0 && fn != nil {
+		m := el.c.e.x(id).moreOf()
+		m.onFocus = chainBool(m.onFocus, fn)
 	}
 	return el
 }
@@ -2035,10 +2072,10 @@ func (el Element) Baseline(y float32) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		x := e.x(id)
-		if x.hasBaseline && x.ownBaseline == y {
+		if x.more.hasBaseline && x.more.ownBaseline == y {
 			return el
 		}
-		x.ownBaseline, x.hasBaseline = y, true
+		x.moreOf().ownBaseline, x.moreOf().hasBaseline = y, true
 		if p := e.n(id).parent; p != 0 {
 			e.relayout(p)
 		}
@@ -2078,7 +2115,7 @@ func (el Element) Role(r AccessRole) Element {
 // element's box, as a frame over a picture or a badge over an icon.
 func (el Element) DrawOver(fn func(p *Painter, r Rect)) Element {
 	if id := el.node(); id != 0 {
-		el.c.e.x(id).drawOver = fn
+		el.c.e.x(id).moreOf().drawOver = fn
 		el.c.e.mark(id, dirtyPaint)
 	}
 	return el
@@ -2089,7 +2126,7 @@ func (el Element) DrawOver(fn func(p *Painter, r Rect)) Element {
 // what it read changes, call Repaint.
 func (el Element) Draw(fn func(p *Painter, r Rect)) Element {
 	if id := el.node(); id != 0 {
-		el.c.e.x(id).draw = fn
+		el.c.e.x(id).moreOf().draw = fn
 		el.c.e.mark(id, dirtyPaint)
 	}
 	return el

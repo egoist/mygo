@@ -2722,7 +2722,9 @@ as in Tauri:
   through `open -n <bundle> --args …`, or, with an update staged, through
   the update's helper, which reads `open`'s arguments from the
   `relaunch` file of its work directory (a `set --` line of the shell,
-  quoted), written only then. A development build exits with code 75
+  quoted), written only then, and opens the app once more when no process
+  of it shows within some 3 s, as `open` sometimes starts nothing for an app
+  that has just exited. A development build exits with code 75
   instead, after writing `Relaunch`'s arguments, each ended with a NUL
   byte, in the file that `MYGO_DEV_RELAUNCH` names
   (`.mygo/dev/relaunch-args`), and `mygo dev` starts the same build again
@@ -3743,7 +3745,9 @@ closed window is retained.
   which GTK bridges to AT-SPI (the names below are GTK's, and AT-SPI's
   where GTK presents them otherwise); on Windows, UI Automation
   fragments, COM objects with control patterns, answering `WM_GETOBJECT`,
-  with UI Automation's events.
+  with UI Automation's events. When the surface takes keyboard focus or
+  accessibility first attaches, the backend reports the focused element
+  after the surface, provided the surface still has the keyboard.
     What assistive technology does comes back as `AccessAction` events,
   which the engine performs as the pointer or the keyboard would.
   On Linux, the elements are objects of three GObject types registered

@@ -182,7 +182,7 @@ diff.RenderHunkActions = func(bar ui.Element, a *editor.DiffHunkActions) {
 
 ## 补丁
 
-`editor.ParsePatch` 解析统一格式的差异（`git diff`、`diff -u`），包括重命名、模式以及新建和删除的文件；`FilePatch.Apply` 把补丁应用到文件的文本上。`SetPatch` 只显示补丁的差异块，不需要完整文件；`SetPatchFiles(f, old, new)` 显示完整文件，并与补丁中确切的差异块对齐（文件是二进制或不匹配时返回错误）：
+`editor.ParsePatch` 解析统一格式的差异（`git diff`、`diff -u`），包括复制、重命名、模式以及新建和删除的文件。`FilePatch.Apply` 把补丁应用到文件的文本上。`SetPatch` 只显示补丁的差异块，不需要完整文件；`SetPatchFiles(f, old, new)` 显示完整文件，并与补丁中确切的差异块对齐（文件是二进制或不匹配时返回错误）：
 
 ```go
 files, err := editor.ParsePatch(output)
@@ -206,6 +206,8 @@ if err := os.WriteFile("notes.patch", []byte(p.Format()), 0o644); err != nil {
 	return err
 }
 ```
+
+当两个文件名都非空且不同时，`Format` 默认输出重命名操作。要保留源文件，可设置 `p.Copy = true`。`ParsePatch` 解析 Git 的复制操作时会自动设置这个标志。
 
 ## 辅助功能
 

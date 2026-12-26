@@ -253,15 +253,17 @@ func (e *engine) popLayer(l *layer) {
 		// the theme, the direction and the language it showed in.
 		if e.themed {
 			if t := e.scopedTheme(root); t != nil {
-				e.x(root).theme = t
+				e.x(root).moreOf().theme = t
 			}
 		}
 		if by := e.directedBy(root); by != 0 && by != root {
 			e.x(root).dir = e.ext[by].dir
 			e.dirs++
 		}
-		if e.langs && e.x(root).lang == "" {
-			e.x(root).lang = e.openerLang(root)
+		if e.langs && e.x(root).acc.lang == "" {
+			if lang := e.openerLang(root); lang != "" {
+				e.x(root).accOf().lang = lang
+			}
 		}
 		if !l.open && i >= 0 {
 			e.layers[i] = &layer{root: root, flags: layerNoInput, ghost: true, at: l.at, side: l.side}
@@ -819,7 +821,7 @@ type pinnedHeader interface{ tabPinned() (pinned, next nodeID) }
 func (e *engine) eachChildInOrder(id nodeID, fn func(nodeID)) {
 	var pinned, next nodeID
 	if x := e.ext[id]; x != nil {
-		if p, ok := x.virt.(pinnedHeader); ok {
+		if p, ok := x.scroll.virt.(pinnedHeader); ok {
 			pinned, next = p.tabPinned()
 		}
 	}
