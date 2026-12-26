@@ -124,6 +124,7 @@ func View(t *Terminal) ui.Element {
 	ui.OnCleanup(func() {
 		if v.root == root {
 			v.resetPointer()
+			v.focused, v.preedit, v.pending = false, "", nil
 			v.reportHover(hoveredLink{})
 			v.reportSelection(SelectionState{})
 		}
@@ -245,6 +246,7 @@ func (t *Terminal) viewOf(c *ui.Context) *view {
 	}
 	v.stopTimers()
 	v.resetPointer()
+	v.focused, v.preedit, v.pending = false, "", nil
 	v.c = c
 	v.rows0 = ui.NewSignal(0)
 	v.rowEls = v.rowEls[:0]
@@ -521,10 +523,11 @@ func (v *view) cancel(slot *func()) {
 func (v *view) focus(in bool) {
 	v.focused = in
 	v.blinkStart = v.now()
+	v.pending = nil
 	if !in {
 		// Input methods drop their composition with the focus; the
 		// primary button stops selecting.
-		v.preedit, v.pending = "", nil
+		v.preedit = ""
 	}
 	t := v.t
 	t.mu.Lock()
@@ -1477,8 +1480,12 @@ func (v *view) keyDown(ev ui.KeyEvent) bool {
 	}
 	t := v.t
 	if on := t.opts.OnKey; on != nil && on(ev.Mods, ev.Key) {
-		k, _ := vtKey(ev.Key)
-		v.pending = &pendingKey{key: k, taken: true}
+		// Where OnKey moved the focus, the text and the release go there: a
+		// key kept here would drop the first text typed once it is back.
+		if v.focused {
+			k, _ := vtKey(ev.Key)
+			v.pending = &pendingKey{key: k, taken: true}
+		}
 		return true
 	}
 	mac := goos == "darwin"
@@ -1487,8 +1494,10 @@ func (v *view) keyDown(ev ui.KeyEvent) bool {
 	if b, ok := t.binding(mods, key); ok {
 		if v.perform(b.Action, b.Performable) || !b.Performable {
 			// Its text and release are the binding's too.
-			k, _ := vtKey(key)
-			v.pending = &pendingKey{key: k, taken: true}
+			if v.focused {
+				k, _ := vtKey(key)
+				v.pending = &pendingKey{key: k, taken: true}
+			}
 			return true
 		}
 		// A performable binding that did nothing: the key goes to the
