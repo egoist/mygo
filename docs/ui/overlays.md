@@ -56,7 +56,10 @@ it is 0, none when it is negative, as the insets of CSS anchor
 positioning; a panel that scrolls is no taller than the room it has
 there. `MatchWidth` makes the panel as wide as its anchor, following it
 as it resizes: a field's list of suggestions, a menu under a full-width
-button.
+button. `Room` is how much room the panel asks for on its side, whatever its
+size: one whose content comes after it opens gives the size it will have, and
+stays on the side it opened on. `panel.SetAttachedPlacement(p)` places a panel
+something else opened, as an editor's hover.
 
 `panel.AttachedPlacement()` tells where a panel attached to an element
 went as the window laid it out: its `Placement`, with the `Side` it

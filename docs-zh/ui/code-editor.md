@@ -300,7 +300,7 @@ st.SetDiagnostics(buf.Version(), lsp.Diagnostics())
 ```
 
 - `OnCompletion` / `ShowCompletions`：随着继续键入筛选补全并排序；Enter 或 Tab 插入选中的项。
-- `OnHover` / `ShowHover(start, end, text, build)`：在 `HoverDelay`（默认 600 ms）之后或按 Cmd+K Cmd+I 时触发（`NoPointerHover` 禁用指针悬停）。
+- `OnHover` / `ShowHover(start, end, text, build)`：在 `HoverDelay`（默认 600 ms）之后或按 Cmd+K Cmd+I 时触发（`NoPointerHover` 禁用指针悬停）。悬停卡片在文本上方打开；`RenderHover` 可以用 `panel.SetAttachedPlacement` 把它移到别处，而 `Placement.Room` 让内容稍后才到的卡片留在打开时的那一侧。
 - `SetDiagnostics(version, ds)`：绘制波浪下划线，把消息加入悬停提示，并在垂直滚动条上做标记；诊断会跟踪自 `version` 以来的编辑。
 - `SetInlays` 显示内嵌提示；`SetSuggestion` 显示可按 Tab 接受的幽灵文本。
 - `OnDefinition` 在 Cmd+单击（`MultiCursorModifier` 为 `ui.Cmd` 时是 Alt+单击）和 F12 时运行；`NoDefinitionClick` 和 `NoDefinitionLink` 用于自定义链接行为。

@@ -258,7 +258,9 @@ type State struct {
 	// DefaultCompletions and DefaultHover, which they can call to wrap
 	// them): each is given the element the editor places, as a toolbar
 	// over its top right corner or a list below the caret, to style and
-	// fill, and a handle to what the part shows and does.
+	// fill, and a handle to what the part shows and does. RenderHover can
+	// put its panel elsewhere than above the text, with
+	// ui.Element.SetAttachedPlacement.
 	RenderFindBar     func(bar ui.Element, f *FindBar)
 	RenderGoToLine    func(bar ui.Element, g *GoToLineBar)
 	RenderCompletions func(panel ui.Element, m *CompletionMenu)

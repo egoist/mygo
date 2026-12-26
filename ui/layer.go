@@ -129,6 +129,12 @@ const (
 // it is negative, as the insets CSS anchor positioning keeps a box in. A
 // panel that scrolls is no taller than the room it has there.
 //
+// Room is how much room the panel asks for on its side, below or above its
+// anchor, or beside it, whatever its size: a panel whose content comes
+// after it opens, as a card reading what it shows, says how large it gets,
+// and so opens on the side it stays on rather than moving to the other as
+// it grows. 0 asks for the size the panel has.
+//
 // MatchWidth makes the panel as wide as its anchor, as it follows it: the
 // list of a field's suggestions, a menu under a toolbar's full-width
 // button.
@@ -142,6 +148,7 @@ type Placement struct {
 	Align          style.Alignment
 	Offset         float32
 	EdgeMargin     float32
+	Room           float32
 	MatchWidth     bool
 	SwallowOutside bool
 }
@@ -423,6 +430,13 @@ func (e *engine) layoutLayer(l *layer) {
 		side = SideBottom
 	}
 	gap := l.place.Offset
+	// needs is the room asked for on a side by a panel of a size.
+	needs := func(size float32) float32 {
+		if l.place.Room > 0 {
+			return l.place.Room
+		}
+		return size
+	}
 	var x, y float32
 	// Right to left, a layer below or above what opens it starts at its
 	// right, as a context menu opens to the left of the pointer.
@@ -453,9 +467,9 @@ func (e *engine) layoutLayer(l *layer) {
 	case SideBottom, SideTop:
 		below := e.height - margin - (a.Y + a.H + gap)
 		above := a.Y - gap - margin
-		if side == SideBottom && h > below && above > below {
+		if side == SideBottom && needs(h) > below && above > below {
 			side = SideTop
-		} else if side == SideTop && h > above && below > above {
+		} else if side == SideTop && needs(h) > above && below > above {
 			side = SideBottom
 		}
 		room := below
@@ -486,9 +500,9 @@ func (e *engine) layoutLayer(l *layer) {
 	default:
 		right := e.layerWidth(l) - margin - (a.X + a.W + gap)
 		left := a.X - gap - margin
-		if side == SideRight && w > right && left > right {
+		if side == SideRight && needs(w) > right && left > right {
 			side = SideLeft
-		} else if side == SideLeft && w > left && right > left {
+		} else if side == SideLeft && needs(w) > left && right > left {
 			side = SideRight
 		}
 		y = along(a.Y, a.H, h, e.height, false)
@@ -959,6 +973,29 @@ func (el Element) AttachedPlacement() Placement {
 		return l.placed.Get()
 	}
 	return Placement{}
+}
+
+// SetAttachedPlacement places the panel of an overlay attached to an
+// element (AttachTo, Popover, PopoverBase) as p says from now on, in place
+// of the Placement it was made with: for a panel something else opens,
+// whose content knows better where it goes, as an editor's hover. Set as
+// the panel is built, it opens there. It does nothing for other elements.
+func (el Element) SetAttachedPlacement(p Placement) {
+	id := el.node()
+	if id == 0 {
+		return
+	}
+	e := el.c.e
+	for _, l := range e.layers {
+		if l.root != id || l.ghost || l.flags&layerFill != 0 {
+			continue
+		}
+		if l.place != p {
+			l.place = p
+			e.mark(id, dirtyLayout)
+		}
+		return
+	}
 }
 
 // attachedOrigin returns the origin of the pose of the panel id of an
