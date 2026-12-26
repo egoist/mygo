@@ -1415,7 +1415,9 @@ exclude `ios` and `android`, which their constraints otherwise include.
   `touch_mobile.go`, or a Tester touching). A finger on what scrolls
   presses only after `pressDelay` (Android's tap timeout, as UIKit's
   scroll views delay their content's touches) or as it lifts sooner, so a
-  drag that starts at once presses nothing. Android's back goes first to
+  drag that starts at once presses nothing; an editor that scrolls itself
+  only as it lifts, for a finger that rests first not to move its caret or
+  show the keyboard. Android's back goes first to
   the stack in front, then to the content as Escape and `KeyBack`, which
   `ui` reports taken when a shortcut claims it (a Router only while it
   can go back); untaken, the app goes to the background. `ui` tells the

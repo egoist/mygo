@@ -112,6 +112,8 @@ type touchExt struct {
 	// drags is the way its OnPointer follows a finger (DragAxis);
 	// onPinch hears two fingers pinch (OnPinch).
 	drags panAxes
+	// dragWhere says where it follows one whichever way (DragWhere).
+	dragWhere func(x, y float32) bool
 	// dragAxis says DragAxis gave drags, which a mouse then follows too.
 	dragAxis        bool
 	alwaysBounce    bool
@@ -168,6 +170,26 @@ func dragPanAxes(axes []style.Axis) panAxes {
 		p = panX | panY
 	}
 	return p
+}
+
+// DragWhere says where in the element its OnPointer follows a finger on a
+// touch screen: where fn reports true for a finger landing at (x, y) in its
+// box, as PointerEvent's X and Y, the element takes the finger at once and
+// follows it whichever way it goes. Elsewhere a finger pans what scrolls
+// there, the element itself with OnScroll or what is around it, as over a
+// text, but along the axes DragAxis claims. So a widget that draws all of
+// itself scrolls under a finger, and still has one drag the thumb of its
+// scroll bar:
+//
+//	ui.Box().OnPointer(v.pointer).OnScroll(v.scroll).DragWhere(v.onThumb)
+//
+// fn runs as a finger lands, on the main thread, and only tests. A mouse and
+// a pen drag all of the element, as without it.
+func (el Element) DragWhere(fn func(x, y float32) bool) Element {
+	if id := el.node(); id != 0 {
+		el.c.e.touchOf(id).dragWhere = fn
+	}
+	return el
 }
 
 // OnLongPress runs fn when a finger holds the element still for half a
@@ -333,6 +355,9 @@ type touchPan struct {
 	axes   panAxes
 	// holds is the element waiting for a long press.
 	holds nodeID
+	// grabs says it landed where what it pressed follows it whichever way
+	// it goes (DragWhere).
+	grabs bool
 	// taker is the pressed element that took the finger past the slop:
 	// it keeps it until the finger lifts, whichever way it goes on.
 	taker nodeID
@@ -505,11 +530,24 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			t.swallow, t.caught = true, true
 			return true
 		}
+		t.clicks = max(ev.Clicks, 1)
+		presses := f.pressedAt(x, y)
+		if t.grabs = f.dragsWhere(presses, x, y); t.grabs {
+			// It drags from here: held still, it chooses no word.
+			f.pressNow()
+			return true
+		}
 		if t.holds = f.longPressTarget(x, y); t.holds != 0 {
 			f.holdTimer = e.schedule(f.longPressDelay(), f.longPress)
 		}
 		if f.overScroller(x, y) {
-			t.waiting, t.clicks = true, max(ev.Clicks, 1)
+			t.waiting = true
+			if f.scrollsItself(presses) {
+				// An editor waits for the finger to lift: its press moves the
+				// caret and takes the focus, for which a phone shows its
+				// keyboard, and a finger may rest before it scrolls.
+				return true
+			}
 			f.pressTimer = e.schedule(pressDelay, func() {
 				f.pressTimer = nil
 				if t.down && t.waiting {
@@ -562,7 +600,7 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 		if !t.panning {
 			dx, dy := x-t.x0, y-t.y0
 			if math.Hypot(float64(dx), float64(dy)) < float64(f.slop()) {
-				return t.waiting || t.holds != 0 && e.gesture != nil && e.gesture.lifts(t.holds)
+				return t.waiting || t.grabs || t.holds != 0 && e.gesture != nil && e.gesture.lifts(t.holds)
 			}
 			f.stopHold()
 			axis := panY
@@ -580,6 +618,10 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 					f.back.to(d / e.width)
 				}
 				return true
+			}
+			if t.grabs && e.pressed != 0 {
+				t.taker = e.pressed
+				return false
 			}
 			if axis == panX && f.pagesOver(t.x0, t.y0, dx) && (abs32(dx) <= f.pagingSlop() || abs32(dx) <= 2*abs32(dy)) {
 				// What drags across over a list takes a finger, as
@@ -681,6 +723,11 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			f.endEdgeSwipe(was, x, -vx)
 			return true
 		}
+		if was.waiting || was.grabs && was.taker == 0 {
+			// A tap is where the finger landed, however it wavered since: an
+			// editor would select what it went over.
+			ev.X, ev.Y = float64(t.x0), float64(t.y0)
+		}
 		if was.waiting {
 			// A tap quicker than the delay: it presses, and lets go.
 			f.pressNow()
@@ -688,9 +735,11 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			return false
 		}
 		if !was.panning {
-			// A tap, which the window takes: then the text it placed the
-			// caret of shows its handle.
-			f.e.schedule(0, f.textTapped)
+			if !was.grabs {
+				// A tap, which the window takes: then the text it placed the
+				// caret of shows its handle.
+				f.e.schedule(0, f.textTapped)
+			}
 			return false
 		}
 		t.lift(f.now(), ev.TouchTime, x, y)
@@ -839,14 +888,44 @@ func (f *fingers) releaseCaught(was *touchPan) {
 // element given OnPointer does. A text that only selects does not: a
 // finger pans over it, and held on it chooses a word, as before 1.0.
 //
-// Nor does an editor that scrolls what it draws itself (scrollsItself),
-// unless it says which way its OnPointer follows a finger (DragAxis).
+// Nor does an editor that scrolls what it draws itself (scrollsItself), or
+// what says where it follows one (DragWhere, which dragsWhere asks as the
+// finger lands), unless it says which way its OnPointer does (DragAxis).
 func (f *fingers) follows(id nodeID) bool {
 	xe := f.e.ext[id]
 	if xe == nil || xe.more.onPointer == nil || xe.fingerPans {
 		return false
 	}
-	return !f.scrollsItself(id) || xe.more.touch != nil && xe.more.touch.drags != 0
+	t := xe.more.touch
+	return t != nil && t.drags != 0 || !f.scrollsItself(id) && (t == nil || t.dragWhere == nil)
+}
+
+// pressedAt returns the element that a finger pressing at x, y presses, as
+// pointerDown finds it, 0 for none.
+func (f *fingers) pressedAt(x, y float32) nodeID {
+	e := f.e
+	id := e.hit(Point{x, y})
+	if e.disabledIn(id, 0) {
+		return 0
+	}
+	for id != 0 && e.n(id).flags&(flagClickable|flagFocusable|flagTextInput) == 0 {
+		id = e.n(id).parent
+	}
+	return id
+}
+
+// dragsWhere reports whether id follows a finger landing at x, y whichever
+// way it goes (DragWhere).
+func (f *fingers) dragsWhere(id nodeID, x, y float32) bool {
+	e := f.e
+	xe := e.ext[id]
+	if xe == nil || xe.more.onPointer == nil || xe.more.touch == nil || xe.more.touch.dragWhere == nil {
+		return false
+	}
+	r, p := e.absRect(id), e.unpose(id, Point{x, y})
+	fn, on := xe.more.touch.dragWhere, false
+	e.handle(func() { on = fn(p.X-r.X, p.Y-r.Y) })
+	return on
 }
 
 // handlesScroll reports whether id handles scrolling itself via OnScroll,
@@ -1151,6 +1230,9 @@ func (e *engine) mouseDragAround(p Point) {
 // to refresh) or a vertically draggable control.
 func (f *fingers) takesVerticalDrag(x, y, dy float32) bool {
 	e := f.e
+	if f.dragsWhere(f.pressedAt(x, y), x, y) {
+		return true
+	}
 	// A disabled control takes no drag; the container around it may.
 	for id := e.aroundDisabled(e.deepHit(Point{x, y})); id != 0; id = e.n(id).parent {
 		if f.scrollsItself(id) {
@@ -1283,26 +1365,36 @@ func (f *fingers) pan(target nodeID, axes panAxes, x, y, dx, dy float32, momentu
 	if target != 0 && int(target) < len(e.nodes) && e.disabledIn(target, 0) {
 		return false // disabled since the pan began
 	}
-	// What OnScroll hears: a finger's moves, as a touchpad's.
-	e.wheel = ScrollEvent{X: x, Y: y, DX: dx, DY: dy, Precise: true, Momentum: momentum, Mods: e.mods}
+	// What is in the container the finger locked to is asked first of its
+	// way alone, and has what strays from it only if it took that: no finger
+	// goes straight, and an editor as high as its lines, which scrolls
+	// sideways, would keep one going down the page.
+	sx, sy := float32(0), float32(0)
+	if target != 0 && axes&panX == 0 {
+		dx, sx = 0, dx
+	}
+	if target != 0 && axes&panY == 0 {
+		dy, sy = 0, dy
+	}
 	for id := e.aroundDisabled(e.deepHit(Point{x, y})); id != 0 && id != target; id = e.n(id).parent {
 		if xe := e.ext[id]; xe != nil && xe.scroll.onScroll != nil && virtualList(xe) == nil {
-			took := false
 			fn := xe.scroll.onScroll
-			e.handle(func() { took = fn(dx, dy) })
-			if took {
+			takes := func(dx, dy float32) (took bool) {
+				// What OnScroll hears: a finger's moves, as a touchpad's.
+				e.wheel = ScrollEvent{X: x, Y: y, DX: dx, DY: dy, Precise: true, Momentum: momentum, Mods: e.mods}
+				e.handle(func() { took = fn(dx, dy) })
+				return took
+			}
+			if takes(dx, dy) {
+				if sx != 0 || sy != 0 {
+					takes(sx, sy)
+				}
 				return true
 			}
 		}
 	}
 	if target == 0 || int(target) >= len(e.nodes) || e.n(target).flags&flagRemoved != 0 {
 		return false
-	}
-	if axes&panX == 0 {
-		dx = 0
-	}
-	if axes&panY == 0 {
-		dy = 0
 	}
 	moved := false
 	if dx != 0 && f.panAxis(target, 0, dx, momentum) {
@@ -1850,8 +1942,11 @@ func (f *fingers) longPress() {
 	case e.n(id).flags&flagTextInput != 0:
 		// A word chosen, as a double click does, with its handles and
 		// the system's edit menu; the press goes on while the finger
-		// stays down so moving extends the selection.
+		// stays down so moving extends the selection. Its two clicks
+		// count there, whatever was pressed last: an editor that scrolls
+		// itself was not pressed before.
 		e.ptr = PointerTouch
+		e.countAt, e.countBase = 0, 0
 		e.pointerDown(p, 0, 2, e.mods)
 		if e.pressed != 0 {
 			t.selecting = true

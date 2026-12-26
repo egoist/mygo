@@ -198,6 +198,7 @@ ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).
 - `Element.OnTouch(func(ui.Touch))` 接收落在元素或其子元素上的每根手指，带有 `ID`、`X`、`Y`、`StartX`、`StartY`、`Phase`（`TouchBegan`、`TouchMoved`、`TouchEnded`、`TouchCanceled`）、`Pressure` 以及接触面的 `Width`/`Height`（如有报告）。
 - `Element.OnLongPress(func())` 在手指静止按住元素时运行。
 - `Element.DragAxis(axes...)` 让带 `OnPointer` 的元素沿 `s.Horizontal`、`s.Vertical` 或两个轴（不传参数或同时传入两轴，如 XY 面板或专用调节条）认领触摸拖动；未认领的轴或从控件外部开始的拖动仍可滚动外围容器。鼠标从其内部可点击的元素上也能拖动它，该元素随后不会收到点击。
+- `Element.DragWhere(func(x, y float32) bool)` 说明手指在带 `OnPointer` 的元素的哪些位置拖动它：手指落在元素框内函数返回 `true` 的点上时（坐标与 `PointerEvent` 的 `X` 和 `Y` 相同），元素立即接管手指，无论它往哪个方向移动。在其他位置，手指滚动那里的内容，即带 `OnScroll` 的元素本身或它外围的内容，`DragAxis` 认领的轴除外。这样，自己绘制全部内容的控件可以让手指滚动内容，同时仍能拖动滚动条的滑块。鼠标可以拖动整个元素。
 - `Element.PullToRefresh(refreshing, fn)` 为滚动容器添加下拉刷新，拉过阈值时调用 `fn`，由 `refreshing`（`*ui.Signal[bool]`）跟踪完成。
 - `Element.KeyboardDismiss()` 在手指于元素内开始拖动时清除焦点并收起软键盘。
 

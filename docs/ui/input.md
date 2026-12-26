@@ -408,6 +408,14 @@ On touchscreens (Windows, Linux, browsers, iOS and Android):
   axis can still scroll an enclosing container, and drags starting outside
   the control still scroll it. A mouse drags it too from an element inside
   it that takes clicks, which then hears none.
+- `Element.DragWhere(func(x, y float32) bool)` says where in an `OnPointer`
+  element a finger drags it: landing at a point of its box, as
+  `PointerEvent`'s `X` and `Y`, where the function returns `true`, the
+  finger is the element's at once, whichever way it goes. Elsewhere it
+  scrolls what is there, the element itself with `OnScroll` or what is
+  around it, but along the axes `DragAxis` claims. A widget that draws all
+  of itself lets a finger scroll its content so, and still drag the thumb
+  of its scroll bar. A mouse drags all of the element.
 - `Element.PullToRefresh(refreshing, fn)` adds pull-to-refresh to a scroll
   container, calling `fn` when pulled past the threshold while
   `refreshing` (`*ui.Signal[bool]`) tracks completion.
