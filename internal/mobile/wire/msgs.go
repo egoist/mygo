@@ -1593,16 +1593,18 @@ func (m *SetCursor) Encode(w *Writer) {
 // Wait reports whether the caller waits for the host to run it.
 func (*SetCursor) Wait() bool { return false }
 
-// AccessibilityChanged is the tree of accessible elements changed; Focus names the one with the focus.
+// AccessibilityChanged is the tree of accessible elements changed; Focus names the one with the focus, and Layout is whether elements came, went or moved, or the focus did, rather than only what they say.
 type AccessibilityChanged struct {
-	ID    int
-	Focus int
+	ID     int
+	Focus  int
+	Layout bool
 }
 
 func (m *AccessibilityChanged) Encode(w *Writer) {
 	w.Uvarint(CallAccessibilityChanged)
 	w.Int(m.ID)
 	w.Int(m.Focus)
+	w.Bool(m.Layout)
 }
 
 // Wait reports whether the caller waits for the host to run it.
@@ -3167,7 +3169,7 @@ func (m *AccessibilityTreeReply) Encode(w *Writer) {
 	w.Bytes(m.Nodes)
 }
 
-// AccessibilityActionEvent is an assistive technology's action on an element: "press", "increment", "decrement", "focus", "scrollForward", ….
+// AccessibilityActionEvent is an assistive technology's action on an element: "press", "increment", "decrement", "focus", "scrollIntoView", "scrollDown", ….
 type AccessibilityActionEvent struct {
 	ID     int
 	Node   int
