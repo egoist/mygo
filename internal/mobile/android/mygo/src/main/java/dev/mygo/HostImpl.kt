@@ -843,7 +843,7 @@ object HostImpl : HostCalls {
     }
 
     fun permissionsResult(requestCode: Int, results: IntArray) {
-        if (PluginHost.permissionsResult(requestCode, results)) return
+        if (PluginHost.permissionsResult(requestCode)) return
         if (requestCode == ASK_NOTIFICATIONS) {
             val granted = results.isNotEmpty() && results[0] == PackageManager.PERMISSION_GRANTED
             val notes = pendingNotes
