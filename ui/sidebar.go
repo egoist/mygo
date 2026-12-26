@@ -72,7 +72,7 @@ type sidebarItem struct {
 // accessFocus chooses the item, assistive technology focusing it, as the
 // keys would: its sidebar takes the focus for it.
 func (it *sidebarItem) accessFocus(e *engine, id nodeID) bool {
-	if it.sb == nil {
+	if it.sb == nil || e.disabledIn(id, it.sb.id) {
 		return false
 	}
 	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
@@ -152,13 +152,22 @@ func Sidebar(selected *Signal[string], fn func()) Element {
 	return el
 }
 
+type sidebarEntry struct {
+	node     nodeID
+	item     *sidebarItem
+	disabled bool
+}
+
 // items returns the items of the sidebar shown, in order.
-func (s *sidebarState) items(e *engine, id nodeID) []*sidebarItem {
-	var out []*sidebarItem
+func (s *sidebarState) items(e *engine, id nodeID) []sidebarEntry {
+	var out []sidebarEntry
 	e.eachShown(id, func(n nodeID) {
+		if e.n(n).flags&flagExiting != 0 {
+			return
+		}
 		if x := e.ext[n]; x != nil {
-			if it, ok := x.widget.(*sidebarItem); ok {
-				out = append(out, it)
+			if it, ok := x.widget.(*sidebarItem); ok && it.sb == s {
+				out = append(out, sidebarEntry{node: n, item: it, disabled: e.disabledIn(n, id)})
 			}
 		}
 	})
@@ -178,20 +187,32 @@ func (s *sidebarState) key(e *engine, id nodeID, k KeyEvent) bool {
 	items := s.items(e, id)
 	at := -1
 	for i, it := range items {
-		if it.id == s.selected.Peek() {
+		if it.item.id == s.selected.Peek() {
 			at = i
 		}
+	}
+	nextEnabled := func(from, step int) int {
+		for i := from; i >= 0 && i < len(items); i += step {
+			if !items[i].disabled {
+				return i
+			}
+		}
+		return -1
 	}
 	to := -1
 	switch k.Key {
 	case KeyDown:
-		to = min(at+1, len(items)-1)
+		to = nextEnabled(at+1, 1)
 	case KeyUp:
-		to = max(at-1, 0)
+		if at < 0 {
+			to = nextEnabled(0, 1)
+		} else {
+			to = nextEnabled(at-1, -1)
+		}
 	case KeyHome:
-		to = 0
+		to = nextEnabled(0, 1)
 	case KeyEnd:
-		to = len(items) - 1
+		to = nextEnabled(len(items)-1, -1)
 	default:
 		// A letter a shortcut of the window takes is the shortcut's.
 		ch := keyLetter(k.Key)
@@ -209,19 +230,22 @@ func (s *sidebarState) key(e *engine, id nodeID, k KeyEvent) bool {
 		typed, start := s.typed, at
 		if strings.Count(typed, typed[:1]) == len(typed) {
 			typed = typed[:1]
-		} else {
+		} else if at >= 0 {
 			start = at - 1
 		}
 		for d := 1; d <= len(items); d++ {
 			j := (start + d + len(items)) % len(items)
-			if strings.HasPrefix(strings.ToLower(items[j].label), typed) {
+			if !items[j].disabled && strings.HasPrefix(strings.ToLower(items[j].item.label), typed) {
 				to = j
 				break
 			}
 		}
 	}
 	if to >= 0 && to < len(items) {
-		setByUser(e, id, s.selected, items[to].id)
+		setByUser(e, id, s.selected, items[to].item.id)
+		e.reveal(items[to].node)
+	} else if (k.Key == KeyDown || k.Key == KeyUp) && at >= 0 && !items[at].disabled {
+		e.reveal(items[at].node)
 	}
 	return true
 }
