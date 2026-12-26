@@ -67,7 +67,10 @@ func View(t *Terminal) ui.Element {
 			c.Post(refresh)
 		}
 	}
+	t.mu.Lock()
+	t.stopCompression()
 	t.draw.Store(&draw)
+	t.mu.Unlock()
 	root.Draw(v.paintRoot)
 	root.TextClient(v)
 	root.OnKey(v.keyDown)
@@ -130,6 +133,10 @@ func View(t *Terminal) ui.Element {
 			// left to free the encoders and the selection gesture.
 			t.mu.Lock()
 			v.release()
+			if !t.closed && t.opts.Scrollback >= 0 {
+				t.compression = &compression{}
+				t.scheduleCompression()
+			}
 			t.mu.Unlock()
 		}
 	})

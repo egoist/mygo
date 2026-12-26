@@ -199,7 +199,10 @@ term, err := terminal.New(terminal.Options{
   animated cursor that glides from cell to cell, leaves a trail or glows
   does ([Painting the cursor](#painting-the-cursor)).
 - `Scrollback` is about how many bytes of output to keep above the
-  screen: 10 MB by default, none when negative.
+  screen: 10 MB by default, none when negative. When a view goes away
+  (as on switching tabs), the terminal can compress idle scrollback to
+  save memory. The limit stays the same and reading the rows restores
+  them automatically.
 - `ScrollMultiplier` scales scrolling, as Ghostty's
   `mouse-scroll-multiplier`: `Discrete` is the rows a notch of a mouse
   wheel scrolls (3 by default; on Windows it scales the "lines to scroll"
