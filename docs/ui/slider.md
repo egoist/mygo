@@ -60,7 +60,7 @@ app's does not (see [Input](input.md#the-pointer)).
 
 By default, a touch drag across the slider's axis can scroll its enclosing
 container. For a dedicated scrubber that should keep dragging even when
-the finger moves across that axis, call `DragBothAxes()` on the slider.
+the finger moves across that axis, call `DragAxis()` on the slider.
 
 ## Accessibility
 

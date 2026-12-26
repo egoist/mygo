@@ -109,10 +109,10 @@ const (
 // presses (nodeExt.touch).
 type touchExt struct {
 	onLongPress func()
-	// drags is the way its OnPointer follows a finger (DragAxis or DragBothAxes);
+	// drags is the way its OnPointer follows a finger (DragAxis);
 	// onPinch hears two fingers pinch (OnPinch).
 	drags panAxes
-	// dragAxis says drags was set explicitly, which a mouse then follows too.
+	// dragAxis says DragAxis gave drags, which a mouse then follows too.
 	dragAxis        bool
 	alwaysBounce    bool
 	keyboardDismiss bool
@@ -131,29 +131,15 @@ func (e *engine) touchOf(id nodeID) *touchExt {
 	return x.touch
 }
 
-// DragAxis says the element's OnPointer follows the pointer along d, as a
-// pager's pages go across and a sheet down: on a touch screen a finger
-// moving that way on it, or on an element inside it that takes presses,
-// moves it rather than what scrolls around it, and one moving across it
-// scrolls that. A mouse pressing an element inside it moves it too, once it
-// goes that way, unless that element follows the pointer itself, as a
-// slider or text to select: the element then hears no click.
-func (el Element) DragAxis(d style.Axis) Element {
-	if d == style.Horizontal {
-		return el.dragAxes(panX)
-	}
-	return el.dragAxes(panY)
-}
-
-// DragBothAxes is like DragAxis for both axes. The element's
-// OnPointer keeps horizontal and vertical drags that start on the
-// control inside a scroll container. Use it for an XY pad or a slider
-// that should keep cross-axis drags.
-func (el Element) DragBothAxes() Element {
-	return el.dragAxes(panX | panY)
-}
-
-func (el Element) dragAxes(axes panAxes) Element {
+// DragAxis says the element's OnPointer follows the pointer along axes:
+// s.Horizontal, s.Vertical, or, with both or no axis, along both axes.
+// On a touch screen a finger moving along a claimed axis on it, or on an
+// element inside it that takes presses, moves it rather than what scrolls
+// around it, and one moving across an unclaimed axis scrolls that. A mouse
+// pressing an element inside it moves it too, once it goes along a claimed
+// axis, unless that element follows the pointer itself, as a slider or text
+// to select: the element then hears no click.
+func (el Element) DragAxis(axes ...style.Axis) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		if e.dragAround == nil {
@@ -161,9 +147,27 @@ func (el Element) dragAxes(axes panAxes) Element {
 		}
 		t := e.touchOf(id)
 		t.dragAxis = true
-		t.drags = axes
+		t.drags = dragPanAxes(axes)
 	}
 	return el
+}
+
+// dragPanAxes returns the axes of DragAxis as panAxes: panX for
+// s.Horizontal, panY for s.Vertical, or panX|panY for both or none.
+func dragPanAxes(axes []style.Axis) panAxes {
+	var p panAxes
+	for _, a := range axes {
+		switch a {
+		case style.Horizontal:
+			p |= panX
+		case style.Vertical:
+			p |= panY
+		}
+	}
+	if p == 0 {
+		p = panX | panY
+	}
+	return p
 }
 
 // OnLongPress runs fn when a finger holds the element still for half a
@@ -451,10 +455,11 @@ func (f *fingers) pagingSlop() float32 {
 }
 
 // pagesOver reports whether a finger at x, y going across by dx is on
-// what drags across (DragAxis), as a pager's pages, inside what scrolls
-// down.
+// what drags across only (DragAxis(s.Horizontal)), as a pager's pages,
+// inside what scrolls down.
 func (f *fingers) pagesOver(x, y, dx float32) bool {
-	if f.dragAlong(x, y, panX, dx) == 0 {
+	d := f.dragAlong(x, y, panX, dx)
+	if d == 0 || f.e.ext[d].touch.drags&panY != 0 {
 		return false
 	}
 	id, _ := f.panTarget(x, y, panY)
