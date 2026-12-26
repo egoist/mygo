@@ -2722,7 +2722,9 @@ as in Tauri:
   through `open -n <bundle> --args …`, or, with an update staged, through
   the update's helper, which reads `open`'s arguments from the
   `relaunch` file of its work directory (a `set --` line of the shell,
-  quoted), written only then. A development build exits with code 75
+  quoted), written only then, and opens the app once more when no process
+  of it shows within some 3 s, as `open` sometimes starts nothing for an app
+  that has just exited. A development build exits with code 75
   instead, after writing `Relaunch`'s arguments, each ended with a NUL
   byte, in the file that `MYGO_DEV_RELAUNCH` names
   (`.mygo/dev/relaunch-args`), and `mygo dev` starts the same build again
