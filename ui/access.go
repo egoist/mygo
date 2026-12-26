@@ -1038,7 +1038,7 @@ func sameAccess(a, b *platform.AccessTree) bool {
 // sameAccessNode reports whether nodes a and b are the same, field by
 // field (TestSameAccessNodeFields checks it compares every one).
 func sameAccessNode(a, b *platform.AccessNode) bool {
-	return a.ID == b.ID && a.Parent == b.Parent && a.Role == b.Role && a.Label == b.Label && a.Value == b.Value &&
+	return a.ID == b.ID && a.Parent == b.Parent && a.Role == b.Role && a.Label == b.Label && a.Value == b.Value && a.ValueStart == b.ValueStart &&
 		a.Bounds == b.Bounds && a.States == b.States && a.Min == b.Min && a.Max == b.Max && a.Now == b.Now && a.Step == b.Step &&
 		a.SelStart == b.SelStart && a.SelEnd == b.SelEnd && a.Placeholder == b.Placeholder && a.Description == b.Description &&
 		a.KeyShortcuts == b.KeyShortcuts && a.Level == b.Level && a.Current == b.Current && a.AutoComplete == b.AutoComplete &&

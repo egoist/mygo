@@ -45,6 +45,9 @@ type AccessNode struct {
 	// and Placeholder what it shows while empty.
 	SelStart, SelEnd int
 	Placeholder      string
+	// ValueStart is where Value starts in the text of a text field that
+	// tells only a part of it, in UTF-16 code units.
+	ValueStart int
 	// Description tells more about the element than its name, as help
 	// text read after it: a field's description and its error, or a
 	// tooltip.
