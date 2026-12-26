@@ -31,6 +31,7 @@ func initSystemCallbacks() {
 	cbThemeChanged = purego.NewCallback(func(a, b, data ptr) {
 		if data == themeNameChanged {
 			keepThemeColors()
+			controlsThemeChanged()
 		}
 		theBackend.h.ThemeChanged()
 	})

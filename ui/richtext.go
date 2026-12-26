@@ -247,8 +247,8 @@ func (e *engine) textNode(id nodeID) *textNode {
 	}
 	tn := &textNode{e: e, id: id, hover: -1, press: -1, fl: -1}
 	x.widget = tn
-	x.onPointer, x.fingerPans = tn.pointer, true
-	x.onHover = tn.hovered
+	x.onPointer, x.fingerPans = beforePointer(tn.pointer, x.onPointer), x.onPointer == nil || x.fingerPans
+	x.onHover = chainBool(tn.hovered, x.onHover)
 	return tn
 }
 
@@ -991,10 +991,13 @@ func (el Element) Selectable() Element {
 		return el
 	}
 	tn := e.textNode(id)
+	if tn.selectable {
+		return el
+	}
 	tn.selectable = true
 	x := e.x(id)
-	x.onKey = tn.key
-	x.onFocus = tn.focus
+	x.onKey = beforeKey(tn.key, x.onKey)
+	x.onFocus = chainBool(tn.focus, x.onFocus)
 	e.watchActive()
 	e.takeCommands()
 	n := e.n(id)
