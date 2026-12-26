@@ -103,7 +103,8 @@ send input at explicit `ui.Point` coordinates, whatever is there.
   `tt.TitleBarDoubleClicks()`, `tt.MaximizeButton()` and
   `tt.DragRegionAt(p)`.
 - **What it shows.** `tt.Texts()` (the texts shown and the elements'
-  labels, not placeholders), `tt.HasText(s)` (a text or a label with `s`
+  labels, with what text inputs and text areas hold, typed or set, a
+  password's as its bullets, but not placeholders), `tt.HasText(s)` (a text or a label with `s`
   in it: "3 items" of "Deleted 3 items"), `tt.HasExactText(s)` (one that
   is `s`, whole, which a test that "page /a" went while "page /a/b"
   shows needs), `tt.Find(s)`,
@@ -117,8 +118,8 @@ send input at explicit `ui.Point` coordinates, whatever is there.
   moves the clock on by 16 ms, runs due timers (`c.After`), and lays out
   and paints a frame. A tester has a virtual clock that starts at a fixed
   time, `time.Unix(1_000_000, 0)`, not the current time (so a run on any
-  day does the same; `TesterOptions.Now` starts it elsewhere), and stands
-  still until a step moves it: never sleep in tests, advance the clock
+  day does the same; `TesterOptions.Now` starts it elsewhere; `tt.Now()`
+  reads it), and stands still until a step moves it: never sleep in tests, advance the clock
   instead. `tt.Advance(d)` moves it by `d`, running the frames due on the
   way at their times, as a window draws them: one each 16 ms while
   something moves or asks for a frame (an animation, a glide, a frame
@@ -140,6 +141,30 @@ send input at explicit `ui.Point` coordinates, whatever is there.
   	t.Error("the panel keeps asking for frames")
   }
   ```
+
+**Code under test reads one clock: the tester's.** `c.Now()` in the
+view, its handlers and what `c.After` runs gives the tester's clock,
+which `tt.Now()` returns, and never `time.Now()`. A test that calls
+the app's logic itself hands it `tt.Now()` too. Mixing the two clocks
+is a mistake no tester can catch, since `time.Now()` is the system's,
+but the default start (January 1970) makes it loud: a duration between
+a time of one clock and a time of the other is about 56 years, or minus
+that, never a few milliseconds that pass unnoticed. Code that keeps a
+time between calls (a toast's clock measuring how long it was shown)
+and goes negative or decades ahead in a test was given both:
+
+```go
+// Wrong: the view's Watch ticks at c.Now(), the test at time.Now().
+a.tick(time.Now())
+// Right: one clock.
+a.tick(tt.Now())
+tt.Advance(time.Second)
+a.tick(tt.Now())
+```
+
+Code that must read the time outside a view, with no `ui.Context` at
+hand, takes a clock (a `func() time.Time` field, `time.Now` by default)
+that the test sets to `tt.Now`.
 
 Each tool answers its own question:
 
@@ -222,7 +247,8 @@ for _, r := range tt.Remakes()[n:] {
 `tt.AccessByRole(role, name)` finds an element by its role and accessible
 name, as Testing Library's `getByRole` ("" for any name),
 `tt.AccessNamed(name)` by its name alone, and `tt.AccessAll()` lists every
-element in reading order, each a `ui.AccessInfo` with its role, name,
+element in reading order, each a `ui.AccessInfo` with its `ID` (the same
+from frame to frame) and `ParentID` (0 for a root), role, name,
 value, states (`Checked`, `Selected`, `Disabled`, `Expanded`, etc.),
 properties and, for a text field, its selection, formats and lines
 ([accessibility](accessibility.md#testing)).
@@ -256,7 +282,10 @@ if got := tt.Announcements(); !slices.Equal(got, []string{"Exported 12 photos"})
 
 `ui.NewTesterWith(view, w, h, opts)` makes a tester as `NewTester` does,
 with the settings of `ui.TesterOptions` from the first frame, which the
-view's first run sees: `Dark`, `ReduceMotion`, `Preferences`, and `Now`,
+view's first run sees: `Dark`, `ReduceMotion`, `Preferences`,
+`FontRendering` (on Linux, to test a desktop's Pango font rendering such
+as hinted metrics or subpixel antialiasing instead of GTK 4's automatic
+default), and `Now`,
 the time the virtual clock starts at, so that a drawing that reads the
 time draws the same pixels in every run:
 
@@ -266,6 +295,12 @@ tt := ui.NewTesterWith(view, 400, 300, ui.TesterOptions{
 	Now:  time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC),
 })
 ```
+
+Fonts are read from the process's environment the first time text draws.
+A test that changes `XDG_CONFIG_HOME`, `FONTCONFIG_FILE` or another font
+setting calls `golden.ResetTextFonts` after the change, before its first
+Tester, so that its images do not depend on the tests before it;
+`apptest.ResetTextFonts` does the same for an app's windows.
 
 ## Closing a tester
 

@@ -10,8 +10,9 @@ import (
 	"github.com/ebitengine/purego"
 	"github.com/ebitengine/purego/objc"
 
-	"github.com/egoist/mygo/internal/media"
+	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/ui"
 )
 
 // TestFailedStays checks that a video AVFoundation gives no picture for
@@ -42,9 +43,9 @@ func TestFailedStays(t *testing.T) {
 			wait.Until(t, "a picture or an error", func() bool {
 				_, _, ok := e.Frame(time.Now())
 				st, _ := e.State()
-				return ok || st == media.Failed
+				return ok || st == ui.VideoFailed
 			})
-			if st, _ := e.State(); st != media.Failed {
+			if st, _ := e.State(); st != ui.VideoFailed {
 				t.Skip("the system plays it")
 			}
 			check := func(after string) {
@@ -53,7 +54,7 @@ func TestFailedStays(t *testing.T) {
 				e.mu.Lock()
 				e.poll()
 				e.mu.Unlock()
-				if st, err := e.State(); st != media.Failed || err == nil {
+				if st, err := e.State(); st != ui.VideoFailed || err == nil {
 					t.Errorf("after %s: state %v, err %v; want failed", after, st, err)
 				}
 				if r := msgFloat32(e.player, sel("rate")); r != 0 {
@@ -88,7 +89,7 @@ func TestEndBeforeSeekPassedOver(t *testing.T) {
 			e.poll()
 			e.mu.Unlock()
 		})
-		if st, _ := e.State(); st == media.Ended {
+		if st, _ := e.State(); st == ui.VideoEnded {
 			t.Fatal("an end said as it sought ended it as it played again")
 		}
 	})
@@ -96,8 +97,8 @@ func TestEndBeforeSeekPassedOver(t *testing.T) {
 		e := openedPaused(t)
 		e.Seek(600 * time.Millisecond)
 		wait.Until(t, "the picture sought, green", func() bool {
-			pic, _, _ := e.Frame(time.Now())
-			return near(centre(pic), green)
+			e.Frame(time.Now())
+			return near(centre(e), green)
 		})
 		defer pooled()()
 		sayEnd(e)
@@ -105,7 +106,7 @@ func TestEndBeforeSeekPassedOver(t *testing.T) {
 		e.mu.Lock()
 		e.poll()
 		e.mu.Unlock()
-		if st, _ := e.State(); st == media.Ended {
+		if st, _ := e.State(); st == ui.VideoEnded {
 			t.Fatalf("an end said once it sought ended it as it played again, at %v", e.Position())
 		}
 	})
@@ -122,14 +123,14 @@ func TestEndBeforeSeekPassedOver(t *testing.T) {
 			stopHearingEnds(e)
 			e.Play()
 		})
-		wait.Until(t, "the end", func() bool { st, _ := e.State(); return st == media.Ended })
+		wait.Until(t, "the end", func() bool { st, _ := e.State(); return st == ui.VideoEnded })
 	})
 	t.Run("said once, once the seek is done", func(t *testing.T) {
 		e := openedPaused(t)
 		e.Seek(600 * time.Millisecond)
 		wait.Until(t, "the picture sought, green", func() bool {
-			pic, _, _ := e.Frame(time.Now())
-			return near(centre(pic), green)
+			e.Frame(time.Now())
+			return near(centre(e), green)
 		})
 		onMainQueue(t, func() {
 			defer pooled()()
@@ -137,7 +138,7 @@ func TestEndBeforeSeekPassedOver(t *testing.T) {
 			stopHearingEnds(e)
 			e.Play()
 		})
-		wait.Until(t, "the end", func() bool { st, _ := e.State(); return st == media.Ended })
+		wait.Until(t, "the end", func() bool { st, _ := e.State(); return st == ui.VideoEnded })
 	})
 }
 
@@ -188,28 +189,32 @@ func TestPictureStaysWhileSeeking(t *testing.T) {
 			defer pooled()()
 			return e.outputHasPicture()
 		})
-		if pic, changed, _ := e.Frame(time.Now()); changed {
-			t.Errorf("showed a picture, %v, as the seek was not done", centre(pic))
+		if _, changed, _ := e.Frame(time.Now()); changed {
+			t.Errorf("showed a picture, %v, as the seek was not done", centre(e))
 		}
 	})
-	var pic media.Picture
 	wait.Until(t, "a picture once the seek is done", func() bool {
-		var changed bool
-		pic, changed, _ = e.Frame(time.Now())
+		_, changed, _ := e.Frame(time.Now())
 		return changed
 	})
-	if c := centre(pic); !near(c, blue) {
+	if c := centre(e); !near(c, blue) {
 		t.Errorf("the first picture once the seek was done is %v, not the one sought, blue", c)
 	}
 }
 
-// centre is the colour at the centre of a picture.
-func centre(pic media.Picture) color.RGBA {
-	b := pic.RGBA(nil)
-	if len(b) < pic.W*pic.H*4 {
+// centre is the colour at the centre of the picture the engine's Frame
+// last returned.
+func centre(e *avEngine) color.RGBA {
+	if e.buf == 0 {
 		return color.RGBA{}
 	}
-	i := (pic.H/2*pic.W + pic.W/2) * 4
+	s := &scene.Surface{Format: scene.SurfaceNV12, Matrix: matrixOf(e.buf), Native: e.buf}
+	w, h := e.w, e.h
+	b := pixelBufferPixels(s, nil, w, h)
+	if len(b) < w*h*4 {
+		return color.RGBA{}
+	}
+	i := (h/2*w + w/2) * 4
 	return color.RGBA{b[i], b[i+1], b[i+2], b[i+3]}
 }
 

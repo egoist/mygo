@@ -5,6 +5,12 @@ import (
 	"strings"
 )
 
+// runRetried runs a command from outside the editor's input, as a menu
+// item or the app does, as retry runs the input's.
+func (ed *editor) runRetried(cmd Command) bool {
+	return ed.retry(func() bool { return ed.run(cmd) })
+}
+
 // run runs a command, and reports whether it did something.
 func (ed *editor) run(cmd Command) bool {
 	if !ed.o.folding && ed.o.diffSide == 0 {
@@ -145,6 +151,9 @@ func (ed *editor) run(cmd Command) bool {
 		return ed.selectSmaller()
 	case UndoSelection:
 		if n := len(ed.selUndo); n > 0 {
+			if ed.markedActive {
+				ed.UnmarkText()
+			}
 			ed.selRedo = append(ed.selRedo, slices.Clone(ed.sels))
 			ed.sels = mergeSels(ed.clampSels(ed.selUndo[n-1]))
 			ed.selUndo = ed.selUndo[:n-1]
@@ -154,6 +163,9 @@ func (ed *editor) run(cmd Command) bool {
 		return false
 	case RedoSelection:
 		if n := len(ed.selRedo); n > 0 {
+			if ed.markedActive {
+				ed.UnmarkText()
+			}
 			ed.selUndo = append(ed.selUndo, slices.Clone(ed.sels))
 			ed.sels = mergeSels(ed.clampSels(ed.selRedo[n-1]))
 			ed.selRedo = ed.selRedo[:n-1]
@@ -430,7 +442,7 @@ func (ed *editor) move(extend bool, fn func(sel) int) bool {
 // as moving the carets does, and closes the completions.
 func (ed *editor) endGroup() {
 	if b := ed.buf(); b != nil {
-		b.endGroup()
+		b.EndGroup()
 	}
 	ed.complete.close()
 }

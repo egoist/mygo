@@ -466,17 +466,18 @@ func (f *finder) moved(cs []change) {
 		return
 	}
 	out := f.matches[:0]
+	// Both lists are in document order. A match clear of the next
+	// change shifts by the cumulative byte delta of the preceding one.
+	i, delta := 0, 0
 	for _, m := range f.matches {
-		touched := false
-		for _, c := range cs {
-			if m.start <= c.oldEnd && m.end >= c.oldStart {
-				touched = true
-				break
-			}
+		for i < len(cs) && cs[i].oldEnd < m.start {
+			delta = cs[i].newEnd - cs[i].oldEnd
+			i++
 		}
-		if !touched {
-			out = append(out, diffRange{mapOffset(m.start, cs, biasRight), mapOffset(m.end, cs, biasLeft)})
+		if i < len(cs) && cs[i].oldStart <= m.end {
+			continue // search again even when the change just touches an end
 		}
+		out = append(out, diffRange{m.start + delta, m.end + delta})
 	}
 	f.matches = out
 	for i := range f.dirty {
@@ -493,18 +494,47 @@ func (f *finder) searchLines(ed *editor) {
 	n := r.LineCount()
 	spans := mergeSpans(f.dirty)
 	f.dirty = nil
+	matches := f.matches
+	out := matches[:0]
+	next, lastLine := 0, -1
+	inPlace := true
+	var found []diffRange
 	for _, sp := range spans {
 		from, to := min(sp.from, n-1), min(sp.to, n-1)
+		if from <= lastLine {
+			break // the remaining spans also clamp to the last line
+		}
+		lastLine = to
 		a, z := r.LineStart(from), r.LineEnd(to)
-		f.matches = slices.DeleteFunc(f.matches, func(m diffRange) bool { return m.start >= a && m.start <= z })
-		i, _ := slices.BinarySearchFunc(f.matches, a, func(m diffRange, off int) int { return m.start - off })
-		var found []diffRange
+		first, _ := slices.BinarySearchFunc(matches[next:], a, func(m diffRange, off int) int { return m.start - off })
+		first += next
+		end := first
+		for end < len(matches) && matches[end].start <= z {
+			end++
+		}
+		found = found[:0]
 		f.scan(ed, r.Slice(a, z), "", a, func(m diffRange, _ []int) bool {
 			found = append(found, m)
 			return true
 		})
-		f.matches = slices.Insert(f.matches, i, found...)
+		// A single splice can use the original slice's spare capacity.
+		if len(spans) == 1 {
+			out = slices.Replace(matches, first, end, found...)
+			next = len(matches)
+			break
+		}
+		// Copy each unchanged range once. Reuse the match slice unless
+		// a growing prefix would overwrite matches we haven't read yet.
+		out = append(out, matches[next:first]...)
+		if inPlace && end < len(matches) && len(out)+len(found) > end {
+			tmp := make([]diffRange, len(out), max(len(matches), len(out)+len(found)))
+			copy(tmp, out)
+			out, inPlace = tmp, false
+		}
+		out = append(out, found...)
+		next = end
 	}
+	f.matches = append(out, matches[next:]...)
 	if len(f.matches) > maxMatches {
 		f.matches = f.matches[:maxMatches]
 	}

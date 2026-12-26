@@ -105,12 +105,32 @@ buffers again.
 - `ScrollPastEnd`, `KeepScrollbars`, `NoScrollbars`, `Font`, `LineHeight`,
   `TabSize`, `BracketColors`, `Theme`, `Bindings`, and `MultiCursorModifier`
   match [Code editor](code-editor.md#options).
+- The vertical scroll bar marks changes from both sides using the theme's
+  `Added`, `Deleted`, and `Modified` colors; click or drag its track to
+  navigate. Use `ScrollMarks` to add app marks, such as review comments, on
+  either side (calling `diff.Refresh()` after updating). Each
+  `editor.DiffScrollMark` colors a zero-based, end-exclusive range `[Start, End)`
+  and follows collapsed context, wrapping, and unified deletions. Use indices
+  in the side's current buffer (which for `SetPatch` contains the lines of
+  the patch), and update the ranges when editing moves them:
+
+  ```go
+  diff.ScrollMarks = []editor.DiffScrollMark{
+  	{Side: editor.DiffOld, Start: 12, End: 13, Color: commentColor},
+  }
+  diff.Refresh()
+  ```
+
+  With `FitContent`, the surrounding container handles scrolling, so the diff
+  has no vertical track for marks.
 
 ## Editing and review
 
 With `Editable: true`, the new side edits like a code editor while the diff
-updates on every keystroke. Cmd+F8 / Shift+Cmd+F8 (Alt+F5 / Shift+Alt+F5 off
-macOS) jump between changes, as does `GoToHunk`.
+updates on every keystroke. `EditableOriginal: true` makes the old side of a
+split view editable too, for a tool that compares two texts the user types in;
+a unified view keeps the old lines read-only. Cmd+F8 / Shift+Cmd+F8 (Alt+F5 /
+Shift+Alt+F5 off macOS) jump between changes, as does `GoToHunk`.
 
 - `HunkActions: true` shows Revert and Keep buttons on the hovered or active
   hunk (`Revert(i)` restores old lines in `New`; `Accept(i)` copies new lines
@@ -135,6 +155,13 @@ macOS) jump between changes, as does `GoToHunk`.
 - `Flagged` marks lines of a side (`DiffFlag`: `Side`, `First`, `Last`) in
   the warning color, with a `!` sign in `DiffClassic`, as the lines of a
   merge conflict. A unified view marks the old side's on its rows too.
+- `GutterMarks` mark lines of a side in its gutter (`DiffGutterMark`: `Side`
+  and a `GutterMark`: `Line`, `Color`, `Icon`, `Tooltip`), as a `State`'s
+  do: an icon by the line number, its tooltip shown while the pointer rests
+  on it, as a linter's or a scanner's finding on an added line. Lines are
+  numbered as `Flagged`'s. Both sides of a split view keep as wide an icon
+  column, so that they wrap alike; a unified view shows the old side's on
+  its rows too, a deleted line's in its block.
 - `NoCaretFind` opens the find bar without the word at the caret: only a
   selection seeds its query. `BarOpen()` reports whether a find or go-to-line
   bar shows over the view.
@@ -282,8 +309,8 @@ diff.RenderHunkActions = func(bar ui.Element, a *editor.DiffHunkActions) {
 ## Patches
 
 `editor.ParsePatch` parses unified diffs (`git diff`, `diff -u`), including
-renames, modes, and new/deleted files; `FilePatch.Apply` applies a patch to a
-file's text. `SetPatch` displays a patch's hunks without full files, and
+copies, renames, modes, and new/deleted files. `FilePatch.Apply` applies a
+patch to a file's text. `SetPatch` displays a patch's hunks without full files, and
 `SetPatchFiles(f, old, new)` displays full files aligned to the patch's exact
 hunks (returning an error if binary or mismatched):
 
@@ -310,6 +337,10 @@ if err := os.WriteFile("notes.patch", []byte(p.Format()), 0o644); err != nil {
 	return err
 }
 ```
+
+When the two file names are nonempty and differ, `Format` writes a rename by
+default. Set `p.Copy = true` to keep the source file. `ParsePatch` sets this
+flag automatically for Git copies.
 
 ## Accessibility
 

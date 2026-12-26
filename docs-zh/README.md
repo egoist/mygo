@@ -121,6 +121,7 @@ func main() {
 - [PermissionFlow](plugins/permissionflow.md)：检查并请求需要用户授权的系统权限，例如“辅助功能”和“屏幕录制”，并引导用户在“系统设置”中添加应用。
 - [Render](plugins/render.md)：把原生 UI 做成视频，每一帧在 GPU 上绘制，用系统的编码器编码，并带有声音。
 - [音频录制采集](plugins/audiocapture.md)：零 cgo 麦克风与系统内录采集、实时 PCM 流、电平与波形、VAD 及流式 WAV 录制。
+- [屏幕捕获](plugins/screencapture.md)：为显示器和窗口截图，也能把它们录制成一帧帧图像。
 
 ## 参考
 

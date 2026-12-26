@@ -91,26 +91,33 @@ func isRed(img *image.RGBA, x, y int) bool {
 // room.
 func TestTableCellWithCodeStaysOnOneLine(t *testing.T) {
 	const table = "| N | Iterative (`fibIter`) | Notes |\n|---|---|---|\n| 10 | 55 | The same in both |\n"
+	check := func(name string, o *Options) {
+		t.Helper()
+		tt := ui.NewTester(func() { View(table, o) }, 900, 300)
+		tt.Frame()
+		head, ok1 := tt.Find("Iterative (fibIter)")
+		body, ok2 := tt.Find("55")
+		if !ok1 || !ok2 {
+			t.Fatalf("%s: a cell was not found among %q", name, tt.Texts())
+		}
+		// A code span larger than the body's text (InlineCodeSize > 1) can
+		// grow its single line past the body's line height when the monospace
+		// font's natural height exceeds LineHeight; compare against the cell's
+		// own single-line height plus the row's padding.
+		ref := ui.NewTester(func() { View("**Iterative (`fibIter`)**\n\n55\n", o) }, 900, 300)
+		ref.Frame()
+		single, _ := ref.Find("Iterative (fibIter)")
+		plain, _ := ref.Find("55")
+		want := body.H + max(0, single.H-plain.H)
+		if head.H > want+1 {
+			t.Errorf("%s: the header cell is %.1f DIPs tall, want at most %.1f (body %.1f, single line %.1f): the cell with code wrapped",
+				name, head.H, want, body.H, single.H)
+		}
+	}
 	// A code font wider than the text's.
-	o := &Options{Theme: &Theme{CodeFont: "monospace", InlineCodeSize: 1.2}}
-	tt := ui.NewTester(func() { View(table, o) }, 900, 300)
-	tt.Frame()
-	head, ok1 := tt.Find("Iterative (fibIter)")
-	body, ok2 := tt.Find("55")
-	if !ok1 || !ok2 {
-		t.Fatalf("a cell was not found among %q", tt.Texts())
-	}
-	if head.H > body.H+1 {
-		t.Errorf("the header cell is %.1f DIPs tall and the one under it %.1f: the cell with code wrapped", head.H, body.H)
-	}
+	check("wide code font", &Options{Theme: &Theme{CodeFont: "monospace", InlineCodeSize: 1.2}})
 	// And with the stock theme, as reported.
-	tt = ui.NewTester(func() { View(table, nil) }, 900, 300)
-	tt.Frame()
-	head, _ = tt.Find("Iterative (fibIter)")
-	body, _ = tt.Find("55")
-	if head.H > body.H+1 {
-		t.Errorf("stock theme: the header cell is %.1f DIPs tall and the one under it %.1f", head.H, body.H)
-	}
+	check("stock theme", nil)
 }
 
 // A table makes a column as wide as the objects its cells draw, as math.

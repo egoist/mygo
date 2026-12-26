@@ -14,7 +14,7 @@ var tall = style.Of(style.Height(1000), style.NoShrink(true))
 // scrollOf returns how far el scrolled down and what shows past its ends.
 func scrollOf(tt *Tester, el Element) (y, over float32) {
 	x := tt.e.x(el.id)
-	return x.scrollY, x.overY
+	return x.scroll.scrollY, x.scroll.overY
 }
 
 func withOverscroll(t *testing.T, k overscroll) {
@@ -194,7 +194,7 @@ func TestTouchLocksAxis(t *testing.T) {
 	tt.FingerMove(Point{70, 52}) // across
 	tt.Advance(16 * time.Millisecond)
 	tt.FingerMove(Point{40, 90}) // then diagonally: it keeps going across
-	if ix, oy := tt.e.x(inner.id).scrollX, tt.e.x(outer.id).scrollY; ix != 30 || oy != 0 {
+	if ix, oy := tt.e.x(inner.id).scroll.scrollX, tt.e.x(outer.id).scroll.scrollY; ix != 30 || oy != 0 {
 		t.Errorf("across: inner %v, outer %v", ix, oy)
 	}
 	tt.FingerUp(Point{40, 90})
@@ -204,7 +204,7 @@ func TestTouchLocksAxis(t *testing.T) {
 	tt.FingerMove(Point{102, 120}) // down the list, from outside the inner one
 	tt.Advance(16 * time.Millisecond)
 	tt.FingerMove(Point{102, 100})
-	if oy := tt.e.x(outer.id).scrollY; oy != 20 {
+	if oy := tt.e.x(outer.id).scroll.scrollY; oy != 20 {
 		t.Errorf("down: outer %v", oy)
 	}
 	tt.FingerUp(Point{102, 100})
@@ -410,19 +410,19 @@ func TestTouchPansList(t *testing.T) {
 			Textf("item %d", i)
 		}).Element.Style(style.Width(style.Fill), style.Height(style.Fill))
 	}, 200, 200)
-	off := func() float64 { o, _, _ := tt.e.x(l.id).virt.bar(); return o }
+	off := func() float64 { o, _, _ := tt.e.x(l.id).scroll.virt.bar(); return o }
 	// Past the top.
 	tt.FingerDown(Point{100, 10})
 	tt.FingerMove(Point{100, 20})
 	tt.FingerMove(Point{100, 190})
-	if o, over := off(), tt.e.x(l.id).overY; o != 0 || over >= 0 {
+	if o, over := off(), tt.e.x(l.id).scroll.overY; o != 0 || over >= 0 {
 		t.Errorf("pulled past the top: at %v, over %v", o, over)
 	}
 	tt.FingerUp(Point{100, 190})
 	for range 200 {
 		tt.Advance(16 * time.Millisecond)
 	}
-	if over := tt.e.x(l.id).overY; over != 0 {
+	if over := tt.e.x(l.id).scroll.overY; over != 0 {
 		t.Errorf("after the spring: over %v", over)
 	}
 	// Down, and on.
@@ -525,7 +525,7 @@ func TestTouchDragAcrossInScroll(t *testing.T) {
 	}
 	tt.FingerUp(Point{101, 20})
 	tt.Advance(5 * time.Second)
-	tt.e.x(sv.id).scrollY = 0
+	tt.e.x(sv.id).scrollOf().scrollY = 0
 	tt.e.mark(sv.id, dirtyPaint)
 	tt.Frame()
 	// Across: the row.
@@ -624,6 +624,63 @@ func TestTouchLeavesNoHover(t *testing.T) {
 	tt.FingerUp(Point{50, 50})
 	if tt.e.n(b.id).state&stateHover != 0 {
 		t.Errorf("hovered after the finger lifted")
+	}
+}
+
+// A finger that scrolls hovers nothing: not what it went down on, nor the
+// rows that come there. It may have pressed nothing, quicker than the
+// press delay or on what takes no press.
+func TestScrollingFingerHoversNothing(t *testing.T) {
+	for _, held := range []time.Duration{0, time.Second} {
+		hovered := map[int]bool{}
+		tt := NewTester(func() {
+			ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+				for i := range 40 {
+					Box().Style(style.Height(60), style.NoShrink(true)).OnHover(func(on bool) {
+						if on {
+							hovered[i] = true
+						} else {
+							delete(hovered, i)
+						}
+					})
+				}
+			})
+		}, 300, 600)
+		tt.FingerDown(Point{150, 330})
+		tt.Advance(held)
+		if !hovered[5] {
+			t.Fatalf("held for %v: hovers %v, not the row under the finger", held, hovered)
+		}
+		for y := float32(300); y >= 40; y -= 10 {
+			tt.FingerMove(Point{150, y})
+			tt.Frame()
+			if len(hovered) > 0 {
+				t.Fatalf("held for %v, then scrolled by %v: hovers %v", held, 330-y, hovered)
+			}
+		}
+		tt.FingerUp(Point{150, 40})
+	}
+}
+
+// Nor does a finger that goes back from the edge, where the app does so
+// itself, without a Router moving the page.
+func TestEdgeSwipeHoversNothing(t *testing.T) {
+	withOverscroll(t, overscrollBounce)
+	hovered := false
+	tt := NewTester(func() {
+		Shortcut(0, KeyBack, func() {})
+		ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Box().Style(style.Height(1000), style.NoShrink(true)).OnHover(func(on bool) { hovered = on })
+		})
+	}, 300, 600)
+	tt.FingerDown(Point{5, 300})
+	if !hovered {
+		t.Fatal("a finger down hovers nothing")
+	}
+	tt.FingerMove(Point{60, 300})
+	tt.Frame()
+	if hovered {
+		t.Error("swiping back, the page is hovered")
 	}
 }
 

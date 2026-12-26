@@ -163,7 +163,7 @@ func (s *slider) setLevel(l int, t time.Time) {
 		s.galaxyLeft = t
 	}
 	s.level, s.movedAt = l, t
-	s.track.Value(levels[l])
+	s.track.Value(levels[l]).Range(0, galaxy, float64(l))
 	s.card.Repaint()
 }
 
@@ -209,7 +209,7 @@ func (st *slider) view() {
 			}
 		}).Children(func() {
 			st.track = ui.Box().Style(track).Focusable().Role(ui.RoleSlider).Label("Effort").
-				Value(levels[st.level]).
+				Value(levels[st.level]).Range(0, galaxy, float64(st.level)).Step(1).
 				OnKey(st.key).OnPointer(st.pointer)
 		})
 	})

@@ -121,7 +121,7 @@ func TestListWheelPassesOnAtItsEnd(t *testing.T) {
 		wheelNotch(tt, p, 40)
 		tt.Advance(time.Second)
 	}
-	if got := tt.e.x(sv.id).scrollY; got <= 0 {
+	if got := tt.e.x(sv.id).scroll.scrollY; got <= 0 {
 		t.Fatalf("notches past the end of the list left the view around it at %v", got)
 	}
 }
@@ -162,5 +162,32 @@ func TestListWheelReversedAtEnd(t *testing.T) {
 	tt.Advance(time.Second)
 	if got := listOffset(tt, l); got != end {
 		t.Errorf("after diagonal reversal rests at %v, want %v", got, end)
+	}
+}
+
+// Notches going past the end of a list slow down into it, as in a scroll
+// view (TestWheelGlidesIntoTheEnd).
+func TestListWheelGlidesIntoTheEnd(t *testing.T) {
+	tt, l := listWheelView()
+	p := Point{50, 50}
+	tt.MoveTo(p)
+	handle(func() { l.ScrollToEnd() })
+	tt.Advance(time.Second)
+	end := listOffset(tt, l)
+	if end != 3900 {
+		t.Fatalf("scrolled to %v, want the end at 3900", end)
+	}
+	wheelNotch(tt, p, -200)
+	tt.Advance(time.Second)
+	for range 3 {
+		wheelNotch(tt, p, 120)
+	}
+	tt.Advance(wheelDuration * 2 / 3)
+	if got := listOffset(tt, l); got <= end-200 || got >= end {
+		t.Errorf("two thirds through the ease into the end: at %v, want still on the way to %v", got, end)
+	}
+	tt.Advance(wheelDuration)
+	if got := listOffset(tt, l); got != end || tt.FrameRequested() {
+		t.Errorf("after the ease: at %v, frames asked for %v; want %v and none", got, tt.FrameRequested(), end)
 	}
 }

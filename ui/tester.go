@@ -260,6 +260,10 @@ func newTester(setup func(h *testHost), view func(), width, height float32, o Te
 		// tests before drew (testerTexts).
 		useTesterText(e)
 	}
+	if o.FontRendering != (FontRendering{}) {
+		r := o.FontRendering
+		e.text.SetFontRendering(r.Antialias, r.Hinting, r.Subpixels, r.HintMetrics)
+	}
 	if h.fingers {
 		e.enableTouch()
 	}
@@ -456,6 +460,14 @@ func (t *Tester) Advance(d time.Duration) {
 	t.Frame()
 }
 
+// Now returns the Tester's clock: the time Context.Now gives the view
+// and its handlers, and timers (Context.After) run by, which only the
+// Tester's steps move. It starts at TesterOptions.Now, by default
+// time.Unix(1_000_000, 0), decades away from time.Now: a test that hands
+// code a time hands it tt.Now(), never time.Now(), whose difference with
+// the Tester's would be decades.
+func (t *Tester) Now() time.Time { return t.now }
+
 // due returns when the next frame is due: the next refresh if one was
 // asked for, else the first timer's time.
 func (t *Tester) due() (time.Time, bool) {
@@ -518,7 +530,8 @@ func (t *Tester) walkLabeled(s string, fn func(nodeID) bool) {
 		if n.flags&(flagHidden|flagExiting) != 0 && !e.runShown(id) {
 			return false
 		}
-		if x := e.ext[id]; x != nil && x.label == s || (n.kind == kindText || n.kind == kindRun) && e.texts[id] == s {
+		if x := e.ext[id]; x != nil && x.label == s || (n.kind == kindText || n.kind == kindRun) && e.texts[id] == s ||
+			n.kind == kindRun && x != nil && x.more.run != nil && x.more.run.spans && runSpansMatch(x.more.run.list, s) {
 			if fn(id) {
 				return true
 			}
@@ -537,6 +550,19 @@ func (t *Tester) walkLabeled(s string, fn func(nodeID) bool) {
 		}
 	}
 	walk(e.root)
+}
+
+func runSpansMatch(spans []Span, want string) bool {
+	if len(spans) == 0 {
+		return want == ""
+	}
+	for _, sp := range spans {
+		if !strings.HasPrefix(want, sp.Text) {
+			return false
+		}
+		want = want[len(sp.Text):]
+	}
+	return want == ""
 }
 
 // Find returns the box of the element labeled or showing s, in the
@@ -676,7 +702,7 @@ func (e *engine) menuOwner(id nodeID) nodeID {
 		if e.n(id).flags&flagDisabled != 0 {
 			return 0
 		}
-		if x := e.ext[id]; x != nil && x.onMenu != nil {
+		if x := e.ext[id]; x != nil && x.more.onMenu != nil {
 			return id
 		}
 	}
@@ -747,10 +773,11 @@ func (t *Tester) HoldModifiers(mods Modifiers) {
 
 // Drag presses at from, moves to to and releases there.
 func (t *Tester) Drag(from, to Point) {
-	t.pev(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(from.X), Y: float64(from.Y)})
-	t.pev(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(from.X), Y: float64(from.Y), Clicks: 1})
-	t.pev(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(to.X), Y: float64(to.Y)})
-	t.pev(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(to.X), Y: float64(to.Y)})
+	m := platform.Modifiers(t.held)
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(from.X), Y: float64(from.Y), Mods: m})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(from.X), Y: float64(from.Y), Clicks: 1, Mods: m})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(to.X), Y: float64(to.Y), Mods: m})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(to.X), Y: float64(to.Y), Mods: m})
 	t.Frame()
 }
 
@@ -847,9 +874,10 @@ func (t *Tester) RightClick(s string) error {
 
 // RightClickAt presses and releases the secondary button at p.
 func (t *Tester) RightClickAt(p Point) {
-	t.pev(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y)})
-	t.pev(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Button: 1, Clicks: 1})
-	t.pev(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y), Button: 1})
+	m := platform.Modifiers(t.held)
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(p.X), Y: float64(p.Y), Mods: m})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(p.X), Y: float64(p.Y), Button: 1, Clicks: 1, Mods: m})
+	t.pev(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(p.X), Y: float64(p.Y), Button: 1, Mods: m})
 	t.Frame()
 }
 
@@ -963,8 +991,9 @@ func (t *Tester) Close() {
 // Texts returns the texts the window shows and the labels of its
 // elements (Element.Label), in tree order, an element's label before
 // what it shows. A label naming an element by what it shows, as a
-// button's, is its text alone, and a text input's placeholder is none
-// of them.
+// button's, is its text alone. What a text input or text area holds,
+// typed or set, is one text (a password's as its bullets), and its
+// placeholder is none of them.
 func (t *Tester) Texts() []string {
 	var out []string
 	e := t.e
@@ -974,8 +1003,15 @@ func (t *Tester) Texts() []string {
 		if n.flags&(flagHidden|flagExiting) != 0 {
 			return
 		}
-		if x := e.ext[id]; x != nil && x.label != "" && !t.labelShown(id, x) {
-			out = append(out, x.label)
+		if x := e.ext[id]; x != nil {
+			if x.label != "" && !t.labelShown(id, x) {
+				out = append(out, x.label)
+			}
+			if ed, ok := x.widget.(*textEdit); ok {
+				if s := ed.shown(); s != "" {
+					out = append(out, s)
+				}
+			}
 		}
 		if n.kind == kindText {
 			out = append(out, e.texts[id])

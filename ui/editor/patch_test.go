@@ -87,6 +87,26 @@ func TestParsePatch(t *testing.T) {
 	}
 }
 
+func TestParsePatchTrailingNewline(t *testing.T) {
+	for _, eol := range []string{"\n", "\r\n"} {
+		patch := "@@ -1,2 +1,2 @@\n-old" + eol + "+new" + eol
+		if _, err := ParsePatch(patch); err == nil {
+			t.Errorf("accepted a truncated hunk ending in %q", eol)
+		}
+		// A real blank context line counts even if its leading space was stripped.
+		for _, prefix := range []string{" ", ""} {
+			files, err := ParsePatch(patch + prefix + eol)
+			if err != nil {
+				t.Fatalf("blank context line %q: %v", prefix+eol, err)
+			}
+			got, err := files[0].Apply("old" + eol + eol)
+			if err != nil || got != "new"+eol+eol {
+				t.Errorf("blank context line %q: applied %q, %v", prefix+eol, got, err)
+			}
+		}
+	}
+}
+
 // A patch shows without the files, numbered as they are.
 func TestDiffViewerPatch(t *testing.T) {
 	files, _ := ParsePatch(`--- a/x.go
@@ -273,7 +293,7 @@ func TestPatchHunksHighlightApartStrings(t *testing.T) {
  
  def f():
      """Does f.
-@@ -20,3 +20,3 @@ def f():
+@@ -20,2 +20,2 @@ def f():
  def g():
 -    return 1
 +    return 2
@@ -369,7 +389,7 @@ func TestPatchRestartsOnSnapshot(t *testing.T) {
 +import sys
  
  x = 1
-@@ -20,2 +20,2 @@ def f():
+@@ -20 +20 @@ def f():
 -    return 1
 +    return 2
 `)

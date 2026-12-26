@@ -670,6 +670,7 @@ func (b *Backend) ShowNotification(n *platform.Notification, done func(error)) {
 	}
 	// A copy, as a real backend keeps its own.
 	c := *n
+	c.Actions = slices.Clone(n.Actions)
 	b.notifications = append(b.removeNotification(n.ID), &c)
 	b.mu.Unlock()
 	done(nil)
@@ -720,6 +721,14 @@ func (b *Backend) Notification(id string) *platform.Notification {
 // ClickNotification reports a click on a notification, as the platform
 // does. It runs on the main thread, like the backends report it.
 func (b *Backend) ClickNotification(id string) { b.h.NotificationClicked(id) }
+
+// ClickNotificationAction reports the user's tap of an action of a
+// notification, as the platform does: the notification is gone first. It
+// runs on the main thread, like the backends report it.
+func (b *Backend) ClickNotificationAction(id, action string) {
+	b.RemoveNotification(id)
+	b.h.NotificationAction(id, action)
+}
 
 // Window is a fake native window. Scripts evaluated in it are recorded.
 type Window struct {
@@ -2087,6 +2096,20 @@ func (b *Backend) RightClickTray(i int) {
 	}
 }
 
+// OpenTrayMenu simulates the user opening the i-th tray icon's menu: its
+// MenuWillOpen, when it has one.
+func (b *Backend) OpenTrayMenu(i int) {
+	b.mu.Lock()
+	var h platform.TrayHandler
+	if i >= 0 && i < len(b.trayOrder) && b.trayOrder[i].menu != nil && !b.trayOrder[i].destroyed {
+		h = b.trayOrder[i].h
+	}
+	b.mu.Unlock()
+	if h != nil {
+		h.MenuWillOpen()
+	}
+}
+
 func (b *Backend) DragFilesOverTray(i int, over bool) {
 	b.mu.Lock()
 	var h platform.TrayHandler
@@ -2291,6 +2314,13 @@ func (s *Surface) Frames() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.frames
+}
+
+// FrameSize returns the size of the last frame presented, in pixels.
+func (s *Surface) FrameSize() (int, int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.pixW, s.pixH
 }
 
 // Pixel returns the color of a pixel of the last frame, as BGRA.

@@ -427,6 +427,23 @@ func TestFormatPatch(t *testing.T) {
 	}
 }
 
+func TestFormatPatchCopy(t *testing.T) {
+	const copied = "diff --git a/old b/new\ncopy from old\ncopy to new\n"
+	const renamed = "diff --git a/x b/y\nrename from x\nrename to y\n"
+	for _, change := range []string{"", "--- a/old\n+++ b/new\n@@ -1 +1 @@\n-a\n+b\n"} {
+		text := copied + change + renamed
+		files, err := ParsePatch(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Check the headers themselves: parsing both operations as renames
+		// would still pass a comparison of the parsed patches.
+		if got := FormatPatch(files); got != text {
+			t.Errorf("formatted patch:\n%swant:\n%s", got, text)
+		}
+	}
+}
+
 func TestFormatPatchNames(t *testing.T) {
 	// The names git quotes, and those it does not, as ParsePatch reads them
 	// back.
@@ -453,4 +470,38 @@ func TestFormatPatchNames(t *testing.T) {
 	if got, want := patchSide("x", "a/"), "a/x"; got != want {
 		t.Errorf("patchSide(%q, %q) = %q, want %q", "x", "a/", got, want)
 	}
+}
+
+func TestParsePatchDevNullWithDiffGitHeader(t *testing.T) {
+	t.Run("deleted file DiffPatch Format ParsePatch round-trip", func(t *testing.T) {
+		p := DiffPatch("f.txt", "", "a\nb\n", "")
+		text := p.Format()
+		files, err := ParsePatch(text)
+		if err != nil {
+			t.Fatalf("ParsePatch(%q): %v", text, err)
+		}
+		if len(files) != 1 {
+			t.Fatalf("got %d files, want 1", len(files))
+		}
+		if !reflect.DeepEqual(files[0], p) {
+			t.Fatalf("round-trip mismatch:\ngot:  %+v\nwant: %+v\npatch:\n%s", files[0], p, text)
+		}
+		if again := files[0].Format(); again != text {
+			t.Fatalf("re-format mismatch:\ngot:\n%s\nwant:\n%s", again, text)
+		}
+	})
+
+	t.Run("added file with diff --git and /dev/null without mode header", func(t *testing.T) {
+		text := "diff --git a/added.txt b/added.txt\n--- /dev/null\n+++ b/added.txt\n@@ -0,0 +1,2 @@\n+a\n+b\n"
+		files, err := ParsePatch(text)
+		if err != nil {
+			t.Fatalf("ParsePatch: %v", err)
+		}
+		if len(files) != 1 {
+			t.Fatalf("got %d files, want 1", len(files))
+		}
+		if files[0].OldName != "" || files[0].NewName != "added.txt" {
+			t.Fatalf("got OldName=%q NewName=%q, want OldName=\"\" NewName=\"added.txt\"", files[0].OldName, files[0].NewName)
+		}
+	})
 }

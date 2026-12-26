@@ -111,9 +111,9 @@ func TestViewAnchorStreaming(t *testing.T) {
 }
 
 func TestViewLinksToAnchors(t *testing.T) {
-	src := "[Jump](#target) [Skip](#skip)\n\n" + strings.Repeat("Before.\n\n", 30) + "# Target\n\n# Skip\n"
+	src := "[Jump](#target) [Pass](#skip)\n\n" + strings.Repeat("Before.\n\n", 30) + "# Target\n\n# Skip\n"
 	tt, _, shows, _ := anchorView(t, src, &Options{})
-	clickText(t, tt, "Jump Skip", "Jump")
+	clickText(t, tt, "Jump Pass", "Jump")
 	tt.Advance(time.Second)
 	if !shows("Target") {
 		t.Error("a link to an anchor did not reveal its heading")
@@ -131,12 +131,12 @@ func TestViewLinksToAnchors(t *testing.T) {
 	}}
 	tt, _, shows, _ = anchorView(t, src, o)
 	other, _, otherShows, _ := anchorView(t, src, o)
-	clickText(t, tt, "Jump Skip", "Skip")
+	clickText(t, tt, "Jump Pass", "Pass")
 	tt.Advance(time.Second)
 	if shows("Skip") {
 		t.Fatal("a link handled by OnLink still scrolled")
 	}
-	clickText(t, tt, "Jump Skip", "Jump")
+	clickText(t, tt, "Jump Pass", "Jump")
 	tt.Advance(time.Second)
 	other.Advance(time.Second)
 	if !slices.Equal(clicked, []string{"#skip", "#target"}) {
@@ -150,6 +150,25 @@ func TestViewLinksToAnchors(t *testing.T) {
 	}
 }
 
+// footnoteRefX returns the x of the middle of a footnote reference ref
+// (drawn at 0.75× the paragraph's size) after prefix, in the default
+// theme's font.
+func footnoteRefX(prefix, ref string) float32 {
+	var x float32
+	ui.NewTester(func() {
+		c := ui.Current()
+		th := DefaultTheme(c.Theme())
+		base := style.Of(style.Font(th.Font), style.FontSize(th.FontSize))
+		before := c.ShapeRichText([]ui.Span{{Text: prefix}}, base, 0).Width
+		after := c.ShapeRichText([]ui.Span{
+			{Text: prefix},
+			{Text: ref, Style: style.FontSize(th.FontSize * 0.75)},
+		}, base, 0).Width
+		x = (before + after) / 2
+	}, 10, 10)
+	return x
+}
+
 // TestViewFootnoteLinks scrolls to a footnote as its reference is clicked.
 func TestViewFootnoteLinks(t *testing.T) {
 	src := "Claim.[^1]\n\n" + strings.Repeat("Between.\n\n", 30) + "[^1]: The source.\n"
@@ -161,7 +180,7 @@ func TestViewFootnoteLinks(t *testing.T) {
 		t.Fatal("the note shows at first")
 	}
 	r, _ := tt.Find("Claim.[1]")
-	tt.ClickAt(ui.Point{X: r.X + textX("Claim.[1"), Y: r.Y + r.H/2})
+	tt.ClickAt(ui.Point{X: r.X + footnoteRefX("Claim.", "[1]"), Y: r.Y + r.H/2})
 	tt.Advance(time.Second)
 	if !shows("The source.") {
 		t.Errorf("a click on the reference did not reveal the note: %q", tt.Texts())
@@ -400,7 +419,7 @@ func TestViewLinkMenu(t *testing.T) {
 		}
 		points := map[string]ui.Point{
 			"up":  at("See plan.md, notes and u"),
-			"[1]": at("See plan.md, notes and up.[1"),
+			"[1]": {X: r.X + footnoteRefX("See plan.md, notes and up.", "[1]"), Y: r.Y + r.H/2},
 		}
 		if ir, ok := tt.Find("Intro text."); ok {
 			points["Intro text."] = ui.Point{X: ir.X + 5, Y: ir.Y + ir.H/2}

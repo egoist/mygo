@@ -39,6 +39,13 @@ and take:
 - `ReadOnly(v)` keeps the text from being edited while true, hiding the
   caret while still allowing focus, selection, scrolling and copying. It
   takes a `bool`, or a signal, memo or function giving one.
+- `InputMethod(v)` sets whether the system's input methods compose text
+  in the field, on by default. Turned off, keys type the characters of
+  the keyboard's layout and nothing is composed, as a field a security
+  key types a one-time code into wants with Pinyin on; turning it off
+  while composing drops what was composed. It takes a `bool`, or a
+  signal, memo or function giving one. Browsers cannot turn input
+  methods off, and iOS and Android ignore it.
 - `Disabled(v)` grays the field out and prevents clicks and focus.
 - `Style` overrides the field's look (padding, width, height, border,
   focused border color, font).

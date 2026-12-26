@@ -100,6 +100,7 @@ var inputStyle = &lazyStyle{make: func() style.Attr {
 		style.Hover(style.BorderColor(style.Palette.BorderStrong)),
 		style.Focused(style.BorderColor(style.Palette.Accent)),
 		style.Invalid(style.BorderColor(style.Palette.Danger)),
+		style.Disabled(style.Cursor(style.CursorDefault)),
 	)
 }}
 
@@ -140,7 +141,7 @@ func TextInputBufferBase(buf *TextBuffer) *TextInputElement {
 		panic("ui: TextInputBufferBase of a nil TextBuffer")
 	}
 	c := here()
-	el := c.add(kindBox).baseStyle(style.Cursor(style.CursorText)).Role(RoleTextField)
+	el := c.add(kindBox).baseStyle(style.Cursor(style.CursorText), style.Disabled(style.Cursor(style.CursorDefault))).Role(RoleTextField)
 	ed := newTextEdit(c.e, el.id, nil, buf, false)
 	editMenu(el, ed)
 	return &TextInputElement{Element: el, ed: ed}
@@ -150,8 +151,8 @@ func TextInputBufferBase(buf *TextBuffer) *TextInputElement {
 func editMenu(el Element, ed *textEdit) {
 	el.ContextMenu(func(m *Menu) { m.EditItems() })
 	x := ed.e.x(ed.id)
-	open := x.onMenu
-	x.onMenu = func(p Point, keys bool) {
+	open := x.more.onMenu
+	x.moreOf().onMenu = func(p Point, keys bool) {
 		ed.menuAt(p, keys)
 		open(p, keys)
 	}
@@ -262,6 +263,42 @@ func (t *TextInputElement) ReadOnly[V BoolValue](v V) *TextInputElement {
 	return t
 }
 
+// InputMethod sets whether the system's input methods compose text in
+// the input while on is true, as they do by default. Turned off, keys
+// type the characters of the keyboard's layout and nothing is composed,
+// as a field that a security key types a one-time code into wants with
+// a Chinese input method on; turning it off while composing drops what
+// was composed. It takes a bool, or a function, signal or memo giving
+// one. Browsers, which cannot turn input methods off, and iOS and
+// Android ignore it: input methods compose there still.
+func (t *TextInputElement) InputMethod[V BoolValue](on V) *TextInputElement {
+	t.ed.setInputMethod(on)
+	return t
+}
+
+// setInputMethod binds whether input methods compose in the input
+// (InputMethod). Turned off, what was composing is dropped, as the
+// backends drop marked text, and a frame tells the platform.
+func (ed *textEdit) setInputMethod[V BoolValue](v V) {
+	bindBool(v, func(on bool) {
+		if !ed.alive() || ed.noInputMethod == !on {
+			return
+		}
+		ed.noInputMethod = !on
+		if !on && ed.composing != "" {
+			ed.setComposing("")
+			ed.composeAt, ed.composeSel = 0, TextInputRange{}
+			if !ed.txStep {
+				// Given up having changed nothing: no step.
+				ed.tx = false
+			}
+			ed.changed()
+			return
+		}
+		ed.e.mark(ed.id, dirtyPaint)
+	})
+}
+
 // Password hides what the input holds while v is true: it shows a bullet
 // for each character, copies and cuts nothing, tells input methods and
 // assistive technology none of its text (which sees a password field)
@@ -366,10 +403,10 @@ func bindLastPlaceholder[V StringValue](el Element, v V, set func(string)) {
 	}
 	e := el.c.e
 	x := e.x(id)
-	x.placeholderBy++
-	by := x.placeholderBy
+	x.accOf().placeholderBy++
+	by := x.acc.placeholderBy
 	bindString(v, func(s string) {
-		if el.node() != 0 && e.x(id).placeholderBy == by {
+		if el.node() != 0 && e.x(id).acc.placeholderBy == by {
 			set(s)
 		}
 	})

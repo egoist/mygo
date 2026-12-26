@@ -98,11 +98,11 @@ func TestScrollbarStyleMaxLengthRatio(t *testing.T) {
 	travel := g.vTrack.H - 4 - g.v.H // 204 - 4 - 80 = 120
 	tt.Press(Point{tx, ty}, 0)
 	tt.MoveTo(Point{tx, ty + travel/2})
-	if got := tt.e.ext[sc.node()].scrollY; !near(got, 20) {
+	if got := tt.e.ext[sc.node()].scroll.scrollY; !near(got, 20) {
 		t.Errorf("halfway drag scrolled to %v, want 20", got)
 	}
 	tt.MoveTo(Point{tx, ty + travel})
-	if got := tt.e.ext[sc.node()].scrollY; !near(got, 40) {
+	if got := tt.e.ext[sc.node()].scroll.scrollY; !near(got, 40) {
 		t.Errorf("end drag scrolled to %v, want 40", got)
 	}
 	tt.Release(Point{tx, ty + travel})
@@ -144,7 +144,7 @@ func TestScrollbarsFollowAlwaysShowPreference(t *testing.T) {
 	tt.Press(Point{x, y}, 0)
 	tt.MoveTo(Point{x, y + 20})
 	tt.Release(Point{x, y + 20})
-	if tt.e.ext[id].scrollY <= 0 {
+	if tt.e.ext[id].scroll.scrollY <= 0 {
 		t.Error("dragging thumb shown via AlwaysShowScrollbars did not scroll")
 	}
 
@@ -244,6 +244,37 @@ func TestScrollbarsOverlayFlashAndFade(t *testing.T) {
 		}
 		if tt.FrameRequested() || tt.Timers() != 0 {
 			t.Errorf("after hold under ReduceMotion: FrameRequested=%v, timers=%d", tt.FrameRequested(), tt.Timers())
+		}
+	})
+
+	// A frame's time lags the clock where it is the display's, as on
+	// Android, or where the frame waited for the display: the frame the
+	// end of the hold wakes may come at a time before that end.
+	t.Run("frames that lag the clock still fade", func(t *testing.T) {
+		tt, sc := scrollerTester(ScrollbarStyle{TrackWidth: 20, ThumbWidth: 8, MinLength: 40, Thumb: thumb}, nil)
+		tt.MoveTo(Point{130, 130})
+		sc.ScrollTo(0, 60)
+		tt.Frame()
+		const lag = 5 * time.Millisecond
+		hold, ok := tt.NextTimer()
+		if !ok {
+			t.Fatal("scroll did not arm hold timer")
+		}
+		tt.h.clock = tt.now.Add(hold)
+		tt.e.runTimers(tt.h.clock)
+		// As a window does, draw while something asks for a frame.
+		frames := 0
+		for ; tt.FrameRequested() && frames < 100; frames++ {
+			tt.h.asked = false
+			tt.e.frame(tt.h.clock.Add(-lag))
+			tt.h.clock = tt.h.clock.Add(refresh)
+		}
+		g := tt.e.barGeometry(sc.node(), tt.e.absRect(sc.node()))
+		if got := pixelAt(tt.Image(), 140, g.v.X+g.v.W/2, g.v.Y+g.v.H/2); got != white {
+			t.Errorf("idle after %d frames: thumb pixel = %v, want %v", frames, got, white)
+		}
+		if tt.FrameRequested() || tt.Timers() != 0 {
+			t.Errorf("after fade: FrameRequested=%v, timers=%d", tt.FrameRequested(), tt.Timers())
 		}
 	})
 

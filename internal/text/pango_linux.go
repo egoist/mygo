@@ -96,6 +96,8 @@ type (
 		shapeEngine, langEngine  uintptr
 		font                     uintptr
 		level                    uint8
+		_                        [3]uint8 // gravity, flags, script
+		language                 uintptr
 	}
 	pangoGlyphString struct {
 		numGlyphs   int32
@@ -514,12 +516,17 @@ func (e *pangoEngine) clearFastCaches() {
 }
 
 // setFontRendering takes the desktop's settings (platform.FontRendering)
-// for the fonts made from now on.
-func (e *pangoEngine) setFontRendering(r fontRendering) {
-	e.antialias = map[string]int32{"none": cairoAntialiasNone, "gray": cairoAntialiasGray, "subpixel": cairoAntialiasSubpixel}[r.antialias]
-	e.hintStyle = map[string]int32{"none": cairoHintStyleNone, "slight": cairoHintStyleSlight, "medium": cairoHintStyleMedium, "full": cairoHintStyleFull}[r.hinting]
-	e.subpixels = map[string]int32{"rgb": 1, "bgr": 2, "vrgb": 3, "vbgr": 4}[r.subpixels]
-	e.hintMetrics = r.hintMetrics
+// for the fonts made from now on; nil returns to GTK 4's automatic font
+// rendering, which a fresh engine starts with.
+func (e *pangoEngine) setFontRendering(r *fontRendering) {
+	if r == nil {
+		e.antialias, e.hintStyle, e.subpixels, e.hintMetrics = cairoAntialiasGray, cairoHintStyleSlight, 0, false
+	} else {
+		e.antialias = map[string]int32{"none": cairoAntialiasNone, "gray": cairoAntialiasGray, "subpixel": cairoAntialiasSubpixel}[r.antialias]
+		e.hintStyle = map[string]int32{"none": cairoHintStyleNone, "slight": cairoHintStyleSlight, "medium": cairoHintStyleMedium, "full": cairoHintStyleFull}[r.hinting]
+		e.subpixels = map[string]int32{"rgb": 1, "bgr": 2, "vrgb": 3, "vbgr": 4}[r.subpixels]
+		e.hintMetrics = r.hintMetrics
+	}
 	e.applyOptions()
 	e.clearFastCaches()
 	for _, sf := range e.scaled {
@@ -773,13 +780,16 @@ func (e *pangoEngine) font(style Style) *Font {
 	if font == 0 {
 		return nil
 	}
-	f := e.fontOf(font)
+	f := e.fontOf(font, 0)
 	pangoUnref(font)
 	return f
 }
 
-// fontOf returns the Font of a PangoFont.
-func (e *pangoEngine) fontOf(font uintptr) *Font {
+// fontOf returns the Font of a PangoFont. For a run, ask for metrics in
+// the language Pango laid it out in: PangoCairo caches them by language
+// sample and lays the sample out on a miss. Only the approximate widths,
+// which we don't use, depend on the sample.
+func (e *pangoEngine) fontOf(font, language uintptr) *Font {
 	if f, ok := e.fonts[font]; ok {
 		return f
 	}
@@ -804,7 +814,7 @@ func (e *pangoEngine) fontOf(font uintptr) *Font {
 			}
 		}
 	}
-	if m := l.fontGetMetrics(font, 0); m != 0 {
+	if m := l.fontGetMetrics(font, language); m != 0 {
 		f.Ascent = float32(l.metricsGetAscent(m)) / pangoScale
 		f.Descent = float32(l.metricsGetDescent(m)) / pangoScale
 		// Hinted metrics are whole pixels (DIPs), rounded up.
@@ -844,6 +854,21 @@ func (e *pangoEngine) heights(font uintptr) (capHeight, xHeight float32) {
 		return max(float32(pos)/pangoScale, 0)
 	}
 	return get(hbTag("cpht")), get(hbTag("xhgt"))
+}
+
+// faceKey returns HarfBuzz's face of f, which Pango shares between the
+// fonts it makes of one face (faceKeyer), or 0.
+func (e *pangoEngine) faceKey(f *Font) uintptr {
+	l := &pangoLib
+	if f.native == 0 || l.fontGetHBFont == 0 || l.hbFontGetFace == 0 {
+		return 0
+	}
+	hb, _, _ := purego.SyscallN(l.fontGetHBFont, f.native)
+	if hb == 0 {
+		return 0
+	}
+	face, _, _ := purego.SyscallN(l.hbFontGetFace, hb)
+	return face
 }
 
 // fontTable returns a copy of f's table tagged tag, nil if it has none
@@ -964,7 +989,7 @@ func (e *pangoEngine) shapeLines(text []rune, style Style, spans []Span, width f
 		over := -1
 		for i := 0; i < len(lines) && !wholeWords; i++ {
 			l := lines[i]
-			if w, _ := paddedWidth(l, text, nil); w > width+max(style.LetterSpacing, 0)+1e-2 && dropKept(kept, l.start, l.end) {
+			if w, _ := paddedWidth(l, text, nil, false); w > width+max(style.LetterSpacing, 0)+1e-2 && dropKept(kept, l.start, l.end) {
 				over = i
 				break
 			}
@@ -1167,7 +1192,7 @@ func (e *pangoEngine) layoutLines(text []rune, style Style, spans []Span, width 
 		for r := line.runs; r != nil; r = r.next {
 			run := (*pangoGlyphItem)(r.data)
 			item, gs := run.item, run.glyphs
-			f := e.fontOf(item.font)
+			f := e.fontOf(item.font, item.language)
 			sr := shapedRun{font: f, start: at(item.offset), end: at(item.offset + item.length)}
 			if gs.numGlyphs > 0 {
 				infos := unsafe.Slice(gs.glyphs, gs.numGlyphs)
@@ -1492,7 +1517,10 @@ func (e *pangoEngine) positions(*Font, float32, bool) (int, bool) {
 // advances of the run, a strikethrough along its ink.
 func (e *pangoEngine) decorate(r decoRange) []Stroke {
 	s := r.scale
-	base := e.baseline(r.baseline() * s)
+	base := r.baseline() * s
+	if e.hintMetrics {
+		base = e.baseline(base)
+	}
 	var out []Stroke
 	r.runs(func(f *Font, i, j int) {
 		ink0, ink1 := float32(math.MaxFloat32), float32(-math.MaxFloat32)

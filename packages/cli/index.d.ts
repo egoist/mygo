@@ -170,6 +170,8 @@ export interface FileAssociation {
   mimeType?: string;
   /** The app's role for the files on macOS and iOS (default: `"Editor"`). */
   role?: "Editor" | "Viewer";
+  /** The platforms that register the files (default: all), using `darwin`, `windows`, `linux`, `ios` or `android`. */
+  platforms?: ("darwin" | "windows" | "linux" | "ios" | "android")[];
 }
 
 /** Signed updates: `publicKey` and one of `github` and `url` are required. */
@@ -548,11 +550,12 @@ export interface LinuxConfig {
    */
   command?: string | string[];
   /**
-   * The packages `mygo build` writes (default: all three). The archive with
+   * The packages `mygo build` writes (default: all but `appimage`, whose
+   * runtime `mygo build` downloads). The archive with
    * install.sh is always written, as install.sh updates the app from it and
    * the PKGBUILD packages it; `[]` writes it alone.
    */
-  formats?: ("deb" | "rpm" | "pkgbuild")[];
+  formats?: ("deb" | "rpm" | "pkgbuild" | "appimage")[];
 }
 
 /**
