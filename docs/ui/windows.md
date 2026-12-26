@@ -263,7 +263,10 @@ WebKitGTK), and on Windows no WebView2 Runtime.
 
 The build tag `mygo_nowebview` says so in the binary, on macOS, Linux
 and Windows: the code that loads the web engine is left out (on Windows,
-WebView2's loader code and strings, ~500 KB smaller):
+WebView2's loader code and strings, ~500 KB smaller), and so is what only
+pages use, serving their custom schemes and the app's frontend, and the
+title bar's controls that pages call (`counter-native` ~85 KB smaller on
+macOS, ~66 KB on Linux, ~32 KB on Windows):
 
 ```sh
 GOFLAGS=-tags=mygo_nowebview go tool mygo build

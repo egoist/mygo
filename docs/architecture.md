@@ -7154,6 +7154,15 @@ rules, which took counter-native back to 8.9 MB after it had grown from
   path reads in part, as CLDR's numbers and dates are; embed what the
   running app reads, not what tools read (`internal/l10n` embeds its
   messages without their descriptions).
+- *What only pages use goes behind `webViewBuilt`*, package mygo's
+  constant (`webview_on.go`, `webview_off.go`), false with the tag
+  `mygo_nowebview` on desktops, whose backends then make no page:
+  serving a page's custom schemes and scheme downloads (`serveScheme`,
+  the frontend's `serveFiles`, `downloadScheme`, and with them `mime`'s
+  tables) and binding the title bar's controls (`bindTitleBarControls`,
+  tsgen's validation). CI checks that a `mygo_nowebview` build of
+  counter-native links none of `serveScheme`, `serveFiles`,
+  `downloadScheme` and `bindTitleBarControls`.
 
 To check a change, build both apps as the benchmarks do, before and
 after, on each platform it touches:
