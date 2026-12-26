@@ -1,5 +1,7 @@
 {
   "@@locale": "pt-PT",
+  "taskChecked": "Marcado",
+  "taskUnchecked": "Desmarcado",
   "previousMonth": "Mês anterior",
   "nextMonth": "Mês seguinte",
   "selectedRange": "Intervalo selecionado: {range}",
