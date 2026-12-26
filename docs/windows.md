@@ -939,7 +939,7 @@ Page events, on `win.Page()`:
 | `OnDidFailLoad(func(err *mygo.LoadError))` | the page failed to load |
 | `OnPageTitleUpdated(func(e *mygo.TitleEvent))` | the page's `<title>` changed; preventing the event keeps the window title as it is |
 | `OnThemeColorChanged(func(c color.NRGBA, ok bool))` | the page's [theme color](#the-theme-color) changed; `ok` is false when it has none any more |
-| `OnRenderProcessGone(func(reason string))` | the web content process crashed or was killed; `Reload` recovers |
+| `OnRenderProcessGone(func(reason string))` | the web content process crashed or was killed; `Reload` recovers. On Windows, `browser-exited` is the end of WebView2's browser process, which the app's pages share: each of them reports it, and `Reload` or `LoadURL` gives the page a new web view, without its back and forward history |
 | `OnAudibleChanged(func(audible bool))` | the page started or stopped [making sound](#sound) |
 | `OnCaptureStateChanged(func(kind mygo.CaptureKind, s mygo.CaptureState))` | the page started or stopped [capturing](#camera-and-microphone) the camera, the microphone or the display, or the capture was muted or unmuted |
 | `OnConsoleMessage(func(m mygo.ConsoleMessage))` | the page [logged](#the-pages-console) with its console, or did not catch an error |

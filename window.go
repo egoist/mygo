@@ -2472,7 +2472,10 @@ func (p *Page) OnDidFailLoad(fn func(err *LoadError)) (off func()) {
 }
 
 // OnRenderProcessGone is called when the web content process crashed or
-// was killed. Call Reload to recover.
+// was killed. Call Reload to recover. On Windows, the reason
+// "browser-exited" is the end of WebView2's browser process, which the
+// app's pages share: each of them reports it, and Reload or LoadURL gives
+// the page a new web view, without its back and forward history.
 func (p *Page) OnRenderProcessGone(fn func(reason string)) (off func()) {
 	return p.w.onRenderGone.add(fn, false)
 }

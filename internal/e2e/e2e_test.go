@@ -143,6 +143,10 @@ func TestMain(m *testing.M) {
 		cookieViewApp()
 		return
 	}
+	if os.Getenv("MYGO_E2E_BROWSER_EXIT") == "1" {
+		browserExitApp()
+		return
+	}
 	if os.Getenv("MYGO_E2E_AUTOMATION_APP") == "1" {
 		automationApp()
 		return
