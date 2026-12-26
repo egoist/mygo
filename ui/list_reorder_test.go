@@ -352,8 +352,8 @@ func rowNodeOf(tt *Tester, s string) nodeID {
 // visible returns the rows the virtual container of the window shows.
 func visible(tt *Tester) (int, int) {
 	for id := range tt.e.nodes {
-		if x := tt.e.ext[nodeID(id)]; x != nil && x.virt != nil {
-			if v, ok := x.virt.(*virtual[string, string]); ok {
+		if x := tt.e.ext[nodeID(id)]; x != nil && x.scroll.virt != nil {
+			if v, ok := x.scroll.virt.(*virtual[string, string]); ok {
 				return v.first, v.last
 			}
 		}

@@ -67,7 +67,10 @@ func View(t *Terminal) ui.Element {
 			c.Post(refresh)
 		}
 	}
+	t.mu.Lock()
+	t.stopCompression()
 	t.draw.Store(&draw)
+	t.mu.Unlock()
 	root.Draw(v.paintRoot)
 	root.TextClient(v)
 	root.OnKey(v.keyDown)
@@ -130,6 +133,10 @@ func View(t *Terminal) ui.Element {
 			// left to free the encoders and the selection gesture.
 			t.mu.Lock()
 			v.release()
+			if !t.closed && t.opts.Scrollback >= 0 {
+				t.compression = &compression{}
+				t.scheduleCompression()
+			}
 			t.mu.Unlock()
 		}
 	})
@@ -2386,10 +2393,17 @@ func (t *Terminal) selectionTextLocked() (string, bool) {
 	if t.term == nil {
 		return "", false
 	}
+	var text string
+	var ok bool
 	if t.opts.CopyVisibleOnly {
-		return t.term.VisibleSelectionText()
+		text, ok = t.term.VisibleSelectionText()
+	} else {
+		text, ok = t.term.SelectionText()
 	}
-	return t.term.SelectionText()
+	if ok {
+		t.afterScrollbackRead()
+	}
+	return text, ok
 }
 
 // selectionScrollDirection follows a Shift-click drag past either edge.

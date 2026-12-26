@@ -290,7 +290,7 @@ func (d *dragger) press(p Point, button int) {
 		if e.n(id).flags&flagTextInput != 0 {
 			return
 		}
-		if x := e.ext[id]; x != nil && x.onPointer != nil {
+		if x := e.ext[id]; x != nil && x.more.onPointer != nil {
 			return
 		}
 	}
@@ -741,13 +741,13 @@ func (d *dragger) scrollStep() {
 func (e *engine) edgeStep(id nodeID, dx, dy float32) bool {
 	x := e.x(id)
 	moved := false
-	if x.virt != nil {
-		fn := x.onScroll
+	if x.scroll.virt != nil {
+		fn := x.scroll.onScroll
 		e.handle(func() { moved = fn(dx, dy) })
 	} else {
-		sx, sy := x.scrollX, x.scrollY
+		sx, sy := x.scroll.scrollX, x.scroll.scrollY
 		e.scrollBy(id, dx, dy)
-		moved = x.scrollX != sx || x.scrollY != sy
+		moved = x.scroll.scrollX != sx || x.scroll.scrollY != sy
 	}
 	return moved
 }
@@ -764,15 +764,15 @@ func (e *engine) edgeScroll(at Point) (nodeID, float32, float32) {
 		n := e.n(id)
 		box, p := e.absRect(id), e.unpose(id, at)
 		var dx, dy float32
-		if x.virt != nil {
-			if x.onScroll == nil {
+		if x.scroll.virt != nil {
+			if x.scroll.onScroll == nil {
 				continue
 			}
-			off, content, view := x.virt.bar()
+			off, content, view := x.scroll.virt.bar()
 			if dy = dragScrollSpeed(p.Y-box.Y, box.H); dy < 0 && off <= 0 || dy > 0 && off+view >= content-0.5 {
 				dy = 0
 			}
-			if s, ok := x.virt.(sideBar); ok {
+			if s, ok := x.scroll.virt.(sideBar); ok {
 				if off, content, view := s.barX(); content > view {
 					if dx = dragScrollSpeed(p.X-box.X, box.W); dx < 0 && off <= 0 || dx > 0 && off+view >= content-0.5 {
 						dx = 0
@@ -781,13 +781,13 @@ func (e *engine) edgeScroll(at Point) (nodeID, float32, float32) {
 			}
 		} else {
 			sx, sy := e.style(id).scrolls()
-			if sy && x.contentH > n.h {
-				if dy = dragScrollSpeed(p.Y-box.Y, box.H); dy < 0 && x.scrollY <= 0 || dy > 0 && x.scrollY >= x.contentH-n.h {
+			if sy && x.scroll.contentH > n.h {
+				if dy = dragScrollSpeed(p.Y-box.Y, box.H); dy < 0 && x.scroll.scrollY <= 0 || dy > 0 && x.scroll.scrollY >= x.scroll.contentH-n.h {
 					dy = 0
 				}
 			}
-			if sx && x.contentW > n.w {
-				if dx = dragScrollSpeed(p.X-box.X, box.W); dx < 0 && x.scrollX <= 0 || dx > 0 && x.scrollX >= x.contentW-n.w {
+			if sx && x.scroll.contentW > n.w {
+				if dx = dragScrollSpeed(p.X-box.X, box.W); dx < 0 && x.scroll.scrollX <= 0 || dx > 0 && x.scroll.scrollX >= x.scroll.contentW-n.w {
 					dx = 0
 				}
 			}

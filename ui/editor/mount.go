@@ -129,6 +129,9 @@ func (ed *editor) setBuffer(buf *Buffer) {
 		ed.unwatch = nil
 	}
 	if ed.view.buf != nil {
+		if ed.markedActive {
+			ed.UnmarkText()
+		}
 		ed.resetForBuffer()
 	}
 	ed.view.setBuffer(buf)

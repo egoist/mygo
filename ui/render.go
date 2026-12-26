@@ -68,7 +68,7 @@ func renderDraw(width, height int, scale float32, transparent bool, draw func(p 
 	if transparent {
 		e.setStyle(e.root, e.styles.styleID(style.Width(style.Fill), style.Height(style.Fill), style.TextColor(style.Palette.Text)))
 	}
-	e.x(e.root).draw = draw
+	e.x(e.root).moreOf().draw = draw
 	e.layout()
 	e.paint()
 	// The scene's glyphs are in the text system's atlases: it goes back

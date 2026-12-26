@@ -200,7 +200,7 @@ func TestScaledTextResidual(t *testing.T) {
 	} {
 		turn.Set(still.turn)
 		grow.Set(still.grow)
-		tt.e.x(txt.node()).scales = nil // as a text that was never scaled
+		tt.e.x(txt.node()).moreOf().scales = nil // as a text that was never scaled
 		was := glyphOps(tt.scene())[0].Transform
 		tt.Frame()
 		id := box.node()
@@ -213,7 +213,7 @@ func TestScaledTextResidual(t *testing.T) {
 		if ops[0].Transform == was {
 			t.Fatalf("%s: the transform did not change", still.what)
 		}
-		if tt.e.x(txt.node()).scales != nil {
+		if tt.e.x(txt.node()).more.scales != nil {
 			t.Errorf("%s: text not scaled keeps scales to watch", still.what)
 		}
 		if h := tallest(tt.scene()); h != h1 {
@@ -398,7 +398,7 @@ func TestScaledGroupLayer(t *testing.T) {
 			return style.Of(style.Position(style.Absolute), style.Left(20), style.Top(20), style.Pose(fromCorner(2)), style.Opacity(0.8))
 		})
 	}, 700, 300, 1.25)
-	g := tt.e.x(card.node()).fading
+	g := tt.e.x(card.node()).more.fading
 	if g == nil || g.img == nil {
 		t.Fatal("no group layer")
 	}

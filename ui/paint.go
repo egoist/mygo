@@ -385,14 +385,14 @@ func (e *engine) skipLayers(id nodeID) {
 		return
 	}
 	if x := e.ext[id]; x != nil {
-		if x.fading != nil {
-			x.fading.stale = true
+		if x.more.fading != nil {
+			x.more.fading.stale = true
 		}
-		if st, ok := x.fx.(*effectState); ok {
+		if st, ok := x.more.fx.(*effectState); ok {
 			st.stale = true
 		}
-		if x.motion != nil {
-			if st, ok := x.motion.blur.(*effectState); ok {
+		if x.more.motion != nil {
+			if st, ok := x.more.motion.blur.(*effectState); ok {
 				st.stale = true
 			}
 		}
@@ -504,8 +504,8 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 	kids := false
 	if n.kind == kindGroup {
 		kids = true
-		if xe := e.ext[id]; xe != nil && xe.flow != nil && xe.flow.valid && !p.copying && !noInkCull && finiteRect(p.clip) {
-			fi := xe.flow
+		if xe := e.ext[id]; xe != nil && xe.more.flow != nil && xe.more.flow.valid && !p.copying && !noInkCull && finiteRect(p.clip) {
+			fi := xe.more.flow
 			visA, visB := p.flowVisible(fi, ox, oy)
 			for i := visA; i < visB; i++ {
 				p.node(fi.spans[i].id, ox, oy, childPrev, start, childPrevOK)
@@ -738,9 +738,9 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 	box := Rect{x, y, n.w, n.h}
 	p.id = id
 	xe := e.ext[id]
-	if xe != nil && xe.theme != nil {
+	if xe != nil && xe.more.theme != nil {
 		// A Themed's: it and what is inside it paint in its theme.
-		e.theme = e.drawnScoped(xe.theme)
+		e.theme = e.drawnScoped(xe.more.theme)
 	}
 	// In a layer of its own (an Effect, Cache or Blur: effect.go), the
 	// element renders unposed, unclipped and opaque: the layer takes its
@@ -787,7 +787,7 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 			p.clip = p.clip.Intersect(cr)
 			*pushed++
 		}
-		if st.ClipInset.IsSet() || xe != nil && xe.mask != nil {
+		if st.ClipInset.IsSet() || xe != nil && xe.more.mask != nil {
 			*pushed++
 			if !p.clipSelf(id, box, st, xe) {
 				p.skipLayers(id)
@@ -802,7 +802,7 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 			fade *= 2
 		}
 		group := fade < 1 && n.first != 0
-		if xe != nil && xe.fading != nil && (!group || st.Blur > 0 || xe.fx != nil) {
+		if xe != nil && xe.more.fading != nil && (!group || st.Blur > 0 || xe.more.fx != nil) {
 			// Opaque now, or in a layer of another kind, which fades it
 			// as one too.
 			p.dropGroup(id, xe)
@@ -810,14 +810,14 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 		// Blurred (s.Blur), it renders into a layer, which takes its
 		// pose, clip and opacity, as an Effect's does. Blurred no more,
 		// the layer goes, and what painted into it paints anew.
-		if (st.Blur > 0 || xe != nil && xe.motion != nil && xe.motion.blur != nil) && p.paintBlur(id, x, y) {
+		if (st.Blur > 0 || xe != nil && xe.more.motion != nil && xe.more.motion.blur != nil) && p.paintBlur(id, x, y) {
 			// The blur can cover an independently cached effect.
-			if xe != nil && xe.fx != nil && !p.copying && e.n(id).dirty&(dirtyPaint|dirtyPaint<<16) != 0 {
-				xe.fx.(*effectState).stale = true
+			if xe != nil && xe.more.fx != nil && !p.copying && e.n(id).dirty&(dirtyPaint|dirtyPaint<<16) != 0 {
+				xe.more.fx.(*effectState).stale = true
 			}
 			return false
 		}
-		if xe != nil && xe.fx != nil && paintEffect(p, id, xe.fx, x, y) {
+		if xe != nil && xe.more.fx != nil && paintEffect(p, id, xe.more.fx, x, y) {
 			return false
 		}
 		if group {
@@ -826,7 +826,7 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 			if p.paintGroup(id, x, y) {
 				return false
 			}
-			if xe = e.ext[id]; xe.fading != nil {
+			if xe = e.ext[id]; xe.more.fading != nil {
 				mark := p.groupMark()
 				defer func() {
 					if p.checkGroup(id, x, y, mark) {
@@ -837,8 +837,8 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 		}
 	}
 	// Only elements with children, text, or custom drawing read p.under / p.opaque.
-	if n.first != 0 || n.kind == kindText || xe != nil && (xe.draw != nil || xe.drawOver != nil) {
-		if bg := e.theme.shown(st.Background); bg.A > 0 && st.Gradient == nil && (xe == nil || xe.material == nil) {
+	if n.first != 0 || n.kind == kindText || xe != nil && (xe.more.draw != nil || xe.more.drawOver != nil) {
+		if bg := e.theme.shown(st.Background); bg.A > 0 && st.Gradient == nil && (xe == nil || xe.more.material == nil) {
 			// Painted whole, its background covers what lies under it.
 			p.under = append(p.under, opaqueBox{box, len(p.holes), bg.A == 255 && p.opacity >= 1})
 		}
@@ -874,10 +874,10 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 			}
 		}
 	}
-	if xe != nil && xe.draw != nil {
+	if xe != nil && xe.more.draw != nil {
 		p.at = id
 		from, spilled := len(p.s.Ops), e.spilled()
-		xe.draw(p, box)
+		xe.more.draw(p, box)
 		p.drawnInk(id, box, from, spilled, true)
 	}
 	if n.kind == kindText {
@@ -885,13 +885,13 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 		p.text(id, box.X+l, box.Y+t)
 	}
 	if n.first == 0 {
-		if xe != nil && xe.drawOver != nil {
+		if xe != nil && xe.more.drawOver != nil {
 			p.at = id
 			from, spilled := len(p.s.Ops), e.spilled()
-			xe.drawOver(p, box)
-			p.drawnInk(id, box, from, spilled, xe.draw == nil)
+			xe.more.drawOver(p, box)
+			p.drawnInk(id, box, from, spilled, xe.more.draw == nil)
 		}
-		if xe != nil && xe.rules != nil && xe.rules.debug {
+		if xe != nil && xe.more.rules != nil && xe.more.rules.debug {
 			e.rules.debug(p, id, x, y)
 		}
 		p.focusRing(id, box, st)
@@ -926,7 +926,7 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 	if clips {
 		p.clip = p.clip.Intersect(st.clipTo(box))
 		if xe := e.ext[id]; xe != nil {
-			sx, sy = xe.scrollX+xe.overX, xe.scrollY+xe.overY
+			sx, sy = xe.scroll.scrollX+xe.scroll.overX, xe.scroll.scrollY+xe.scroll.overY
 			if !p.xf.Set && p.scale > 0 {
 				sx = round(sx*p.scale) / p.scale
 				sy = round(sy*p.scale) / p.scale
@@ -973,13 +973,13 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 			p.fillStyled(box, p.pixelRadii(radii), style.Transparent, st, bc)
 		}
 	}
-	if xe != nil && xe.drawOver != nil {
+	if xe != nil && xe.more.drawOver != nil {
 		p.at = id
 		from, spilled := len(p.s.Ops), e.spilled()
-		xe.drawOver(p, box)
-		p.drawnInk(id, box, from, spilled, xe.draw == nil)
+		xe.more.drawOver(p, box)
+		p.drawnInk(id, box, from, spilled, xe.more.draw == nil)
 	}
-	if xe != nil && xe.rules != nil && xe.rules.debug {
+	if xe != nil && xe.more.rules != nil && xe.more.rules.debug {
 		e.rules.debug(p, id, x, y)
 	}
 	p.focusRing(id, box, st)
@@ -1009,28 +1009,47 @@ func (p *Painter) paintKids(id nodeID, st *cstyle, clips bool, ox, oy float32, b
 			p.child(e.zBuf[i], ox, oy, clips, childPrev, start, prevOK)
 		}
 		e.zBuf = e.zBuf[:base]
-	} else if xe != nil && xe.flow != nil && xe.flow.valid && !p.copying && !noInkCull && finiteRect(p.clip) {
-		fi := xe.flow
+	} else if xe != nil && xe.more.flow != nil && xe.more.flow.valid && !p.copying && !noInkCull && finiteRect(p.clip) {
+		fi := xe.more.flow
 		visA, visB := p.flowVisible(fi, ox, oy)
 		for i := visA; i < visB; i++ {
 			p.child(fi.spans[i].id, ox, oy, clips, childPrev, start, prevOK)
 		}
 	} else {
-		if xe != nil && xe.virt != nil && !p.xf.Set && p.scale > 0 {
+		var pinned nodeID
+		var pinnedY float32
+		if xe != nil && xe.scroll.virt != nil && !p.xf.Set && p.scale > 0 {
 			// A virtual container's rows paint where its offset, snapped
 			// to whole device pixels as a scroll view's is, puts them:
 			// one shift for all, so they keep their places beside each
-			// other.
-			off, _, _ := xe.virt.bar()
+			// other. The header pinned at the top does not scroll, and
+			// while the next header pushes it up it moves with the rows
+			// without dropping below the top of the view.
+			off, _, _ := xe.scroll.virt.bar()
 			s := float64(p.scale)
-			oy += float32(off - math.Floor(off*s+0.5)/s)
+			d := float32(off - math.Floor(off*s+0.5)/s)
+			if pr, ok := xe.scroll.virt.(pinnedRow); ok {
+				if cid, stuckY := pr.pinnedAt(); cid != 0 {
+					pinned = cid
+					if stuckY < 0 && stuckY+d < 0 {
+						pinnedY = oy + d
+					} else {
+						pinnedY = oy - stuckY
+					}
+				}
+			}
+			oy += d
 		}
 		for c := n.first; c != 0; c = e.n(c).next {
-			p.child(c, ox, oy, clips, childPrev, start, prevOK)
+			y := oy
+			if c == pinned {
+				y = pinnedY
+			}
+			p.child(c, ox, y, clips, childPrev, start, prevOK)
 		}
 	}
-	if xe := e.ext[id]; xe != nil && xe.rules != nil {
-		e.rules.dividers(p, id, box, st, xe.rules.dividers)
+	if xe := e.ext[id]; xe != nil && xe.more.rules != nil {
+		e.rules.dividers(p, id, box, st, xe.more.rules.dividers)
 	}
 	return e.ext[id]
 }
@@ -1166,7 +1185,7 @@ func (p *Painter) focusRing(id nodeID, box Rect, st *cstyle) {
 	if r, ok := e.ext[id].widgetOf().(ringOwner); ok && r.ownRing() {
 		return // the text rings its link with the focus
 	}
-	if x := e.ext[id]; x != nil && x.ring != nil && x.ring.hide {
+	if x := e.ext[id]; x != nil && x.more.ring != nil && x.more.ring.hide {
 		return // the widget rings a part of itself (FocusRing(false))
 	}
 	p.ringAround(id, box, st.radii())
@@ -1176,6 +1195,12 @@ func (p *Painter) focusRing(id nodeID, box Rect, st *cstyle) {
 // returns where the view is among them, how wide they are and the view.
 type sideBar interface {
 	barX() (off, content, view float64)
+}
+
+// pinnedRow is a virtual container whose header pinned at the top paints
+// without the container's scroll-snap shift while it sits at the top.
+type pinnedRow interface {
+	pinnedAt() (nodeID, float32)
 }
 
 // add appends an op. (Not inlined: appending an Op is large to make in
@@ -1302,9 +1327,9 @@ func (p *Painter) background(id nodeID, xe *nodeExt, box Rect, radii, pr [4]floa
 	t := p.e.theme
 	bc := t.shown(st.BorderColor)
 	border := withBorder && st.bordered() && bc.A > 0
-	if xe != nil && xe.material != nil {
+	if xe != nil && xe.more.material != nil {
 		// The material in place of the background, under the border.
-		xe.material.PaintMaterial(p, box, radii)
+		xe.more.material.PaintMaterial(p, box, radii)
 		if border {
 			p.fillStyled(box, pr, style.Transparent, st, bc)
 		}
@@ -1327,9 +1352,9 @@ func gradientBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle
 	bc := t.Resolve(st.BorderColor)
 	border := st.bordered() && (bc.A > 0 || st.BorderGradient != nil)
 	switch {
-	case xe != nil && xe.material != nil:
+	case xe != nil && xe.more.material != nil:
 		// The material in place of the background, under the border.
-		xe.material.PaintMaterial(p, box, radii)
+		xe.more.material.PaintMaterial(p, box, radii)
 		if border {
 			p.border(box, pr, st, bc)
 		}

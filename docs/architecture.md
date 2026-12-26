@@ -662,6 +662,16 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   avoids setting `JSC_SIGNAL_FOR_GC` in the environment, which
   `JSC::Options::initialize` rejects with `ERROR: invalid option:
   JSC_SIGNAL_FOR_GC=...` in both the UI process and `WebKitWebProcess`.
+- Inside a Flatpak (`flatpak_app.go`), `webKit` creates an unregistered
+  `GApplication` (`G_APPLICATION_DEFAULT_FLAGS`) with `$FLATPAK_ID` (or
+  the `[Application]` `name` in `/.flatpak-info`) when GLib has no default
+  application yet, before the first call into WebKitGTK. On Flatpak 1.16
+  and newer (portal v7+), WebKitGTK passes
+  `--sandbox-a11y-own-name=<WTF::applicationID()>.Sandboxed.WebProcess-<uuid>`
+  to the Flatpak portal, which aborts the web process unless the prefix
+  matches the Flatpak's application ID; keeping the `GApplication`
+  unregistered supplies that ID without changing `g_get_prgname`, window
+  classes, data directories or taking a D-Bus name.
 - XDG desktop portal calls go through `portalCall` (`portal.go`), which
   first registers the app's ID, the name of its desktop entry, with
   `org.freedesktop.host.portal.Registry`: the portal only accepts that
@@ -2712,7 +2722,9 @@ as in Tauri:
   through `open -n <bundle> --args …`, or, with an update staged, through
   the update's helper, which reads `open`'s arguments from the
   `relaunch` file of its work directory (a `set --` line of the shell,
-  quoted), written only then. A development build exits with code 75
+  quoted), written only then, and opens the app once more when no process
+  of it shows within some 3 s, as `open` sometimes starts nothing for an app
+  that has just exited. A development build exits with code 75
   instead, after writing `Relaunch`'s arguments, each ended with a NUL
   byte, in the file that `MYGO_DEV_RELAUNCH` names
   (`.mygo/dev/relaunch-args`), and `mygo dev` starts the same build again
@@ -3128,7 +3140,10 @@ equivalents; Windows' skips the app's accelerators and gives
 `DefWindowProc` no key (Alt, F10, Alt+Space); Linux's capture-phase
 shortcut controller and Alt/F10 reveal let the key go on; the web backend
 prevents the browser's defaults and its clipboard shortcuts; phones' hosts
-already give hardware keys to the content first. The recorder refuses a
+already give hardware keys to the content first. The recorder stops
+capturing within the press it records, so Windows' and the web's surfaces
+remember that press: its repeats, and on Windows its release, go nowhere
+else either. The recorder refuses a
 shortcut of the window's or the app's menu, which it reads as snapshots
 through `surface.Conn.Menus` (a `surface.MenuShortcuts` held as an `any`,
 so other apps link no method of it).
@@ -3730,7 +3745,9 @@ closed window is retained.
   which GTK bridges to AT-SPI (the names below are GTK's, and AT-SPI's
   where GTK presents them otherwise); on Windows, UI Automation
   fragments, COM objects with control patterns, answering `WM_GETOBJECT`,
-  with UI Automation's events.
+  with UI Automation's events. When the surface takes keyboard focus or
+  accessibility first attaches, the backend reports the focused element
+  after the surface, provided the surface still has the keyboard.
     What assistive technology does comes back as `AccessAction` events,
   which the engine performs as the pointer or the keyboard would.
   On Linux, the elements are objects of three GObject types registered
@@ -6056,7 +6073,13 @@ closed window is retained.
   out of sight removed since (`engine.tidy`), and the frame
   drawn in memory, as large as the window, which the next frame draws whole,
   and tells the surface it is idle (`platform.IdleSurface`): Linux's frees
-  the spare buffers of its frames and calls glibc's `malloc_trim`. Linux
+  the spare buffers of its frames and calls glibc's `malloc_trim`. Even while
+  small repaints keep presenting frames (such as a seek bar), the host still
+  rests the parts that need no quiet window — the style table (`restStyles`),
+  shaped text (`ReleaseShaping`) and oversized shared glyph atlases
+  (`TrimAtlases`, with one retry once `KeptGlyphFrames` elapse) — once their
+  own activity (node mounts/retirements, style creation or text shaping) has
+  been quiet for `frameIdle`. Linux
   shows a frame drawn in memory as a `GdkMemoryTexture` of a buffer the
   surface keeps (`framePool`), whose `GBytes` tells, as GTK lets go of it,
   that it can take another frame: only what changed since the frame it

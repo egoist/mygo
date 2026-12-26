@@ -665,7 +665,7 @@ func TestMorphMovesAsOne(t *testing.T) {
 	detail.Set(true)
 	tt.Frame()
 	big := tt.find("big")
-	cm := tt.e.ext[big].content.(*contentMotion)
+	cm := tt.e.ext[big].more.content.(*contentMotion)
 	var frames [][]scene.Glyph
 	fading := 0
 	for range 120 {

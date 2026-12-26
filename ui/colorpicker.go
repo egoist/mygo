@@ -221,8 +221,8 @@ func ColorPicker(color *Signal[style.Color]) Element {
 			}
 			sat, bri := math.Round(x.s*100), math.Round(x.v*100)
 			ax := e.x(sqID)
-			ax.min, ax.max, ax.now = 0, 100, sat
-			ax.value = f.formatted(fmtKey{locale, fmtColorValue, int64(sat)*1000 + int64(bri)}, func() string {
+			ax.accOf().min, ax.accOf().max, ax.accOf().now = 0, 100, sat
+			ax.accOf().value = f.formatted(fmtKey{locale, fmtColorValue, int64(sat)*1000 + int64(bri)}, func() string {
 				return f.texts().ColorValue(sat/100, bri/100)
 			})
 			sq.Repaint()
@@ -350,7 +350,7 @@ func channelSlider(c *Context, name func() string, top float64, get func() float
 			return
 		}
 		x := e.x(id)
-		x.min, x.max, x.now = 0, top, v
+		x.accOf().min, x.accOf().max, x.accOf().now = 0, top, v
 		el.Repaint()
 		e.mark(id, dirtyAccess)
 	})
@@ -389,7 +389,7 @@ func ColorWell(color *Signal[style.Color]) Element {
 		x := e.x(id)
 		// Read as its value, and as its description where buttons have no
 		// value, as on Linux.
-		x.value, x.desc = hex, hex
+		x.accOf().value, x.accOf().desc = hex, hex
 		e.mark(id, dirtyAccess)
 	})
 	b.OnClick(func() { open.Set(!open.Peek()) })
