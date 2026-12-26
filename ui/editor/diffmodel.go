@@ -272,6 +272,12 @@ func (d *diffModel) carry(oldText, newText rope.Text, oldVer, newVer uint64) []d
 			swapSides(hs)
 		}
 		for _, cs := range changes {
+			// Small batches keep the per-edit splice. Large batches may
+			// create many hunks even when starting with only one.
+			if len(cs) > 64 && canSweepHunks(hs, cs) {
+				hs = sweepHunks(hs, cs)
+				continue
+			}
 			for _, c := range cs {
 				// The lines the change replaced and those it put there, where
 				// the changes before it in its version left them.
@@ -348,6 +354,85 @@ func moveHunks(hs []diff.Hunk, lo, hi, end int) []diff.Hunk {
 	for _, x := range hs[i1:] {
 		x.B0, x.B1 = x.B0+end-hi, x.B1+end-hi
 		out = append(out, x)
+	}
+	return out
+}
+
+// canSweepHunks checks that the sweep can leave finished hunks
+// behind. Edits can share a line; their starts still must not go back.
+func canSweepHunks(hs []diff.Hunk, cs []change) bool {
+	for i, h := range hs {
+		if h.B1 < h.B0 || i > 0 && h.B0 < hs[i-1].B1 {
+			return false
+		}
+	}
+	for i := 1; i < len(cs); i++ {
+		if cs[i].newLine < cs[i-1].newLine {
+			return false
+		}
+	}
+	return true
+}
+
+// sweepHunks does the same merges as moveHunks in a single sweep.
+// Only the last output hunk can meet another edit; untouched input
+// hunks move by the accumulated line delta when read.
+func sweepHunks(hs []diff.Hunk, cs []change) []diff.Hunk {
+	out := make([]diff.Hunk, 0, len(hs)+len(cs))
+	shift := 0
+	for _, c := range cs {
+		lo, hi, end := c.newLine, c.newLine+c.oldEndLine-c.oldLine, c.newEndLine
+		if !c.keepsEndLine {
+			hi++
+			end++
+		}
+		for len(hs) > 0 && hs[0].B1+shift < lo {
+			h := hs[0]
+			h.B0, h.B1 = h.B0+shift, h.B1+shift
+			out = append(out, h)
+			hs = hs[1:]
+		}
+
+		var first, last diff.Hunk
+		met := false
+		if n := len(out); n > 0 && out[n-1].B1 >= lo {
+			first, last, met = out[n-1], out[n-1], true
+			out = out[:n-1]
+		}
+		for len(hs) > 0 && hs[0].B0+shift <= hi {
+			last = hs[0]
+			last.B0, last.B1 = last.B0+shift, last.B1+shift
+			if !met {
+				first, met = last, true
+			}
+			hs = hs[1:]
+		}
+		// Map the unchanged gap using the preceding hunk's offset.
+		off := 0
+		if n := len(out); n > 0 {
+			off = out[n-1].A1 - out[n-1].B1
+		}
+		h := diff.Hunk{A0: lo + off, A1: hi + off, B0: lo, B1: hi}
+		if met {
+			if first.B0 <= lo {
+				h.A0, h.B0 = first.A0, first.B0
+			}
+			if last.B1 >= hi {
+				h.A1, h.B1 = last.A1, last.B1
+			} else {
+				h.A1 = hi + last.A1 - last.B1
+			}
+		}
+		delta := end - hi
+		h.B1 += delta
+		shift += delta
+		if h.A0 != h.A1 || h.B0 != h.B1 {
+			out = append(out, h)
+		}
+	}
+	for _, h := range hs {
+		h.B0, h.B1 = h.B0+shift, h.B1+shift
+		out = append(out, h)
 	}
 	return out
 }
