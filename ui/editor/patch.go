@@ -42,7 +42,8 @@ type PatchHunk struct {
 func ParsePatch(text string) ([]FilePatch, error) {
 	// Lines split at \n alone: the lines of a file with \r\n endings keep
 	// their \r, as Apply needs, and only the headers lose it.
-	lines := strings.Split(text, "\n")
+	// A final newline ends the last line without adding a blank context line.
+	lines, _ := patchLines(text)
 	var files []FilePatch
 	var cur *FilePatch
 	start := func() *FilePatch {
