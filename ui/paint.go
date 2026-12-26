@@ -1724,6 +1724,23 @@ func shapeStyle(st cstyle, fam string, size float32) text.Style {
 		ExactLineHeight: exact, LetterSpacing: st.LetterSpacing, Features: st.FontFeatures}
 }
 
+// shapeFont returns the font and size to shape text of st in: the theme's
+// where st names none, and the system's size where the theme names none
+// either, for shapeStyle to divide by.
+func (e *engine) shapeFont(st cstyle) (fam string, size float32) {
+	fam, size = st.Font, st.FontSize
+	if fam == "" {
+		fam = e.theme.Font
+	}
+	if size == 0 {
+		size = e.theme.FontSize
+	}
+	if size == 0 {
+		size = defaultFontSize()
+	}
+	return fam, size
+}
+
 // shapeParams returns the parameters of s laid out alone in st, as
 // ShapeText lays it out at width: cut as a text of that style is, to its
 // MaxLines (one for SingleLine) with its Ellipsis, kept on its lines by
@@ -1754,13 +1771,7 @@ func (c *Context) TextSystem() *text.System { return c.e.text }
 func (c *Context) ShapeText(s string, attrs style.Attr, width float32) *TextLayout {
 	e := c.e
 	st := e.styles.resolveAttrs(attrs)
-	fam, size := st.Font, st.FontSize
-	if fam == "" {
-		fam = e.theme.Font
-	}
-	if size == 0 {
-		size = e.theme.FontSize
-	}
+	fam, size := e.shapeFont(st)
 	return e.text.Layout(shapeParams(e.text, s, st, fam, size, width))
 }
 
@@ -1769,16 +1780,17 @@ func (c *Context) ShapeText(s string, attrs style.Attr, width float32) *TextLayo
 // over attrs', and attrs in the theme's font and size where it names
 // none. A table sizes its columns so, from what its cells show.
 func (c *Context) ShapeRichText(spans []Span, attrs style.Attr, width float32) *TextLayout {
+	return c.ShapeRichTextWith(spans, attrs, TextShape{Width: width})
+}
+
+// ShapeRichTextWith lays spans out as Context.ShapeRichText does, as shape
+// says, as the function ShapeRichTextWith.
+func (c *Context) ShapeRichTextWith(spans []Span, attrs style.Attr, shape TextShape) *TextLayout {
 	e := c.e
 	st := e.styles.resolveAttrs(attrs)
-	fam, size := st.Font, st.FontSize
-	if fam == "" {
-		fam = e.theme.Font
-	}
-	if size == 0 {
-		size = e.theme.FontSize
-	}
-	return shapeRich(e.text, spans, shapeStyle(st, fam, size), TextShape{Width: width, trim: st.TextBoxTrim, edges: st.TextBoxEdge})
+	fam, size := e.shapeFont(st)
+	shape.trim, shape.edges = st.TextBoxTrim, st.TextBoxEdge
+	return shapeRich(e.text, spans, shapeStyle(st, fam, size), shape)
 }
 
 // misfitOnce logs the first scene sceneMisfit found, of a window's paints.
