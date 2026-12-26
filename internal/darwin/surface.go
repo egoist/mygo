@@ -160,10 +160,12 @@ type surface struct {
 	lastFrame time.Time
 	soonAfter time.Time
 	framePass uint64
-	cursor    platform.Cursor
-	inside    bool
-	swipe     swipeTrack
-	gesture   scrollGesture
+	cursor          platform.Cursor
+	inside          bool
+	swipe           swipeTrack
+	gesture         scrollGesture
+	touch           touchTracker
+	touchRecognizer id
 	// capture gives the content every key pressed first (CaptureKeys).
 	capture bool
 	// secondaryClick is set while the primary button is down for a secondary
@@ -248,6 +250,7 @@ func (w *window) createSurface(content NSRect) {
 	}
 	// Files dragged from other apps.
 	send(s.view, "registerForDraggedTypes:", uintptr(nsArray(nsString("public.file-url"))))
+	s.attachTouchRecognizer()
 	w.surface = s
 	w.b.bySurface[s.view] = s
 	w.b.watchCommandKeyUps()
@@ -346,6 +349,7 @@ func (s *surface) relink() {
 func (s *surface) destroy() {
 	s.setASCIIInput(false)
 	s.CancelDataDrag()
+	s.destroyTouchRecognizer()
 	if s.link != 0 {
 		send(s.link, "invalidate")
 		release(s.link)
@@ -1302,6 +1306,7 @@ func (b *Backend) surfaceOf(view id) *surface {
 
 func registerSurfaceClass() {
 	registerDataDragClasses()
+	registerTouchClass()
 	b := func() *Backend { return theBackend }
 	mouse := func(kind platform.SurfaceEventKind, button int) func(id, objc.SEL, id) {
 		return func(self id, _ objc.SEL, ev id) {
