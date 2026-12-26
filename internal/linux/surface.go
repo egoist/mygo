@@ -274,6 +274,7 @@ type surface struct {
 	// points numbers the fingers, for the views that follow each.
 	points touchPoints
 
+	focused   bool // the focus controller has entered the area
 	textInput bool
 	caret     platform.RectF
 	input     platform.TextInputState
@@ -835,6 +836,26 @@ func (s *surface) SetCursor(c platform.Cursor) {
 	gtkWidgetSetCursor(s.w.contentWidget(), cur)
 }
 
+func (s *surface) focusIn() {
+	// GTK can send enter before gtk_widget_has_focus becomes true.
+	// SurfaceFocus can call SetTextInput to reactivate an editor
+	// that lost the input method on blur.
+	s.focused = true
+	if s.imFocused() {
+		gtkIMContextFocusIn(s.im)
+	}
+	s.send(platform.SurfaceEvent{Kind: platform.SurfaceFocus})
+}
+
+func (s *surface) focusOut() {
+	s.focused = false
+	if s.imFocused() {
+		gtkIMContextFocusOut(s.im)
+	}
+	s.down.clear()
+	s.send(platform.SurfaceEvent{Kind: platform.SurfaceBlur})
+}
+
 func (s *surface) SetTextInput(t platform.TextInputState) {
 	active, caret := t.Active, t.Caret
 	if s.textInput && (!active || s.input.Client != t.Client || t.NoInputMethod) {
@@ -849,11 +870,11 @@ func (s *surface) SetTextInput(t platform.TextInputState) {
 	// then takes the keyboard as text input, and delivers a held key's
 	// auto-repeat as a release and a press each, where it comes as presses
 	// with no release between otherwise (keysDown tells a repeat by that).
-	if was, want := s.imFocused(), active && !t.NoInputMethod; want != was {
-		if !want {
-			gtkIMContextFocusOut(s.im)
-		} else if gtkWidgetHasFocus(s.area) {
+	if was, want := s.imFocused(), active && !t.NoInputMethod; s.focused && want != was {
+		if want {
 			gtkIMContextFocusIn(s.im)
+		} else {
+			gtkIMContextFocusOut(s.im)
 		}
 	}
 	s.input = t
@@ -1736,23 +1757,12 @@ func initSurfaceCallbacks() {
 	})
 	cbSurfaceFocusIn = purego.NewCallback(func(controller, data ptr) {
 		if s := b().surfaceOf(data); s != nil {
-			s.handleInput(func() {
-				// The input context takes the focus with a text input
-				// only (SetTextInput).
-				if s.imFocused() {
-					gtkIMContextFocusIn(s.im)
-				}
-				s.send(platform.SurfaceEvent{Kind: platform.SurfaceFocus})
-			})
+			s.handleInput(s.focusIn)
 		}
 	})
 	cbSurfaceFocusOut = purego.NewCallback(func(controller, data ptr) {
 		if s := b().surfaceOf(data); s != nil {
-			s.handleInput(func() {
-				gtkIMContextFocusOut(s.im)
-				s.down.clear()
-				s.send(platform.SurfaceEvent{Kind: platform.SurfaceBlur})
-			})
+			s.handleInput(s.focusOut)
 		}
 	})
 	cbIMCommit = purego.NewCallback(func(im, str, data ptr) {
