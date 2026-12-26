@@ -215,6 +215,13 @@ doc.OnKey(copyMarkdownKey).ContextMenu(func(m *ui.Menu) {
 }).Selectable()
 ```
 
+`doc.SelectedTextBounds()` returns the bounding box of the visible selection
+in window DIPs, clipped by its scroll containers. Like `Bounds`, it is a
+snapshot of the last layout, not a reactive geometry reader: a floating
+selection toolbar can read it after layout and again as its view scrolls.
+`doc.ClearTextSelection()` clears that container’s selection, including a
+drag in progress, without moving focus or writing the clipboard.
+
 ## Rich text
 
 `ui.RichText` makes one paragraph of the elements made inside it, as
