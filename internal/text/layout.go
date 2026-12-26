@@ -16,6 +16,7 @@ import (
 	"unsafe"
 
 	"github.com/egoist/mygo/internal/scene"
+	"golang.org/x/text/unicode/bidi"
 )
 
 // Style selects the font of a text.
@@ -3158,26 +3159,33 @@ func advance(l shapedLine) float32 {
 }
 
 // isRTL reports whether a paragraph is right-to-left: whether its first
-// strongly directional rune is, else neutral.
+// strongly directional rune outside directional isolates is R or AL (UAX #9
+// rules P2 and P3), else neutral. Digits and marks have no strong direction
+// of their own, in Arabic as in Latin text.
 func isRTL(para []rune, neutral bool) bool {
+	isolates := 0
 	for _, r := range para {
 		if r < 0x80 {
-			if 'A' <= r && r <= 'Z' || 'a' <= r && r <= 'z' {
+			if isolates == 0 && ('A' <= r && r <= 'Z' || 'a' <= r && r <= 'z') {
 				return false
 			}
 			continue
 		}
-		if r < 0x0590 {
-			if unicode.IsLetter(r) {
+		switch p, _ := bidi.LookupRune(r); p.Class() {
+		case bidi.LRI, bidi.RLI, bidi.FSI:
+			isolates++
+		case bidi.PDI:
+			if isolates > 0 {
+				isolates--
+			}
+		case bidi.L:
+			if isolates == 0 {
 				return false
 			}
-			continue
-		}
-		switch {
-		case unicode.In(r, unicode.Hebrew, unicode.Arabic, unicode.Syriac, unicode.Thaana, unicode.Nko, unicode.Samaritan, unicode.Mandaic, unicode.Adlam):
-			return true
-		case unicode.IsLetter(r):
-			return false
+		case bidi.R, bidi.AL:
+			if isolates == 0 {
+				return true
+			}
 		}
 	}
 	return neutral
