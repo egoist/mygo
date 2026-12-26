@@ -331,10 +331,18 @@ func (app) Region() platform.Region {
 // localeKey is the key of localStorage the app's language is kept under.
 const localeKey = "mygo:locale"
 
+// localStorage returns the page's localStorage, and panics where the page
+// may not use it: in a sandboxed frame, or with cookies blocked. Its getter
+// throws there, which Value.Get lets end the program, and a call of
+// Reflect.get makes a panic.
+func localStorage() js.Value {
+	return js.Global().Get("Reflect").Call("get", js.Global(), "localStorage")
+}
+
 // SavedLocale reads the app's language from the page's localStorage.
 func (app) SavedLocale() (tag string, kept bool) {
 	defer func() { recover() }() // storage the page may not use
-	if v := js.Global().Get("localStorage").Call("getItem", localeKey); v.Type() == js.TypeString {
+	if v := localStorage().Call("getItem", localeKey); v.Type() == js.TypeString {
 		tag = v.String()
 	}
 	return tag, true
@@ -343,7 +351,7 @@ func (app) SavedLocale() (tag string, kept bool) {
 // SaveLocale keeps the app's language in the page's localStorage.
 func (app) SaveLocale(tag string) bool {
 	defer func() { recover() }()
-	storage := js.Global().Get("localStorage")
+	storage := localStorage()
 	if tag == "" {
 		storage.Call("removeItem", localeKey)
 	} else {
