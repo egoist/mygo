@@ -883,11 +883,19 @@ func (e *uiaElement) screenRect() uiaRect {
 }
 
 // at returns the deepest element at a point of the screen, in pixels,
-// the topmost of those that overlap.
+// the topmost of those that show there: not a row a scroll container
+// cuts there.
 func (t *uiaTree) at(x, y float64) *uiaElement {
+	var origin point
+	procClientToScreen.Call(t.s.hwnd, uintptr(unsafe.Pointer(&origin)))
+	scale := float64(t.s.dpi()) / 96
+	return t.atDIP((x-float64(origin.X))/scale, (y-float64(origin.Y))/scale)
+}
+
+// atDIP is at for a point of the surface, in DIPs.
+func (t *uiaTree) atDIP(x, y float64) *uiaElement {
 	for i := len(t.order) - 1; i >= 0; i-- {
-		r := t.order[i].screenRect()
-		if x >= r.Left && y >= r.Top && x < r.Left+r.Width && y < r.Top+r.Height {
+		if t.order[i].n.Visible.Contains(x, y) {
 			return t.order[i]
 		}
 	}
