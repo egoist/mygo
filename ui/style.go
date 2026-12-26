@@ -934,6 +934,7 @@ func (e *engine) restStyles() bool {
 		}
 		return false
 	}
+	e.forScratch = forScratch{}
 	reactive.Trim()
 	t := &e.styles
 	e.sweepStyles()
