@@ -17,6 +17,8 @@ type FilePatch struct {
 	OldName, NewName string
 	// OldMode and NewMode are git's file modes, as "100644", when given.
 	OldMode, NewMode string
+	// Copy marks a copy from OldName to NewName that leaves OldName in place.
+	Copy bool
 	// Binary marks a change git shows no lines of.
 	Binary bool
 	Hunks  []PatchHunk
@@ -37,7 +39,7 @@ type PatchHunk struct {
 }
 
 // ParsePatch reads the files a unified diff changes, in order: those of
-// git diff and git format-patch, with renames, modes and new and deleted
+// git diff and git format-patch, with copies, renames, modes and new and deleted
 // files, and those of diff -u.
 func ParsePatch(text string) ([]FilePatch, error) {
 	// Lines split at \n alone: the lines of a file with \r\n endings keep
@@ -71,8 +73,10 @@ func ParsePatch(text string) ([]FilePatch, error) {
 		case cur != nil && strings.HasPrefix(line, "rename to "):
 			cur.NewName = unquoteName(strings.TrimPrefix(line, "rename to "))
 		case cur != nil && strings.HasPrefix(line, "copy from "):
+			cur.Copy = true
 			cur.OldName = unquoteName(strings.TrimPrefix(line, "copy from "))
 		case cur != nil && strings.HasPrefix(line, "copy to "):
+			cur.Copy = true
 			cur.NewName = unquoteName(strings.TrimPrefix(line, "copy to "))
 		case cur != nil && (strings.HasPrefix(line, "Binary files ") || line == "GIT binary patch"):
 			cur.Binary = true

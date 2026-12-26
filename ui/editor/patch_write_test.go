@@ -427,6 +427,23 @@ func TestFormatPatch(t *testing.T) {
 	}
 }
 
+func TestFormatPatchCopy(t *testing.T) {
+	const copied = "diff --git a/old b/new\ncopy from old\ncopy to new\n"
+	const renamed = "diff --git a/x b/y\nrename from x\nrename to y\n"
+	for _, change := range []string{"", "--- a/old\n+++ b/new\n@@ -1 +1 @@\n-a\n+b\n"} {
+		text := copied + change + renamed
+		files, err := ParsePatch(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Check the headers themselves: parsing both operations as renames
+		// would still pass a comparison of the parsed patches.
+		if got := FormatPatch(files); got != text {
+			t.Errorf("formatted patch:\n%swant:\n%s", got, text)
+		}
+	}
+}
+
 func TestFormatPatchNames(t *testing.T) {
 	// The names git quotes, and those it does not, as ParsePatch reads them
 	// back.
