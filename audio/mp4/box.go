@@ -4,7 +4,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
-	"iter"
+
+	"github.com/egoist/mygo/audio/internal/mp4box"
 )
 
 // A track is an MP4's first sound track.
@@ -87,38 +88,12 @@ func readTrack(r io.ReaderAt, size int64, tables bool) (*track, error) {
 	return nil, ErrNoMovie
 }
 
-// boxes walks the boxes in b, giving each one's type and body.
-func boxes(b []byte) iter.Seq2[string, []byte] {
-	return func(yield func(string, []byte) bool) {
-		for len(b) >= 8 {
-			size, head := uint64(binary.BigEndian.Uint32(b)), uint64(8)
-			typ := string(b[4:8])
-			switch size {
-			case 0:
-				size = uint64(len(b))
-			case 1:
-				if len(b) < 16 {
-					return
-				}
-				size, head = binary.BigEndian.Uint64(b[8:]), 16
-			}
-			if size < head || size > uint64(len(b)) {
-				return
-			}
-			if !yield(typ, b[head:size]) {
-				return
-			}
-			b = b[size:]
-		}
-	}
-}
-
 // child returns the body of the box of type typ in b, following the path of
 // types after it into the boxes within.
 func child(b []byte, path ...string) []byte {
 	for _, typ := range path {
 		var found []byte
-		for t, body := range boxes(b) {
+		for t, body := range mp4box.All(b) {
 			if t == typ {
 				found = body
 				break
@@ -135,7 +110,7 @@ func child(b []byte, path ...string) []byte {
 // parseMoov finds the first sound track in a movie header.
 func parseMoov(moov []byte, tables bool) (*track, error) {
 	mvex := child(moov, "mvex")
-	for typ, trak := range boxes(moov) {
+	for typ, trak := range mp4box.All(moov) {
 		if typ != "trak" {
 			continue
 		}
@@ -184,7 +159,7 @@ func parseTrack(trak, mdia, mvex []byte, tables bool) (*track, error) {
 				a.id = binary.BigEndian.Uint32(tkhd[at:])
 			}
 		}
-		for typ, trex := range boxes(mvex) {
+		for typ, trex := range mp4box.All(mvex) {
 			if typ == "trex" && len(trex) >= 24 && binary.BigEndian.Uint32(trex[4:]) == a.id {
 				a.defaults = fragmentDefaults{binary.BigEndian.Uint32(trex[12:]), binary.BigEndian.Uint32(trex[16:])}
 			}
@@ -534,7 +509,7 @@ func indexDuration(sidx []byte) (int64, bool) {
 // fragment reads a fragment's movie header, the body of the moof box at off
 // in the file, adding where the track's packets are in it to the tables.
 func (a *track) fragment(moof []byte, off int64) error {
-	for typ, traf := range boxes(moof) {
+	for typ, traf := range mp4box.All(moof) {
 		if typ != "traf" {
 			continue
 		}
@@ -568,7 +543,7 @@ func (a *track) fragment(moof []byte, off int64) error {
 			d.size = binary.BigEndian.Uint32(v)
 		}
 		at := base
-		for typ, trun := range boxes(traf) {
+		for typ, trun := range mp4box.All(traf) {
 			if typ != "trun" {
 				continue
 			}

@@ -168,7 +168,7 @@ framework safely. Read it before changing anything under `internal/`.
 ├── audio/              sound: players, the mixer, the output of each platform, WAV;
 │                       audio/vorbis and audio/mp3 decode Ogg Vorbis and MP3,
 │                       audio/mp4 MP4 (fragmented too) with ALAC, audio/aac
-│                       AAC, audio/flac FLAC
+│                       AAC, audio/flac FLAC, audio/opus Opus in Ogg and MP4
 ├── cmd/mygo/           the CLI: init, generate, dev, build, native build, doctor
 ├── examples/           hello, todo, frameless, native; counter-native, vibrancy,
 │                       effort-slider, flyout, menubar-flyout, piano, farm
@@ -3341,15 +3341,19 @@ clock and fails after two seconds, so the output tries the device again;
 constructor as `image` does: WAV is built in, `audio/vorbis` and
 `audio/mp3` wrap pure Go decoders, and so do `audio/aac` and `audio/flac`.
 A file that starts with an ID3 tag is matched by what follows it.
+`audio/opus` and `audio/vorbis` share the `OggS` prefix. Each checks the
+first packet and returns `audio.ErrFormat` for the other, so `NewDecoder`
+rewinds and tries the next match.
 `audio/mp4` reads the container and leaves its packets to a codec
 registered by the sample entry's type (`mp4.RegisterCodec`): ALAC, an
 in-package port of Apple's decoder, `mp4a` from `audio/aac`, `fLaC` from
-`audio/flac`, so that the LGPL of go-aac stays with the apps that import
-`audio/aac`. It places packets from the sample table, or, of a fragmented
-file, from each `moof`'s `trun` as playing reaches it, with the length
-from the `sidx`; AAC's packets it places 1024 frames apart whatever their
-durations say, since that is what each decodes to, and a seek decodes one
-packet before the one it lands in, whose sound overlaps it.
+`audio/flac`, and `Opus` from `audio/opus`. The LGPL of go-aac stays with
+the apps that import `audio/aac`. The MP4 decoder places packets from the
+sample table or, for fragmented files, from each `moof`'s `trun` as playing
+reaches it, with the length from the `sidx`. It places AAC packets 1024
+frames apart whatever their durations say, since that is what each
+decodes to. A seek decodes the preceding packet for AAC and at least
+80 ms of preceding audio for Opus when available.
 
 WAV is written as well as read (`WriteWAV`): 16-bit PCM in the sound's own
 rate and channels, a canonical 44-byte header of RIFF, `fmt ` and `data`
