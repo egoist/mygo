@@ -3,6 +3,7 @@
 package windows
 
 import (
+	"path/filepath"
 	"syscall"
 	"unsafe"
 )
@@ -32,7 +33,9 @@ func KnownFolder(kind string) string {
 	hr, _, _ := procSHGetKnownFolderPath.Call(uintptr(unsafe.Pointer(&id)), 0, 0, uintptr(unsafe.Pointer(&p)))
 	// The shell allocates the path even as it fails, which the caller frees.
 	path := takeWstr(p)
-	if int32(hr) < 0 {
+	// With USERPROFILE unset, a default folder such as Music comes back as
+	// \Music, drive-relative: the caller takes only an absolute path.
+	if int32(hr) < 0 || !filepath.IsAbs(path) {
 		return ""
 	}
 	return path
