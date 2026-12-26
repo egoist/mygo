@@ -72,6 +72,9 @@ func View(t *Terminal) ui.Element {
 	root.TextClient(v)
 	root.OnKey(v.keyDown)
 	root.OnFocus(v.focus)
+	if t.focusPending.Swap(false) {
+		root.AutoFocus()
+	}
 	// A finger selects across, and scrolls up and down.
 	root.DragAxis(style.Horizontal).OnPointer(func(ev ui.PointerEvent) {
 		in := ptrEvent{kind: ev.Kind, x: ev.X, y: ev.Y, button: ev.Button, mods: ev.Mods}
@@ -231,10 +234,14 @@ func cursorOf(shape int) style.CursorShape {
 // last view's, its rows' caches kept, or a new one.
 func (t *Terminal) viewOf(c *ui.Context) *view {
 	v := t.v
+	created := v == nil
+	oldContext := (*ui.Context)(nil)
 	if v == nil {
 		v = &view{t: t, painterGen: -1}
 		v.shaped.init(4096)
 		t.v = v
+	} else {
+		oldContext = v.c
 	}
 	v.stopTimers()
 	v.resetPointer()
@@ -242,7 +249,9 @@ func (t *Terminal) viewOf(c *ui.Context) *view {
 	v.rows0 = ui.NewSignal(0)
 	v.rowEls = v.rowEls[:0]
 	v.prompting = ui.NewSignal[*clipboardRequest](nil)
-	v.blinkStart = c.Now()
+	if created || oldContext != c {
+		v.blinkStart = c.Now()
+	}
 	v.box, v.pscale = ui.Rect{}, 0
 	v.lines = v.lines[:0]
 	return v
@@ -512,8 +521,10 @@ func (v *view) cancel(slot *func()) {
 
 // focus follows the keyboard focus.
 func (v *view) focus(in bool) {
+	if in != v.focused {
+		v.blinkStart = v.now()
+	}
 	v.focused = in
-	v.blinkStart = v.now()
 	if !in {
 		// Input methods drop their composition with the focus; the
 		// primary button stops selecting.
@@ -526,6 +537,9 @@ func (v *view) focus(in bool) {
 	}
 	t.mu.Unlock()
 	v.invalidate()
+	if on := t.opts.OnFocus; on != nil {
+		on(in)
+	}
 }
 
 // hovered follows the pointer in and out of the view, which shows the
@@ -653,6 +667,9 @@ func (v *view) refresh() {
 	if v.pscale > 0 {
 		v.update(now, themeChanged || v.painterChanged)
 		v.painterChanged = false
+	}
+	if v.root.Valid() && t.focusPending.Swap(false) {
+		v.root.Focus()
 	}
 	if v.ticking {
 		v.after(&v.tickTimer, 40*time.Millisecond)
