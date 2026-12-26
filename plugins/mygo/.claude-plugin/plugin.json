@@ -1,0 +1,22 @@
+{
+  "name": "mygo",
+  "version": "0.11.1",
+  "description": "Create and maintain MyGo apps: CLI workflow, native UI lifetimes, native modules, and app automation.",
+  "author": {
+    "name": "MyGo contributors",
+    "url": "https://github.com/egoist/mygo"
+  },
+  "homepage": "https://mygo.run",
+  "repository": "https://github.com/egoist/mygo",
+  "license": "MIT",
+  "keywords": [
+    "mygo",
+    "go",
+    "desktop",
+    "native-ui",
+    "webview",
+    "typescript",
+    "ios",
+    "android"
+  ]
+}

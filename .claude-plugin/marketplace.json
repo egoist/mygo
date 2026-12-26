@@ -1,0 +1,25 @@
+{
+  "name": "mygo",
+  "description": "Agent skills for building desktop, phone and browser apps with MyGo",
+  "owner": {
+    "name": "MyGo",
+    "url": "https://github.com/egoist/mygo"
+  },
+  "plugins": [
+    {
+      "name": "mygo",
+      "displayName": "MyGo",
+      "source": "./plugins/mygo",
+      "description": "Create and maintain MyGo apps: CLI workflow, native UI lifetimes, native modules, and app automation.",
+      "category": "development",
+      "keywords": [
+        "mygo",
+        "go",
+        "desktop",
+        "native-ui",
+        "webview",
+        "typescript"
+      ]
+    }
+  ]
+}
