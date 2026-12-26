@@ -229,8 +229,11 @@ type virtual[T any, K comparable] struct {
 	// header reports whether row i heads a section (Header): the header
 	// of the section at the top stays there, stuck, while its rows
 	// scroll under it, until the next header pushes it away.
+	// stuckY is how far from the top of the view it sits: 0 while pinned,
+	// or negative while the next header pushes it up.
 	header func(i int) bool
 	stuck  *vrow[T, K]
+	stuckY float32
 	// side is what scrolls sideways (sideScroll), made by RowWidth.
 	side *sideScroll
 	// laidRow, when set, is told of a row placed and laid out in the view,
@@ -398,6 +401,16 @@ func (v *virtual[T, K]) contentSize() (float32, float32) {
 
 func (v *virtual[T, K]) bar() (float64, float64, float64) {
 	return v.top(v.anchor) + v.off, v.total(), float64(v.h)
+}
+
+// pinnedAt returns the header stuck at the top of the view and how far
+// from the top of the view it sits (0 while pinned, negative while the
+// next header pushes it up), or (0, 0) for none.
+func (v *virtual[T, K]) pinnedAt() (nodeID, float32) {
+	if v.stuck == nil || v.stuckY > 0 {
+		return 0, 0
+	}
+	return v.stuck.node, v.stuckY
 }
 
 // moveTo puts the top of the view at y in the content.
@@ -1419,7 +1432,7 @@ func (v *virtual[T, K]) layout(full bool) {
 		y -= float64(rh) + gap
 		v.put(row, x0, t, y, rh)
 	}
-	v.stuck = nil
+	v.stuck, v.stuckY = nil, 0
 	if v.header != nil && v.n > 0 {
 		v.stick(x0, t)
 	}
@@ -1785,7 +1798,7 @@ func (v *virtual[T, K]) stick(l, t float32) {
 		break
 	}
 	v.put(r, l, t, float64(y), rh)
-	v.stuck = r
+	v.stuck, v.stuckY = r, y
 }
 
 // measuredHeight is row j's height for a walk upward: measured from

@@ -1016,17 +1016,36 @@ func (p *Painter) paintKids(id nodeID, st *cstyle, clips bool, ox, oy float32, b
 			p.child(fi.spans[i].id, ox, oy, clips, childPrev, start, prevOK)
 		}
 	} else {
+		var pinned nodeID
+		var pinnedY float32
 		if xe != nil && xe.virt != nil && !p.xf.Set && p.scale > 0 {
 			// A virtual container's rows paint where its offset, snapped
 			// to whole device pixels as a scroll view's is, puts them:
 			// one shift for all, so they keep their places beside each
-			// other.
+			// other. The header pinned at the top does not scroll, and
+			// while the next header pushes it up it moves with the rows
+			// without dropping below the top of the view.
 			off, _, _ := xe.virt.bar()
 			s := float64(p.scale)
-			oy += float32(off - math.Floor(off*s+0.5)/s)
+			d := float32(off - math.Floor(off*s+0.5)/s)
+			if pr, ok := xe.virt.(pinnedRow); ok {
+				if cid, stuckY := pr.pinnedAt(); cid != 0 {
+					pinned = cid
+					if stuckY < 0 && stuckY+d < 0 {
+						pinnedY = oy + d
+					} else {
+						pinnedY = oy - stuckY
+					}
+				}
+			}
+			oy += d
 		}
 		for c := n.first; c != 0; c = e.n(c).next {
-			p.child(c, ox, oy, clips, childPrev, start, prevOK)
+			y := oy
+			if c == pinned {
+				y = pinnedY
+			}
+			p.child(c, ox, y, clips, childPrev, start, prevOK)
 		}
 	}
 	if xe := e.ext[id]; xe != nil && xe.rules != nil {
@@ -1176,6 +1195,12 @@ func (p *Painter) focusRing(id nodeID, box Rect, st *cstyle) {
 // returns where the view is among them, how wide they are and the view.
 type sideBar interface {
 	barX() (off, content, view float64)
+}
+
+// pinnedRow is a virtual container whose header pinned at the top paints
+// without the container's scroll-snap shift while it sits at the top.
+type pinnedRow interface {
+	pinnedAt() (nodeID, float32)
 }
 
 // add appends an op. (Not inlined: appending an Op is large to make in
