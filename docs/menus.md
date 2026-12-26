@@ -374,7 +374,8 @@ What each platform does:
   Translate, Services and the spelling suggestions keep working. WebKit
   tells nothing of what was clicked: MyGo's runtime reports it from the
   page's `contextmenu` event, in the page's own document, so a click in a
-  frame tells nothing and `FrameURL` stays empty.
+  frame tells nothing and `FrameURL` stays empty. Builds with
+  `mygo_appstore` have no items that download.
 - **Linux** changes WebKitGTK's menu in place. WebKitGTK tells the link,
   the image, the media and whether the element is editable, and the page
   the selection. The app's items show no shortcut or icon, radio items show

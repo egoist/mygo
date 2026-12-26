@@ -612,12 +612,15 @@ func (w *window) downloadStarting(_, args uintptr) {
 }
 
 // permissionRequested decides camera, microphone, location and notification
-// requests; WebView2 asks the user about the others.
+// requests, and lets the app's own pages download as many files as they
+// start, which other engines ask nobody about; WebView2 asks the user about
+// the others.
 func (w *window) permissionRequested(_, args uintptr) {
+	const downloads = 7 // those after a page's first that no click started
 	var kind int32
 	comCall(args, permGetKind, uintptr(unsafe.Pointer(&kind)))
 	name := map[int32]string{1: "microphone", 2: "camera", 3: "geolocation", 4: "notifications"}[kind]
-	if name == "" {
+	if name == "" && kind != downloads {
 		return
 	}
 	var p uintptr
@@ -627,6 +630,12 @@ func (w *window) permissionRequested(_, args uintptr) {
 		origin = (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
 	}
 	const allow, deny = 1, 2 // COREWEBVIEW2_PERMISSION_STATE
+	if kind == downloads {
+		if w.h.Trusts(origin) {
+			comCall(args, permPutState, allow)
+		}
+		return
+	}
 	state := deny
 	if w.h.PermissionRequested([]string{name}, origin) {
 		state = allow
