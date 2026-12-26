@@ -902,9 +902,9 @@ func (v *view) sync(moved func(cs []change)) bool {
 		return false
 	}
 	for _, cs := range changes {
+		v.heights.wraps.follow(cs)
 		for _, c := range cs {
 			// Lines from the change's first are measured anew.
-			v.heights.wraps.splice(c.newLine, c.oldEndLine-c.oldLine+1, c.newEndLine-c.newLine+1)
 			v.measured.splice(c.newLine, c.oldEndLine-c.oldLine+1, c.newEndLine-c.newLine+1)
 			v.wrapAt = min(v.wrapAt, c.newLine)
 			v.depths.invalidate(c.newLine)
