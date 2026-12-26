@@ -1,10 +1,10 @@
+//go:build (darwin && !ios) || (linux && !android) || windows
+
 package terminal
 
 import (
 	"net"
 	"os"
-	"os/signal"
-	"syscall"
 	"testing"
 	"time"
 
@@ -21,8 +21,7 @@ func TestOutlivesHangup(t *testing.T) {
 	if address == "" {
 		t.Skip("run by TestCloseWhileStarting")
 	}
-	signal.Ignore(syscall.SIGHUP)
-	leaveConsole()
+	ignoreHangup()
 	if _, err := net.Dial("tcp", address); err != nil {
 		t.Fatal(err)
 	}
