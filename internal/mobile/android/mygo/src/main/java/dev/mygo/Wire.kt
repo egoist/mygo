@@ -1570,6 +1570,16 @@ class ClearSiteDataCall(
     }
 }
 
+class SetGestureExclusionCall(
+    @JvmField var id: Long = 0L,
+    @JvmField var rects: DoubleArray = DoubleArray(0),
+) {
+    constructor(r: WireReader) : this() {
+        id = r.int()
+        rects = r.floats()
+    }
+}
+
 /** The calls Go makes of the host, on the UI thread. */
 interface HostCalls {
     /** the app's bundle and the system's settings, asked once at start */
@@ -1747,6 +1757,8 @@ interface HostCalls {
     fun deleteCookie(c: DeleteCookieCall)
     /** the data of Types (platform.SiteData) to delete from the store, whatever its age */
     fun clearSiteData(c: ClearSiteDataCall)
+    /** regions of the surface, as x, y, width and height in DIPs each, excluded from the system's edge gestures (Android's back gesture) */
+    fun setGestureExclusion(c: SetGestureExclusionCall)
 }
 
 /** Runs a call on h and encodes its reply, null for a call not waited for. */
@@ -1860,6 +1872,7 @@ fun dispatchCall(h: HostCalls, buf: ByteArray): ByteArray? {
         104 -> h.setCookie(SetCookieCall(r))
         105 -> h.deleteCookie(DeleteCookieCall(r))
         106 -> h.clearSiteData(ClearSiteDataCall(r))
+        107 -> h.setGestureExclusion(SetGestureExclusionCall(r))
     }
     return null
 }

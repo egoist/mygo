@@ -185,7 +185,7 @@ pay for it.
 | | |
 |---|---|
 | `Sheet`, `ActionSheet` | Panels coming up from the bottom, with detents, which a finger drags away |
-| `Drawer` | A panel sliding in from the side |
+| `Drawer` | A panel sliding in from the side, optionally pulled open from the edge (`EdgeSwipe`, `EdgeWidth`) or across the window (`SwipeOpen`), with optional `SwipeDisabled` |
 | `PageView`, `PageDots` | Pages a finger swipes between, built as they come near |
 | `SwipeRow` | A row a finger swipes aside to reveal actions, each with an optional `Icon` over its label, as rounded tiles with `SwipeOptions.Rounded` |
 | `Wheel`, `DatePicker`, `TimePicker` | Wheels that spin, with a tick as the choice changes; times of 12 hours or 24 as the user's region writes them |
@@ -194,6 +194,15 @@ pay for it.
 | `Ink` | Material's ripple |
 | `Switch` | The system's switch |
 | `Zoomable` | Content that fingers pinch, turn and drag, as a photo |
+
+`Drawer` opens from code (`open.Set(true)`) and closes by dragging it away,
+tapping outside, or pressing back. Setting `DrawerOptions.EdgeSwipe` lets a
+finger pull it open from its edge (`EdgeWidth` defaults to 24 DIPs) and
+automatically excludes that strip from Android's system edge-back gesture
+while the drawer is closed, visible, and unobstructed; setting `SwipeOpen`
+allows pulling it open from anywhere in the window where no inner control or
+scroll container takes the drag. Use `SwipeDisabled` to pause swipe-to-open
+(and its Android edge exclusion) on secondary routes.
 
 The window keeps native UI inside what covers its edges (the status
 bar, the cutout, the home indicator, the keyboard), and the scroll

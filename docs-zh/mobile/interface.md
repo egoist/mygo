@@ -100,7 +100,7 @@ ui.TextInput(app.email).
 | | |
 |---|---|
 | `Sheet`、`ActionSheet` | 从底部升起的面板，带停靠位置，可以用手指拖走 |
-| `Drawer` | 从侧边滑入的面板 |
+| `Drawer` | 从侧边滑入的面板，可选支持从屏幕边缘（`EdgeSwipe`、`EdgeWidth`）或页面任意位置（`SwipeOpen`）跟手拉出，并可用 `SwipeDisabled` 按条件暂停 |
 | `PageView`、`PageDots` | 用手指轻扫切换的页面，在接近时才构建 |
 | `SwipeRow` | 用手指轻扫到一边以显示操作的行 |
 | `Wheel`、`DatePicker`、`TimePicker` | 可转动的滚轮，选择变化时有触感反馈；时间按用户所在地区的写法显示为 12 小时制或 24 小时制 |
@@ -109,6 +109,8 @@ ui.TextInput(app.email).
 | `Ink` | Material 的水波纹 |
 | `Switch` | 系统的开关 |
 | `Zoomable` | 可以用手指捏合、旋转和拖动的内容，比如照片 |
+
+`Drawer` 可由代码打开（`open.Set(true)`），并通过拖回边缘、点击遮罩或返回键关闭。设置 `DrawerOptions.EdgeSwipe` 后可从所在侧边缘跟手拉出（`EdgeWidth` 默认 24 DIP），并在抽屉关闭、可见且未被模态层遮挡时自动向 Android 上报边缘手势排除区域以避开系统返回手势；设置 `SwipeOpen` 则允许在窗口内不被内层控件或滚动容器消费的任意位置水平滑开；需要仅在主页面启用时，可通过 `SwipeDisabled` 在子路由上暂停拖开与边缘排除。
 
 窗口把原生 UI 保持在遮挡其边缘的部分（状态栏、刘海、主屏幕指示条、键盘）之内；止于窗口底部的滚动容器则延伸到主屏幕指示条下方，内容在它下面滚进滚出，和 UIKit 及 Android 的做法一样。`Context.SafeArea` 以信号的形式读取这些边距，供绘制在视图之上或沿边缘绘制的内容使用：`Sheet` 和 `Drawer` 会为它们给内容加上内边距，`BottomBar` 把背景一直画到主屏幕指示条下方，键盘显示时隐藏。
 

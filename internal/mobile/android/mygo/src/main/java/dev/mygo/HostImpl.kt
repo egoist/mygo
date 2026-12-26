@@ -1248,6 +1248,9 @@ object HostImpl : HostCalls {
         surface(c.id)?.backAvailable = c.on
         updateBack()
     }
+    override fun setGestureExclusion(c: SetGestureExclusionCall) {
+        surface(c.id)?.setGestureExclusion(c.rects)
+    }
     override fun showMagnifier(c: ShowMagnifierCall) { surface(c.id)?.showMagnifier(c) }
     override fun hideMagnifier(c: HideMagnifierCall) { surface(c.id)?.hideMagnifier() }
     override fun textMetrics(c: TextMetricsCall): TextMetricsReply = Text.metrics(c)

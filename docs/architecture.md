@@ -1419,7 +1419,10 @@ exclude `ios` and `android`, which their constraints otherwise include.
   `ui` reports taken when a shortcut claims it (a Router only while it
   can go back); untaken, the app goes to the background. `ui` tells the
   surface whether it takes back (`SetBackAvailable`), for Android's predictive
-  back, which `ui.Router` follows (`ui/router_swipe.go`, with iOS's edge swipe).
+  back, which `ui.Router` follows (`ui/router_swipe.go`, with iOS's edge swipe),
+  and any edge regions claimed by window-level drag gestures (`Context.OnDrag`,
+  `SetGestureExclusion`) so Android excludes them from its system edge-back
+  gesture while active.
   A finger locks to an axis and a container, overscrolls and long-presses
   (`ui/touch.go`); all of it hangs on hooks `enableTouch` sets, for desktops not
   to link it. The hosts take the keyboard with `UITextInput` and an

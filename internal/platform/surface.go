@@ -301,6 +301,16 @@ type TouchSurface interface {
 	SetBackAvailable(on bool)
 }
 
+// GestureExclusionSurface is a Surface whose system edge gestures (such as
+// Android's edge-back gesture) can be excluded over regions the content
+// handles itself, as a drawer's edge-swipe strip.
+type GestureExclusionSurface interface {
+	// SetGestureExclusion sets the regions, in DIPs from the top-left corner
+	// of the surface, where the content claims edge drags ahead of the
+	// system's gesture. Empty clears them.
+	SetGestureExclusion(rects []RectF)
+}
+
 // PictureInPictureSurface shows system players in picture in picture.
 type PictureInPictureSurface interface {
 	// SetPictureInPicture readies player, whose video shows at frame,

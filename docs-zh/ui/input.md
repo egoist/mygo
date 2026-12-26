@@ -198,6 +198,7 @@ ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).
 - `Element.OnTouch(func(ui.Touch))` 接收落在元素或其子元素上的每根手指，带有 `ID`、`X`、`Y`、`StartX`、`StartY`、`Phase`（`TouchBegan`、`TouchMoved`、`TouchEnded`、`TouchCanceled`）、`Pressure` 以及接触面的 `Width`/`Height`（如有报告）。
 - `Element.OnLongPress(func())` 在手指静止按住元素时运行。
 - `Element.DragAxis(axes...)` 让带 `OnPointer` 的元素沿 `s.Horizontal`、`s.Vertical` 或两个轴（不传参数或同时传入两轴，如 XY 面板或专用调节条）认领触摸拖动；未认领的轴或从控件外部开始的拖动仍可滚动外围容器。鼠标从其内部可点击的元素上也能拖动它，该元素随后不会收到点击。
+- `Context.OnDrag(ui.DragGesture)` 在当前组件的生命周期内注册窗口级方向拖动手势（例如从屏幕边缘或页面任意位置拉出抽屉），按 `Axis`、`Toward`（`+1`、`-1` 或 `0`）和可选的 `Start(p)` 起点区域过滤，自动让位于内层 `DragAxis` 控件、仍可沿该方向滚动的滚动容器、路由边缘返回、已隐藏的子树以及上方的模态层；可选的 `Exclude()` 用于声明需要避开 Android 系统边缘返回手势的矩形区域。
 - `Element.PullToRefresh(refreshing, fn)` 为滚动容器添加下拉刷新，拉过阈值时调用 `fn`，由 `refreshing`（`*ui.Signal[bool]`）跟踪完成。
 - `Element.KeyboardDismiss()` 在手指于元素内开始拖动时清除焦点并收起软键盘。
 

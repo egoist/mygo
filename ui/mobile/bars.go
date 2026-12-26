@@ -137,6 +137,10 @@ func BottomBar(selected *ui.Signal[int], buttons ...BarButton) ui.Element {
 // inset at the bottom, in DIPs.
 const keyboardAtLeast = 120
 
+// defaultDrawerEdgeWidth is how wide the screen-edge strip is, in DIPs,
+// from which EdgeSwipe pulls a Drawer open.
+const defaultDrawerEdgeWidth = 24
+
 // DrawerOptions are how a Drawer shows.
 type DrawerOptions struct {
 	// Width is how wide it is, 300 by default.
@@ -144,26 +148,50 @@ type DrawerOptions struct {
 	// End puts it at the end of the window, rather than the start: the
 	// right, or the left right to left.
 	End bool
+	// SwipeOpen lets a finger or primary mouse drag pull the drawer open
+	// by dragging toward its open direction from anywhere in the window
+	// where no inner control or scrollable container takes the drag.
+	SwipeOpen bool
+	// EdgeSwipe lets a finger or primary mouse drag pull the drawer open
+	// from the window edge on its side (within EdgeWidth DIPs, 24 by
+	// default). On Android, the strip is also excluded from the system's
+	// edge-back gesture while the drawer can be pulled open.
+	EdgeSwipe bool
+	// EdgeWidth is the width, in DIPs, of the EdgeSwipe strip; 24 by
+	// default. Ignored when EdgeSwipe is false.
+	EdgeWidth float32
+	// SwipeDisabled, when set, suspends swipe-to-open (and its Android
+	// gesture exclusion) while it returns true, such as when a Router is
+	// not on its root page.
+	SwipeDisabled func() bool
 }
 
 // Drawer shows a panel sliding in from the side of the window while open
 // is true, over what is under it, dimmed, as Material's navigation drawer:
 // a finger drags it away, and a tap outside and back close it, which set
-// open to false.
+// open to false. With EdgeSwipe or SwipeOpen set, a finger can also pull
+// it open from the edge or across the window.
 func Drawer(open *ui.Signal[bool], o DrawerOptions, content func()) {
 	c := ui.Current()
 	width := o.Width
 	if width <= 0 {
 		width = 300
 	}
+	edgeW := o.EdgeWidth
+	if edgeW <= 0 {
+		edgeW = defaultDrawerEdgeWidth
+	}
 	in := ui.NewSignal(false)
 	shown := ui.NewSignal(false)
 	d := newDrag(c, style.Horizontal)
+	pull := newDrag(c, style.Horizontal)
+	var pullCanceled bool
 	stop := func() {} // cancels the timer set, as the drawer goes
 	ui.OnCleanup(func() { stop() })
 	ui.Watch(open.Get, func(o, _ bool) {
 		if o {
 			stop()
+			pull.stop()
 			// Shown, it slides back from where it is; otherwise in from
 			// off the window once laid out there (AfterFrame below).
 			if shown.Peek() {
@@ -173,14 +201,115 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, content func()) {
 		} else if shown.Peek() {
 			in.Set(false)
 			d.stop()
+			pull.stop()
 			stop()
 			stop = c.After(closing, func() {
-				if !open.Peek() {
+				if !open.Peek() && !pull.dragging.Peek() {
 					shown.Set(false)
 				}
 			})
 		}
 	})
+	if o.SwipeOpen || o.EdgeSwipe {
+		ui.Dynamic(func() {
+			right := o.End != (c.Direction() == ui.RightToLeft)
+			sign := float32(-1)
+			toward := +1
+			if right {
+				sign = 1
+				toward = -1
+			}
+			var exclude func() []ui.Rect
+			if o.EdgeSwipe {
+				exclude = func() []ui.Rect {
+					if open.Get() || (o.SwipeDisabled != nil && o.SwipeDisabled()) {
+						return nil
+					}
+					sz := c.Size().Get()
+					if sz.Width <= 0 || sz.Height <= 0 {
+						return nil
+					}
+					x := float32(0)
+					if right {
+						x = max(0, sz.Width-edgeW)
+					}
+					return []ui.Rect{{X: x, Y: 0, W: min(edgeW, sz.Width), H: sz.Height}}
+				}
+			}
+			c.OnDrag(ui.DragGesture{
+				Axis:   style.Horizontal,
+				Toward: toward,
+				Start: func(p ui.Point) bool {
+					if open.Peek() || (o.SwipeDisabled != nil && o.SwipeDisabled()) {
+						return false
+					}
+					if o.SwipeOpen {
+						return true
+					}
+					if !right {
+						return p.X <= edgeW
+					}
+					w := ui.Untrack(c.Size().Get).Width
+					return w > 0 && p.X >= w-edgeW
+				},
+				OnPointer: func(ev ui.PointerEvent) {
+					switch ev.Kind {
+					case ui.PointerPress:
+						stop()
+						pullCanceled = false
+						pull.bounds = func() (float32, float32) {
+							if right {
+								return -width, 0
+							}
+							return 0, width
+						}
+						pull.release = func(pos, velocity float32) {
+							if !pullCanceled && -sign*(pos+throw(velocity)) > width/2 {
+								in.Set(true)
+								open.Set(true)
+							} else {
+								in.Set(false)
+								stop()
+								stop = c.After(closing, func() {
+									if !open.Peek() && !pull.dragging.Peek() {
+										shown.Set(false)
+									}
+								})
+							}
+						}
+						pull.pointer(ev)
+						shown.Set(true)
+					case ui.PointerCancel:
+						pullCanceled = true
+						pull.pointer(ev)
+					default:
+						pull.pointer(ev)
+					}
+				},
+				Exclude: exclude,
+			})
+		})
+	}
+	transition := func() *ui.Transition {
+		if d.dragging.Get() || pull.dragging.Get() {
+			return nil
+		}
+		return settleTransition()
+	}
+	dismiss := func() {
+		if open.Peek() {
+			open.Set(false)
+		} else if pull.dragging.Peek() {
+			pull.stop()
+			in.Set(false)
+			stop()
+			stop = c.After(closing, func() {
+				if !open.Peek() && !pull.dragging.Peek() {
+					shown.Set(false)
+				}
+			})
+		}
+	}
 	ui.Show(shown, func() {
 		// Laid out off the window, it slides in from there: set before
 		// then, it would show open at once.
@@ -201,12 +330,14 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, content func()) {
 			ui.Overlay(func() {
 				back := ui.Box().Style(style.Dynamic(func() style.Attr {
 					frac := float32(0)
-					if in.Get() {
+					if pull.dragging.Get() {
+						frac = max(0, min(1, (-sign*pull.at.Get())/width))
+					} else if in.Get() {
 						frac = 1 - abs(d.at.Get())/width
 					}
 					return style.Of(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
-						style.Background(scrim(frac)), ui.Animate(d.transition()))
-				})).Modal().OverlayShortcut(0, ui.KeyEscape, func() { open.Set(false) }).OnClick(func() { open.Set(false) })
+						style.Background(scrim(frac)), ui.Animate(transition()))
+				})).Modal().OverlayShortcut(0, ui.KeyEscape, dismiss).OnClick(dismiss)
 				back.Children(func() {
 					st := style.Of(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Width(width), style.Background(style.Palette.Background),
 						style.Shadow(style.BoxShadow{Blur: 16, Color: style.RGBA(0, 0, 0, 0.2)}))
@@ -221,10 +352,12 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, content func()) {
 						area := safe.Get()
 						s = style.Of(s, style.Padding(area.Top, 0, area.Bottom, 0))
 						x := d.at.Get()
-						if !in.Get() {
+						if pull.dragging.Get() {
+							x = sign*width + pull.at.Get()
+						} else if !in.Get() {
 							x = sign * width
 						}
-						s = style.Of(s, style.X(x), style.Scale(1), ui.Animate(d.transition()))
+						s = style.Of(s, style.X(x), style.Scale(1), ui.Animate(transition()))
 						return s
 					})).Role(ui.RoleDialog).OnClick(func() {})
 					d.on(panel)

@@ -948,3 +948,37 @@ func TestPenIsAPen(t *testing.T) {
 		}
 	}
 }
+
+func TestSurfaceGestureExclusion(t *testing.T) {
+	b, h := startBackend(t)
+	w, _ := surfaceWindow(t, b, h)
+	onMain(b, func() {
+		w.s.SetGestureExclusion([]platform.RectF{{X: 0, Y: 0, W: 24, H: 800}})
+		w.s.SetGestureExclusion(nil)
+	})
+	h.onUI(func() {})
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var got [][]float64
+	for i, op := range h.calls {
+		if op != wire.CallSetGestureExclusion {
+			continue
+		}
+		r := wire.Reader{Buf: h.msgs[i]}
+		_ = r.Uvarint()
+		id := r.Int()
+		rects := r.Floats()
+		if id == w.id {
+			got = append(got, rects)
+		}
+	}
+	if len(got) != 2 {
+		t.Fatalf("got %d SetGestureExclusion calls, want 2", len(got))
+	}
+	if !slices.Equal(got[0], []float64{0, 0, 24, 800}) {
+		t.Errorf("first rects = %v, want [0 0 24 800]", got[0])
+	}
+	if len(got[1]) != 0 {
+		t.Errorf("second rects = %v, want empty", got[1])
+	}
+}

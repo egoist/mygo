@@ -338,6 +338,14 @@ func (s *surface) SetBackAvailable(on bool) {
 	s.w.b.call(&wire.SetBackAvailable{ID: s.w.id, On: on}, nil)
 }
 
+func (s *surface) SetGestureExclusion(rects []platform.RectF) {
+	flat := make([]float64, 0, len(rects)*4)
+	for _, r := range rects {
+		flat = append(flat, r.X, r.Y, r.W, r.H)
+	}
+	s.w.b.call(&wire.SetGestureExclusion{ID: s.w.id, Rects: flat}, nil)
+}
+
 // CanStack: a window of its own scene, or one a surface holds, is in no stack.
 func (s *surface) CanStack() bool { return !s.w.opts.OwnScene && s.w.parent == nil }
 
