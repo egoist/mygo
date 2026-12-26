@@ -236,7 +236,11 @@ func (e *engine) contentInsets(in platform.Insets) platform.Insets {
 		zs.insets = in
 		if zs.z != 1 {
 			z := float64(zs.z)
-			in = platform.Insets{Top: in.Top / z, Right: in.Right / z, Bottom: in.Bottom / z, Left: in.Left / z}
+			in.Top /= z
+			in.Right /= z
+			in.Bottom /= z
+			in.Left /= z
+			in.Keyboard /= z
 		}
 	}
 	return in

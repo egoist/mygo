@@ -134,7 +134,8 @@ func (s *surface) Size() (float64, float64, float64) { return s.w.width, s.w.hei
 // content lays out above the keyboard while it shows.
 func (s *surface) Insets() platform.Insets {
 	in := s.w.insets
-	in.Bottom = max(in.Bottom, s.w.keyboard)
+	in.Keyboard = s.w.keyboard
+	in.Bottom = max(in.Bottom, in.Keyboard)
 	return in
 }
 
