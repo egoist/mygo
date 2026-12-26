@@ -36,7 +36,6 @@ import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewConfiguration
-import android.view.WindowManager
 import android.webkit.MimeTypeMap
 import android.widget.FrameLayout
 import androidx.core.content.FileProvider
@@ -956,9 +955,9 @@ object HostImpl : HostCalls {
         }
     }
 
+    // On the root, which every Activity takes over: a flag of an Activity's window goes with it.
     override fun keepAwake(c: KeepAwakeCall) {
-        val w = activity?.window ?: return
-        if (c.on) w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        root.keepScreenOn = c.on
     }
 
     // Network and power.
