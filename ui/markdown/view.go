@@ -125,8 +125,9 @@ type Options struct {
 	// CodeBlock, when set, makes code blocks in place of DefaultCodeBlock,
 	// which it can call to wrap it; Code makes the code blocks of the
 	// languages it lists, as "mermaid", in place of either. They run once,
-	// as the block shows: read the block's Code and Open in bindings to
-	// follow it as it is written.
+	// as the block shows: read the block's Code and Open in bindings, or
+	// in a ui.Dynamic, to follow it as it is written. Read in the hook
+	// itself they never change, which development builds report.
 	CodeBlock func(b *CodeBlockView)
 	Code      map[string]func(b *CodeBlockView)
 	// WrapCode wraps the lines of code blocks rather than scrolling them
