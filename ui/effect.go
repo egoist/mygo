@@ -60,7 +60,7 @@ func (p *Painter) EffectColor(c style.Color) (srgb, wide [4]float32) {
 func (p *Painter) EffectBackdrop(r Rect, blur float32, inset Point) EffectBackdrop {
 	rect := p.snap(r)
 	m := p.xf
-	bk := scene.BackdropOf(m.Bounds(rect), blur, p.s.Width, p.s.Height)
+	bk := p.s.BackdropOf(m.Bounds(rect), blur, p.s.Width, p.s.Height)
 	w, h := bk.Size()
 	cx, cy := rect.X+inset.X, rect.Y+inset.Y
 	a, b, c, d, x, y := float32(1), float32(0), float32(0), float32(1), float32(0), float32(0)
