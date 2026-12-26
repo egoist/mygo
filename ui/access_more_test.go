@@ -255,6 +255,80 @@ func TestAccessChildren(t *testing.T) {
 	tt.Frame()
 }
 
+func TestAccessChildPressAndState(t *testing.T) {
+	checked, shown, presses := false, true, 0
+	var field Element
+	tt := NewTester(func() {
+		field = Box().Role(RoleTextField).Label("Editor").
+			AccessText(func(t *AccessText) { t.Value = "task" }).
+			AccessChildren(func(add func(AccessChild)) {
+				if shown {
+					add(AccessChild{
+						Key: 1, Role: RoleCheckBox, Label: "task", Checked: checked,
+						HasTextRange: true, TextStart: 0, TextEnd: 4,
+						OnPress: func() { checked = !checked; presses++; field.Repaint() },
+					})
+				}
+			})
+	}, 400, 400)
+	defer tt.Close()
+	tt.UseScreenReader()
+	tt.Frame()
+	node := accessNode(t, tt.h.access, RoleCheckBox, "task")
+	if node.States&platform.AccessChecked != 0 || node.Actions&platform.ActionPress == 0 ||
+		!node.HasTextRange || node.TextStart != 0 || node.TextEnd != 4 {
+		t.Fatalf("checkbox: %+v", node)
+	}
+	tt.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: node.ID, Action: platform.AccessPress})
+	tt.Frame()
+	node = accessNode(t, tt.h.access, RoleCheckBox, "task")
+	if presses != 1 || node.States&platform.AccessChecked == 0 {
+		t.Fatalf("after press: presses=%d node=%+v", presses, node)
+	}
+	shown = false
+	field.Repaint()
+	tt.Frame()
+	tt.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: node.ID, Action: platform.AccessPress})
+	if presses != 1 {
+		t.Fatal("a removed child accepted a stale action")
+	}
+}
+
+func TestAccessChildDisabledParent(t *testing.T) {
+	for _, unavailable := range []bool{false, true} {
+		t.Run(fmt.Sprintf("accessDisabled=%v", unavailable), func(t *testing.T) {
+			presses := 0
+			tt := NewTester(func() {
+				parent := Column()
+				if unavailable {
+					parent.AccessDisabled(true)
+				} else {
+					parent.Disabled(true)
+				}
+				parent.Children(func() {
+					Box().Role(RoleTextField).Label("Editor").
+						AccessText(func(t *AccessText) { t.Value = "task" }).
+						AccessChildren(func(add func(AccessChild)) {
+							add(AccessChild{Key: 1, Role: RoleCheckBox, Label: "task",
+								OnPress: func() { presses++ }})
+						})
+				})
+			}, 400, 400)
+			defer tt.Close()
+			tt.UseScreenReader()
+			tt.Frame()
+			node := accessNode(t, tt.h.access, RoleCheckBox, "task")
+			if node.States&platform.AccessDisabled == 0 || node.Actions&platform.ActionPress != 0 {
+				t.Fatalf("disabled child: %+v", node)
+			}
+			tt.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: node.ID, Action: platform.AccessPress})
+			if presses != 0 {
+				t.Fatal("a disabled child accepted an action")
+			}
+		})
+	}
+}
+
 // TestAccessPositionInSet: items of a list box made only where it shows,
 // and of a tree laid out flat in one column, tell assistive technology
 // which of how many they are (aria-posinset, aria-setsize), which no
