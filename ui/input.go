@@ -1335,49 +1335,95 @@ func (e *engine) setFocus(id nodeID, keyboard bool) {
 	if id == e.focused {
 		if keyboard != e.focusVisible && id != 0 {
 			e.focusVisible = keyboard
-			e.setState(id, stateFocusVisible, keyboard)
-			e.mark(id, dirtyPaint)
-			if e.wakeFocus != nil {
-				e.wakeFocus(id, id)
+			if e.n(id).state&stateFocused != 0 {
+				e.setState(id, stateFocusVisible, keyboard)
+				e.mark(id, dirtyPaint)
+				if e.wakeFocus != nil {
+					e.wakeFocus(id, id)
+				}
 			}
 		}
 		return
 	}
 	old := e.focused
+	var oldGen, idGen uint32
+	if old != 0 {
+		oldGen = e.n(old).gen
+	}
+	if id != 0 {
+		idGen = e.n(id).gen
+	}
+	if e.focusDepth == 0 {
+		e.focusOrigin = old
+	}
+	e.focusDepth++
+	defer func() {
+		e.focusDepth--
+		if e.focusDepth == 0 {
+			e.focusOrigin = 0
+		}
+	}()
+	e.focusSeq++
+	seq := e.focusSeq
 	e.focused, e.focusVisible = id, keyboard
 	// The button Space holds down clicks no more as it goes up, though
 	// the focus may come back before it does.
 	e.spaceUp(false)
-	if old != 0 && e.n(old).flags&flagRemoved == 0 {
+	if old != 0 && e.alive(old, oldGen) && e.n(old).state&stateFocused != 0 {
+		e.setState(old, stateFocused|stateFocusVisible, false)
+		e.mark(old, dirtyPaint)
 		if x := e.ext[old]; x != nil {
 			if ed, ok := x.widget.(textEditor); ok {
 				e.handle(ed.blur)
 			}
 		}
-		e.setState(old, stateFocused|stateFocusVisible, false)
-		e.mark(old, dirtyPaint)
-		if x := e.ext[old]; x != nil && x.onFocus != nil {
-			e.handle(func() { x.onFocus(false) })
+		if e.alive(old, oldGen) && e.focused != old {
+			if x := e.ext[old]; x != nil && x.onFocus != nil {
+				e.handle(func() { x.onFocus(false) })
+			}
 		}
+	}
+	if e.focusSeq != seq {
+		return
+	}
+	if id != 0 && (e.focused != id || !e.alive(id, idGen) || e.disabledIn(id, 0) || !e.shown(id) || e.inert(id)) {
+		id = 0
+		e.focused, e.focusVisible, e.focusLost = 0, false, false
 	}
 	if id != 0 {
 		e.setState(id, stateFocused, true)
-		e.setState(id, stateFocusVisible, keyboard)
+		e.setState(id, stateFocusVisible, e.focusVisible)
 		e.mark(id, dirtyPaint)
 		if x := e.ext[id]; x != nil && x.onFocus != nil {
 			e.handle(func() { x.onFocus(true) })
 		}
+		if e.focusSeq != seq {
+			return
+		}
+		if e.focused == id && e.alive(id, idGen) && (e.disabledIn(id, 0) || !e.shown(id) || e.inert(id)) {
+			e.setFocus(0, false)
+			return
+		}
+		if e.focused != id || !e.alive(id, idGen) {
+			id = 0
+			e.focused, e.focusVisible, e.focusLost = 0, false, false
+		}
 	}
+	from := e.focusOrigin
+	e.focusOrigin = id
 	e.moveWithin(id)
 	e.mark(e.root, dirtyAccess)
 	if e.wakeFocus != nil {
-		e.wakeFocus(old, id)
+		e.wakeFocus(from, id)
 	}
 	if e.tips != nil {
 		e.tips.update()
 	}
 	for _, fn := range e.focusMoved {
-		fn(old, id)
+		fn(from, id)
+		if e.focusSeq != seq {
+			return
+		}
 	}
 }
 
@@ -1596,9 +1642,14 @@ func (e *engine) moveFocus(back bool) {
 	default:
 		at = (at + 1) % len(order)
 	}
-	e.setFocus(order[at], true)
-	e.reveal(order[at])
-	if x := e.ext[order[at]]; x != nil && x.onTabIn != nil {
+	target := order[at]
+	targetGen := e.n(target).gen
+	e.setFocus(target, true)
+	if e.focused != target || !e.alive(target, targetGen) {
+		return
+	}
+	e.reveal(target)
+	if x := e.ext[target]; x != nil && x.onTabIn != nil {
 		x.onTabIn(back)
 	}
 }
