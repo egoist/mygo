@@ -898,6 +898,12 @@ func (e *engine) eachStyleID() {
 		if x == nil {
 			continue
 		}
+		if t.moving {
+			x.appPing = [2]uint32{}
+			if n.styled == appLayers && len(x.layers) > 0 {
+				x.layers[0] &^= layerSyncedBoth
+			}
+		}
 		if n.styled == appLayers {
 			for k, l := range x.layers {
 				id := uint32(l)
