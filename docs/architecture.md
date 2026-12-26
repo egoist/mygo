@@ -3743,7 +3743,9 @@ closed window is retained.
   which GTK bridges to AT-SPI (the names below are GTK's, and AT-SPI's
   where GTK presents them otherwise); on Windows, UI Automation
   fragments, COM objects with control patterns, answering `WM_GETOBJECT`,
-  with UI Automation's events.
+  with UI Automation's events. When the surface takes keyboard focus or
+  accessibility first attaches, the backend reports the focused element
+  after the surface, provided the surface still has the keyboard.
     What assistive technology does comes back as `AccessAction` events,
   which the engine performs as the pointer or the keyboard would.
   On Linux, the elements are objects of three GObject types registered
