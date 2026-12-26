@@ -677,6 +677,90 @@ func scopeEnds(t *testing.T, tt *Tester) selEnds {
 	return s
 }
 
+// TestTouchHandleSelecting: Selecting is true while a finger holds a
+// handle of the selection, of a Selectable container and of a Selectable
+// text alone, until the finger lifts or the system takes it away, and an
+// effect follows it.
+func TestTouchHandleSelecting(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		view func() Element
+	}{
+		{"container", func() Element {
+			return Column().Selectable().Style(style.Padding(12)).Children(func() { Text("Alpha beta gamma") })
+		}},
+		{"text alone", func() Element { return Text("Alpha beta gamma").Selectable().Style(style.Padding(12)) }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			withOverscroll(t, overscrollBounce)
+			var el Element
+			var seen []bool
+			tt := NewTester(func() {
+				el = c.view()
+				Effect(func() { seen = append(seen, el.Selecting()) })
+			}, 300, 150)
+			tt.Frame()
+			holdWord(t, tt, "Alpha beta gamma", 7)
+			for _, cancel := range []bool{false, true} {
+				s := scopeEnds(t, tt)
+				seen = nil
+				tt.FingerDown(Point{float32(s.end.X), float32(s.end.Y + s.end.H)})
+				if !el.Selecting() {
+					t.Errorf("cancel %v: not selecting as the finger takes the handle", cancel)
+				}
+				to := textAt(t, tt, "Alpha beta gamma", 14)
+				to.Y += 12
+				tt.FingerMove(to)
+				if !el.Selecting() {
+					t.Errorf("cancel %v: not selecting as the handle moves", cancel)
+				}
+				if cancel {
+					tt.FingerCancel()
+				} else {
+					tt.FingerUp(to)
+				}
+				if el.Selecting() {
+					t.Errorf("cancel %v: still selecting after the finger went", cancel)
+				}
+				if len(seen) == 0 || !seen[0] || seen[len(seen)-1] {
+					t.Errorf("cancel %v: the effect saw %v", cancel, seen)
+				}
+			}
+		})
+	}
+}
+
+// TestTouchHandleSelectingDropped: Selecting is false once the text whose
+// handle a finger holds goes, before the finger lifts.
+func TestTouchHandleSelectingDropped(t *testing.T) {
+	withOverscroll(t, overscrollBounce)
+	shown := NewSignal(true)
+	var doc Element
+	tt := NewTester(func() {
+		doc = Column().Selectable().Style(style.Padding(12)).Children(func() {
+			Show(shown, func() { Text("Alpha beta") })
+			Text("Gamma delta")
+		})
+	}, 300, 150)
+	tt.Frame()
+	holdWord(t, tt, "Alpha beta", 7)
+	s := scopeEnds(t, tt)
+	from := Point{float32(s.end.X), float32(s.end.Y + s.end.H)}
+	tt.FingerDown(from)
+	if !doc.Selecting() {
+		t.Fatal("not selecting as the finger takes the handle")
+	}
+	shown.Set(false)
+	tt.Frame()
+	if doc.Selecting() || len(doc.SelectedTexts()) != 0 {
+		t.Errorf("the text went: selecting %v, selected %+v", doc.Selecting(), doc.SelectedTexts())
+	}
+	tt.FingerUp(from)
+	if doc.Selecting() {
+		t.Error("selecting after the finger lifted")
+	}
+}
+
 // TestTouchScopeHandles: a Selectable container's selection that a finger
 // chose has handles at its ends, which drag them across its paragraphs;
 // a tap leaves a caret, without them.

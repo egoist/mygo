@@ -217,10 +217,12 @@ type textNode struct {
 	// selectable lets the pointer select the text; caret and anchor are
 	// the ends of the selection, unit, from and to what a press selected,
 	// as in a text input. finger says a finger made the selection, so it
-	// shows touch selection handles (touch_text.go).
+	// shows touch selection handles (touch_text.go), handle that a finger
+	// holds one of them.
 	selectable   bool
 	unselectable bool
 	finger       bool
+	handle       bool
 	// edge scrolls the container around while the pointer selecting
 	// drags near its edges.
 	edge          edgeScroll
@@ -663,7 +665,7 @@ func (tn *textNode) isSelecting() bool {
 		tn.selecting = reactive.NewSignal(0)
 	}
 	tn.selecting.Get()
-	return tn.unit != 0 && tn.press < 0 && tn.scoped == nil
+	return tn.handle || tn.unit != 0 && tn.press < 0 && tn.scoped == nil
 }
 
 // selectingChanged tells Selecting the pointer began or ended selecting.

@@ -41,8 +41,12 @@ type touchText struct {
 	// caretAt is when the caret handle started showing: keys typed hide
 	// it.
 	caretAt time.Time
-	// held is the handle a finger holds.
-	held int
+	// held is the handle a finger holds, and scope or alone the
+	// Selectable container or text whose selection it ends, nil for an
+	// input's: Selecting is true of it until the finger lets go.
+	held  int
+	scope *selScope
+	alone *textNode
 	// menu says the system's edit menu shows, which menuFocus had the
 	// focus as it came: it goes as a finger lands, keys type, or the
 	// focus leaves what it was for, as Android's TextView has it.
@@ -374,6 +378,23 @@ func (f *fingers) handleAt(x, y float32) int {
 	return handleNone
 }
 
+// holdHandle takes the handle h for the finger that went down on it.
+func (f *fingers) holdHandle(h int) {
+	t := &f.tx
+	t.held = h
+	f.hideEditMenu()
+	if _, _, _, ok := f.inputHandles(); ok {
+		return
+	}
+	if sc := f.scope(); sc != nil {
+		t.scope, sc.handle = sc, true
+		sc.sync()
+	} else if tn := f.selectableText(); tn != nil {
+		t.alone, tn.handle = tn, true
+		tn.selectingChanged()
+	}
+}
+
 // dragHandle moves the selection's end a finger holds to under it, with
 // the system's magnifier over the finger.
 func (f *fingers) dragHandle(x, y float32) {
@@ -515,7 +536,16 @@ func (f *fingers) dragTextNodeEnd(x, y float32) bool {
 // releaseHandle lets go of the handle a finger held: the magnifier goes,
 // and the edit menu shows over the selection.
 func (f *fingers) releaseHandle() {
-	f.tx.held = handleNone
+	t := &f.tx
+	t.held = handleNone
+	if sc := t.scope; sc != nil {
+		t.scope, sc.handle = nil, false
+		sc.sync()
+	}
+	if tn := t.alone; tn != nil {
+		t.alone, tn.handle = nil, false
+		tn.selectingChanged()
+	}
 	f.touchSurface(func(s platform.TouchSurface) { s.HideMagnifier() })
 	f.showEditMenu()
 	f.e.mark(f.e.root, dirtyPaint)
