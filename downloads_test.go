@@ -66,6 +66,66 @@ func TestDownloadEvents(t *testing.T) {
 	}
 }
 
+// A download keeps its name from others until it ends, also while its file
+// is not there yet.
+func TestDownloadsOfOneName(t *testing.T) {
+	dir := t.TempDir()
+	App.SetPath(PathDownloads, dir)
+	defer App.SetPath(PathDownloads, "")
+	w, fw := testWindow(t, WindowOptions{})
+	other, fother := testWindow(t, WindowOptions{})
+	start := func(fw *fake.Window, name, want string) string {
+		t.Helper()
+		path := onMainValue(func() string { return fw.H.DownloadStarted("https://x/"+name, name) })
+		if path != filepath.Join(dir, want) {
+			t.Errorf("%s is saved at %q, want %s", name, path, want)
+		}
+		return path
+	}
+	finish := func(fw *fake.Window, path string) {
+		onMain(func() { fw.H.DownloadFinished("https://x/", path, errors.New("no network")) })
+	}
+
+	first := start(fw, "a.txt", "a.txt")
+	start(fw, "a.txt", "a (2).txt")
+	start(fother, "a.txt", "a (3).txt") // of another window
+	start(fw, "b.txt", "b.txt")
+	finish(fw, first)
+	first = start(fw, "a.txt", "a.txt")
+
+	// Where a listener saves it counts, and the name it gave up is free.
+	saved := filepath.Join(dir, "c.txt")
+	off := w.Page().OnWillDownload(func(e *DownloadEvent) { e.Path = saved })
+	start(fw, "d.txt", "c.txt")
+	off()
+	start(fw, "c.txt", "c (2).txt")
+	start(fw, "d.txt", "d.txt")
+
+	// So is that of a download a listener prevented.
+	off = w.Page().OnWillDownload(func(e *DownloadEvent) { e.PreventDefault() })
+	onMain(func() { fw.H.DownloadStarted("https://x/e.txt", "e.txt") })
+	off()
+
+	// A listener that runs the event loop, as for a dialog, may see others
+	// start.
+	nested := false
+	off = w.Page().OnWillDownload(func(e *DownloadEvent) {
+		if !nested {
+			nested = true
+			if got := fw.H.DownloadStarted("https://x/e.txt", "e.txt"); got != filepath.Join(dir, "e (2).txt") {
+				t.Errorf("a download that started within another's listener is saved at %q", got)
+			}
+		}
+	})
+	start(fw, "e.txt", "e.txt")
+	off()
+
+	// A window that closes reports no end of its downloads.
+	other.Destroy()
+	start(fw, "a.txt", "a (3).txt")
+	finish(fw, first)
+}
+
 func TestDownloadProgressAndControl(t *testing.T) {
 	dir := t.TempDir()
 	App.SetPath(PathDownloads, dir)
