@@ -70,7 +70,10 @@ func (d *DiffState) paintBridge(p *ui.Painter, r ui.Rect) {
 	originO, originN := float64(r.Y)-ed0.scrollY, float64(r.Y)-ed1.scrollY
 	xl, xr := r.X, r.X+r.W
 	p.Clip(r, 0, func() {
-		for _, h := range d.model.hunks {
+		for _, h := range d.parts {
+			if h.region >= 0 && d.regions[h.region].folded {
+				continue
+			}
 			ot, ob, okO := sideSpan(hOld, h.A0, h.A1)
 			nt, nb, okN := sideSpan(hNew, h.B0, h.B1)
 			if !okO && !okN {

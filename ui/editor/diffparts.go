@@ -1,6 +1,8 @@
 package editor
 
 import (
+	"strconv"
+
 	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -14,8 +16,8 @@ import (
 // (DefaultSeparator and the others).
 
 // DiffSeparator is a separator of a diff, as RenderSeparator builds it:
-// unchanged lines collapsed between changes, which it expands, or the
-// header of a patch's hunk.
+// unchanged lines collapsed between changes, which it expands, the bar of a
+// section, which it folds, or the header of a patch's hunk.
 type DiffSeparator struct {
 	// Lines is how many unchanged lines it collapses, 0 for a header.
 	Lines int
@@ -29,15 +31,23 @@ type DiffSeparator struct {
 	// Header is the header of a patch's hunk (SetPatch), as
 	// "@@ -12,7 +12,8 @@ func main", for a separator of no lines.
 	Header string
+	// Section is the name of a section (SetSections) whose bar it is, Folded
+	// whether only the bar shows, and Added and Deleted how many lines the
+	// section adds and deletes.
+	Section        string
+	Folded         bool
+	Added, Deleted int
 	// Blank is set for the half over the new side of a separator of a
 	// split view with Connectors, where each side has its own: it shows
 	// the bar alone, the old side's half the text and the buttons.
 	Blank bool
 
-	d     *DiffState
-	a     int // the old line its gap starts at
-	theme *Theme
-	font  Font
+	d *DiffState
+	a int // the old line its gap starts at
+	// section is its region's key.
+	section string
+	theme   *Theme
+	font    Font
 	// oldWidth is the old side's width in a split view, which a header's
 	// text keeps to, as the separator spans the new side too; 0 in a
 	// unified view.
@@ -50,6 +60,9 @@ type DiffSeparator struct {
 func (s *DiffSeparator) ExpandUp()   { s.d.expand(s.a, -1, false) }
 func (s *DiffSeparator) ExpandDown() { s.d.expand(s.a, 1, false) }
 func (s *DiffSeparator) ExpandAll()  { s.d.expand(s.a, 1, true) }
+
+// ToggleSection folds or unfolds the section whose bar it is.
+func (s *DiffSeparator) ToggleSection() { s.d.toggleSection(s.section) }
 
 // Font is the viewer's font, and Theme its colors.
 func (s *DiffSeparator) Font() Font    { return s.font }
@@ -71,6 +84,10 @@ func DefaultSeparator(sep ui.Element, s *DiffSeparator) {
 	)
 	bar.Children(func() {
 		if s.Blank {
+			return
+		}
+		if s.Section != "" {
+			s.sectionBar(bar)
 			return
 		}
 		if s.Lines == 0 {
@@ -125,6 +142,39 @@ func DefaultSeparator(sep ui.Element, s *DiffSeparator) {
 			OnClick(s.ExpandAll).Children(func() {
 			ui.Text(label).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 		})
+	})
+}
+
+// sectionBar fills bar with a section's name and counts, and has a click
+// anywhere on it fold or unfold the section.
+func (s *DiffSeparator) sectionBar(bar ui.Element) {
+	ct := s.Theme()
+	dc := ct.diff(isDark(ct.Background))
+	bar.Role(ui.RoleButton).Label(s.Section).Expanded(!s.Folded).
+		Style(style.Cursor(style.CursorPointer), style.Hover(style.Background(ct.tint(mixLab(ct.baseBackground(), ct.Text, 0.1))))).
+		OnClick(s.ToggleSection)
+	ui.Box().Style(style.Width(16), style.Height(16), style.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
+		cx, cy, d := r.X+r.W/2, r.Y+r.H/2, float32(3.5)
+		points := []ui.Point{{X: cx - d, Y: cy - d/2}, {X: cx, Y: cy + d/2}, {X: cx + d, Y: cy - d/2}}
+		if s.Folded {
+			points = []ui.Point{{X: cx - d/2, Y: cy - d}, {X: cx + d/2, Y: cy}, {X: cx - d/2, Y: cy + d}}
+		}
+		polyline(p, points, 1.5, p.Theme().TextMuted)
+	})
+	font := style.Of(style.Font(s.Font().Family), style.FontSize(s.Font().Size-1), style.SingleLine(true))
+	name := ui.Text(s.Section).Style(font, style.MinWidth(0), style.Shrink(1))
+	if s.oldWidth > 0 {
+		// Cut at the line between the sides, with the counts.
+		name.Style(style.MaxWidth(max(s.oldWidth-120, 1)))
+	}
+	count := func(sign string, n int, color style.Color) {
+		if n > 0 {
+			ui.Text(sign+strconv.Itoa(n)).Style(font, style.TextColor(color), style.NoShrink(true))
+		}
+	}
+	ui.Row().Style(style.Gap(6), style.Padding(0, 0, 0, 6), style.NoShrink(true)).Children(func() {
+		count("+", s.Added, dc.added)
+		count("−", s.Deleted, dc.deleted)
 	})
 }
 

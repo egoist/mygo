@@ -45,6 +45,7 @@ const (
 	blockSeparator
 	blockAnnotation
 	blockHeader
+	blockSection
 	blockApp
 )
 
@@ -417,6 +418,32 @@ func (h *heights) lineAt(y float64) int {
 		lo = h.hidden[i].from - 1
 	}
 	return max(0, lo)
+}
+
+// lastAt returns the last line with blocks or rows at or above height y: as
+// lineAt, or the last of a run of hidden lines when blocks stand in it there,
+// as the bars of folded sections do.
+func (h *heights) lastAt(y float64) int {
+	line := h.lineAt(y)
+	next := line
+	if !h.isHidden(line) {
+		next++
+	}
+	if next < h.n && h.isHidden(next) && h.top(next) <= y {
+		return h.hiddenSpan(next).to
+	}
+	return line
+}
+
+// nextBlock returns line, a hidden one, when blocks stand on it, or the next
+// line that has some or is not hidden.
+func (h *heights) nextBlock(line int) int {
+	to := h.hiddenSpan(line).to
+	i := sort.Search(len(h.blocks), func(i int) bool { return h.blocks[i].line >= line })
+	if i < len(h.blocks) && h.blocks[i].line <= to {
+		return h.blocks[i].line
+	}
+	return to + 1
 }
 
 // blocksOf returns the blocks of line, those above it and those below,

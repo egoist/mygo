@@ -100,6 +100,21 @@ buffers again.
   are shown that `CollapseAll()` would collapse. Expanding keeps
   the first line in view where it is: lines expanded above it, as those
   before the first change, come in above the view.
+- `SetSections(old, new)` names parts of the two texts, as their functions:
+  the changes of a section get a bar above them with its name and the number
+  of lines added and deleted. Sections that one change runs across
+  share a bar. `FoldSections(true)` leaves only the bars, a click
+  on one shows its changes, and `FoldSections(false)` shows them all. Changes
+  in no section always show. The app finds the sections; `SetSections(nil,
+  nil)` takes them away. A `RenderSeparator` gets the bars with `Section` set.
+
+  ```go
+  diff.SetSections(
+  	[]editor.DiffSection{{Name: "parse", Start: 10, End: 42}}, // lines from 0, both included
+  	[]editor.DiffSection{{Name: "parse", Start: 10, End: 47}},
+  )
+  diff.FoldSections(true)
+  ```
 - `Wrap` wraps long lines while keeping paired rows aligned; `FitContent`
   sizes the viewer to all its lines for embedding inside a scroll view.
 - `ScrollPastEnd`, `KeepScrollbars`, `NoScrollbars`, `Font`, `LineHeight`,

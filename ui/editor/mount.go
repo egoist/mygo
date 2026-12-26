@@ -378,6 +378,7 @@ func (ed *editor) Place(w, h float32) {
 	}
 	first, last := ed.visibleLines(y0, y1)
 	ed.shown = [2]int{first, last}
+	ed.shownTo = max(last, min(v.heights.lastAt(y1), v.heights.n-1))
 	if !v.advanceSyntax(last+1, 4*time.Millisecond) {
 		more = true
 	}
@@ -402,7 +403,13 @@ func (ed *editor) Place(w, h float32) {
 	ed.pass++
 	h64 := &v.heights
 	coming := ed.coming[:0]
-	for line := first; line <= last && line < h64.n; line++ {
+	for line := first; line <= ed.shownTo; line++ {
+		if h64.isHidden(line) {
+			// Only the lines blocks stand on have rows.
+			if line = h64.nextBlock(line); line > ed.shownTo {
+				break
+			}
+		}
 		g := h64.geometry(line)
 		if g.hidden && g.bottom <= g.top {
 			continue

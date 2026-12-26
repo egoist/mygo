@@ -209,6 +209,16 @@ type DiffState struct {
 	revealedVer uint64
 	revealedOf  *Buffer
 	expandV     int
+	// sections are the old and the new text's (SetSections), sectionsToggled
+	// the regions folded otherwise than sectionsFolded says, and sectionsV
+	// counts their changes. parts and regions are what prepare made of them.
+	sections        [2][]DiffSection
+	sectionsFolded  bool
+	sectionsToggled map[string]bool
+	sectionsV       int
+	parts           []diffPart
+	regions         []diffRegion
+	solidList       []diffSolid
 	// keep is the line the next layout leaves where it was in the view.
 	keep     *keptLine
 	selected DiffLineRange
@@ -569,13 +579,15 @@ func (d *DiffState) lineSelected(side DiffSide, line int) bool {
 }
 
 // GoToHunk puts the caret of the active side (ActiveSide) at the start
-// of hunk i and scrolls it to the middle of the view.
+// of hunk i and scrolls it to the middle of the view, unfolding the section
+// it is in.
 func (d *DiffState) GoToHunk(i int) {
 	defer d.update()
 	d.ensure()
 	if i < 0 || i >= len(d.model.hunks) {
 		return
 	}
+	d.revealHunk(i)
 	h := d.model.hunks[i]
 	side := d.ActiveSide()
 	ed := d.editorOf(side)
@@ -685,7 +697,9 @@ func rowsTop(h *heights, line int) float64 {
 		// the run after the last change, below the line before it.
 		i := sort.Search(len(h.hidden), func(i int) bool { return h.hidden[i].to >= line })
 		span := h.hidden[i]
-		sep := func(b *block) bool { return b.kind == blockSeparator && line >= b.from && line < b.to }
+		sep := func(b *block) bool {
+			return (b.kind == blockSeparator || b.kind == blockSection) && line >= b.from && line < b.to
+		}
 		if span.to+1 < h.n {
 			if top, ok := blockTop(h, span.to+1, false, sep); ok {
 				return top
@@ -816,6 +830,10 @@ func (d *DiffState) ActiveSide() DiffSide {
 	}
 	return DiffNew
 }
+
+// Focused reports whether the text of a side has the keyboard, rather than a
+// button of the viewer or something outside it.
+func (d *DiffState) Focused() bool { return d.eds[0].focused || d.eds[1].focused }
 
 // Cursor returns the offset of the newest caret of the active side, in
 // its text.

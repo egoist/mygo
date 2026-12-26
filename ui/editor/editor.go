@@ -266,6 +266,9 @@ type editor struct {
 	// part of the editor the window showed last frame.
 	hbarY float32
 	shown [2]int // the first and last lines the last frame showed
+	// shownTo is shown's last line, or a hidden one after it that blocks in
+	// view stand on.
+	shownTo int
 	// accessLinesFn is accessLines, made once rather than every frame.
 	accessLinesFn func(add func(ui.AccessChild))
 	// shownY is the part of the content the window showed as it was last

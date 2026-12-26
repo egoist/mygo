@@ -14,6 +14,7 @@ import (
 type diffPrepared struct {
 	version  uint64
 	expandV  int
+	sectionV int
 	layout   DiffLayout
 	context  int
 	anns     uint64 // the annotations' sides, lines and heights, hashed
@@ -38,6 +39,9 @@ type diffGap struct {
 	hidden       int
 	before       bool // before the first hunk
 	after        bool // after the last
+	// silent is set between folded sections, whose bars stand for the lines
+	// around them too.
+	silent bool
 }
 
 const diffSeparatorHeight = 32
@@ -54,7 +58,7 @@ func (d *DiffState) prepare() {
 		viewA = &d.oldView
 	}
 	viewB := &edB.view
-	key := diffPrepared{version: d.model.version, expandV: d.expandV, layout: d.Layout, context: d.context(), anns: annotationsKey(d.Annotations),
+	key := diffPrepared{version: d.model.version, expandV: d.expandV, sectionV: d.sectionsV, layout: d.Layout, context: d.context(), anns: annotationsKey(d.Annotations),
 		wrapsA: viewA.heights.wraps.version, wrapsB: viewB.heights.wraps.version, lh: viewB.lineHeight, wrap: d.Wrap,
 		expAll: d.ExpandUnchanged, inline: d.Inline, nOld: viewA.text.LineCount(), nNew: viewB.text.LineCount(), editable: d.editable(),
 		unaligned: d.unaligned()}
@@ -86,7 +90,9 @@ func (d *DiffState) prepare() {
 	}
 	d.prepared = key
 	nA, nB := d.shownLines(viewA.text, true), d.shownLines(viewB.text, false)
-	gaps := d.gaps(nA, nB)
+	d.makeParts(nA, nB)
+	solids := d.solids()
+	gaps := d.gaps(solids, nA, nB)
 	d.gapList = gaps
 	lh := viewB.lineHeight
 	hideA, hideB := d.prepHide[0][:0], d.prepHide[1][:0]
@@ -116,13 +122,28 @@ func (d *DiffState) prepare() {
 		}
 		hideA = append(hideA, lineSpan{g.hideA, g.hideA + g.hidden - 1})
 		hideB = append(hideB, lineSpan{g.hideB, g.hideB + g.hidden - 1})
+		if g.silent {
+			continue
+		}
 		bA := block{kind: blockSeparator, height: diffSeparatorHeight, from: g.hideA, to: g.hideA + g.hidden, hunk: gi, idNum: g.a}
 		if g.hideA+g.hidden < nA {
 			bA.line = g.hideA + g.hidden
 			sepA = append(sepA, bA)
 		} else {
 			bA.line, bA.below = max(0, g.hideA-1), true
-			lateA = append(lateA, bA)
+			if g.after {
+				if last := solids[len(solids)-1]; last.folded || last.A0 == last.A1 {
+					// What stands for the last change is above the first
+					// line hidden: this goes below them all.
+					bA.line = max(0, nA-1)
+				}
+				lateA = append(lateA, bA)
+			} else {
+				// Under what stands for the change before, above what is
+				// added after the last line.
+				bA.line = max(0, nA-1)
+				sepA = append(sepA, bA)
+			}
 		}
 		bB := block{kind: blockSeparator, height: diffSeparatorHeight, from: g.hideB, to: g.hideB + g.hidden, hunk: gi, idNum: g.a}
 		if g.hideB+g.hidden < nB {
@@ -130,8 +151,31 @@ func (d *DiffState) prepare() {
 			sepB = append(sepB, bB)
 		} else {
 			bB.line, bB.below = max(0, g.hideB-1), true
-			lateB = append(lateB, bB)
+			if g.after {
+				if last := solids[len(solids)-1]; last.folded || last.B0 == last.B1 {
+					// What stands for the last change is above the first
+					// line hidden: this goes below them all.
+					bB.line = max(0, nB-1)
+				}
+				lateB = append(lateB, bB)
+			} else {
+				bB.line = max(0, nB-1)
+				sepB = append(sepB, bB)
+			}
 		}
+	}
+	for _, r := range d.regions {
+		if r.folded {
+			if r.a1 > r.a0 {
+				hideA = append(hideA, lineSpan{r.a0, r.a1 - 1})
+			}
+			if r.b1 > r.b0 {
+				hideB = append(hideB, lineSpan{r.b0, r.b1 - 1})
+			}
+		}
+	}
+	if len(d.regions) > 0 {
+		hideA, hideB = mergeSpans(hideA), mergeSpans(hideB)
 	}
 	// With connectors, the side of a file added or deleted keeps its one
 	// empty line, unnumbered: the line across it marks where the other
@@ -173,8 +217,22 @@ func (d *DiffState) prepare() {
 		// first in view with, rather than at the first of a run as long as
 		// a file deleted.
 		d.deletedTops = slices.Grow(d.deletedTops[:0], len(d.model.hunks))[:len(d.model.hunks)]
-		for hi, h := range d.model.hunks {
-			tops := d.deletedTops[hi][:0]
+		for hi := range d.deletedTops {
+			d.deletedTops[hi] = d.deletedTops[hi][:0]
+		}
+		for k, h := range d.parts {
+			if h.region >= 0 {
+				r := &d.regions[h.region]
+				if k == r.first {
+					from := r.b0 + d.shownFrom(h.region, gaps)
+					blkB = append(blkB, d.sectionBar(h.region, from, r.b1, nB))
+				}
+				if r.folded {
+					continue
+				}
+			}
+			hi := h.hunk
+			tops := d.deletedTops[hi]
 			if h.A1 > h.A0 {
 				var height float32
 				var top float64
@@ -269,7 +327,23 @@ func (d *DiffState) prepare() {
 			i++
 		}
 	}
-	for hi, h := range d.model.hunks {
+	for k, h := range d.parts {
+		hi := h.hunk
+		if h.region >= 0 {
+			r := &d.regions[h.region]
+			if k == r.first {
+				skip := d.shownFrom(h.region, gaps)
+				if r.folded {
+					unchanged(prevA, prevB, r.a0-prevA)
+					prevA, prevB = r.a1, r.b1
+				}
+				blkA = append(blkA, d.sectionBar(h.region, r.a0+skip, r.a1, nA))
+				blkB = append(blkB, d.sectionBar(h.region, r.b0+skip, r.b1, nB))
+			}
+			if r.folded {
+				continue
+			}
+		}
 		unchanged(prevA, prevB, h.A0-prevA)
 		prevA, prevB = h.A1, h.B1
 		nA, nB := h.A1-h.A0, h.B1-h.B0
@@ -782,8 +856,8 @@ func hideEnd(hide []lineSpan, shown, total int) []lineSpan {
 }
 
 // gaps returns the runs of unchanged lines and which of them collapse.
-func (d *DiffState) gaps(nOld, nNew int) []diffGap {
-	hunks := d.model.hunks
+// Lines beside a folded section need no context.
+func (d *DiffState) gaps(hunks []diffSolid, nOld, nNew int) []diffGap {
 	if len(hunks) == 0 || d.partial != nil {
 		return nil
 	}
@@ -807,6 +881,22 @@ func (d *DiffState) gaps(nOld, nNew int) []diffGap {
 			}
 			if g.after {
 				bottom = 0
+			}
+			foldAbove := i > 0 && hunks[i-1].folded
+			foldBelow := i < len(hunks) && hunks[i].folded
+			if foldAbove {
+				top = 0
+			}
+			if foldBelow {
+				bottom = 0
+			}
+			if (foldAbove || g.before) && (foldBelow || g.after) {
+				g.silent, g.hidden, g.hideA, g.hideB = true, n, pa, pb
+				out = append(out, g)
+				if i < len(hunks) {
+					pa, pb = hunks[i].A1, hunks[i].B1
+				}
+				continue
 			}
 			// And the lines expanded at either edge.
 			if top < n {

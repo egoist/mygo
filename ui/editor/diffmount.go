@@ -616,7 +616,7 @@ func (d *DiffState) placeSeparators(ed *editor, x, width float32, side int) {
 		return
 	}
 	y0, y1 := ed.viewRange()
-	ed.eachBlock(h.lineAt(y0), min(h.lineAt(y1), h.n-1), func(b *block, top float64) {
+	ed.eachBlock(h.lineAt(y0), min(h.lastAt(y1), h.n-1), func(b *block, top float64) {
 		s := &DiffSeparator{d: d, Step: d.expansionLines(), theme: ct, font: ed.view.font, Blank: side == 1}
 		if d.Layout != DiffUnified && side < 0 {
 			s.oldWidth = d.split.widths(d.width)[0]
@@ -632,6 +632,10 @@ func (d *DiffState) placeSeparators(ed *editor, x, width float32, side int) {
 			// Made again as the line between the sides moves, which cuts
 			// its text.
 			key = fmt.Sprint("header ", b.hunk, " ", s.Header, " ", s.oldWidth)
+		case blockSection:
+			r := &d.regions[b.hunk]
+			s.Section, s.Folded, s.Added, s.Deleted, s.section = r.name, r.folded, r.added, r.deleted, r.key
+			key = fmt.Sprint("section ", r.key, " ", r.folded, " ", r.added, " ", r.deleted, " ", s.oldWidth)
 		default:
 			return
 		}
@@ -662,6 +666,8 @@ func (d *DiffState) placeSeparators(ed *editor, x, width float32, side int) {
 				if desc != "" {
 					e.Description(desc)
 				}
+			case s.Section != "":
+				e.Role(ui.RoleGroup).Label(s.Section)
 			default:
 				e.Role(ui.RoleGroup).Label(s.Header)
 			}
@@ -795,6 +801,9 @@ func (d *DiffState) placeHunkActions(ed *editor, x float32) {
 	first, last := h.lineAt(y0), h.lineAt(y1)
 	active := d.activeHunk()
 	if active < 0 || active >= len(d.model.hunks) {
+		return
+	}
+	if d.hunkFolded(active) {
 		return
 	}
 	hk := d.model.hunks[active]
