@@ -16,6 +16,7 @@ func TestContextMenuLocale(t *testing.T) {
 		richtext.Editor(doc).Style(style.Width(420), style.Height(290))
 	}, 460, 350)
 	defer w.Close()
+	defer w.SetLocale("")
 
 	w.SetLocale("zh-Hans")
 	w.Frame()
