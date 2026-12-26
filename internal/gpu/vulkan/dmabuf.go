@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"log"
 	"os"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/egoist/mygo/internal/platform"
@@ -64,6 +66,12 @@ const maxSlots = 4
 func New(p platform.DMABUFPresenter) (*Renderer, error) {
 	if p == nil {
 		return nil, errors.New("vulkan: no surface to show frames on")
+	}
+	prepared.Lock()
+	prepErr := prepared.err
+	prepared.Unlock()
+	if prepErr != nil {
+		return nil, prepErr
 	}
 	r, err := newRenderer(false)
 	if err != nil {
@@ -600,24 +608,69 @@ func (o *memoryOutput) release() {
 
 func (o *memoryOutput) name() string { return "copied into memory" }
 
-// prepared is what Prepare made: the device, kept for the first renderer.
+// prepared is what Prepare made: the device and its initial pipeline,
+// kept for the first renderer.
 // Lock order: prepared before devices (devices never locks prepared).
 var prepared struct {
 	sync.Mutex
 	busy, done bool
+	err        error
 	ready      []func()
 }
 
-// Prepare reports whether the device renderers share is made, so that a
-// window's renderer made now draws at once. Where it is not, it makes it
-// on another goroutine, and ready, unless nil, runs there once it is, or
-// failed to be: loading the driver and making the device take tens of
-// milliseconds, which a window's first frame would otherwise wait out on
-// the main thread before the window shows. It is called on the main
-// thread, with the surface p a renderer would show frames on, if any:
-// the toolkit sets up its own Vulkan first, as p's DMABUFFormats has it
-// do, and then the process's instance is made, there, before the device
-// is on the other goroutine (makeInstance says why).
+// slowPipelineWarn is how long Prepare waits before logging that initial
+// Vulkan pipeline creation is still running while the window draws on CPU.
+var slowPipelineWarn = 5 * time.Second
+
+// warnSlowPipeline logs the slow pipeline warning; tests replace it.
+var warnSlowPipeline = func(name string, after time.Duration) {
+	log.Printf("mygo: Vulkan pipeline creation on %s is taking longer than %v; drawing on the CPU until it finishes (set MYGO_GPU=0 to disable Vulkan)", name, after)
+}
+
+// preparePipelines builds the initial graphics pipeline for d on Prepare's
+// background goroutine so a window's first Vulkan frame does not block the
+// main thread compiling shaders; tests replace it.
+var preparePipelines = (*device).preparePipelines
+
+// buildInitialPipeline compiles the initial fallback pipeline for d; tests
+// replace it.
+var buildInitialPipeline = func(d *device) error {
+	if d.dev == 0 {
+		return nil
+	}
+	_, err := d.generalPipe(fallbackKey(formatB8G8R8A8Unorm, plainGeneral, false, blendOver))
+	return err
+}
+
+// preparePipelines builds the initial untransformed BGRA8 fallback
+// pipeline off the main thread, logging if the driver takes unusually
+// long, and saves the pipeline cache once built.
+func (d *device) preparePipelines() error {
+	delay, warnFn := slowPipelineWarn, warnSlowPipeline
+	warn := time.AfterFunc(delay, func() {
+		warnFn(d.name, delay)
+	})
+	defer warn.Stop()
+	if err := buildInitialPipeline(d); err != nil {
+		return err
+	}
+	d.saveCache()
+	trimHeap()
+	return nil
+}
+
+// Prepare reports whether the device renderers share and its initial
+// pipeline are made, so that a window's renderer made now draws at once.
+// Where they are not, it makes them on another goroutine, and ready,
+// unless nil, runs there once they are, or failed to be: loading the
+// driver, making the device and compiling the first graphics pipeline
+// take tens of milliseconds to seconds (or longer on slow drivers), which
+// a window's first frame would otherwise wait out on the main thread
+// before the window shows. It is called on the main thread, with the
+// surface p a renderer would show frames on, if any: the toolkit sets up
+// its own Vulkan first, as p's DMABUFFormats has it do, and then the
+// process's instance is made, there, before the device is on the other
+// goroutine (makeInstance says why).
 func Prepare(p platform.DMABUFPresenter, ready func()) bool {
 	prepared.Lock()
 	defer prepared.Unlock()
@@ -650,11 +703,17 @@ func Prepare(p platform.DMABUFPresenter, ready func()) bool {
 		makeInstance() // its error is the device's, below
 	}
 	go func() {
+		var prepErr error
 		if d, err := acquireDevice(false); err == nil {
-			d.keep()
+			if err := preparePipelines(d); err == nil {
+				d.keep()
+			} else {
+				prepErr = err
+				d.release()
+			}
 		}
 		prepared.Lock()
-		prepared.done, prepared.busy = true, false
+		prepared.done, prepared.busy, prepared.err = true, false, prepErr
 		ready := prepared.ready
 		prepared.ready = nil
 		prepared.Unlock()
