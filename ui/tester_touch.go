@@ -82,9 +82,12 @@ type testTouch struct {
 	menu      []string
 	menuAt    Point
 	magnifier *Point
+	exclusion []platform.RectF
 }
 
 func (h *testHost) touchSurface() platform.TouchSurface { return &h.touch }
+
+func (h *testHost) exclusionSurface() platform.GestureExclusionSurface { return &h.touch }
 
 func (h *testHost) stackSurface() platform.StackSurface { return h.stack }
 
@@ -98,6 +101,19 @@ func (s *testTouch) ShowMagnifier(x, y float64) {
 }
 func (s *testTouch) HideMagnifier()        { s.magnifier = nil }
 func (s *testTouch) SetBackAvailable(bool) {}
+func (s *testTouch) SetGestureExclusion(rects []platform.RectF) {
+	s.exclusion = rects
+}
+
+// GestureExclusion returns the regions currently excluded from the system's
+// edge gestures (platform.GestureExclusionSurface), in window DIPs.
+func (t *Tester) GestureExclusion() []Rect {
+	out := make([]Rect, len(t.h.touch.exclusion))
+	for i, r := range t.h.touch.exclusion {
+		out[i] = Rect{X: float32(r.X), Y: float32(r.Y), W: float32(r.W), H: float32(r.H)}
+	}
+	return out
+}
 
 // EditMenu returns the commands of the system's edit menu showing over
 // a text a finger edits ("cut", "copy", "paste", "selectAll"), and

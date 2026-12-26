@@ -408,6 +408,14 @@ On touchscreens (Windows, Linux, browsers, iOS and Android):
   axis can still scroll an enclosing container, and drags starting outside
   the control still scroll it. A mouse drags it too from an element inside
   it that takes clicks, which then hears none.
+- `Context.OnDrag(ui.DragGesture)` registers a window-level directional
+  drag gesture for the lifetime of the current component (such as pulling
+  a drawer open from a screen edge or across a page), filtering by `Axis`,
+  `Toward` (`+1`, `-1`, or `0`), and optional `Start(p)` region while
+  yielding to inner `DragAxis` controls, scrollable containers that can
+  still scroll in that direction, Router edge-swipe back, hidden subtrees,
+  and covering modal layers. Optional `Exclude()` reports rectangles to
+  exclude from Android's system edge-back gesture while active.
 - `Element.PullToRefresh(refreshing, fn)` adds pull-to-refresh to a scroll
   container, calling `fn` when pulled past the threshold while
   `refreshing` (`*ui.Signal[bool]`) tracks completion.

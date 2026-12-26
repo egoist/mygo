@@ -223,6 +223,8 @@ var calls = []msg{
 		args: []field{f("Req", "int"), f("Store", "int"), f("URL", "string"), f("Name", "string"), f("Domain", "string"), f("Path", "string"), f("Attributes", "string")}},
 	{name: "ClearSiteData", doc: "the data of Types (platform.SiteData) to delete from the store, whatever its age",
 		args: []field{f("Req", "int"), f("Store", "int"), f("Types", "int")}},
+	{name: "SetGestureExclusion", doc: "regions of the surface, as x, y, width and height in DIPs each, excluded from the system's edge gestures (Android's back gesture)",
+		args: []field{f("ID", "int"), f("Rects", "floats")}},
 }
 
 // events go from the host to Go.

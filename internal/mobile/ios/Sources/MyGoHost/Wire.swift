@@ -1554,6 +1554,16 @@ public struct ClearSiteDataCall {
     }
 }
 
+public struct SetGestureExclusionCall {
+    public var id: Int = 0
+    public var rects: [Double] = []
+    public init() {}
+    init(_ r: inout WireReader) {
+        id = r.int()
+        rects = r.floats()
+    }
+}
+
 /// The calls Go makes of the host, on the main thread.
 public protocol HostCalls: AnyObject {
     /// the app's bundle and the system's settings, asked once at start
@@ -1731,6 +1741,8 @@ public protocol HostCalls: AnyObject {
     func deleteCookie(_ c: DeleteCookieCall)
     /// the data of Types (platform.SiteData) to delete from the store, whatever its age
     func clearSiteData(_ c: ClearSiteDataCall)
+    /// regions of the surface, as x, y, width and height in DIPs each, excluded from the system's edge gestures (Android's back gesture)
+    func setGestureExclusion(_ c: SetGestureExclusionCall)
 }
 
 /// Runs a call on h and encodes its reply, nil for a call not waited for.
@@ -2055,6 +2067,9 @@ public func dispatchCall(_ h: HostCalls, _ buf: UnsafeRawBufferPointer) -> [UInt
         return nil
     case 106:
         h.clearSiteData(ClearSiteDataCall(&r))
+        return nil
+    case 107:
+        h.setGestureExclusion(SetGestureExclusionCall(&r))
         return nil
     default:
         return nil

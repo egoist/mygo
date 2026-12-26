@@ -160,7 +160,7 @@ func (a *app) widgets() {
 		mobile.Action{Label: "Duplicate", OnTap: choose("Duplicate")},
 		mobile.Action{Label: "Delete", Destructive: true, OnTap: choose("Delete")},
 	)
-	mobile.Drawer(a.drawer, mobile.DrawerOptions{}, func() {
+	mobile.Drawer(a.drawer, mobile.DrawerOptions{EdgeSwipe: true}, func() {
 		ui.Column().Style(s.Padding(56, 16, 16, 16), s.Gap(12)).Children(func() {
 			ui.Text("Navigation").Style(headline)
 			for _, s := range []string{"Inbox", "Sent", "Drafts", "Trash"} {

@@ -68,6 +68,11 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             viewTreeObserver.removeOnPreDrawListener(away)
             super.onDetachedFromWindow()
         }
+
+        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+            super.onLayout(changed, left, top, right, bottom)
+            applyGestureExclusion()
+        }
     }.apply {
         addView(surface, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
     }
@@ -186,6 +191,30 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
     private var nodes: List<Node>? = null
     /** Whether the content takes the system's back. */
     var backAvailable = false
+    /** Regions in pixels excluded from Android's system edge gestures. */
+    private var gestureExclusion: List<Rect> = emptyList()
+
+    fun setGestureExclusion(rects: DoubleArray) {
+        val d = density
+        val list = ArrayList<Rect>(rects.size / 4)
+        var i = 0
+        while (i + 3 < rects.size) {
+            val x = (rects[i] * d).toInt()
+            val y = (rects[i + 1] * d).toInt()
+            val w = (rects[i + 2] * d).toInt()
+            val h = (rects[i + 3] * d).toInt()
+            if (w > 0 && h > 0) list.add(Rect(x, y, x + w, y + h))
+            i += 4
+        }
+        gestureExclusion = list
+        applyGestureExclusion()
+    }
+
+    private fun applyGestureExclusion() {
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            box.systemGestureExclusionRects = gestureExclusion
+        }
+    }
 
     // A SurfaceView's background would draw over its surface, hiding the
     // frames: the page around it takes the color.

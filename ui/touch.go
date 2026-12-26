@@ -455,11 +455,22 @@ func (f *fingers) pagingSlop() float32 {
 }
 
 // pagesOver reports whether a finger at x, y going across by dx is on
-// what drags across only (DragAxis(s.Horizontal)), as a pager's pages,
-// inside what scrolls down.
+// what drags across only (DragAxis(s.Horizontal)) or a horizontal window
+// drag gesture (Context.OnDrag), as a pager's pages or a drawer, inside
+// what scrolls down.
 func (f *fingers) pagesOver(x, y, dx float32) bool {
 	d := f.dragAlong(x, y, panX, dx)
-	if d == 0 || f.e.ext[d].touch.drags&panY != 0 {
+	hasWin := false
+	if d == 0 {
+		if wd := f.e.winDrag; wd != nil && !f.innerTakesDrag(x, y, panX, dx) {
+			raw := Point{x - f.t.aimX, y - f.t.aimY}
+			hasWin = wd.has(raw, panX, dx)
+		}
+	}
+	if d == 0 && !hasWin {
+		return false
+	}
+	if d != 0 && f.e.ext[d].touch.drags&panY != 0 {
 		return false
 	}
 	id, _ := f.panTarget(x, y, panY)
@@ -490,6 +501,9 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 		f.stopTimers()
 		*t = touchPan{down: true, x0: x, y0: y, lx: x, ly: y, aimX: t.aimX, aimY: t.aimY}
 		t.sample(f.now(), ev.TouchTime, x, y)
+		if e.winDrag != nil {
+			e.winDrag.touchDown()
+		}
 		if h := f.handleAt(x, y); h != handleNone {
 			// A text handle takes the finger before what is under it;
 			// the edit menu goes while it drags.
@@ -559,6 +573,11 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			}
 			return true
 		}
+		if e.winDrag != nil && e.winDrag.active() {
+			t.lx, t.ly = x, y
+			e.winDrag.move(Point{x - t.aimX, y - t.aimY})
+			return true
+		}
 		if !t.panning {
 			dx, dy := x-t.x0, y-t.y0
 			if math.Hypot(float64(dx), float64(dy)) < float64(f.slop()) {
@@ -607,7 +626,37 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 				t.taker = d
 				return false
 			}
-			if f.dragsPress(axis) {
+			drags := f.dragsPress(axis)
+			if drags {
+				// A button's OnPointer (such as Material's Ink) only hears its
+				// press and yields to a window drag gesture when it claims no
+				// DragAxis of its own.
+				xe := e.ext[e.pressed]
+				inkButton := xe != nil && (xe.touch == nil || xe.touch.drags == 0) && (xe.onClick != nil || xe.role == RoleButton)
+				if !inkButton || e.winDrag == nil {
+					t.taker = e.pressed
+					return false
+				}
+			}
+			if e.winDrag != nil && !f.innerTakesDrag(t.x0, t.y0, axis, toward) {
+				rawStart := Point{t.x0 - t.aimX, t.y0 - t.aimY}
+				rawCur := Point{x - t.aimX, y - t.aimY}
+				if e.winDrag.has(rawStart, axis, toward) {
+					if t.waiting {
+						t.waiting = false
+						f.stopTimers()
+						f.unhover()
+					} else {
+						f.cancelPress()
+					}
+					f.dismissKeyboardOnPan(t.x0, t.y0)
+					if e.winDrag.start(rawStart, rawCur, axis, toward, PointerTouch) {
+						t.lx, t.ly = x, y
+						return true
+					}
+				}
+			}
+			if drags {
 				t.taker = e.pressed
 				return false
 			}
@@ -645,6 +694,9 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 		}
 		was := *t
 		t.down, t.waiting, t.holds, t.lifted, t.selecting = false, false, 0, false, false
+		if e.winDrag != nil {
+			e.winDrag.touchEnd()
+		}
 		f.stopTimers()
 		f.releaseCaught(&was)
 		if was.selecting {
@@ -679,6 +731,10 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			vx, _ := t.velocity()
 			// The finger's speed: velocity is the content's way.
 			f.endEdgeSwipe(was, x, -vx)
+			return true
+		}
+		if e.winDrag != nil && e.winDrag.active() {
+			e.winDrag.end(Point{x - was.aimX, y - was.aimY}, false)
 			return true
 		}
 		if was.waiting {
@@ -808,6 +864,12 @@ func (f *fingers) cancel() {
 	f.stopTimers()
 	if was.edge && f.back != nil {
 		f.back.giveUp()
+	}
+	if f.e.winDrag != nil {
+		if f.e.winDrag.active() {
+			f.e.winDrag.end(Point{was.lx - was.aimX, was.ly - was.aimY}, true)
+		}
+		f.e.winDrag.touchEnd()
 	}
 	f.releaseCaught(&was)
 	if was.panning && f.overOf(was.target) != nil {
@@ -1610,7 +1672,7 @@ func (f *fingers) tick(now time.Time) bool {
 	if f.back != nil && f.back.moving() {
 		moving = true
 	}
-	if f.t.down && (f.t.edge || f.t.panning || f.tx.held != handleNone) {
+	if f.t.down && (f.t.edge || f.t.panning || f.tx.held != handleNone || f.e.winDrag != nil && f.e.winDrag.active()) {
 		moving = true
 	}
 	if dt > 0 {

@@ -293,6 +293,9 @@ type engine struct {
 	// pressSettled says the press moved past the slop, which decides it.
 	dragAround   func(Point)
 	pressSettled bool
+	// winDrag holds window-level directional drag gestures (Context.OnDrag),
+	// nil until a view registers one so apps without them do not link it.
+	winDrag winDragger
 	// pressButton is the button pressing what is pressed, which its
 	// moves tell (PointerEvent.Button), and pressMods the modifier keys
 	// held as it went down, which its click is made with.

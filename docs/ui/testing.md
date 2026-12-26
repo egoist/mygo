@@ -69,8 +69,10 @@ send input at explicit `ui.Point` coordinates, whatever is there.
   `tt.FingerCancel()` (panning, flinging and overscroll, as on phones),
   `tt.FingersMoving()` (whether a fling or bounce is still running),
   `tt.EditMenu()` and `tt.Magnifier()` (the system's edit menu over a
-  text a finger edits, and its magnifier as a finger drags a handle), and
-  `tt.Touch(id, phase, p)` for multi-touch `OnTouch` handlers.
+  text a finger edits, and its magnifier as a finger drags a handle),
+  `tt.GestureExclusion()` (the regions excluded from the system's edge
+  gestures), and `tt.Touch(id, phase, p)` for multi-touch `OnTouch`
+  handlers.
 - **Drag and drop.** `tt.DragFiles(p)`, `tt.DragFilesOut()`,
   `tt.DropFiles(p, paths...)`, `tt.DragData(p, data, ops)`,
   `tt.DragDataOut()`, `tt.DropData(p, data, ops)`, `tt.DataDrag()` and

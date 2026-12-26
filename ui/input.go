@@ -682,6 +682,9 @@ func (e *engine) pointerMoved(p Point, mods Modifiers) {
 		e.dragBar(p)
 		return
 	}
+	if e.winDrag != nil && e.winDrag.mouseMove(p) {
+		return
+	}
 	if e.pressed != 0 {
 		if e.dragAround != nil && !e.pressSettled {
 			e.dragAround(p)
@@ -1066,6 +1069,9 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 			e.setFocus(focus, false)
 		}
 	}
+	if button == 0 && !e.byFinger && e.winDrag != nil {
+		e.winDrag.mouseDown(p)
+	}
 	if target == 0 {
 		return
 	}
@@ -1123,7 +1129,7 @@ func (e *engine) pointerTo(id nodeID, k PointerEventKind, p Point, button, click
 // next press starts anew.
 func (e *engine) endPress() {
 	e.liftFocus.on = false
-	if e.pressed != 0 || e.gesture != nil || e.barDrag.id != 0 || e.menuRelease != nil {
+	if e.pressed != 0 || e.gesture != nil || e.barDrag.id != 0 || e.menuRelease != nil || e.winDrag != nil && e.winDrag.active() {
 		e.pointerUp(e.pointer, e.pressButton, true, e.mods)
 	}
 }
@@ -1159,7 +1165,7 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 			}()
 		}
 	}
-	if p != e.pointer && (e.pressed != 0 || e.gesture != nil || e.barDrag.id != 0) {
+	if p != e.pointer && (e.pressed != 0 || e.gesture != nil || e.barDrag.id != 0 || e.winDrag != nil && e.winDrag.active()) {
 		// A release away from where the pointer last moved, as one the
 		// system sent no moves before, moves the press there first: a
 		// text selected from the press to the release, an element
@@ -1180,6 +1186,10 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 		e.endBarDrag(d)
 		e.rehover()
 		e.overBars(p)
+		return
+	}
+	if (button == 0 || canceled) && e.winDrag != nil && e.winDrag.mouseEnd(p, canceled) {
+		e.rehover()
 		return
 	}
 	id := e.pressed

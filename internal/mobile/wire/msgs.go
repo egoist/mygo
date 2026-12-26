@@ -110,6 +110,7 @@ const (
 	CallSetCookie                = 104
 	CallDeleteCookie             = 105
 	CallClearSiteData            = 106
+	CallSetGestureExclusion      = 107
 )
 
 // Numbers of events.
@@ -2228,6 +2229,21 @@ func (m *ClearSiteData) Encode(w *Writer) {
 
 // Wait reports whether the caller waits for the host to run it.
 func (*ClearSiteData) Wait() bool { return false }
+
+// SetGestureExclusion is regions of the surface, as x, y, width and height in DIPs each, excluded from the system's edge gestures (Android's back gesture).
+type SetGestureExclusion struct {
+	ID    int
+	Rects []float64
+}
+
+func (m *SetGestureExclusion) Encode(w *Writer) {
+	w.Uvarint(CallSetGestureExclusion)
+	w.Int(m.ID)
+	w.Floats(m.Rects)
+}
+
+// Wait reports whether the caller waits for the host to run it.
+func (*SetGestureExclusion) Wait() bool { return false }
 
 // ReadyEvent is the app finished launching.
 type ReadyEvent struct {
