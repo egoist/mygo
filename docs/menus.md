@@ -624,8 +624,8 @@ Modifiers:
 
 Keys:
 
-- a character: a letter, a digit or a sign such as `,` or `/` (`Plus` for
-  `+`);
+- a character: a letter, a digit or a sign such as `,` or `/` (`Comma` for
+  `,` and `Plus` for `+`);
 - `F1` to `F24`;
 - `Enter` (`Return`), `Tab`, `Space`, `Backspace`, `Delete` (`Del`),
   `Insert` (`Ins`), `Escape` (`Esc`);
