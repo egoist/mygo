@@ -85,6 +85,9 @@ present may wait for it too; to see how fast frames could come, set
   frames sent to a video output from the same function a window's
   element draws with. The function takes what it draws as values, not
   from signals the windows write.
+- `ui.RenderDrawTransparent` is `ui.RenderDraw` without the window's
+  background: transparent where the function draws nothing, for a picture
+  that goes over others. Draw it as a bitmap (`ui.NewBitmap`).
 - `ui.NewRecorder(view, ui.RecorderOptions{...})` drives a retained view
   frame by frame at explicit timestamps for offscreen GPU or CPU video
   encoding (used by `plugins/render`). Recorders share the signals'
