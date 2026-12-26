@@ -24,6 +24,93 @@ func TestRichTextFormatMenu(t *testing.T) {
 	}
 }
 
+func TestToggleTaskAtCaret(t *testing.T) {
+	doc := NewDocument(TextOf(
+		para("before"),
+		Paragraph{Style: ParagraphStyle{List: Tasks}, Runs: []Run{{Text: "milk"}}},
+		Paragraph{Style: ParagraphStyle{List: Tasks, Checked: true}, Runs: []Run{{Text: "tea"}}},
+	))
+	tt, changes := richTester(t, doc)
+	defer tt.Close()
+	doc.SetSelection(8, 8)
+	tt.Frame()
+	tt.Key(ui.Cmd|ui.Shift, ui.KeySpace)
+	if !doc.Text().ParagraphStyleAt(8).Checked || *changes != 1 {
+		t.Fatalf("toggle: checked=%v changes=%d", doc.Text().ParagraphStyleAt(8).Checked, *changes)
+	}
+	if a, c := doc.Selection(); a != 8 || c != 8 {
+		t.Fatalf("toggle moved selection: %d-%d", a, c)
+	}
+	tt.Key(ui.Cmd, ui.KeyZ)
+	if doc.Text().ParagraphStyleAt(8).Checked || *changes != 2 {
+		t.Fatalf("undo: checked=%v changes=%d", doc.Text().ParagraphStyleAt(8).Checked, *changes)
+	}
+	doc.SetSelection(1, 1)
+	tt.Frame()
+	tt.Key(ui.Cmd|ui.Shift, ui.KeySpace)
+	if *changes != 2 || doc.Text().ParagraphStyleAt(1).List != NoList {
+		t.Fatal("toggle outside a task changed the document")
+	}
+}
+
+func TestToggleTaskAtCaretAnnouncesState(t *testing.T) {
+	doc := NewDocument(TextOf(
+		para("before"),
+		Paragraph{Style: ParagraphStyle{List: Tasks}, Runs: []Run{{Text: "milk"}}},
+		Paragraph{Style: ParagraphStyle{List: Tasks}},
+	))
+	tt, _ := richTester(t, doc)
+	defer tt.Close()
+	tt.UseScreenReader()
+	doc.SetSelection(8, 8)
+	tt.Frame()
+	tt.Announcements()
+	for _, want := range []string{"Checked", "Not checked"} {
+		tt.Key(ui.Cmd|ui.Shift, ui.KeySpace)
+		if got := tt.Announcements(); !slices.Equal(got, []string{want}) {
+			t.Fatalf("toggle announcement: got %q, want %q", got, want)
+		}
+	}
+	doc.SetSelection(doc.Text().Len(), doc.Text().Len())
+	tt.Frame()
+	tt.Announcements()
+	tt.Key(ui.Cmd|ui.Shift, ui.KeySpace)
+	if got := tt.Announcements(); !slices.Equal(got, []string{"Checked"}) {
+		t.Fatalf("empty task announcement: %q", got)
+	}
+	doc.SetSelection(0, 0)
+	tt.Frame()
+	tt.Announcements()
+	tt.Key(ui.Cmd|ui.Shift, ui.KeySpace)
+	if got := tt.Announcements(); len(got) != 0 {
+		t.Fatalf("non-task announced: %q", got)
+	}
+}
+
+func TestToggleTaskAtCaretReadOnly(t *testing.T) {
+	doc := NewDocument(TextOf(Paragraph{
+		Style: ParagraphStyle{List: Tasks},
+		Runs:  []Run{{Text: "milk"}},
+	}))
+	changes := 0
+	tt, _ := editorTester(t, doc, 500, 300, EditorOptions{
+		ReadOnly: true,
+		OnChange: func() { changes++ },
+	})
+	defer tt.Close()
+	focusEditor(t, tt)
+	tt.UseScreenReader()
+	tt.Frame()
+	tt.Announcements()
+	tt.Key(ui.Cmd|ui.Shift, ui.KeySpace)
+	if doc.Text().ParagraphStyleAt(0).Checked || changes != 0 {
+		t.Fatal("toggle changed a read-only document")
+	}
+	if got := tt.Announcements(); len(got) != 0 {
+		t.Fatalf("read-only task announced a change: %q", got)
+	}
+}
+
 // OnCommand is asked first: a command it takes does nothing in the
 // editor, and one it lets go is the editor's.
 func TestRichTextOnCommand(t *testing.T) {

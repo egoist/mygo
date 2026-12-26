@@ -5,6 +5,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
@@ -434,6 +435,31 @@ func (ed *editor) run(cmd string) bool {
 		fn = func(d *Document) { d.ToggleList(Numbers) }
 	case "tasks":
 		fn = func(d *Document) { d.ToggleList(Tasks) }
+	case "toggleTaskChecked":
+		if ed.opts.ReadOnly {
+			return true
+		}
+		ed.commitCompose()
+		ed.sync()
+		para := seqAt(ed.text.seq(), ed.text.paraAt(ed.caret))
+		if para.style.List != Tasks {
+			return true
+		}
+		id := para.id
+		ed.command(func(d *Document) { d.ToggleChecked(ed.caret) })
+		ed.sync()
+		if i, ok := ed.index(id); ok {
+			state := seqAt(ed.text.seq(), i).style
+			if state.List == Tasks {
+				msgs := l10n.In(ed.c.Locale())
+				if state.Checked {
+					ed.c.Announce(msgs.TaskChecked())
+				} else {
+					ed.c.Announce(msgs.TaskUnchecked())
+				}
+			}
+		}
+		return true
 	case "indent":
 		fn = func(d *Document) { d.Indent(1) }
 	case "outdent":
@@ -748,7 +774,7 @@ func (ed *editor) Command(name string, run bool) bool {
 // editor runs.
 func knownCommand(name string) bool {
 	switch name {
-	case "bold", "italic", "underline", "strikethrough", "code", "bullets", "numbers", "tasks", "indent", "outdent",
+	case "bold", "italic", "underline", "strikethrough", "code", "bullets", "numbers", "tasks", "toggleTaskChecked", "indent", "outdent",
 		"alignLeft", "alignCenter", "alignRight", "quote", "codeBlock", "link":
 		return true
 	}

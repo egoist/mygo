@@ -1,5 +1,7 @@
 {
   "@@locale": "ja",
+  "taskChecked": "チェック済み",
+  "taskUnchecked": "未チェック",
   "previousMonth": "前の月",
   "nextMonth": "次の月",
   "selectedRange": "選択した範囲: {range}",

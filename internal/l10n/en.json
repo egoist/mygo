@@ -1,5 +1,13 @@
 {
   "@@locale": "en",
+  "taskChecked": "Checked",
+  "@taskChecked": {
+    "description": "Announced after a keyboard command checks a checklist item."
+  },
+  "taskUnchecked": "Not checked",
+  "@taskUnchecked": {
+    "description": "Announced after a keyboard command unchecks a checklist item."
+  },
   "previousMonth": "Previous month",
   "@previousMonth": {
     "description": "Labels the button of a calendar that shows the previous month."

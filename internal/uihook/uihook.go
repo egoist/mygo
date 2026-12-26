@@ -9,6 +9,9 @@ import "github.com/egoist/mygo/internal/platform"
 // Tree is set by package ui as a Tester is made.
 var Tree func(tester any) *platform.AccessTree
 
+// Send delivers a platform event to a Tester.
+var Send func(tester any, event platform.SurfaceEvent) bool
+
 // AccessTree returns what assistive technology reads of the window of
 // tester, a *ui.Tester, as the backends get it, its boxes in the window.
 func AccessTree(tester any) *platform.AccessTree { return Tree(tester) }
