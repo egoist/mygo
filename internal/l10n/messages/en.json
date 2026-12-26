@@ -1,4 +1,6 @@
 {
+  "taskChecked": "Checked",
+  "taskUnchecked": "Not checked",
   "previousMonth": "Previous month",
   "nextMonth": "Next month",
   "selectedRange": "Selected range: {range}",

@@ -277,11 +277,16 @@ by itself (converted from UTF-16 to runes) and whether it's read-only;
 `AccessText` replaces the text and selection, as `ui/editor` does to tell
 only the lines around the caret of a very large file.
 
-`ui.AccessChild` is a `Key` (the same from frame to frame, unique among
-the element's children), a `Role`, a `Label`, `Value` and `Description`,
-and `Bounds` relative to the element's box. Children are read after the
-element's own. Mark the element with `el.Repaint()` when what either hook
-describes changes; the last call of each says what is told.
+`ui.AccessChild` has a `Key` (the same from frame to frame, unique among
+the element's children), a `Role`, a `Label`, `Value`, `Description` and
+`Bounds` relative to the element's box. `Checked`, `ReadOnly` and
+`Offscreen` describe its state; `OnPress` handles an assistive action.
+A read-only child cannot be pressed. With `HasTextRange`, `TextStart` and
+`TextEnd` identify its range in its parent's `AccessText.Value` in runes,
+end excluded. On Windows, UI Automation exposes this range through the
+text provider. Children are read after the element's own text. Mark the
+element with `el.Repaint()` when what either hook describes changes; the
+last call of each says what is told.
 
 ## Testing
 

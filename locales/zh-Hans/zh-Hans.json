@@ -1,5 +1,7 @@
 {
   "@@locale": "zh-Hans",
+  "taskChecked": "已选中",
+  "taskUnchecked": "未选中",
   "previousMonth": "上个月",
   "nextMonth": "下个月",
   "selectedRange": "已选范围：{range}",

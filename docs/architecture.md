@@ -3786,8 +3786,10 @@ closed window is retained.
   a label, a value, a description and a box relative to the element),
   after its node and before the elements inside it, as the lines of a
   diff, built only with the tree: their IDs mix the element's with the
-  child's key (`childAccessID`, the high bit set, as no element's), so
-  actions on them do nothing. A widget keeping its own text tells it
+  child's key (`childAccessID`, the high bit set, as no element's).
+  They can also describe their state and an action; on Windows, a text
+  range maps a child to the text field's UI Automation text provider.
+  A widget keeping its own text tells it
   with `Element.AccessText` (`ui.AccessText`: value, selection in
   runes, placeholder, runs, line boxes relative to the element), which
   `ui/editor` and `ui/richtext` use too; both convert at the boundary to

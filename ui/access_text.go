@@ -173,16 +173,31 @@ type AccessChild struct {
 	Label, Value, Description string
 	// Bounds is its box, in DIPs relative to the element's.
 	Bounds Rect
+	// Checked, ReadOnly and Offscreen describe the child to assistive
+	// technology. A read-only child cannot be pressed.
+	Checked, ReadOnly, Offscreen bool
+	// TextStart and TextEnd identify the child's range in its parent's
+	// AccessText.Value, in runes, when HasTextRange is true.
+	TextStart, TextEnd int
+	HasTextRange       bool
+	// OnPress is called when assistive technology activates the child.
+	OnPress func()
+}
+
+type accessChildPress struct {
+	parent nodeID
+	gen    uint32
+	press  func()
 }
 
 // AccessChildren has fn add children to the element for assistive
 // technology beyond its own, with add, in the order screen readers read
 // them: what a widget of your own draws as parts with no element of
 // their own, as the lines of a diff in view, each read as what it is
-// (RoleInsertion, RoleDeletion). They are read after the element's
-// children. fn runs on the main thread only while assistive technology is
-// reading the window: add only what shows, and mark the element with
-// Repaint as it changes. The last call says what is added.
+// (RoleInsertion, RoleDeletion). They are read before the element's
+// other children. fn runs on the main thread only while assistive
+// technology is reading the window; mark the element with Repaint as
+// what it describes changes. The last call says what is added.
 //
 //	diff.AccessChildren(func(add func(ui.AccessChild)) {
 //		for _, l := range shownLines() {
@@ -200,17 +215,45 @@ func (el Element) AccessChildren(fn func(add func(c AccessChild))) Element {
 			return
 		}
 		pid, box := t.Nodes[parent].ID, e.absRect(id)
+		textRunes := -1
 		e.handle(func() {
 			fn(func(c AccessChild) {
-				role, states := platformRole(c.Role, false)
+				if c.HasTextRange {
+					if textRunes < 0 {
+						textRunes = utf8.RuneCountInString(t.Nodes[parent].Value)
+					}
+					if c.TextStart < 0 || c.TextEnd < c.TextStart || c.TextEnd > textRunes {
+						panic("ui: access child text range is outside its parent")
+					}
+				}
+				role, states := platformRole(c.Role, c.Checked)
 				if role == RoleNone {
 					role = platform.RoleGroup
 				}
 				b := c.Bounds
+				childID := childAccessID(pid, c.Key)
+				if c.Checked {
+					states |= platform.AccessChecked
+				}
+				if c.ReadOnly {
+					states |= platform.AccessReadOnly
+				}
+				if c.Offscreen {
+					states |= platform.AccessOffscreen
+				}
+				var actions platform.AccessActions
+				if c.OnPress != nil && !c.ReadOnly {
+					if e.accessChildPress == nil {
+						e.accessChildPress = make(map[uint64]accessChildPress)
+					}
+					e.accessChildPress[childID] = accessChildPress{parent: id, gen: e.n(id).gen, press: c.OnPress}
+					actions |= platform.ActionPress
+				}
 				t.Nodes = append(t.Nodes, platform.AccessNode{
-					ID: childAccessID(pid, c.Key), Parent: parent, Role: role, States: states,
+					ID: childID, Parent: parent, Role: role, States: states, Actions: actions,
 					Label: c.Label, Value: c.Value, Description: c.Description,
-					Bounds: rectF(e.posedRect(id, Rect{box.X + b.X, box.Y + b.Y, b.W, b.H})),
+					Bounds:    rectF(e.posedRect(id, Rect{box.X + b.X, box.Y + b.Y, b.W, b.H})),
+					TextStart: c.TextStart, TextEnd: c.TextEnd, HasTextRange: c.HasTextRange,
 				})
 			})
 		})
