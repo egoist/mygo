@@ -172,11 +172,12 @@ func (ip *inlineParser) urlLink() bool {
 		return false
 	}
 	ln := &ip.nodes[last]
-	if ln.kind != Text || !ln.plain || ln.end != pos {
+	if ln.kind != Text || ln.flags&inPlain == 0 || int(ln.end) != pos {
 		return false
 	}
+	lt := ip.nodeText(ln)
 	rewind := 0
-	for rewind < len(ln.text) && isASCIILetter(ln.text[len(ln.text)-1-rewind]) {
+	for rewind < len(lt) && isASCIILetter(lt[len(lt)-1-rewind]) {
 		rewind++
 	}
 	ip.d.steps += rewind
@@ -201,8 +202,7 @@ func (ip *inlineParser) urlLink() bool {
 		return false
 	}
 	// Take the scheme off the text.
-	ln.end = start
-	ln.text = s[ln.start:start]
+	ln.end = int32(start)
 	ip.addAutolink(start, pos+end, s[start:pos+end])
 	ip.pos = pos + end
 	return true
@@ -210,10 +210,10 @@ func (ip *inlineParser) urlLink() bool {
 
 func (ip *inlineParser) addAutolink(a, b int, dest string) {
 	l := ip.newNode(Link, "", a, b)
-	ip.nodes[l].dest = dest
-	ip.nodes[l].auto = true
+	ip.setLink(l, dest, "")
+	ip.nodes[l].flags |= inAuto
 	ip.appendChild(0, l)
-	t := ip.newNode(Text, ip.s[a:b], a, b)
+	t := ip.newSliceNode(Text, a, b, 0)
 	ip.appendChild(l, t)
 }
 
@@ -226,7 +226,7 @@ func (ip *inlineParser) emailLinks(n int32, inLink bool) {
 		case Link, Image:
 			continue
 		case Text:
-			if strings.IndexByte(ip.nodes[c].text, '@') >= 0 {
+			if strings.IndexByte(ip.nodeText(&ip.nodes[c]), '@') >= 0 {
 				ip.splitEmails(c)
 			}
 		default:
@@ -239,29 +239,30 @@ func (ip *inlineParser) emailLinks(n int32, inLink bool) {
 func (ip *inlineParser) splitEmails(c int32) {
 	for {
 		nd := &ip.nodes[c]
-		data := nd.text
+		data := ip.nodeText(nd)
 		a, b, mailto, ok := findEmail(data)
 		if !ok {
 			ip.d.steps += len(data)
 			return
 		}
 		ip.d.steps += b
-		source := ip.s[nd.start:min(nd.end, len(ip.s))]
-		off := func(i int) int { return nd.start + literalToSource(source, data, i) }
-		start, end := nd.start, nd.end
+		start, end := int(nd.start), int(nd.end)
+		source := ip.s[start:min(end, len(ip.s))]
+		off := func(i int) int { return start + literalToSource(source, data, i) }
 		la, lb := off(a), off(b)
 		dest := data[a:b]
 		if mailto {
 			dest = "mailto:" + dest
 		}
 		l := ip.newNode(Link, "", la, lb)
-		ip.nodes[l].dest = dest
-		ip.nodes[l].auto = true
+		ip.setLink(l, dest, "")
+		ip.nodes[l].flags |= inAuto
 		t := ip.newNode(Text, data[a:b], la, lb)
 		ip.appendChild(l, t)
 		post := ip.newNode(Text, data[b:], lb, end)
 		nd = &ip.nodes[c]
-		nd.text, nd.start, nd.end = data[:a], start, la
+		nd.start, nd.end = int32(start), int32(la)
+		ip.setNodeText(c, data[:a])
 		ip.insertAfter(c, l)
 		ip.insertAfter(l, post)
 		c = post

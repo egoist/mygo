@@ -55,12 +55,12 @@ func (ip *inlineParser) references(n int32, open int) int {
 		switch nd.kind {
 		case Link, Image:
 		case HTML:
-			open = max(open+skipElement(nd.text), 0)
+			open = max(open+skipElement(ip.nodeText(nd)), 0)
 		case Text:
 			if open == 0 {
 				// A text's start is a word's start unless text before it
 				// ends in a word, as formatting ends none (_a_#1).
-				prev := nd.prev >= 0 && ip.nodes[nd.prev].kind == Text && endsInWord(ip.nodes[nd.prev].text)
+				prev := nd.prev >= 0 && ip.nodes[nd.prev].kind == Text && endsInWord(ip.nodeText(&ip.nodes[nd.prev]))
 				c = ip.splitReferences(c, prev)
 			}
 		default:
@@ -103,20 +103,21 @@ func (ip *inlineParser) splitReferences(c int32, prevWord bool) int32 {
 	origin := 0
 	for {
 		nd := &ip.nodes[c]
-		data := nd.text
+		data := ip.nodeText(nd)
 		a, b, kind, steps := findReference(data, origin, &sc, prevWord, ip.ext)
 		ip.d.steps += steps
 		if kind == Text {
 			return c
 		}
-		source := ip.s[nd.start:min(nd.end, len(ip.s))]
-		start, end := nd.start, nd.end
+		start, end := int(nd.start), int(nd.end)
+		source := ip.s[start:min(end, len(ip.s))]
 		la := start + literalToSource(source, data, a)
 		lb := start + literalToSource(source, data, b)
 		r := ip.newNode(kind, data[a:b], la, lb)
 		post := ip.newNode(Text, data[b:], lb, end)
 		nd = &ip.nodes[c]
-		nd.text, nd.start, nd.end = data[:a], start, la
+		nd.start, nd.end = int32(start), int32(la)
+		ip.setNodeText(c, data[:a])
 		ip.insertAfter(c, r)
 		ip.insertAfter(r, post)
 		c, prevWord = post, endsInWord(data[:b])
@@ -290,13 +291,25 @@ func isWordRune(r rune) bool {
 }
 
 func endsInWord(s string) bool {
+	if s == "" {
+		return false
+	}
+	if c := s[len(s)-1]; c < utf8.RuneSelf {
+		return isASCIIAlnum(c) || c == '_'
+	}
 	r, _ := utf8.DecodeLastRuneInString(s)
-	return s != "" && isWordRune(r)
+	return isWordRune(r)
 }
 
 func startsWithWord(s string) bool {
+	if s == "" {
+		return false
+	}
+	if c := s[0]; c < utf8.RuneSelf {
+		return isASCIIAlnum(c) || c == '_'
+	}
 	r, _ := utf8.DecodeRuneInString(s)
-	return s != "" && isWordRune(r)
+	return isWordRune(r)
 }
 
 // isGH reports whether data[i], a hyphen, follows GH, in any case.

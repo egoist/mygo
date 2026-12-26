@@ -115,7 +115,8 @@ func (d *Document) inlinesSlow(i int) []Inline {
 				break
 			}
 			if o.at == at && o.text == text && !o.healed && slices.Equal(d.oldInlSegs[o.segA:o.segB], d.segsOf(b)) {
-				b.inl, b.labels, b.rev = o.inl, o.labels, o.rev
+				b.inl, b.rev = o.inl, o.rev
+				d.setBlockLabels(b, o.labels)
 				return b.inl
 			}
 		}
@@ -124,40 +125,52 @@ func (d *Document) inlinesSlow(i int) []Inline {
 	if b.healed {
 		d.healedAt = i
 	}
-	b.inl, b.labels = d.inp.parse(d, i, b.healed)
+	var labels []string
+	b.inl, labels = d.inp.parse(d, i, b.healed)
+	d.setBlockLabels(b, labels)
 	d.revs++
 	b.rev = d.revs
 	return b.inl
 }
 
-// inode is an inline while the parser builds the tree.
-type inode struct {
-	kind        InlineKind
-	text        string
+// linkData holds link/image destination and title out-of-line from inode so
+// common text and emphasis nodes stay compact and pointer-free.
+type linkData struct {
 	dest, title string
-	start, end  int
+}
+
+const (
+	inAuto uint8 = 1 << iota
+	inDisplay
+	inPlain
+	inCustomText // text is ip.texts[aux-1], or "" when aux == 0
+	inEscaped    // text is ip.s[end-1:end] (1-byte backslash escape)
+)
+
+// inode is an inline while the parser builds the tree. It carries no pointers
+// (36 bytes, noscan) so the GC never scans inlineParser.nodes.
+type inode struct {
+	start, end  int32
 	parent      int32
 	first, last int32
 	prev, next  int32
-	auto        bool
-	display     bool
-	plain       bool // a text node others may merge into
+	aux         int32 // 1+index in ip.links (Link/Image) or 1+index in ip.texts (inCustomText)
+	kind        InlineKind
+	flags       uint8
 }
 
 type delim struct {
+	n, orig, at       int32
+	node, prev, next  int32
 	c                 byte
-	n, orig           int
-	node              int32
-	prev, next        int32
 	canOpen, canClose bool
-	at                int
 }
 
 type bracket struct {
 	node         int32
 	prev         int32
 	prevDelim    int32
-	index        int
+	index        int32
 	image        bool
 	bracketAfter bool
 }
@@ -170,13 +183,16 @@ type inlineParser struct {
 	s     string
 	pos   int
 	nodes []inode
+	links []linkData
+	texts []string
 	dl    []delim
 	last  int32 // the last delimiter
 	br    []bracket
 	lastB int32 // the last bracket
 	// linked is the number of brackets when a link last closed: those
 	// before it, but for images, open no link, as links do not nest.
-	linked int32
+	linked      int32
+	specialMask uint8
 
 	backticks        [maxBackticks + 1]int
 	scannedBackticks bool
@@ -197,7 +213,6 @@ type inlineParser struct {
 	// leftover are the openers no closer matched, for healing.
 	leftover []delim
 	probe    bool
-	out      []Inline
 }
 
 func (ip *inlineParser) reset() {}
@@ -205,7 +220,38 @@ func (ip *inlineParser) reset() {}
 // parse parses the inlines of block i; heal completes what the end of
 // the block leaves open, as the document streams.
 func (ip *inlineParser) parse(d *Document, i int, heal bool) ([]Inline, []string) {
-	text, _ := d.contentOf(i)
+	blk := &d.blocks[i]
+	if blk.segB-blk.segA == 1 && blk.textIdx == 0 {
+		sg := d.segs[blk.segA]
+		if sg.cell || sg.pad == 0 {
+			text := d.src[sg.start:sg.end]
+			a, b := 0, len(text)
+			for a < b && (text[a] == ' ' || text[a] == '\t' || text[a] == '\n') {
+				a++
+			}
+			for b > a && (text[b-1] == ' ' || text[b-1] == '\t' || text[b-1] == '\n') {
+				b--
+			}
+			s := text[a:b]
+			if len(s) == 0 {
+				return nil, nil
+			}
+			if isPlainInline(s, d.ext, heal) {
+				// '\\' is in pmAlways, so a cell passing isPlainInline has no `\|`.
+				d.steps += len(s) + 2
+				inl := Inline{Kind: Text, Text: s, Start: int(sg.start) + a, End: int(sg.start) + b, Next: 1}
+				if heal {
+					clear(d.healedInl)
+					d.healedInl = append(d.healedInl[:0], inl)
+					return d.healedInl[:1:1], nil
+				}
+				out := d.allocInlines(1)
+				out[0] = inl
+				return out, nil
+			}
+		}
+	}
+	text, textS := d.contentOf(i)
 	// Paragraphs and headings are trimmed of spaces and tabs.
 	a, b := 0, len(text)
 	for a < b && (text[a] == ' ' || text[a] == '\t' || text[a] == '\n') {
@@ -215,6 +261,28 @@ func (ip *inlineParser) parse(d *Document, i int, heal bool) ([]Inline, []string
 		b--
 	}
 	s := text[a:b]
+	if len(s) == 0 {
+		return nil, nil
+	}
+	if isPlainInline(s, d.ext, heal) {
+		d.steps += len(s) + 2
+		var start, end int
+		if textS >= 0 {
+			start, end = textS+a, textS+b
+		} else {
+			m := d.sourceMap(i, textS)
+			start, end = m.source(a), m.source(b)
+		}
+		inl := Inline{Kind: Text, Text: s, Start: start, End: end, Next: 1}
+		if heal {
+			clear(d.healedInl)
+			d.healedInl = append(d.healedInl[:0], inl)
+			return d.healedInl[:1:1], nil
+		}
+		out := d.allocInlines(1)
+		out[0] = inl
+		return out, nil
+	}
 	ip.d, ip.ext = d, d.ext
 	ip.labels = nil
 	ip.hide = -1
@@ -226,16 +294,85 @@ func (ip *inlineParser) parse(d *Document, i int, heal bool) ([]Inline, []string
 	if !built {
 		ip.run(s)
 	}
-	out := ip.flatten(d, i, a, healFrom, heal)
+	out := ip.flatten(d, i, a, textS, healFrom, heal)
 	labels := ip.labels
 	ip.labels = nil
 	return out, labels
 }
 
+const (
+	pmAlways uint8 = 1 << iota
+	pmStrike
+	pmMath
+	pmAuto
+	pmAt
+	pmRef
+)
+
+var plainSyntax = func() (t [256]uint8) {
+	for _, c := range "\n\\`*_[]!<&" {
+		t[c] |= pmAlways
+	}
+	t['~'] |= pmStrike
+	t['$'] |= pmMath
+	t[':'] |= pmAuto
+	t['w'] |= pmAuto
+	t['@'] |= pmAt
+	t['#'] |= pmRef
+	t['-'] |= pmRef
+	return
+}()
+
+// isPlainInline reports whether s contains no byte that can start inline
+// syntax, healing, autolinks, mentions, or references under ext.
+func isPlainInline(s string, ext Extensions, heal bool) bool {
+	mask := pmAlways
+	if ext&ExtStrikethrough != 0 || heal {
+		mask |= pmStrike
+	}
+	if ext&ExtMath != 0 || heal {
+		mask |= pmMath
+	}
+	if ext&ExtAutolinks != 0 {
+		mask |= pmAuto | pmAt
+	}
+	if ext&ExtMentions != 0 {
+		mask |= pmAt
+	}
+	if ext&ExtReferences != 0 {
+		mask |= pmRef
+	}
+	for k := range len(s) {
+		c := s[k]
+		if plainSyntax[c]&mask != 0 {
+			switch c {
+			case 'w':
+				if !strings.HasPrefix(s[k:], "www.") {
+					continue
+				}
+			case ':':
+				if !strings.HasPrefix(s[k:], "://") {
+					continue
+				}
+			case '-':
+				if !isGH(s, k) {
+					continue
+				}
+			}
+			return false
+		}
+	}
+	return true
+}
+
 // run parses s into the node tree, node 0 its root.
 func (ip *inlineParser) run(s string) {
 	ip.s, ip.pos = s, 0
-	ip.nodes = append(ip.nodes[:0], inode{parent: -1, first: -1, last: -1, prev: -1, next: -1, end: len(s)})
+	ip.nodes = append(ip.nodes[:0], inode{parent: -1, first: -1, last: -1, prev: -1, next: -1, end: int32(len(s))})
+	clear(ip.links)
+	ip.links = ip.links[:0]
+	clear(ip.texts)
+	ip.texts = ip.texts[:0]
 	ip.dl = ip.dl[:0]
 	ip.br = ip.br[:0]
 	ip.last, ip.lastB, ip.linked = -1, -1, 0
@@ -244,11 +381,26 @@ func (ip *inlineParser) run(s string) {
 	ip.noMath = -1
 	ip.noDollar, ip.noParen, ip.noBracket, ip.openMath, ip.openDollar = -1, -1, -1, -1, -1
 	ip.leftover = ip.leftover[:0]
+	mask := pmAlways
+	if ip.ext&ExtStrikethrough != 0 {
+		mask |= pmStrike
+	}
+	if ip.ext&ExtMath != 0 {
+		mask |= pmMath
+	}
+	if ip.ext&ExtAutolinks != 0 {
+		mask |= pmAuto
+	}
+	ip.specialMask = mask
 	for ip.pos < len(s) {
 		ip.parseInline()
 	}
-	ip.processEmphasis(0, true)
-	ip.joinTexts(0)
+	if ip.last >= 0 {
+		ip.processEmphasis(0, true)
+	}
+	if len(ip.nodes) > 2 {
+		ip.joinTexts(0)
+	}
 	if ip.ext&ExtAutolinks != 0 && strings.IndexByte(s, '@') >= 0 {
 		ip.emailLinks(0, false)
 	}
@@ -258,9 +410,74 @@ func (ip *inlineParser) run(s string) {
 	ip.d.steps += ip.html.steps
 }
 
-func (ip *inlineParser) newNode(kind InlineKind, text string, start, end int) int32 {
-	ip.nodes = append(ip.nodes, inode{kind: kind, text: text, start: start, end: end, parent: -1, first: -1, last: -1, prev: -1, next: -1})
+func (ip *inlineParser) nodeText(nd *inode) string {
+	if nd.flags&inCustomText != 0 {
+		if nd.aux == 0 {
+			return ""
+		}
+		return ip.texts[nd.aux-1]
+	}
+	if nd.flags&inEscaped != 0 {
+		return ip.s[nd.end-1 : nd.end]
+	}
+	switch nd.kind {
+	case Text, HTML, Mention, Reference:
+		return ip.s[nd.start:nd.end]
+	}
+	return ""
+}
+
+func (ip *inlineParser) setNodeText(n int32, text string) {
+	nd := &ip.nodes[n]
+	nd.flags &^= inEscaped
+	if text == "" {
+		nd.flags |= inCustomText
+		nd.aux = 0
+		return
+	}
+	if (nd.kind == Text || nd.kind == HTML || nd.kind == Mention || nd.kind == Reference) &&
+		nd.start >= 0 && int(nd.end) <= len(ip.s) && nd.start <= nd.end &&
+		text == ip.s[nd.start:nd.end] {
+		nd.flags &^= inCustomText
+		nd.aux = 0
+		return
+	}
+	nd.flags |= inCustomText
+	ip.texts = append(ip.texts, text)
+	nd.aux = int32(len(ip.texts))
+}
+
+func (ip *inlineParser) newSliceNode(kind InlineKind, start, end int, flags uint8) int32 {
+	ip.nodes = append(ip.nodes, inode{kind: kind, flags: flags, start: int32(start), end: int32(end), parent: -1, first: -1, last: -1, prev: -1, next: -1})
 	return int32(len(ip.nodes) - 1)
+}
+
+func (ip *inlineParser) newNode(kind InlineKind, text string, start, end int) int32 {
+	var flags uint8
+	var aux int32
+	if text == "" {
+		switch kind {
+		case Text, HTML, Mention, Reference, Code, Math, FootnoteRef:
+			flags = inCustomText
+		}
+	} else if (kind == Text || kind == HTML || kind == Mention || kind == Reference) &&
+		start >= 0 && end <= len(ip.s) && start <= end && text == ip.s[start:end] {
+		// Stored implicitly as ip.s[start:end].
+	} else {
+		flags = inCustomText
+		ip.texts = append(ip.texts, text)
+		aux = int32(len(ip.texts))
+	}
+	ip.nodes = append(ip.nodes, inode{kind: kind, flags: flags, aux: aux, start: int32(start), end: int32(end), parent: -1, first: -1, last: -1, prev: -1, next: -1})
+	return int32(len(ip.nodes) - 1)
+}
+
+func (ip *inlineParser) setLink(n int32, dest, title string) {
+	if dest == "" && title == "" {
+		return
+	}
+	ip.links = append(ip.links, linkData{dest: dest, title: title})
+	ip.nodes[n].aux = int32(len(ip.links))
 }
 
 func (ip *inlineParser) appendChild(parent, child int32) {
@@ -325,14 +542,12 @@ func (ip *inlineParser) addText(a, b int) {
 	}
 	if l := ip.nodes[0].last; l >= 0 {
 		n := &ip.nodes[l]
-		if n.kind == Text && n.plain && n.end == a && n.text == ip.s[n.start:n.end] {
-			n.end = b
-			n.text = ip.s[n.start:b]
+		if n.kind == Text && n.flags&(inPlain|inCustomText|inEscaped) == inPlain && int(n.end) == a {
+			n.end = int32(b)
 			return
 		}
 	}
-	c := ip.newNode(Text, ip.s[a:b], a, b)
-	ip.nodes[c].plain = true
+	c := ip.newSliceNode(Text, a, b, inPlain)
 	ip.appendChild(0, c)
 }
 
@@ -344,12 +559,13 @@ func (ip *inlineParser) addLiteral(text string, a, b int) int32 {
 	return c
 }
 
-var special = func() (t [256]bool) {
-	for _, c := range "\n\\`*_[]!<&~$:w" {
-		t[c] = true
-	}
-	return
-}()
+// addEscaped adds a 1-byte backslash-escaped character spanning [a, b) whose
+// literal text is ip.s[b-1:b], without allocating in ip.texts.
+func (ip *inlineParser) addEscaped(a, b int) int32 {
+	c := ip.newSliceNode(Text, a, b, inEscaped)
+	ip.appendChild(0, c)
+	return c
+}
 
 func (ip *inlineParser) parseInline() {
 	s := ip.s
@@ -425,23 +641,16 @@ func (ip *inlineParser) parseInline() {
 // parseString adds the text up to the next byte that may start syntax.
 func (ip *inlineParser) parseString() {
 	s := ip.s
+	mask := ip.specialMask
 	j := ip.pos + 1
 	for j < len(s) {
 		c := s[j]
-		if special[c] {
-			if c == 'w' && (!strings.HasPrefix(s[j:], "www.") || ip.ext&ExtAutolinks == 0) {
+		if plainSyntax[c]&mask != 0 {
+			if c == 'w' && !strings.HasPrefix(s[j:], "www.") {
 				j++
 				continue
 			}
-			if c == ':' && (!strings.HasPrefix(s[j:], "://") || ip.ext&ExtAutolinks == 0) {
-				j++
-				continue
-			}
-			if c == '$' && ip.ext&ExtMath == 0 {
-				j++
-				continue
-			}
-			if c == '~' && ip.ext&ExtStrikethrough == 0 {
+			if c == ':' && !strings.HasPrefix(s[j:], "://") {
 				j++
 				continue
 			}
@@ -459,12 +668,16 @@ func (ip *inlineParser) parseNewline() {
 	hard := false
 	if l := ip.nodes[0].last; l >= 0 {
 		n := &ip.nodes[l]
-		if n.kind == Text && strings.HasSuffix(n.text, " ") {
-			t := strings.TrimRight(n.text, " ")
-			hard = len(n.text)-len(t) >= 2
-			n.text = t
-			if n.plain {
-				n.end = n.start + len(t)
+		if n.kind == Text {
+			nt := ip.nodeText(n)
+			if strings.HasSuffix(nt, " ") {
+				t := strings.TrimRight(nt, " ")
+				hard = len(nt)-len(t) >= 2
+				if n.flags&inPlain != 0 {
+					n.end = n.start + int32(len(t))
+				} else {
+					ip.setNodeText(l, t)
+				}
 			}
 		}
 	}
@@ -509,16 +722,18 @@ func (ip *inlineParser) parseBackslash() {
 			if k > 0 {
 				tex := s[ip.pos+1 : ip.pos+1+k]
 				n := ip.newNode(Math, tex, ip.pos-1, ip.pos+1+k+2)
-				ip.nodes[n].display = c == '['
+				if c == '[' {
+					ip.nodes[n].flags |= inDisplay
+				}
 				ip.appendChild(0, n)
 				ip.pos += 1 + k + 2
 				return
 			}
-			ip.addLiteral(s[ip.pos:ip.pos+1], ip.pos-1, ip.pos+1)
+			ip.addEscaped(ip.pos-1, ip.pos+1)
 			ip.pos++
 			return
 		case isEscapable(c):
-			ip.addLiteral(s[ip.pos:ip.pos+1], ip.pos-1, ip.pos+1)
+			ip.addEscaped(ip.pos-1, ip.pos+1)
 			ip.pos++
 			return
 		}
@@ -612,7 +827,7 @@ func (ip *inlineParser) parseDollar() bool {
 			return false
 		}
 		n := ip.newNode(Math, s[start+2:start+2+k], start, start+2+k+2)
-		ip.nodes[n].display = true
+		ip.nodes[n].flags |= inDisplay
 		ip.appendChild(0, n)
 		ip.pos = start + 2 + k + 2
 		return true
@@ -672,19 +887,18 @@ func (ip *inlineParser) parseDollar() bool {
 func (ip *inlineParser) parseAngle() {
 	s := ip.s
 	if n, dest, email := scanAutolink(s, ip.pos); n > 0 {
-		inner := s[ip.pos+1 : ip.pos+n-1]
 		l := ip.newNode(Link, "", ip.pos, ip.pos+n)
-		ip.nodes[l].dest = dest
-		ip.nodes[l].auto = true
+		ip.setLink(l, dest, "")
+		ip.nodes[l].flags |= inAuto
 		_ = email
 		ip.appendChild(0, l)
-		t := ip.newNode(Text, inner, ip.pos+1, ip.pos+n-1)
+		t := ip.newSliceNode(Text, ip.pos+1, ip.pos+n-1, 0)
 		ip.appendChild(l, t)
 		ip.pos += n
 		return
 	}
 	if n := scanHTMLTag(s, ip.pos, &ip.html); n > 0 {
-		h := ip.newNode(HTML, s[ip.pos:ip.pos+n], ip.pos, ip.pos+n)
+		h := ip.newSliceNode(HTML, ip.pos, ip.pos+n, 0)
 		ip.appendChild(0, h)
 		ip.pos += n
 		return
@@ -752,10 +966,18 @@ func (ip *inlineParser) scanDelims(c byte) (n int, canOpen, canClose bool) {
 	n = i - ip.pos
 	before, after := '\n', '\n'
 	if ip.pos > 0 {
-		before, _ = utf8.DecodeLastRuneInString(s[:ip.pos])
+		if b := s[ip.pos-1]; b < utf8.RuneSelf {
+			before = rune(b)
+		} else {
+			before, _ = utf8.DecodeLastRuneInString(s[:ip.pos])
+		}
 	}
 	if i < len(s) {
-		after, _ = utf8.DecodeRuneInString(s[i:])
+		if b := s[i]; b < utf8.RuneSelf {
+			after = rune(b)
+		} else {
+			after, _ = utf8.DecodeRuneInString(s[i:])
+		}
 	}
 	afterSpace, afterPunct := isUnicodeSpace(after), isPunct(after)
 	beforeSpace, beforePunct := isUnicodeSpace(before), isPunct(before)
@@ -766,7 +988,7 @@ func (ip *inlineParser) scanDelims(c byte) (n int, canOpen, canClose bool) {
 	// space, which strict CommonMark would leave as literal asterisks.
 	// A single tilde keeps the rule: it is more often a range, as
 	// 第1章~“附录”, than strikethrough.
-	if (c == '*' || c == '~' && n > 1) && (isCJK(before) || isCJK(after)) {
+	if (c == '*' || c == '~' && n > 1) && (before >= 0x2018 && isCJK(before) || after >= 0x2018 && isCJK(after)) {
 		left, right = !afterSpace, !beforeSpace
 	}
 	switch c {
@@ -797,10 +1019,18 @@ func isCJK(r rune) bool {
 		r >= 0xFF00 && r <= 0xFFEF // full-width forms
 }
 
-func isAlnum(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+func isAlnum(r rune) bool {
+	if r < utf8.RuneSelf {
+		return isASCIIAlnum(byte(r))
+	}
+	return unicode.IsLetter(r) || unicode.IsDigit(r)
+}
 
 func isUnicodeSpace(r rune) bool {
-	return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\f' || unicode.Is(unicode.Zs, r)
+	if r < utf8.RuneSelf {
+		return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\f'
+	}
+	return unicode.Is(unicode.Zs, r)
 }
 
 // isPunct reports whether r is punctuation or a symbol, as CommonMark
@@ -816,18 +1046,18 @@ func (ip *inlineParser) handleDelim(c byte) {
 	n, canOpen, canClose := ip.scanDelims(c)
 	start := ip.pos
 	ip.pos += n
-	node := ip.addLiteral(ip.s[start:ip.pos], start, ip.pos)
-	if c == '~' && n > 2 {
+	if c == '~' && n > 2 || !canOpen && !canClose {
+		ip.addText(start, ip.pos)
 		return
 	}
-	if canOpen || canClose {
-		ip.dl = append(ip.dl, delim{c: c, n: n, orig: n, node: node, prev: ip.last, next: -1, canOpen: canOpen, canClose: canClose, at: start})
-		k := int32(len(ip.dl) - 1)
-		if ip.last >= 0 {
-			ip.dl[ip.last].next = k
-		}
-		ip.last = k
+	node := ip.newSliceNode(Text, start, ip.pos, 0)
+	ip.appendChild(0, node)
+	ip.dl = append(ip.dl, delim{c: c, n: int32(n), orig: int32(n), node: node, prev: ip.last, next: -1, canOpen: canOpen, canClose: canClose, at: int32(start)})
+	k := int32(len(ip.dl) - 1)
+	if ip.last >= 0 {
+		ip.dl[ip.last].next = k
 	}
+	ip.last = k
 }
 
 func (ip *inlineParser) removeDelim(k int32) {
@@ -848,14 +1078,15 @@ func (ip *inlineParser) removeDelim(k int32) {
 // CommonMark's algorithm does, openersBottom keeping it linear; final
 // notes the openers left unmatched, for healing.
 func (ip *inlineParser) processEmphasis(bottom int, final bool) {
-	var openersBottom [3][6]int
+	bottom32 := int32(bottom)
+	var openersBottom [3][6]int32
 	for i := range openersBottom {
 		for j := range openersBottom[i] {
-			openersBottom[i][j] = bottom
+			openersBottom[i][j] = bottom32
 		}
 	}
 	closer := int32(-1)
-	for c := ip.last; c >= 0 && ip.dl[c].at >= bottom; c = ip.dl[c].prev {
+	for c := ip.last; c >= 0 && ip.dl[c].at >= bottom32; c = ip.dl[c].prev {
 		closer = c
 		ip.d.steps++
 	}
@@ -895,7 +1126,7 @@ func (ip *inlineParser) processEmphasis(bottom int, final bool) {
 		closer = ip.insertEmph(opener, closer)
 	}
 	// What remains matched nothing.
-	for ip.last >= 0 && ip.dl[ip.last].at >= bottom {
+	for ip.last >= 0 && ip.dl[ip.last].at >= bottom32 {
 		ip.d.steps++
 		if d := ip.dl[ip.last]; final && d.canOpen && d.n > 0 {
 			ip.leftover = append(ip.leftover, d)
@@ -922,7 +1153,7 @@ func delimClass(c byte, canOpen bool) int {
 // two delimiters of each, and returns the next closer to look at.
 func (ip *inlineParser) insertEmph(opener, closer int32) int32 {
 	od, cd := &ip.dl[opener], &ip.dl[closer]
-	use := 1
+	use := int32(1)
 	if cd.n >= 2 && od.n >= 2 {
 		use = 2
 	}
@@ -930,15 +1161,13 @@ func (ip *inlineParser) insertEmph(opener, closer int32) int32 {
 	od.n -= use
 	cd.n -= use
 	o, c := &ip.nodes[on], &ip.nodes[cn]
-	o.text = o.text[:len(o.text)-use]
 	o.end -= use
-	c.text = c.text[:len(c.text)-use]
 	c.start += use
 	kind := Emphasis
 	if use == 2 {
 		kind = Strong
 	}
-	emph := ip.newNode(kind, "", ip.nodes[on].end, ip.nodes[cn].start)
+	emph := ip.newNode(kind, "", int(ip.nodes[on].end), int(ip.nodes[cn].start))
 	for t := ip.nodes[on].next; t >= 0 && t != cn; {
 		ip.d.steps++
 		next := ip.nodes[t].next
@@ -974,7 +1203,7 @@ func (ip *inlineParser) insertStrike(opener, closer int32) int32 {
 	od, cd := ip.dl[opener], ip.dl[closer]
 	if od.n == cd.n {
 		on, cn := od.node, cd.node
-		st := ip.newNode(Strikethrough, "", ip.nodes[on].start, ip.nodes[cn].end)
+		st := ip.newNode(Strikethrough, "", int(ip.nodes[on].start), int(ip.nodes[cn].end))
 		for t := ip.nodes[on].next; t >= 0 && t != cn; {
 			ip.d.steps++
 			n := ip.nodes[t].next
@@ -1000,7 +1229,7 @@ func (ip *inlineParser) addBracket(node int32, index int, image bool) {
 	if ip.lastB >= 0 {
 		ip.br[ip.lastB].bracketAfter = true
 	}
-	ip.br = append(ip.br, bracket{node: node, prev: ip.lastB, prevDelim: ip.last, index: index, image: image})
+	ip.br = append(ip.br, bracket{node: node, prev: ip.lastB, prevDelim: ip.last, index: int32(index), image: image})
 	ip.lastB = int32(len(ip.br) - 1)
 }
 
@@ -1061,7 +1290,7 @@ func (ip *inlineParser) parseCloseBracket() {
 		if n > 2 {
 			label, has = s[before:before+n], true
 		} else if !op.bracketAfter {
-			label, has = s[op.index-1:start], true
+			label, has = s[int(op.index)-1:start], true
 		}
 		if n == 0 {
 			ip.pos = start
@@ -1082,9 +1311,9 @@ func (ip *inlineParser) parseCloseBracket() {
 		if op.image {
 			kind = Image
 		}
-		openStart := ip.nodes[op.node].start
+		openStart := int(ip.nodes[op.node].start)
 		l := ip.newNode(kind, "", openStart, ip.pos)
-		ip.nodes[l].dest, ip.nodes[l].title = dest, title
+		ip.setLink(l, dest, title)
 		for t := ip.nodes[op.node].next; t >= 0; {
 			ip.d.steps++
 			next := ip.nodes[t].next
@@ -1093,7 +1322,7 @@ func (ip *inlineParser) parseCloseBracket() {
 			t = next
 		}
 		ip.appendChild(0, l)
-		ip.processEmphasis(op.index, false)
+		ip.processEmphasis(int(op.index), false)
 		ip.popBracket()
 		ip.unlink(op.node)
 		if !op.image {
@@ -1104,14 +1333,15 @@ func (ip *inlineParser) parseCloseBracket() {
 		return
 	}
 	// A footnote reference: [^label], when the footnote is defined.
-	if ip.ext&ExtFootnotes != 0 && !op.image && !op.bracketAfter && op.index < start-1 && s[op.index] == '^' && start-1 > op.index+1 && start-1-op.index <= 1000 {
-		ip.d.steps += start - 1 - op.index
-		key := normalizeLabel(s[op.index+1 : start-1])
+	opIndex := int(op.index)
+	if ip.ext&ExtFootnotes != 0 && !op.image && !op.bracketAfter && opIndex < start-1 && s[opIndex] == '^' && start-1 > opIndex+1 && start-1-opIndex <= 1000 {
+		ip.d.steps += start - 1 - opIndex
+		key := normalizeLabel(s[opIndex+1 : start-1])
 		ip.noteLabel("^" + key)
 		if _, ok := ip.d.notes[key]; ok {
 			ip.pos = start
-			f := ip.newNode(FootnoteRef, s[op.index+1:start-1], ip.nodes[op.node].start, start)
-			ip.processEmphasis(op.index, false)
+			f := ip.newNode(FootnoteRef, s[opIndex+1:start-1], int(ip.nodes[op.node].start), start)
+			ip.processEmphasis(opIndex, false)
 			for t := ip.nodes[op.node].next; t >= 0; {
 				ip.d.steps++
 				next := ip.nodes[t].next
@@ -1367,12 +1597,59 @@ func (ip *inlineParser) parseReference(d *Document, s string, at int) int {
 // flatten turns the tree into the block's inlines, in source offsets:
 // content offsets from base, those past healFrom (text healing added)
 // at healFrom.
-func (ip *inlineParser) flatten(d *Document, block, base, healFrom int, heal bool) []Inline {
-	if ip.nodes[0].first < 0 {
+func (ip *inlineParser) flatten(d *Document, block, base, textS, healFrom int, heal bool) []Inline {
+	first := ip.nodes[0].first
+	if first < 0 {
 		return nil
 	}
-	m := d.sourceMap(block)
-	maxNodes := len(ip.nodes) - 1
+	// Fast path: a single top-level leaf node (common after joinTexts merges
+	// unmatched delimiters or plain text with a single escape/entity).
+	if first == ip.nodes[0].last && ip.nodes[first].first < 0 {
+		nd := &ip.nodes[first]
+		text := ip.nodeText(nd)
+		if nd.kind == Text && text == "" {
+			return nil
+		}
+		d.steps++
+		var dest, title string
+		if (nd.kind == Link || nd.kind == Image) && nd.aux > 0 {
+			ld := &ip.links[nd.aux-1]
+			dest, title = ld.dest, ld.title
+		}
+		start, end := int(nd.start), int(nd.end)
+		var sOff, eOff int
+		if textS >= 0 {
+			d.steps += 2
+			sOff = textS + base + min(start, healFrom)
+			eOff = textS + base + min(end, healFrom)
+		} else {
+			m := d.sourceMap(block, textS)
+			sOff = m.source(base + min(start, healFrom))
+			eOff = m.source(base + min(end, healFrom))
+		}
+		inl := Inline{
+			Kind:    nd.kind,
+			Text:    text,
+			Dest:    dest,
+			Title:   title,
+			Start:   sOff,
+			End:     eOff,
+			Next:    1,
+			Auto:    nd.flags&inAuto != 0,
+			Display: nd.flags&inDisplay != 0,
+			Pending: end > healFrom && (nd.kind == Link || nd.kind == Image),
+		}
+		if heal {
+			clear(d.healedInl)
+			d.healedInl = append(d.healedInl[:0], inl)
+			return d.healedInl[:1:1]
+		}
+		out := d.allocInlines(1)
+		out[0] = inl
+		return out
+	}
+
+	m := d.sourceMap(block, textS)
 	if heal {
 		clear(d.healedInl)
 		d.healedInl = ip.flattenInto(d, &m, base, healFrom, 0, d.healedInl[:0])
@@ -1381,44 +1658,67 @@ func (ip *inlineParser) flatten(d *Document, block, base, healFrom int, heal boo
 		}
 		return d.healedInl[:len(d.healedInl):len(d.healedInl)]
 	}
-	if maxNodes > inlSlabMax {
-		out := make([]Inline, 0, maxNodes)
-		return ip.flattenInto(d, &m, base, healFrom, 0, out)
-	}
-	ip.out = ip.flattenInto(d, &m, base, healFrom, 0, ip.out[:0])
-	n := len(ip.out)
+	n := ip.countLive(0)
 	if n == 0 {
 		return nil
 	}
-	out := d.allocInlines(n)
-	copy(out, ip.out)
-	clear(ip.out)
-	ip.out = ip.out[:0]
-	return out
+	var out []Inline
+	if n <= inlSlabMax {
+		out = d.allocInlines(n)[:0]
+	} else {
+		out = make([]Inline, 0, n)
+	}
+	return ip.flattenInto(d, &m, base, healFrom, 0, out)
+}
+
+// countLive counts the non-empty inlines below node n so flatten can allocate
+// the exact destination slice once without a growing scratch buffer.
+func (ip *inlineParser) countLive(n int32) int {
+	total := 0
+	for c := ip.nodes[n].first; c >= 0; c = ip.nodes[c].next {
+		nd := &ip.nodes[c]
+		if nd.kind == Text && ip.nodeText(nd) == "" {
+			continue
+		}
+		total++
+		if nd.first >= 0 {
+			total += ip.countLive(c)
+		}
+	}
+	return total
 }
 
 func (ip *inlineParser) flattenInto(d *Document, m *sourceMap, base, healFrom int, n int32, out []Inline) []Inline {
 	for c := ip.nodes[n].first; c >= 0; c = ip.nodes[c].next {
 		nd := &ip.nodes[c]
-		if nd.kind == Text && nd.text == "" {
+		text := ip.nodeText(nd)
+		if nd.kind == Text && text == "" {
 			continue
 		}
 		d.steps++
 		i := len(out)
+		var dest, title string
+		if (nd.kind == Link || nd.kind == Image) && nd.aux > 0 {
+			ld := &ip.links[nd.aux-1]
+			dest, title = ld.dest, ld.title
+		}
+		start, end := int(nd.start), int(nd.end)
 		out = append(out, Inline{
 			Kind:    nd.kind,
-			Text:    nd.text,
-			Dest:    nd.dest,
-			Title:   nd.title,
-			Start:   m.source(base + min(nd.start, healFrom)),
-			End:     m.source(base + min(nd.end, healFrom)),
-			Auto:    nd.auto,
-			Display: nd.display,
+			Text:    text,
+			Dest:    dest,
+			Title:   title,
+			Start:   m.source(base + min(start, healFrom)),
+			End:     m.source(base + min(end, healFrom)),
+			Auto:    nd.flags&inAuto != 0,
+			Display: nd.flags&inDisplay != 0,
 		})
-		if nd.end > healFrom && (nd.kind == Link || nd.kind == Image) {
+		if end > healFrom && (nd.kind == Link || nd.kind == Image) {
 			out[i].Pending = true
 		}
-		out = ip.flattenInto(d, m, base, healFrom, c, out)
+		if nd.first >= 0 {
+			out = ip.flattenInto(d, m, base, healFrom, c, out)
+		}
 		out[i].Next = len(out)
 	}
 	return out
@@ -1432,7 +1732,9 @@ func (ip *inlineParser) joinTexts(n int32) {
 	for c := ip.nodes[n].first; c >= 0; c = ip.nodes[c].next {
 		ip.d.steps++
 		if ip.nodes[c].kind != Text {
-			ip.joinTexts(c)
+			if ip.nodes[c].first >= 0 {
+				ip.joinTexts(c)
+			}
 			continue
 		}
 		last := c
@@ -1445,10 +1747,13 @@ func (ip *inlineParser) joinTexts(n int32) {
 		}
 		first := &ip.nodes[c]
 		exact := true
-		var b strings.Builder
+		total := 0
+		sLen := int32(len(ip.s))
 		for k := c; ; k = ip.nodes[k].next {
 			nd := &ip.nodes[k]
-			if nd.text != ip.s[nd.start:min(nd.end, len(ip.s))] || k != c && nd.start != ip.nodes[nd.prev].end {
+			nt := ip.nodeText(nd)
+			total += len(nt)
+			if exact && (nd.flags&(inCustomText|inEscaped) != 0 || nd.end > sLen || k != c && nd.start != ip.nodes[nd.prev].end) {
 				exact = false
 			}
 			if k == last {
@@ -1457,24 +1762,29 @@ func (ip *inlineParser) joinTexts(n int32) {
 		}
 		end := ip.nodes[last].end
 		if exact {
-			first.text = ip.s[first.start:end]
+			first.end = end
+			first.flags &^= inCustomText | inEscaped
+			first.aux = 0
 		} else {
+			var b strings.Builder
+			b.Grow(total)
 			for k := c; ; k = ip.nodes[k].next {
-				b.WriteString(ip.nodes[k].text)
+				b.WriteString(ip.nodeText(&ip.nodes[k]))
 				if k == last {
 					break
 				}
 			}
-			first.text = b.String()
+			first.end = end
+			ip.setNodeText(c, b.String())
 		}
-		first.end, first.plain = end, false
-		for k := ip.nodes[c].next; k >= 0; {
-			nx := ip.nodes[k].next
-			ip.unlink(k)
-			if k == last {
-				break
-			}
-			k = nx
+		first.end = end
+		first.flags &^= inPlain
+		after := ip.nodes[last].next
+		first.next = after
+		if after >= 0 {
+			ip.nodes[after].prev = c
+		} else {
+			ip.nodes[n].last = c
 		}
 	}
 }
