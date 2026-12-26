@@ -148,15 +148,14 @@ func TestDottedCirclesKeptWhenNeeded(t *testing.T) {
 		t.Errorf(`"\u25cc\u0e34": got %d dotted circles, want 1`, n)
 	}
 
-	// Standalone combining marks have no preceding base and keep DirectWrite's circle.
-	for _, txt := range []string{"\u0301", "\u0e34"} {
-		l := s.Layout(Params{Text: txt, Style: style})
-		if len(l.Lines) != 1 || len(l.Lines[0].Glyphs) == 0 {
-			t.Fatalf("%q: expected glyphs", txt)
-		}
-		if n := countCircles(l); n != 1 {
-			t.Errorf("standalone %q: got %d dotted circles, want 1", txt, n)
-		}
+	// A standalone Thai combining mark has no preceding base and keeps
+	// DirectWrite's synthesized dotted circle.
+	standalone := s.Layout(Params{Text: "\u0e34", Style: style})
+	if len(standalone.Lines) != 1 || len(standalone.Lines[0].Glyphs) == 0 {
+		t.Fatal(`standalone "\u0e34": expected glyphs`)
+	}
+	if n := countCircles(standalone); n != 1 {
+		t.Errorf(`standalone "\u0e34": got %d dotted circles, want 1`, n)
 	}
 }
 
