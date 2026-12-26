@@ -115,3 +115,99 @@ func TestDrawSoon(t *testing.T) {
 		t.Fatalf("a closed window drew %d frames (soon %v)", len(h.paced)-4, s.soon)
 	}
 }
+
+func TestShouldUseBgDisplayLink(t *testing.T) {
+	cases := []struct {
+		screenHz, primaryHz int
+		want                bool
+	}{
+		{0, 60, false},
+		{60, 0, false},
+		{60, 60, false},
+		{60, 120, false},
+		{60, 180, false},
+		{120, 120, false},
+		{120, 60, true},
+		{144, 60, true},
+		{180, 60, true},
+		{240, 120, true},
+	}
+	for _, tc := range cases {
+		if got := shouldUseBgDisplayLink(tc.screenHz, tc.primaryHz); got != tc.want {
+			t.Errorf("shouldUseBgDisplayLink(%d, %d) = %v, want %v", tc.screenHz, tc.primaryHz, got, tc.want)
+		}
+	}
+}
+
+// TestBgDisplayLinkCoalesceAndStale checks that rapid ticks from the
+// background display-link thread coalesce into a single main-thread delivery,
+// pause the link when no frame is due, and discard ticks from replaced or
+// closed links.
+func TestBgDisplayLinkCoalesceAndStale(t *testing.T) {
+	h := &frameHandler{}
+	s := &surface{w: &window{h: h}, due: true, linkRunning: true}
+
+	var posted []func()
+	bl := &bgDisplayLink{
+		s:    s,
+		post: func(fn func()) { posted = append(posted, fn) },
+	}
+	bl.deliverFn = bl.deliver
+	s.bgLink = bl
+
+	// Multiple ticks before the main thread drains coalesce to one post.
+	bl.onTick()
+	bl.onTick()
+	bl.onTick()
+	if len(posted) != 1 {
+		t.Fatalf("posted %d deliveries for 3 coalesced ticks, want 1", len(posted))
+	}
+
+	// Draining delivers one paced frame and clears pending for the next tick.
+	fn := posted[0]
+	posted = posted[:0]
+	fn()
+	if len(h.paced) != 1 || !h.paced[0] {
+		t.Fatalf("delivered frames = %v, want [true]", h.paced)
+	}
+	if s.due {
+		t.Fatal("s.due stayed true after frame delivery")
+	}
+
+	// A tick when nothing is due or deferred pauses the link without drawing.
+	bl.onTick()
+	if len(posted) != 1 {
+		t.Fatalf("posted %d deliveries after drain, want 1", len(posted))
+	}
+	fn = posted[0]
+	posted = posted[:0]
+	fn()
+	if len(h.paced) != 1 {
+		t.Fatalf("idle tick drew a frame: %v", h.paced)
+	}
+	if s.linkRunning {
+		t.Fatal("idle tick did not clear linkRunning")
+	}
+
+	// A tick queued before relink replaced s.bgLink is discarded.
+	s.due, s.linkRunning = true, true
+	bl.onTick()
+	s.bgLink = &bgDisplayLink{s: s}
+	fn = posted[0]
+	posted = posted[:0]
+	fn()
+	if len(h.paced) != 1 || !s.due {
+		t.Fatalf("stale link tick was not discarded: frames=%v due=%v", h.paced, s.due)
+	}
+
+	// A tick queued before the window closed is discarded.
+	s.bgLink = bl
+	bl.onTick()
+	s.w.closed = true
+	fn = posted[0]
+	posted = posted[:0]
+	fn()
+	if len(h.paced) != 1 {
+		t.Fatalf("closed window drew a frame: %v", h.paced)
+	}
+}
