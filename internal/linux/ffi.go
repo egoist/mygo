@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"unicode/utf8"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -29,12 +30,28 @@ func cs(s string) *byte {
 	return &b[0]
 }
 
-// optCS is cs that maps "" to NULL.
+// textCS is cs for text people read, in which bytes that are not UTF-8, as
+// in a title cut inside a character, become U+FFFD: GTK makes D-Bus strings
+// of the text of its widgets for assistive technology, which then end the
+// app (see gVariantNewString).
+func textCS(s string) *byte { return cs(strings.ToValidUTF8(s, "\uFFFD")) }
+
+// gVariantNewString makes a string of s, with U+FFFD for what is not UTF-8:
+// GLib gives NULL for such text, and what is made of a NULL ends the app
+// (a variable, for tests).
+var gVariantNewString = func(s *byte) ptr {
+	if b := unsafe.Slice(s, cStrlen(unsafe.Pointer(s))); !utf8.Valid(b) {
+		s = textCS(string(b))
+	}
+	return gVariantNewUTF8(s)
+}
+
+// optCS is textCS that maps "" to NULL.
 func optCS(s string) *byte {
 	if s == "" {
 		return nil
 	}
-	return cs(s)
+	return textCS(s)
 }
 
 // goStr copies a C string.
@@ -152,7 +169,7 @@ var (
 	gBusGetSync                    func(busType int32, cancellable ptr, err *ptr) ptr
 	gDBusConnectionCallSync        func(conn ptr, name, path, iface, method *byte, params ptr, replyType ptr, flags int32, timeout int32, cancellable ptr, err *ptr) ptr
 	gDBusConnectionSignalSubscribe func(conn ptr, sender, iface, member, path, arg0 *byte, flags int32, cb ptr, data ptr, free ptr) uint32
-	gVariantNewString              func(s *byte) ptr
+	gVariantNewUTF8                func(s *byte) ptr // gVariantNewString calls it
 	gVariantNewUint32              func(v uint32) ptr
 	gVariantNewInt32               func(v int32) ptr
 	gVariantNewTuple               func(children unsafe.Pointer, n uintptr) ptr
@@ -671,7 +688,7 @@ func load() error {
 	mustBind(g, &gListAppend, "g_list_append")
 	mustBind(g, &gListFree, "g_list_free")
 	mustBind(g, &gGetApplicationName, "g_get_application_name")
-	mustBind(g, &gVariantNewString, "g_variant_new_string")
+	mustBind(g, &gVariantNewUTF8, "g_variant_new_string")
 	mustBind(g, &gVariantNewUint32, "g_variant_new_uint32")
 	mustBind(g, &gVariantNewInt32, "g_variant_new_int32")
 	mustBind(g, &gVariantNewTuple, "g_variant_new_tuple")

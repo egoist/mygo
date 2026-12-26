@@ -388,6 +388,10 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   resume on another thread, where popping it crashes.
   Delegates and windows are released with `autorelease` from
   `windowWillClose:` because AppKit still uses them while closing.
+- **Text may not be UTF-8**, as a Go string cut at a byte is not:
+  `nsString` puts U+FFFD where it isn't, as `NSString` is nil for such
+  bytes and AppKit raises on a nil title. `cfString` (`internal/text`)
+  does the same for font families and languages.
 - **Blocks.** Completion handlers passed to Apple APIs are created with
   `objc.NewBlock` and released right after the call (the callee copies
   them). Blocks received from Apple (decision and completion handlers) are
@@ -416,6 +420,9 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   left out. Symbols of later GTK
   versions (`gtkMinor`) and WebKitGTK releases are bound optionally and
   feature-detected (`gdkMemoryBuilderNew != nil`).
+  `cs` passes a Go string's bytes as they are, such as a path's; `textCS`,
+  for text people read, and `gVariantNewString` put U+FFFD where they
+  aren't UTF-8, which D-Bus has no strings of.
 - Signals are connected with `g_signal_connect_data`, passing the window
   id as user data; `Backend.window(data)` resolves it and ignores closed
   windows. A callback must take the arguments the signal's C signature
