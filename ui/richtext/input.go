@@ -844,6 +844,8 @@ func shortcut(key ui.Key, mods ui.Modifiers) (string, bool) {
 		}
 	case ui.Cmd | ui.Shift:
 		switch key {
+		case ui.KeySpace:
+			return "toggleTaskChecked", true
 		case ui.KeyX:
 			return "strikethrough", true
 		case ui.Key7:
@@ -885,5 +887,8 @@ func (ed *editor) menu(m *ui.Menu) {
 	m.Item(l10n.Copy()).Shortcut(ui.Cmd, ui.KeyC).Disabled(a == z).OnClick(func() { ed.editCommand("copy") })
 	m.Item(l10n.Paste()).Shortcut(ui.Cmd, ui.KeyV).Disabled(ro).OnClick(func() { ed.editCommand("paste") })
 	m.Separator()
+	m.Item("Toggle checklist item").Shortcut(ui.Cmd|ui.Shift, ui.KeySpace).
+		Disabled(ro || ed.text.ParagraphStyleAt(ed.caret).List != Tasks).
+		OnClick(func() { ed.run("toggleTaskChecked") })
 	m.Item(l10n.SelectAll()).Shortcut(ui.Cmd, ui.KeyA).OnClick(func() { ed.editCommand("selectAll") })
 }
