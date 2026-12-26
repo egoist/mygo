@@ -98,7 +98,7 @@ func TestTextInputDragScroll(t *testing.T) {
 	})
 
 	t.Run("RTL drags past left edge to select to logical end", func(t *testing.T) {
-		long := strings.Repeat("שלום עולם ", 12)
+		long := strings.TrimSpace(strings.Repeat("שלום עולם ", 12))
 		val := NewSignal(long)
 		var in *TextInputElement
 		tt := NewTester(func() {
@@ -199,6 +199,33 @@ func TestTextInputDragScroll(t *testing.T) {
 			t.Fatalf("scrollX changed after returning inside: %v -> %v", scrolled, in.ed.scrollX)
 		}
 		tt.ReleaseButton(Point{r.X + 60, r.Y + r.H/2}, 0)
+	})
+
+	t.Run("pointer cancel stops drag timer immediately", func(t *testing.T) {
+		long := "https://example.com/very/long/path/to/some/resource/index.html"
+		val := NewSignal(long)
+		var in *TextInputElement
+		tt := NewTester(func() {
+			in = TextInput(val)
+			in.Label("URL").Style(style.Width(150))
+		}, 400, 120)
+		defer tt.Close()
+
+		r := box(t, tt, "URL")
+		tt.PressButton(Point{r.X + 20, r.Y + r.H/2}, 0, 1)
+		tt.MoveTo(Point{r.X + r.W + 15, r.Y + r.H/2})
+		if in.ed.drag == nil {
+			t.Fatal("expected drag timer to start while pointer is outside right edge")
+		}
+		tt.CancelPress()
+		if in.ed.drag != nil {
+			t.Fatal("drag timer should stop on PointerCancel")
+		}
+		scrolled := in.ed.scrollX
+		tt.Advance(100 * time.Millisecond)
+		if in.ed.scrollX != scrolled {
+			t.Fatalf("scrollX changed after PointerCancel: %v -> %v", scrolled, in.ed.scrollX)
+		}
 	})
 
 	t.Run("short centered text does not shift alignment scrollX or start timer", func(t *testing.T) {
