@@ -879,6 +879,8 @@ object HostImpl : HostCalls {
             .setSmallIcon(app.applicationInfo.icon)
             .setContentTitle(c.title)
             .setContentText(c.body)
+            // Expanded, it shows the whole text, which is otherwise cut to a line or two.
+            .setStyle(android.app.Notification.BigTextStyle().bigText(c.body))
             .setContentIntent(pi)
             .setAutoCancel(true)
         if (c.subtitle.isNotEmpty()) b.setSubText(c.subtitle)
