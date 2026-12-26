@@ -1652,6 +1652,9 @@ type ProgressBar struct {
 // that set it last wins.
 func (w *Window) SetProgressBar(p ProgressBar) {
 	state, value := p.State, min(max(p.Value, 0), 1)
+	if math.IsNaN(value) {
+		value = 0 // done / total of a total not known yet, 0; AppKit traps on it
+	}
 	if state == ProgressNone && p.Value > 0 {
 		state = ProgressNormal
 	}
