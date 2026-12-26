@@ -2,9 +2,12 @@ package terminal
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/style"
 )
 
 // scrolled returns a terminal with 100 lines of history in a Tester, at
@@ -195,5 +198,119 @@ func pulledPaint(t *testing.T, rows float32) {
 		if n := r - rows; n != 0 {
 			t.Errorf("blink %d at rest while pulled rebuilt %d rows in %d paints, want 0", i, n, p-paints)
 		}
+	}
+}
+
+// TestRowAboveShowsAll: the part of the row above the viewport that shows
+// while the content is pulled is drawn as the rows of the viewport are,
+// selected, matched by a search, with images, in the theme and the font of
+// now: half a row up shows what a whole row up shows, half a row higher.
+func TestRowAboveShowsAll(t *testing.T) {
+	const holder = "\U0010EEEE"
+	for _, c := range []struct {
+		name   string
+		opts   Options
+		out    func(v *view) string     // written after 40 lines, before 40 more
+		pulled func(*Terminal, *tester) // done half a row up
+		first  func(*Terminal, *tester) // done at the bottom
+	}{
+		{name: "text"},
+		{name: "selection", first: func(_ *Terminal, tt *tester) { tt.Command("selectAll") }},
+		{name: "selected while pulled", pulled: func(_ *Terminal, tt *tester) { tt.Command("selectAll") }},
+		{name: "search", first: func(term *Terminal, _ *tester) { term.Search("line") }},
+		{name: "searched while pulled", pulled: func(term *Terminal, _ *tester) { term.Search("line") }},
+		{name: "theme", pulled: func(_ *Terminal, tt *tester) { tt.SetDark(!tt.c.Theme().Dark) }},
+		{name: "font", pulled: func(term *Terminal, _ *tester) { term.SetFont(Font{Weight: 700}) }},
+		{name: "image", out: func(v *view) string {
+			return kittyImage(1, 3*v.cellW, 3*v.cellH, style.RGB(255, 0, 0), "") + "\r\n" +
+				kittyImage(2, 3*v.cellW, v.cellH/2, style.RGB(0, 0, 255), ",z=-1") + "over\r\n"
+		}},
+		{name: "placeholders", out: func(v *view) string {
+			return halves(7, 4*v.cellW, 2*v.cellH, ",U=1,c=4,r=2") + "\x1b[38;5;7m" + holder + "\u0305\u0305" + strings.Repeat(holder, 3) +
+				"\r\n" + holder + "\u030d" + strings.Repeat(holder, 3) + "\x1b[0m\r\n"
+		}},
+		{name: "extended padding", opts: Options{PaddingColor: PaddingExtendAlways, Padding: Padding{X: 6, Y: 6}}, out: func(*view) string {
+			return "\x1b[41m\x1b[Kred\r\n\x1b[44m\x1b[Kblue\r\n\x1b[0m\x1b[K"
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			loadLib(t)
+			c.opts.Conn = newPipe()
+			term, err := New(c.opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer term.Close()
+			tt := newTester(func() { show(term) }, 300, 160)
+			lines := func(from int) {
+				for i := range 12 {
+					term.Feed(fmt.Appendf(nil, "\x1b[3%dmline\x1b[0m %d\r\n", i%7+1, from+i))
+				}
+			}
+			term.Feed([]byte("\x1b[?25l"))
+			lines(0)
+			if c.out != nil {
+				term.Feed([]byte(c.out(term.v)))
+			}
+			lines(20)
+			if c.first != nil {
+				c.first(term, tt)
+			}
+			tt.Frame()
+			up := func() {
+				tt.Scroll(100, 100, 0, -float32(term.v.cellH)/term.v.scale/2)
+				tt.Advance(100 * time.Millisecond)
+				tt.Frame()
+			}
+			for n := range 8 {
+				up()
+				if c.pulled != nil {
+					c.pulled(term, tt)
+					tt.Frame()
+				}
+				half := clone(tt.Image())
+				if term.v.pull == 0 {
+					t.Fatalf("row %d: nothing is pulled down", n)
+				}
+				up()
+				whole := tt.Image()
+				if term.v.pull != 0 {
+					t.Fatalf("row %d: still pulled down by %v", n, term.v.pull)
+				}
+				// Neither the scroll bar nor the last rows, which half a
+				// row up does not show whole.
+				w, h, by := 280*half.Rect.Dx()/300, half.Rect.Dy()-3*term.v.cellH, term.v.cellH/2
+				for y := range h {
+					a, b := half.Pix[half.PixOffset(0, y):][:4*w], whole.Pix[whole.PixOffset(0, y+by):][:4*w]
+					if string(a) != string(b) {
+						t.Fatalf("row %d: line %d of the pixels differs from the one %d lower a whole row up", n, y, by)
+					}
+				}
+			}
+		})
+	}
+}
+
+// TestSyncedRowsShowWhilePulled: the rows a program changes in a
+// synchronized update show once it ends, also when a frame was drawn
+// during it with the content pulled down.
+func TestSyncedRowsShowWhilePulled(t *testing.T) {
+	term, tt, at, ch := scrolled(t)
+	tt.Scroll(100, 100, 0, -ch/2)
+	tt.Advance(100 * time.Millisecond)
+	if _, pull := at(); pull != ch/2 {
+		t.Fatalf("pull %v, want %v", pull, ch/2)
+	}
+	before := clone(tt.Image())
+	term.Feed([]byte("\x1b7\x1b[?2026h\x1b[3;1Hwritten in the update\x1b8"))
+	term.redraw()
+	tt.Frame()
+	if !slices.Equal(before.Pix, tt.Image().Pix) {
+		t.Error("the update shows before it ends")
+	}
+	term.Feed([]byte("\x1b[?2026l"))
+	tt.Frame()
+	if slices.Equal(before.Pix, tt.Image().Pix) {
+		t.Error("the update does not show once it ended")
 	}
 }

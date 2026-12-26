@@ -412,14 +412,12 @@ type view struct {
 	// smooth moves the scrollback on the frame clock (frames), and pull
 	// is how far it pulls the content down past the viewport's top row,
 	// in DIPs, under a row (smooth.go); painted is the pull the rows last
-	// painted at. above is the row above the viewport, from rsAbove, a
-	// render state of the viewport a row up, while aboveOK.
+	// painted at. above is the row above the viewport, while aboveOK.
 	smooth     smoothScroll
 	frames     *ui.FrameLoop
 	pull       float32
 	paintedAt  float32
 	pullBottom bool
-	rsAbove    *vt.RenderState
 	above      rowCache
 	aboveOK    bool
 	scrolledX  float32 // horizontal, while a program takes the mouse
@@ -439,10 +437,12 @@ type view struct {
 
 	// searched is the search's status OnSearch was last told; matches are
 	// the cells of the matches the viewport shows, as of the last refresh,
-	// found in matchBuf.
+	// found in matchBuf, and aboveMatches those of the row above it.
 	searched SearchStatus
 	matches  []matchSpan
 	matchBuf []vt.Selection
+
+	aboveMatches []matchSpan
 
 	// toldTop says OnNearTop was called for the view's top row toldAt.
 	toldTop bool
@@ -554,11 +554,11 @@ func (v *view) paintRoot(p *ui.Painter, r ui.Rect) {
 	if !t.opts.Transparent || v.colors.Background != rgb(v.theme.Background) {
 		p.Fill(r, color(v.colors.Background), 0)
 	}
-	v.drawAbove(p, r)
 	if t.opts.PaddingColor != PaddingBackground {
 		ox, oy, cw, ch, _ := v.grid(r)
 		v.extendPadding(p, r, ox, oy, cw, ch)
 	}
+	v.drawRow(p, aboveRow, r)
 	v.paintCursor(p, CursorUnder, r)
 }
 
@@ -761,11 +761,15 @@ func (v *view) update(now time.Time, all bool) {
 	tc, tr := t.term.Size()
 	oldMatches := append(v.shownMatches[:0], v.matches...)
 	v.matches, v.matchBuf = t.viewportMatches(v.matches, v.matchBuf, tc, tr)
+	// While a synchronized update holds the frame, the row above stays too:
+	// reading it would take the changes the view's render state has yet to.
+	var above *vt.RenderState
 	if !held {
 		v.readImages(t.term)
+		above = v.beginAbove(t.term)
 	}
+	v.matches = append(v.matches, v.aboveMatches...)
 	reportSelection := !held && t.opts.OnSelectionChange != nil
-	above := v.pull > 0 && v.beginAbove(t.term)
 	t.mu.Unlock()
 	rs := t.rs
 	if !held {
@@ -784,11 +788,12 @@ func (v *view) update(now time.Time, all bool) {
 	v.updateRows(rs, prev, every, cols, rows)
 	rs.Clean()
 	t.rmu.Unlock()
+	if prev == nil {
+		v.above.ok = false
+	}
 	aboveChanged := false
-	if above {
-		v.aboveOK, aboveChanged = v.endAbove(cols)
-	} else {
-		v.aboveOK = false
+	if !held {
+		v.aboveOK, aboveChanged = v.endAbove(above, cols)
 	}
 	// Close takes both locks. If the callback closed the terminal, its
 	// redraw will clear the view. Don't report a link from the old grid.
@@ -806,7 +811,9 @@ func (v *view) update(now time.Time, all bool) {
 	// they changed.
 	v.rows0.Set(len(v.lines))
 	repaint := func(y int) {
-		if y >= 0 && y < len(v.rowEls) {
+		if y == aboveRow && v.aboveOK {
+			v.root.Repaint()
+		} else if y >= 0 && y < len(v.rowEls) {
 			v.rowEls[y].Repaint()
 		}
 	}
@@ -900,6 +907,7 @@ func (v *view) update(now time.Time, all bool) {
 			for y := range v.lines {
 				repaint(y)
 			}
+			repaint(aboveRow)
 		}
 		v.shownImages = append(v.shownImages[:0], v.images...)
 		v.shownVirtual = nv
@@ -1164,10 +1172,6 @@ func (v *view) release() {
 	if v.gesture != nil {
 		v.gesture.Free(v.t.term)
 		v.gesture = nil
-	}
-	if v.rsAbove != nil {
-		v.rsAbove.Free()
-		v.rsAbove = nil
 	}
 	v.aboveOK = false
 	v.settleScroll()
