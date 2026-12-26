@@ -1136,6 +1136,15 @@ func (ed *editor) onPointer(ev ui.PointerEvent) {
 	ed.afterInput()
 }
 
+// Viewer returns the diff viewer the editor is a side of, whose context
+// menu, if the app gave it one, replaces the editor's (ui.TextInputClient).
+func (ed *editor) Viewer() ui.Element {
+	if ds, ok := ed.o.decor.(*diffSide); ok {
+		return ds.d.root
+	}
+	return ui.Element{}
+}
+
 // PointerCursor hears the pointer move over the editor unpressed, and
 // tells the cursor to show there (ui.TextInputClient).
 func (ed *editor) PointerCursor(x, y float32) style.CursorShape {
