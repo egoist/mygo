@@ -125,10 +125,10 @@ type touchExt struct {
 // touchOf returns what id does with fingers, made on first use.
 func (e *engine) touchOf(id nodeID) *touchExt {
 	x := e.x(id)
-	if x.touch == nil {
-		x.touch = &touchExt{}
+	if x.more.touch == nil {
+		x.moreOf().touch = &touchExt{}
 	}
-	return x.touch
+	return x.more.touch
 }
 
 // DragAxis says the element's OnPointer follows the pointer along axes:
@@ -459,7 +459,7 @@ func (f *fingers) pagingSlop() float32 {
 // inside what scrolls down.
 func (f *fingers) pagesOver(x, y, dx float32) bool {
 	d := f.dragAlong(x, y, panX, dx)
-	if d == 0 || f.e.ext[d].touch.drags&panY != 0 {
+	if d == 0 || f.e.ext[d].more.touch.drags&panY != 0 {
 		return false
 	}
 	id, _ := f.panTarget(x, y, panY)
@@ -666,7 +666,7 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			// Held and let go where it was: no click, but the menu
 			// of what it held, as iOS's long press shows it.
 			f.cancelPress()
-			if xe := e.ext[was.holds]; xe != nil && xe.onMenu != nil {
+			if xe := e.ext[was.holds]; xe != nil && xe.more.onMenu != nil {
 				e.contextMenu(was.holds, Point{x, y}, false)
 			}
 			return true
@@ -702,11 +702,11 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			vy = 0
 		}
 		if o := f.overOf(was.target); o != nil && o.raw != ([2]float32{}) {
-			if tx := e.ext[was.target]; tx != nil && tx.touch != nil && tx.touch.refreshing != nil &&
-				-o.over[1] >= refreshDistance() && !tx.touch.refreshing.Peek() {
+			if tx := e.ext[was.target]; tx != nil && tx.more.touch != nil && tx.more.touch.refreshing != nil &&
+				-o.over[1] >= refreshDistance() && !tx.more.touch.refreshing.Peek() {
 				o.fired = true
 				f.haptic("light")
-				r := tx.touch
+				r := tx.more.touch
 				e.handle(func() {
 					r.refreshing.Set(true)
 					if r.onRefresh != nil {
@@ -843,17 +843,17 @@ func (f *fingers) releaseCaught(was *touchPan) {
 // unless it says which way its OnPointer follows a finger (DragAxis).
 func (f *fingers) follows(id nodeID) bool {
 	xe := f.e.ext[id]
-	if xe == nil || xe.onPointer == nil || xe.fingerPans {
+	if xe == nil || xe.more.onPointer == nil || xe.fingerPans {
 		return false
 	}
-	return !f.scrollsItself(id) || xe.touch != nil && xe.touch.drags != 0
+	return !f.scrollsItself(id) || xe.more.touch != nil && xe.more.touch.drags != 0
 }
 
 // handlesScroll reports whether id handles scrolling itself via OnScroll,
 // rather than through a scroll container or virtual list.
 func (f *fingers) handlesScroll(id nodeID) bool {
 	xe := f.e.ext[id]
-	return xe != nil && xe.appScroll && virtualList(xe) == nil
+	return xe != nil && xe.scroll.appScroll && virtualList(xe) == nil
 }
 
 // scrollsItself reports whether id is an editor that scrolls what it
@@ -892,15 +892,15 @@ func (f *fingers) scrollsAlong(id nodeID) (v, h bool) {
 	if n.kind == kindGroup || xe == nil {
 		return false, false
 	}
-	bounce := overscrollKind != overscrollNone && xe.touch != nil && xe.touch.alwaysBounce
-	pull := bounce || xe.touch != nil && xe.touch.refreshing != nil
+	bounce := overscrollKind != overscrollNone && xe.more.touch != nil && xe.more.touch.alwaysBounce
+	pull := bounce || xe.more.touch != nil && xe.more.touch.refreshing != nil
 	if vl := virtualList(xe); vl != nil {
 		_, content, view := vl.bar()
 		return content > view+0.5 || pull, false
 	}
 	sx, sy := e.style(id).scrolls()
-	v = sy && (xe.contentH > n.h+0.5 || pull)
-	h = sx && (xe.contentW > n.w+0.5 || bounce)
+	v = sy && (xe.scroll.contentH > n.h+0.5 || pull)
+	h = sx && (xe.scroll.contentW > n.w+0.5 || bounce)
 	return v, h
 }
 
@@ -910,7 +910,7 @@ func (f *fingers) dismissKeyboardOnPan(x, y float32) {
 		return
 	}
 	for id := e.aroundDisabled(e.deepHit(Point{x, y})); id != 0; id = e.n(id).parent {
-		if xe := e.ext[id]; xe != nil && xe.touch != nil && xe.touch.keyboardDismiss {
+		if xe := e.ext[id]; xe != nil && xe.more.touch != nil && xe.more.touch.keyboardDismiss {
 			e.ctx.Blur()
 			return
 		}
@@ -1054,8 +1054,8 @@ func (f *fingers) dragsPress(axis panAxes) bool {
 	if !f.follows(p) {
 		return false
 	}
-	if xe.touch != nil && xe.touch.drags != 0 {
-		return xe.touch.drags&axis != 0
+	if xe.more.touch != nil && xe.more.touch.drags != 0 {
+		return xe.more.touch.drags&axis != 0
 	}
 	n := e.n(p)
 	crosswise := axis == panY && n.w > n.h || axis == panX && n.h > n.w
@@ -1091,7 +1091,7 @@ func (f *fingers) dragAlong(x, y float32, axis panAxes, toward float32) nodeID {
 		if e.disabledIn(id, 0) {
 			return 0
 		}
-		if xe := e.ext[id]; xe != nil && xe.touch != nil && xe.touch.drags&axis != 0 && xe.onPointer != nil {
+		if xe := e.ext[id]; xe != nil && xe.more.touch != nil && xe.more.touch.drags&axis != 0 && xe.more.onPointer != nil {
 			return id
 		}
 		if v, h := f.scrollsAlong(id); axis == panY && v || axis == panX && h {
@@ -1117,7 +1117,7 @@ func (e *engine) mouseDragAround(p Point) {
 		return
 	}
 	if xe := e.ext[e.pressed]; e.n(e.pressed).flags&flagTextInput != 0 ||
-		xe != nil && xe.onPointer != nil && (xe.fingerPans || xe.onClick == nil && xe.role != RoleButton) {
+		xe != nil && xe.more.onPointer != nil && (xe.fingerPans || xe.onClick == nil && xe.role != RoleButton) {
 		// It selects its text, or follows the pointer itself. A button's
 		// OnPointer only hears its press, as Material's ink.
 		return
@@ -1128,7 +1128,7 @@ func (e *engine) mouseDragAround(p Point) {
 	}
 	at := e.pressAt
 	id := (&fingers{e: e}).dragAlong(at.X, at.Y, axis, toward)
-	if id == 0 || id == e.pressed || !e.ext[id].touch.dragAxis {
+	if id == 0 || id == e.pressed || !e.ext[id].more.touch.dragAxis {
 		return
 	}
 	if g := e.gesture; g != nil {
@@ -1158,8 +1158,8 @@ func (f *fingers) takesVerticalDrag(x, y, dy float32) bool {
 		}
 		n := e.n(id)
 		if xe := e.ext[id]; f.follows(id) {
-			if xe.touch != nil && xe.touch.drags != 0 {
-				if xe.touch.drags&panY != 0 {
+			if xe.more.touch != nil && xe.more.touch.drags != 0 {
+				if xe.more.touch.drags&panY != 0 {
 					return true
 				}
 			} else if n.h > n.w {
@@ -1192,9 +1192,9 @@ func (f *fingers) atStart(id nodeID, axis panAxes) bool {
 		return off <= 0
 	}
 	if axis == panX {
-		return xe.scrollX <= 0
+		return xe.scroll.scrollX <= 0
 	}
-	return xe.scrollY <= 0
+	return xe.scroll.scrollY <= 0
 }
 
 // pressOn has the finger press id, from where it went down.
@@ -1286,9 +1286,9 @@ func (f *fingers) pan(target nodeID, axes panAxes, x, y, dx, dy float32, momentu
 	// What OnScroll hears: a finger's moves, as a touchpad's.
 	e.wheel = ScrollEvent{X: x, Y: y, DX: dx, DY: dy, Precise: true, Momentum: momentum, Mods: e.mods}
 	for id := e.aroundDisabled(e.deepHit(Point{x, y})); id != 0 && id != target; id = e.n(id).parent {
-		if xe := e.ext[id]; xe != nil && xe.onScroll != nil && virtualList(xe) == nil {
+		if xe := e.ext[id]; xe != nil && xe.scroll.onScroll != nil && virtualList(xe) == nil {
 			took := false
-			fn := xe.onScroll
+			fn := xe.scroll.onScroll
 			e.handle(func() { took = fn(dx, dy) })
 			if took {
 				return true
@@ -1342,19 +1342,19 @@ func (f *fingers) panAxis(id nodeID, axis int, d float32, momentum bool) bool {
 	if vl := virtualList(xe); vl != nil {
 		if axis == 1 {
 			off, _, _ := vl.bar()
-			fn := xe.onScroll
+			fn := xe.scroll.onScroll
 			e.handle(func() { fn(0, d) })
 			off2, _, _ := vl.bar()
 			went = float32(off2 - off)
 		}
 	} else {
-		x0, y0 := xe.scrollX, xe.scrollY
+		x0, y0 := xe.scroll.scrollX, xe.scroll.scrollY
 		if axis == 0 {
 			e.scrollBy(id, d, 0)
-			went = xe.scrollX - x0
+			went = xe.scroll.scrollX - x0
 		} else {
 			e.scrollBy(id, 0, d)
-			went = xe.scrollY - y0
+			went = xe.scroll.scrollY - y0
 		}
 	}
 	if went != 0 && e.snap != nil {
@@ -1388,7 +1388,7 @@ func (f *fingers) canOverscroll(id nodeID, axis int) bool {
 // pulls reports whether id has a pull to refresh.
 func (f *fingers) pulls(id nodeID) bool {
 	xe := f.e.ext[id]
-	return xe != nil && xe.touch != nil && xe.touch.refreshing != nil
+	return xe != nil && xe.more.touch != nil && xe.more.touch.refreshing != nil
 }
 
 // bandDim is the length the rubber band of id's overscroll stretches over
@@ -1458,10 +1458,11 @@ func (f *fingers) showOver(id nodeID, o *overState) {
 		return
 	}
 	xe := e.x(id)
-	if xe.overX == o.over[0] && xe.overY == o.over[1] {
+	if xe.scroll.overX == o.over[0] && xe.scroll.overY == o.over[1] {
 		return
 	}
-	xe.overX, xe.overY = o.over[0], o.over[1]
+	sc := xe.scrollOf()
+	sc.overX, sc.overY = o.over[0], o.over[1]
 	e.moved++
 	e.mark(id, dirtyPaint|dirtyAccess)
 }
@@ -1573,7 +1574,7 @@ func (f *fingers) settle(id nodeID) {
 // refreshHold is where id's content rests down past its top: while it
 // refreshes, as far as a pull to refresh.
 func (f *fingers) refreshHold(id nodeID) float32 {
-	if xe := f.e.ext[id]; xe != nil && xe.touch != nil && xe.touch.refreshing != nil && xe.touch.refreshing.Peek() {
+	if xe := f.e.ext[id]; xe != nil && xe.more.touch != nil && xe.more.touch.refreshing != nil && xe.more.touch.refreshing.Peek() {
 		return -refreshDistance()
 	}
 	return 0
@@ -1782,7 +1783,7 @@ func (f *fingers) longPressTarget(x, y float32) nodeID {
 				continue
 			}
 			xe := e.ext[id]
-			if xe != nil && (xe.touch != nil && xe.touch.onLongPress != nil || xe.onMenu != nil) || n.flags&flagTextInput != 0 || e.selectsWord(id) {
+			if xe != nil && (xe.more.touch != nil && xe.more.touch.onLongPress != nil || xe.more.onMenu != nil) || n.flags&flagTextInput != 0 || e.selectsWord(id) {
 				if e.disabledIn(id, 0) {
 					return 0
 				}
@@ -1821,7 +1822,7 @@ func (f *fingers) longPress() {
 	f.haptic("medium")
 	p := Point{t.lx, t.ly}
 	xe := e.ext[id]
-	if g := e.gesture; g != nil && g.lifts(id) && (xe == nil || xe.touch == nil || xe.touch.onLongPress == nil) {
+	if g := e.gesture; g != nil && g.lifts(id) && (xe == nil || xe.more.touch == nil || xe.more.touch.onLongPress == nil) {
 		// It lifts what drags a value, as Android's ItemTouchHelper and
 		// Flutter's ReorderableDelayedDragStartListener do: the finger
 		// moving on drags it, which moving before scrolled.
@@ -1844,8 +1845,8 @@ func (f *fingers) longPress() {
 	f.cancelPress()
 	t.swallow = true
 	switch {
-	case xe != nil && xe.touch != nil && xe.touch.onLongPress != nil:
-		e.handle(xe.touch.onLongPress)
+	case xe != nil && xe.more.touch != nil && xe.more.touch.onLongPress != nil:
+		e.handle(xe.more.touch.onLongPress)
 	case e.n(id).flags&flagTextInput != 0:
 		// A word chosen, as a double click does, with its handles and
 		// the system's edit menu; the press goes on while the finger
@@ -2018,11 +2019,11 @@ func (f *fingers) tellTitleScroll() {
 			continue
 		}
 		if xe := e.ext[id]; xe != nil && virtualList(xe) != nil {
-			o, _, _ := xe.virt.bar()
+			o, _, _ := xe.scroll.virt.bar()
 			off = float64(o)
 		} else {
 			xe := e.x(id)
-			off = float64(xe.scrollY + xe.overY)
+			off = float64(xe.scroll.scrollY + xe.scroll.overY)
 		}
 		break
 	}
@@ -2045,10 +2046,10 @@ func (f *fingers) scrollToTop() {
 		}
 		var off float32
 		if xe := e.ext[id]; xe != nil && virtualList(xe) != nil {
-			o, _, _ := xe.virt.bar()
+			o, _, _ := xe.scroll.virt.bar()
 			off = float32(o)
 		} else {
-			off = e.x(id).scrollY
+			off = e.x(id).scroll.scrollY
 		}
 		if off <= 0 {
 			continue

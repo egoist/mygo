@@ -908,7 +908,7 @@ func (e *engine) eachStyleID() {
 		if h, ok := x.widget.(styleHolder); ok {
 			h.eachStyleID(t)
 		}
-		if h, ok := x.virt.(styleHolder); ok {
+		if h, ok := x.scroll.virt.(styleHolder); ok {
 			h.eachStyleID(t)
 		}
 	}
@@ -933,6 +933,8 @@ func (e *engine) restStyles() bool {
 		}
 		return false
 	}
+	clear(e.freeExt)
+	e.freeExt = nil
 	t := &e.styles
 	e.sweepStyles()
 	packed, moved := e.compactStyles()

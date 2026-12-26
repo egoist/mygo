@@ -252,7 +252,7 @@ func TestMaskLayersAreKept(t *testing.T) {
 	}
 	one.Set(true)
 	tt.Frame()
-	if l := tt.e.ext[el.node()].mask.(*maskState).layers; len(l) != 1 {
+	if l := tt.e.ext[el.node()].more.mask.(*maskState).layers; len(l) != 1 {
 		t.Errorf("one mask after layers left %d", len(l))
 	}
 	var paint, image bool

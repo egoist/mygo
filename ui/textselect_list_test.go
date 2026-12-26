@@ -97,7 +97,7 @@ func TestSelectableListDragScrolls(t *testing.T) {
 		}).RowHeight(20).Style(style.Height(100)).Label("list").Selectable()
 	}, 300, 200)
 	list := tt.find("list")
-	v := tt.e.x(list).virt
+	v := tt.e.x(list).scroll.virt
 	sc := tt.e.ext[list].scoped()
 	tt.PressButton(textAt(t, tt, "Row 01", 2), 0, 1)
 	past := Point{X: 50, Y: 120}
@@ -138,7 +138,7 @@ func TestSelectableTextInListDragScrolls(t *testing.T) {
 			Textf("Row %02d of the list", i).Selectable()
 		}).RowHeight(20).Style(style.Height(100)).Label("list")
 	}, 300, 200)
-	v := tt.e.x(tt.find("list")).virt
+	v := tt.e.x(tt.find("list")).scroll.virt
 	tt.PressButton(textAt(t, tt, "Row 01 of the list", 0), 0, 1)
 	past := Point{X: 50, Y: 120}
 	tt.MoveTo(past)
