@@ -9,6 +9,7 @@ import (
 	"testing"
 	"unsafe"
 
+	"github.com/egoist/mygo/internal/gpu"
 	"github.com/egoist/mygo/internal/gpu/gputest"
 	"github.com/egoist/mygo/internal/scene"
 )
@@ -389,12 +390,12 @@ func TestOpaqueBeforeItsPipeline(t *testing.T) {
 		}
 	})
 	d := o.r.d
-	// As a device with no cache starts: no opaque general pipeline yet,
-	// though an earlier test made one.
+	// As a device with no cache starts: no opaque pipelines yet,
+	// though an earlier test made some.
 	d.mu.Lock()
 	stash := map[pipeKey]uintptr{}
 	for k, p := range d.pipelines {
-		if k.classes == general && k.mode == blendNone {
+		if k.mode == blendNone {
 			stash[k] = p
 			delete(d.pipelines, k)
 		}
@@ -416,7 +417,7 @@ func TestOpaqueBeforeItsPipeline(t *testing.T) {
 
 	s := gputest.OpaqueScene(640, 480)
 	first := render(t, o, s)
-	k := pipeKey{format: o.r.cur.format, classes: general, cont: true, mode: blendNone}
+	k := fallbackKey(o.r.cur.format, 1<<gpu.ClassPlain, false, blendNone)
 	if coresBlend(k.format) {
 		t.Skip("this format blends its opaque cores anyway")
 	}
