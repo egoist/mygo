@@ -1477,8 +1477,12 @@ func (v *view) keyDown(ev ui.KeyEvent) bool {
 	}
 	t := v.t
 	if on := t.opts.OnKey; on != nil && on(ev.Mods, ev.Key) {
-		k, _ := vtKey(ev.Key)
-		v.pending = &pendingKey{key: k, taken: true}
+		// Where OnKey moved the focus, the text and the release go there: a
+		// key kept here would drop the first text typed once it is back.
+		if v.focused {
+			k, _ := vtKey(ev.Key)
+			v.pending = &pendingKey{key: k, taken: true}
+		}
 		return true
 	}
 	mac := goos == "darwin"
