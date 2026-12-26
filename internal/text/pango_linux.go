@@ -228,11 +228,6 @@ var pangoLib struct {
 	fcConfigGetCurrent        func() uintptr
 	fcConfigAppFontAddFile    func(config uintptr, file string) int32
 	fcConfigGetFonts          func(config uintptr, set int32) *fcFontSet
-	fcConfigCreate            func() uintptr
-	fcConfigParseAndLoad      func(config, file uintptr, complain int32) int32
-	fcConfigBuildFonts        func(config uintptr) int32
-	fcConfigSetCurrent        func(config uintptr) int32
-	fcConfigDestroy           func(config uintptr)
 	fcConfigParseFromMemory   func(config uintptr, xml string, complain int32) int32
 	fcPatternGetString        func(pattern uintptr, object string, n int32, out **byte) int32
 	fcPatternCreate           func() uintptr
@@ -415,11 +410,6 @@ func loadPango() error {
 		bind(fc, &l.fcConfigGetCurrent, "FcConfigGetCurrent")
 		bind(fc, &l.fcConfigAppFontAddFile, "FcConfigAppFontAddFile")
 		bind(fc, &l.fcConfigGetFonts, "FcConfigGetFonts")
-		bind(fc, &l.fcConfigCreate, "FcConfigCreate")
-		bind(fc, &l.fcConfigParseAndLoad, "FcConfigParseAndLoad")
-		bind(fc, &l.fcConfigBuildFonts, "FcConfigBuildFonts")
-		bind(fc, &l.fcConfigSetCurrent, "FcConfigSetCurrent")
-		bind(fc, &l.fcConfigDestroy, "FcConfigDestroy")
 		bind(fc, &l.fcConfigParseFromMemory, "FcConfigParseAndLoadFromMemory")
 		bind(fc, &l.fcPatternGetString, "FcPatternGetString")
 		bind(fc, &l.fcPatternCreate, "FcPatternCreate")
@@ -543,33 +533,6 @@ func (e *pangoEngine) setFontRendering(r *fontRendering) {
 		pangoLib.cairoScaledFontDestroy(sf)
 	}
 	clear(e.scaled)
-}
-
-// reloadFontConfig forgets the fonts and families found in fontconfig's
-// configuration before ResetForTest loaded it again, and registers the
-// app's fonts in the new one: Pango keeps the font set of a font map until
-// its configuration changes (pango_fc_font_map_config_changed).
-func (e *pangoEngine) reloadFontConfig() {
-	l := &pangoLib
-	if e.fontMap != 0 && l.fontMapConfigChanged != nil {
-		l.fontMapConfigChanged(e.fontMap)
-	}
-	e.forgetFonts()
-	for _, d := range e.descs {
-		l.descFree(d)
-	}
-	clear(e.descs)
-	clear(e.hanFamilies)
-	clear(e.appFamily)
-	e.names = nil
-	appFonts.mu.Lock()
-	fonts := slices.Clone(appFonts.fonts)
-	appFonts.mu.Unlock()
-	for _, f := range fonts {
-		// The font file is in fontconfig's cache; adding it to the new
-		// configuration is what may fail.
-		_ = e.register(f.data, f.family)
-	}
 }
 
 // applyOptions gives the context the font options GTK gives its labels

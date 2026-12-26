@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/image/font/gofont/gomono"
 	"golang.org/x/image/font/gofont/goregular"
 
 	"github.com/egoist/mygo/internal/wait"
@@ -134,6 +135,51 @@ func TestResetForTestReleasesOldShared(t *testing.T) {
 		return settled() <= before+5
 	})
 	t.Logf("%d threads before, %d after 20 resets", before, threads(t))
+}
+
+// ResetForTest keeps fonts registered with RegisterAppFont usable in Shared,
+// in Systems New makes afterwards, and in Systems reused from before it.
+func TestResetForTestKeepsAppFonts(t *testing.T) {
+	if err := pangoLoaded(); err != nil {
+		t.Skipf("no Pango: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := ResetForTest(); err != nil {
+			t.Errorf("reading the machine's fonts again: %v", err)
+		}
+	})
+	unsetenv(t, "FONTCONFIG_FILE")
+
+	const family = "MyGo Reset App Font"
+	if err := RegisterAppFont(gomono.TTF, family); err != nil {
+		t.Fatal(err)
+	}
+	reused := New()
+	if !hasFontFamily(reused.FontFamilies(), family) {
+		t.Fatalf("reused System lacks %q before reset", family)
+	}
+
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := ResetForTest(); err != nil {
+		t.Fatal(err)
+	}
+	reused.Reuse()
+
+	monospaced := func(s *System) bool {
+		width := func(text string) float32 {
+			return s.Layout(Params{Text: text, Style: Style{Size: 20, Family: family}}).Lines[0].Width
+		}
+		i, m := width("iiiiiiii"), width("mmmmmmmm")
+		return i > m-0.5 && i < m+0.5
+	}
+	for name, s := range map[string]*System{"Shared": Shared(), "New": New(), "Reused": reused} {
+		if !hasFontFamily(s.FontFamilies(), family) {
+			t.Errorf("%s: missing %q after ResetForTest", name, family)
+		}
+		if !monospaced(s) {
+			t.Errorf("%s: %q does not shape as registered Go Mono after ResetForTest", name, family)
+		}
+	}
 }
 
 // TestFontEnvironmentHelper is the clean process TestResetForTestReadsFontsAgain

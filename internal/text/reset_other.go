@@ -8,3 +8,5 @@ func resetPlatformFonts() error {
 	fontConfigGen.Add(1)
 	return nil
 }
+
+func reloadPlatformEngine(engine) bool { return false }

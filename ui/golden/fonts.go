@@ -9,6 +9,5 @@ import "github.com/egoist/mygo/internal/text"
 // before NewTester, so that the images compare with those of a process
 // that started with the change.
 //
-// It is for tests only. Call it from the main goroutine, when no other
-// goroutine uses text.
+// It is for tests only. Call it when no other goroutine uses text.
 func ResetTextFonts() error { return text.ResetForTest() }

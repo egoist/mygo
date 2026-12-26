@@ -9,6 +9,5 @@ import "github.com/egoist/mygo/internal/text"
 // the change and before they make a window; a live window keeps the text
 // system it has.
 //
-// It is for tests only. Call it from the main goroutine, when no other
-// goroutine uses text.
+// It is for tests only. Call it when no other goroutine uses text.
 func ResetTextFonts() error { return text.ResetForTest() }

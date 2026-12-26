@@ -777,7 +777,6 @@ var (
 
 func newSystem() *System {
 	s := &System{
-		closer:    closeWhenUnreachable,
 		fontGen:   fontConfigGen.Load(),
 		fonts:     map[Style]*Font{},
 		layouts:   map[uint64]*cached{},
@@ -830,6 +829,7 @@ func New() *System {
 	releaseClosedFonts()
 	s := newSystem()
 	s.apart = true
+	s.closer = closeWhenUnreachable
 	return s
 }
 
@@ -849,7 +849,9 @@ func (s *System) Reuse() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.fontGen != fontConfigGen.Load() {
-		s.reloadFontConfig()
+		if fn := onFontConfigReload.Load(); fn != nil {
+			(*fn)(s)
+		}
 	}
 	if s.lang != "" {
 		s.lang = ""
@@ -867,25 +869,6 @@ func (s *System) Reuse() {
 	}
 	s.frame += liveLayoutFrames
 	s.resetAtlases()
-}
-
-// reloadFontConfig forgets what the platform's font configuration made
-// before ResetForTest read it again: the engine's fonts and families, and
-// the layouts, fonts and ellipsis widths made from them. s.mu is held.
-func (s *System) reloadFontConfig() {
-	if r, ok := s.eng.(fontConfigReloader); ok {
-		r.reloadFontConfig()
-		appFonts.mu.Lock()
-		s.appFonts = len(appFonts.fonts)
-		appFonts.mu.Unlock()
-	}
-	s.gen++
-	clear(s.fonts)
-	s.clearLayouts()
-	clear(s.marks)
-	s.families, s.listed = nil, false
-	s.familiesGen++
-	s.fontGen = fontConfigGen.Load()
 }
 
 // resetAtlases has the glyph atlases start empty, as a new System's, and
@@ -1096,12 +1079,6 @@ type uiFamilySetter interface{ setUIFamily(family string) }
 // the engine's default rendering (GTK 4's automatic rendering on Linux).
 type fontRenderer interface {
 	setFontRendering(r *fontRendering)
-}
-
-// fontConfigReloader is an engine whose fonts and families come from the
-// platform's font configuration, which ResetForTest reads again.
-type fontConfigReloader interface {
-	reloadFontConfig()
 }
 
 // fontRendering is what SetFontRendering sets.
