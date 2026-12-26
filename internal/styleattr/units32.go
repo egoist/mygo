@@ -10,7 +10,7 @@ import "unsafe"
 // the size of a resolved style, on targets of 4-byte words.
 const (
 	OffSet uintptr = 704
-	Size   uintptr = 728
+	Size   uintptr = 732
 )
 
 // The offsets of the units.
@@ -168,6 +168,7 @@ const (
 	OffHitSlopBottom       uintptr = 692
 	OffHitSlopLeft         uintptr = 696
 	OffHitSlopFlags        uintptr = 700
+	OffNaturalRatio        uintptr = 728
 )
 
 // Units are the units of a resolved style.
@@ -325,6 +326,7 @@ var Units = [NUnits]Unit{
 	{692, 4, UnitBytes},
 	{696, 4, UnitBytes},
 	{700, 4, UnitBytes},
+	{728, 1, UnitBytes},
 }
 
 // Mem is a resolved style's memory: as large, with pointers where it
@@ -366,5 +368,5 @@ type Mem struct {
 	_ unsafe.Pointer
 	_ unsafe.Pointer
 	_ unsafe.Pointer
-	_ [12]uintptr
+	_ [13]uintptr
 }
