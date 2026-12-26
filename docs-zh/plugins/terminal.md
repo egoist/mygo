@@ -81,7 +81,7 @@ term, err := terminal.New(terminal.Options{
 - `Font` 设置字体：默认是 13 DIP 的系统等宽字体（见[字体](#字体)）。
 - `Theme` 设置颜色：前景、背景、光标及其下方文本、选择及选中文本，以及 16 色调色板；如果也设置了 `DarkTheme`，它会设置深色窗口的对应颜色（见[主题](#主题)）。`terminal.DarkTheme()` 和 `terminal.LightTheme()` 使用窗口的背景和文本颜色，配上 Visual Studio Code 的调色板；没有主题时，终端会采用窗口当前外观的主题，并随外观变化而更新。程序可以更改颜色（OSC 4、10、11、12）。
 - `Cursor` 和 `NoBlink` 设置光标，程序可以更改它。
-- `Scrollback` 决定在屏幕上方保留多少字节的输出：默认 10 MB，为负时不保留。
+- `Scrollback` 决定在屏幕上方保留多少字节的输出：默认 10 MB，为负时不保留。视图卸载后（例如切换标签页时），终端可以在空闲时压缩回滚历史以节省内存。保留上限不变，读取时会自动解压。
 - `ScrollMultiplier` 缩放滚动，如同 Ghostty 的 `mouse-scroll-multiplier`：`Discrete` 是鼠标滚轮一格滚动的行数（默认 3；在 Windows 上它会按“每次滚动行数”设置缩放，相当于把该设置设为 3），`Precision` 缩放触控板的距离（默认 1）。`SetScrollMultiplier` 在运行中的终端里更改它。
 - `MinimumContrast` 是文本与其背景之间的最低对比度，如同 Ghostty 的 `minimum-contrast`：WCAG 比率从 1（无，默认）到 21。对比度更低的文本（如程序在浅色主题上的浅灰色）会变暗或变亮到刚好达到它，同时保持其色相。`SetMinimumContrast` 在运行中的终端里更改它。
 - `Transparent` 使背景不绘制，如同 Ghostty 的 `background-opacity`，让视图下方的内容透出来：窗口的材质，或元素的半透明背景。有自己背景色的单元格仍会绘制它。
