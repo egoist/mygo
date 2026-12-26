@@ -1278,7 +1278,7 @@ func (e *engine) close() {
 	// engine itself (#3374): the style table of a window open long grows
 	// to megabytes.
 	e.nodes, e.texts, e.tcache, e.ext, e.inks = nil, nil, nil, nil, nil
-	e.keys, e.clips, e.free, e.retired, e.dirSigs = nil, nil, nil, nil, nil
+	e.keys, e.clips, e.free, e.retired, e.freeExt, e.dirSigs = nil, nil, nil, nil, nil, nil
 	e.forScratch = forScratch{}
 	e.pictures, e.picturesBy = nil, nil
 	e.styles = styleTable{}

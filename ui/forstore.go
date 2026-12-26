@@ -500,7 +500,7 @@ func (f *forStoreList[T, K]) depart(r *forStoreRow[T, K]) bool {
 		reactive.DetachLast(&r.node)
 	}
 	if f.e.motion != nil && (f.e.hasExit || f.e.matches != nil) {
-		f.e.x(r.group).owner = &r.owner
+		f.e.x(r.group).moreOf().owner = &r.owner
 		return f.e.motion.leave(f.e, r.group)
 	}
 	f.e.remove(r.group)
@@ -578,7 +578,9 @@ func (f *forStoreList[T, K]) update(list []T) {
 			g := e.n(r.group)
 			if g.gen == r.gen && g.flags&(flagRemoved|flagExiting) == flagExiting {
 				// Back, from where it is.
-				e.ext[r.group].owner = nil
+				if x := e.ext[r.group]; x != nil && x.more != &emptyMore {
+					x.more.owner = nil
+				}
 				e.motion.revive(e, r.group)
 				if reactive.DisposedMemoDiagnostics && (reactive.DisposedDepended != nil || reactive.DisposedRead != nil) {
 					reactive.SetOwnerExiting(&r.owner, false)

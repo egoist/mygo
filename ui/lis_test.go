@@ -301,11 +301,11 @@ func TestForIncrementalFlowIndexSlots(t *testing.T) {
 	tt.Frame()
 
 	forGroup := tt.e.n(scroller.node()).first
-	fi := tt.e.ext[forGroup].flow
+	fi := tt.e.ext[forGroup].more.flow
 	if fi == nil || !fi.valid || len(fi.spans) != 40 {
 		t.Fatalf("expected valid flowIndex with 40 spans, got %+v", fi)
 	}
-	baseH := tt.e.ext[scroller.node()].contentH
+	baseH := tt.e.ext[scroller.node()].scroll.contentH
 	movedBefore := tt.e.moved
 
 	// Tail append exercises appendForSlots while keeping fi valid.
@@ -315,8 +315,8 @@ func TestForIncrementalFlowIndexSlots(t *testing.T) {
 	if !fi.valid || len(fi.spans) != 42 {
 		t.Fatalf("after appendForSlots: valid=%v spans=%d", fi.valid, len(fi.spans))
 	}
-	if tt.e.ext[scroller.node()].contentH <= baseH {
-		t.Fatalf("contentH did not grow after appendForSlots: before=%v after=%v", baseH, tt.e.ext[scroller.node()].contentH)
+	if tt.e.ext[scroller.node()].scroll.contentH <= baseH {
+		t.Fatalf("contentH did not grow after appendForSlots: before=%v after=%v", baseH, tt.e.ext[scroller.node()].scroll.contentH)
 	}
 	if tt.e.moved == movedBefore {
 		t.Fatal("appendForSlots did not increment engine.moved")
@@ -334,15 +334,15 @@ func TestForIncrementalFlowIndexSlots(t *testing.T) {
 	// Scroll to bottom, then truncate tail (popForSlots) and verify scroll clamps.
 	tt.e.scrollBy(scroller.node(), 0, 10000)
 	tt.Frame()
-	maxBefore := tt.e.ext[scroller.node()].scrollY
+	maxBefore := tt.e.ext[scroller.node()].scroll.scrollY
 	movedBefore = tt.e.moved
 	sig.Set(replaced[:34])
 	tt.Frame()
 	if !fi.valid || len(fi.spans) != 34 {
 		t.Fatalf("after popForSlots: valid=%v spans=%d", fi.valid, len(fi.spans))
 	}
-	if tt.e.ext[scroller.node()].scrollY >= maxBefore {
-		t.Fatalf("scrollY did not clamp after popForSlots: before=%v after=%v", maxBefore, tt.e.ext[scroller.node()].scrollY)
+	if tt.e.ext[scroller.node()].scroll.scrollY >= maxBefore {
+		t.Fatalf("scrollY did not clamp after popForSlots: before=%v after=%v", maxBefore, tt.e.ext[scroller.node()].scroll.scrollY)
 	}
 	if tt.e.moved == movedBefore {
 		t.Fatal("popForSlots did not increment engine.moved")

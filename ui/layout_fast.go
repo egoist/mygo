@@ -311,7 +311,7 @@ func (e *engine) setTight(c nodeID, cn *node, cm *layMeta, wIndep, hIndep bool) 
 		cn.tight = false
 		return
 	}
-	if x := e.ext[c]; x != nil && (x.widget != nil || x.snap != nil) {
+	if x := e.ext[c]; x != nil && (x.widget != nil || x.scroll.snap != nil) {
 		cn.tight = false
 		return
 	}
@@ -611,7 +611,7 @@ func (e *engine) contentHeightWithConst(id nodeID, s *cstyle, m *layMeta, cw flo
 		h := e.textHeight(id, max(cw, 1))
 		return h, e.textHeightConst(id, max(cw, 1))
 	case n.flags&flagVirtual != 0:
-		_, h := e.ext[id].virt.contentSize()
+		_, h := e.ext[id].scroll.virt.contentSize()
 		return h, false
 	}
 	if meas := e.measurer(id); meas != nil {
@@ -729,7 +729,7 @@ func (e *engine) finishFlowIndex(id nodeID, fi *flowIndex, spans []flowSpan, max
 	if trackFlow && len(spans) >= flowIndexMin {
 		if fi == nil {
 			fi = &flowIndex{}
-			e.x(id).flow = fi
+			e.x(id).moreOf().flow = fi
 		}
 		fi.spans = spans
 		fi.row = false
@@ -949,8 +949,8 @@ func (e *engine) streamColumn(id nodeID, m *layMeta, align style.Alignment, cw, 
 	var maxPad, crossMin, crossMax float32
 	trackFlow := zOk && !hasGroups
 	if trackFlow {
-		if x := e.ext[id]; x != nil && x.flow != nil {
-			fi = x.flow
+		if x := e.ext[id]; x != nil && x.more.flow != nil {
+			fi = x.more.flow
 			fi.valid = false
 			spans = fi.spans[:0]
 		}
@@ -1125,7 +1125,7 @@ func (e *engine) streamColumn(id nodeID, m *layMeta, align style.Alignment, cw, 
 			kn := &e.nodes[c]
 			if kn.flags&(flagExiting|flagPosed|flagMoving|flagEntering|flagCollapsing|flagOverflows) != 0 || kn.lifted || cm.extra&lmeStickyOrZ != 0 {
 				trackFlow = false
-			} else if tx := e.ext[c]; tx != nil && (tx.draw != nil || tx.drawOver != nil || tx.fx != nil || tx.rules != nil && tx.rules.debug) {
+			} else if tx := e.ext[c]; tx != nil && (tx.more.draw != nil || tx.more.drawOver != nil || tx.more.fx != nil || tx.more.rules != nil && tx.more.rules.debug) {
 				trackFlow = false
 			} else {
 				s0, e0 := py, py+h
@@ -1815,8 +1815,8 @@ func (e *engine) fastCol(id nodeID, m *layMeta, align, justify style.Alignment, 
 	var maxPad, crossMin, crossMax float32
 	trackFlow := n >= flowIndexMin && len(e.oofBuf) == oofStart && (!e.zUsed || !e.zOrdered(id))
 	if trackFlow {
-		if x := e.ext[id]; x != nil && x.flow != nil {
-			fi = x.flow
+		if x := e.ext[id]; x != nil && x.more.flow != nil {
+			fi = x.more.flow
 			fi.valid = false
 			spans = fi.spans[:0]
 		} else {
@@ -1899,7 +1899,7 @@ func (e *engine) fastCol(id nodeID, m *layMeta, align, justify style.Alignment, 
 		if trackFlow {
 			if kn.flags&(flagExiting|flagPosed|flagMoving|flagEntering|flagCollapsing|flagOverflows) != 0 || kn.lifted || cm.extra&lmeStickyOrZ != 0 {
 				trackFlow = false
-			} else if tx := e.ext[k.id]; tx != nil && (tx.draw != nil || tx.drawOver != nil || tx.fx != nil || tx.rules != nil && tx.rules.debug) {
+			} else if tx := e.ext[k.id]; tx != nil && (tx.more.draw != nil || tx.more.drawOver != nil || tx.more.fx != nil || tx.more.rules != nil && tx.more.rules.debug) {
 				trackFlow = false
 			} else {
 				s0, e0 := py, py+h

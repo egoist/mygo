@@ -40,6 +40,7 @@ type engine struct {
 	treeGen    uint64
 	free       []nodeID
 	retired    []nodeID
+	freeExt    []*nodeExt
 	forScratch forScratch
 	// tidyAsked tells that the host was asked to tidy (engine.tidy);
 	// tidyChecked, that a node was retired outside a frame since the
@@ -1968,8 +1969,8 @@ func (el Element) OnClick(fn func()) Element {
 func (el Element) OnHover(fn func(in bool)) Element {
 	if id := el.node(); id != 0 && fn != nil {
 		e := el.c.e
-		x := e.x(id)
-		x.onHover = chainBool(x.onHover, fn)
+		m := e.x(id).moreOf()
+		m.onHover = chainBool(m.onHover, fn)
 		e.n(id).flags |= flagHovers
 	}
 	return el
@@ -1984,8 +1985,8 @@ func (el Element) OnHover(fn func(in bool)) Element {
 //	ui.Slider(at, 0, 1).OnPress(func(down bool) { held = down })
 func (el Element) OnPress(fn func(down bool)) Element {
 	if id := el.node(); id != 0 && fn != nil {
-		x := el.c.e.x(id)
-		x.onPress = chainBool(x.onPress, fn)
+		m := el.c.e.x(id).moreOf()
+		m.onPress = chainBool(m.onPress, fn)
 		el.c.e.n(id).flags |= flagClickable
 	}
 	return el
@@ -2001,7 +2002,7 @@ func (el Element) OnPress(fn func(down bool)) Element {
 func (el Element) OnPointer(fn func(PointerEvent)) Element {
 	if id := el.node(); id != 0 {
 		x := el.c.e.x(id)
-		x.onPointer, x.fingerPans = beforePointer(fn, x.onPointer), false
+		x.moreOf().onPointer, x.fingerPans = beforePointer(fn, x.more.onPointer), false
 		el.c.e.n(id).flags |= flagClickable
 	}
 	return el
@@ -2068,8 +2069,8 @@ func chainMove(first, next func(float32, float32)) func(float32, float32) {
 // in order.
 func (el Element) OnPointerMove(fn func(x, y float32)) Element {
 	if id := el.node(); id != 0 && fn != nil {
-		x := el.c.e.x(id)
-		x.onMove = chainMove(x.onMove, fn)
+		m := el.c.e.x(id).moreOf()
+		m.onMove = chainMove(m.onMove, fn)
 		el.c.e.n(id).flags |= flagHovers
 	}
 	return el
@@ -2087,7 +2088,7 @@ func (el Element) OnPointerMove(fn func(x, y float32)) Element {
 func (el Element) OnKey(fn func(KeyEvent) bool) Element {
 	if id := el.node(); id != 0 {
 		x := el.c.e.x(id)
-		x.onKey = beforeKey(fn, x.onKey)
+		x.moreOf().onKey = beforeKey(fn, x.more.onKey)
 	}
 	return el
 }
@@ -2116,8 +2117,8 @@ func (el Element) OnShortcut(mods Modifiers, key Key, fn func()) Element {
 // order, so widgets that track focus keep working.
 func (el Element) OnFocus(fn func(bool)) Element {
 	if id := el.node(); id != 0 && fn != nil {
-		x := el.c.e.x(id)
-		x.onFocus = chainBool(x.onFocus, fn)
+		m := el.c.e.x(id).moreOf()
+		m.onFocus = chainBool(m.onFocus, fn)
 	}
 	return el
 }
@@ -2132,10 +2133,10 @@ func (el Element) Baseline(y float32) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		x := e.x(id)
-		if x.hasBaseline && x.ownBaseline == y {
+		if x.more.hasBaseline && x.more.ownBaseline == y {
 			return el
 		}
-		x.ownBaseline, x.hasBaseline = y, true
+		x.moreOf().ownBaseline, x.moreOf().hasBaseline = y, true
 		if p := e.n(id).parent; p != 0 {
 			e.relayout(p)
 		}
@@ -2175,7 +2176,7 @@ func (el Element) Role(r AccessRole) Element {
 // element's box, as a frame over a picture or a badge over an icon.
 func (el Element) DrawOver(fn func(p *Painter, r Rect)) Element {
 	if id := el.node(); id != 0 {
-		el.c.e.x(id).drawOver = fn
+		el.c.e.x(id).moreOf().drawOver = fn
 		el.c.e.mark(id, dirtyPaint)
 	}
 	return el
@@ -2186,7 +2187,7 @@ func (el Element) DrawOver(fn func(p *Painter, r Rect)) Element {
 // what it read changes, call Repaint.
 func (el Element) Draw(fn func(p *Painter, r Rect)) Element {
 	if id := el.node(); id != 0 {
-		el.c.e.x(id).draw = fn
+		el.c.e.x(id).moreOf().draw = fn
 		el.c.e.mark(id, dirtyPaint)
 	}
 	return el

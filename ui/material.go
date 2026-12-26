@@ -251,8 +251,8 @@ func (el Element) MaterialFunc(fn func() Material) Element {
 
 func (el Element) attach(m Material) Material {
 	if x := el.c.e.ext[el.id]; x != nil && m != nil {
-		if u, ok := x.material.(materialUpdater); ok && u.UpdateMaterial(el, m) {
-			return x.material
+		if u, ok := x.more.material.(materialUpdater); ok && u.UpdateMaterial(el, m) {
+			return x.more.material
 		}
 	}
 	if a, ok := m.(materialAttacher); ok {
@@ -269,7 +269,7 @@ func (e *engine) setMaterial(id nodeID, m Material) {
 	if x == nil && m == nil {
 		return
 	}
-	e.x(id).material = m
+	e.x(id).moreOf().material = m
 	e.mark(id, dirtyPaint)
 }
 

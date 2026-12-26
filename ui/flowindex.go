@@ -35,8 +35,8 @@ type flowIndex struct {
 }
 
 func (e *engine) invalidateNodeFlow(id nodeID) {
-	if x := e.ext[id]; x != nil && x.flow != nil {
-		x.flow.valid = false
+	if x := e.ext[id]; x != nil && x.more.flow != nil {
+		x.more.flow.valid = false
 	}
 }
 
@@ -96,7 +96,7 @@ func (e *engine) updateFlowIndex(id nodeID, row, eligible bool) {
 	}
 	if count >= flowIndexMin {
 		e.buildFlowIndex(id, row, count)
-		if x := e.ext[id]; x != nil && x.flow != nil && x.flow.valid {
+		if x := e.ext[id]; x != nil && x.more.flow != nil && x.more.flow.valid {
 			if hasGroup {
 				for c := e.n(id).first; c != 0; c = e.n(c).next {
 					if e.n(c).kind == kindGroup {
@@ -134,8 +134,8 @@ func (e *engine) updateFlowIndex(id nodeID, row, eligible bool) {
 func (e *engine) buildFlowIndex(id nodeID, row bool, capHint int) {
 	n := e.n(id)
 	var fi *flowIndex
-	if x := e.ext[id]; x != nil && x.flow != nil {
-		fi = x.flow
+	if x := e.ext[id]; x != nil && x.more.flow != nil {
+		fi = x.more.flow
 		fi.spans = fi.spans[:0]
 		fi.valid = false
 	}
@@ -180,7 +180,7 @@ func (e *engine) buildFlowIndex(id nodeID, row bool, capHint int) {
 		if tm.flags&lmOutOfFlow != 0 || tm.extra&lmeStickyOrZ != 0 {
 			return
 		}
-		if tx := e.ext[target]; tx != nil && (tx.draw != nil || tx.drawOver != nil || tx.fx != nil || tx.rules != nil && tx.rules.debug) {
+		if tx := e.ext[target]; tx != nil && (tx.more.draw != nil || tx.more.drawOver != nil || tx.more.fx != nil || tx.more.rules != nil && tx.more.rules.debug) {
 			return
 		}
 		var s, end, cs0, cs1 float32
@@ -222,7 +222,7 @@ func (e *engine) buildFlowIndex(id nodeID, row bool, capHint int) {
 	}
 	if fi == nil {
 		fi = &flowIndex{}
-		e.x(id).flow = fi
+		e.x(id).moreOf().flow = fi
 	}
 	fi.spans = spans
 	fi.row = row
@@ -340,7 +340,7 @@ func (e *engine) clearForLayoutDirty(id, parentID nodeID) {
 // scrollForParent verifies that group id's parent is a clean, tight, vertical
 // scroll column whose only child is id and whose flowIndex spans match its
 // recorded content height.
-func (e *engine) scrollForParent(id nodeID, fi *flowIndex) (nodeID, *nodeExt, *layMeta, bool) {
+func (e *engine) scrollForParent(id nodeID, fi *flowIndex) (nodeID, *scrollExt, *layMeta, bool) {
 	if fi == nil || fi.row || len(fi.spans) == 0 || e.motion != nil || e.themed ||
 		e.insets.Top != 0 || e.insets.Bottom != 0 || e.rtl || e.dirs != 0 {
 		return 0, nil, nil, false
@@ -360,7 +360,11 @@ func (e *engine) scrollForParent(id nodeID, fi *flowIndex) (nodeID, *nodeExt, *l
 		return 0, nil, nil, false
 	}
 	px := e.ext[pid]
-	if px == nil || px.scrollsX || !px.scrollsY || px.followEnd || px.scrollRTL || px.widget != nil || px.snap != nil {
+	if px == nil || px.widget != nil || px.scroll == &emptyScroll {
+		return 0, nil, nil, false
+	}
+	ps := px.scroll
+	if ps.scrollsX || !ps.scrollsY || ps.followEnd || ps.scrollRTL || ps.snap != nil {
 		return 0, nil, nil, false
 	}
 	pm := e.meta(pid)
@@ -378,11 +382,11 @@ func (e *engine) scrollForParent(id nodeID, fi *flowIndex) (nodeID, *nodeExt, *l
 			return 0, nil, nil, false
 		}
 	}
-	if px.contentW > parent.w || pm.padL+pm.padR > parent.w ||
-		fi.spans[0].start != pm.padT || px.contentH != fi.spans[len(fi.spans)-1].end+pm.padB {
+	if ps.contentW > parent.w || pm.padL+pm.padR > parent.w ||
+		fi.spans[0].start != pm.padT || ps.contentH != fi.spans[len(fi.spans)-1].end+pm.padB {
 		return 0, nil, nil, false
 	}
-	return pid, px, pm, true
+	return pid, ps, pm, true
 }
 
 // appendForSlots incrementally lays out newly appended single-text rows at the
@@ -392,7 +396,7 @@ func (e *engine) appendForSlots(id nodeID, fi *flowIndex, added []nodeID) {
 	if len(added) == 0 {
 		return
 	}
-	pid, px, pm, ok := e.scrollForParent(id, fi)
+	pid, ps, pm, ok := e.scrollForParent(id, fi)
 	if !ok {
 		return
 	}
@@ -445,8 +449,8 @@ func (e *engine) appendForSlots(id nodeID, fi *flowIndex, added []nodeID) {
 		}
 		y += ch
 	}
-	px.contentH = y + pm.padB
-	if px.contentH > parent.h || fi.crossMax > parent.w {
+	ps.contentH = y + pm.padB
+	if ps.contentH > parent.h || fi.crossMax > parent.w {
 		parent.flags |= flagOverflows
 	}
 	e.moved++
@@ -462,7 +466,7 @@ func (e *engine) popForSlots(id nodeID, fi *flowIndex, keep int) {
 	if keep < flowIndexMin || fi == nil || keep >= len(fi.spans) {
 		return
 	}
-	pid, px, pm, ok := e.scrollForParent(id, fi)
+	pid, ps, pm, ok := e.scrollForParent(id, fi)
 	if !ok {
 		return
 	}
@@ -476,9 +480,9 @@ func (e *engine) popForSlots(id nodeID, fi *flowIndex, keep int) {
 	if fi.visA > keep {
 		fi.visA = keep
 	}
-	px.contentH = fi.spans[keep-1].end + pm.padB
+	ps.contentH = fi.spans[keep-1].end + pm.padB
 	parent := e.n(pid)
-	if px.contentH <= parent.h && !px.scrollsX && px.contentW <= parent.w {
+	if ps.contentH <= parent.h && !ps.scrollsX && ps.contentW <= parent.w {
 		parent.flags &^= flagOverflows
 	}
 	e.moved++
