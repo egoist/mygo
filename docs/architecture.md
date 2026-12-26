@@ -4566,7 +4566,7 @@ closed window is retained.
   signals run one binding that sets only the value. `engine.relive` is
   set by the first such element, so apps without link none of it.
 - **Input, focus, and opt-in platform features** (`ui/input.go`,
-  `ui/platform.go`, `ui/touch.go`, `ui/devstate.go`). Hit testing walks
+  `ui/platform.go`, `ui/touch.go`). Hit testing walks
   `engine.layers` top-down then `engine.root` directly on the retained tree,
   skipping clean bounding boxes unless `flagOverflows` is set. Event handlers
   (`OnClick`, `OnKey`, `OnKeyUp`, `OnPointer`, `OnPress`, `OnScroll`,
