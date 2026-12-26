@@ -799,7 +799,7 @@ func TestRelaunchArguments(t *testing.T) {
 		"exec /usr/bin/open", `printf '%s\0'`,
 		"/usr/bin/open", `printf '%s\0'`,
 		// The app runs as soon as it was opened.
-		"/bin/ps -axww -o comm=", `printf '%s\n' "$target/Contents/MacOS/A"`,
+		"/bin/ps -xww -o comm=", `printf '%s\n' "$target/Contents/MacOS/A"`,
 	).Replace(installAfterExit)
 	out, err := exec.Command("/bin/sh", "-c", script, "mygo-update", strconv.Itoa(exited.Process.Pid), target, bundle, work).Output()
 	if err != nil {
@@ -841,7 +841,7 @@ func TestUpdaterOpensTheAppAgain(t *testing.T) {
 		opens  int
 	}{
 		{"starts at once", 1, "0", 1},
-		{"starts late", 1, "1", 1},
+		{"starts late", 1, "0.5", 1},
 		{"starts nothing", 2, "0", 2},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

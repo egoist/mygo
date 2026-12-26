@@ -667,7 +667,7 @@ if [ -z "$relaunch" ]; then exit; fi
 /usr/bin/open "$@"
 n=0
 while [ $n -lt 20 ]; do
-	if LC_ALL=en_US.UTF-8 /bin/ps -axww -o comm= | grep -Fq "$target/Contents/MacOS/"; then exit; fi
+	if LC_ALL=en_US.UTF-8 /bin/ps -xww -o comm= | grep -Fq -- "$target/Contents/MacOS/"; then exit; fi
 	sleep 0.1
 	n=$((n+1))
 done
