@@ -386,9 +386,6 @@ func TokenField[V ListValue[string]](tokens *Signal[[]string], suggestions V) *T
 	// the chips gives the input the focus.
 	input.OnFocus(func(in bool) {
 		e.setState(field.id, stateFocused, in)
-		if !in {
-			cb.Close()
-		}
 	})
 	field.OnClick(func() { e.setFocus(input.id, false) })
 	// The press only focuses the input, which assistive technology

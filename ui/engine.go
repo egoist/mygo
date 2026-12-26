@@ -1902,11 +1902,13 @@ func (el Element) OnClick(fn func()) Element {
 }
 
 // OnHover runs fn with true as the pointer enters the element and false
-// as it leaves.
+// as it leaves. It adds to any hover handler already on the element, in
+// order, so widgets that track hover keep working.
 func (el Element) OnHover(fn func(in bool)) Element {
-	if id := el.node(); id != 0 {
+	if id := el.node(); id != 0 && fn != nil {
 		e := el.c.e
-		e.x(id).onHover = fn
+		x := e.x(id)
+		x.onHover = chainBool(x.onHover, fn)
 		e.n(id).flags |= flagHovers
 	}
 	return el
@@ -1915,12 +1917,14 @@ func (el Element) OnHover(fn func(in bool)) Element {
 // OnPress runs fn with true as a press of the primary button or a finger
 // on the element begins, or Space held on it with the focus, and false as
 // it ends, released or taken by a drag or a scroll: a scrubber holding
-// its media still while the pointer holds it.
+// its media still while the pointer holds it. It adds to any press
+// handler already on the element, in order.
 //
 //	ui.Slider(at, 0, 1).OnPress(func(down bool) { held = down })
 func (el Element) OnPress(fn func(down bool)) Element {
-	if id := el.node(); id != 0 {
-		el.c.e.x(id).onPress = fn
+	if id := el.node(); id != 0 && fn != nil {
+		x := el.c.e.x(id)
+		x.onPress = chainBool(x.onPress, fn)
 		el.c.e.n(id).flags |= flagClickable
 	}
 	return el
@@ -1968,13 +1972,43 @@ func beforeKey(fn, then func(KeyEvent) bool) func(KeyEvent) bool {
 	return func(k KeyEvent) bool { return fn(k) || then(k) }
 }
 
+// chainBool returns a handler running first, then next, if any.
+func chainBool(first, next func(bool)) func(bool) {
+	if first == nil {
+		return next
+	}
+	if next == nil {
+		return first
+	}
+	return func(v bool) {
+		first(v)
+		next(v)
+	}
+}
+
+// chainMove returns a pointer-move handler running first, then next, if any.
+func chainMove(first, next func(float32, float32)) func(float32, float32) {
+	if first == nil {
+		return next
+	}
+	if next == nil {
+		return first
+	}
+	return func(x, y float32) {
+		first(x, y)
+		next(x, y)
+	}
+}
+
 // OnPointerMove runs fn as the pointer moves over the element, or over
 // what is inside it, without a press, with where it is in the element's
 // box: a chart choosing the point nearest the pointer. OnHover tells when
-// it leaves.
+// it leaves. It adds to any pointer-move handler already on the element,
+// in order.
 func (el Element) OnPointerMove(fn func(x, y float32)) Element {
-	if id := el.node(); id != 0 {
-		el.c.e.x(id).onMove = fn
+	if id := el.node(); id != 0 && fn != nil {
+		x := el.c.e.x(id)
+		x.onMove = chainMove(x.onMove, fn)
 		el.c.e.n(id).flags |= flagHovers
 	}
 	return el
@@ -2017,10 +2051,12 @@ func (el Element) OnShortcut(mods Modifiers, key Key, fn func()) Element {
 }
 
 // OnFocus runs fn with true as the element takes the focus and false as
-// it loses it.
+// it loses it. It adds to any focus handler already on the element, in
+// order, so widgets that track focus keep working.
 func (el Element) OnFocus(fn func(bool)) Element {
-	if id := el.node(); id != 0 {
-		el.c.e.x(id).onFocus = fn
+	if id := el.node(); id != 0 && fn != nil {
+		x := el.c.e.x(id)
+		x.onFocus = chainBool(x.onFocus, fn)
 	}
 	return el
 }
