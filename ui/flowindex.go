@@ -370,13 +370,16 @@ func (e *engine) scrollForParent(id nodeID, fi *flowIndex) (nodeID, *nodeExt, *l
 	}
 	// Parent's outer box must not depend on its content when rows are appended/popped.
 	if !parent.tight {
-		fixedH := pm.flags&(lmFixedH|lmPctH) != 0
-		fixedW := pm.flags&(lmFixedW|lmPctW) != 0 || (parent.parent == e.root && pm.flags&(lmHasAlignSelf|lmHasAutoMargin) == 0)
+		fixedParent := parent.parent == e.root || (parent.parent != 0 && e.n(parent.parent).tight)
+		fixedH := pm.flags&lmFixedH != 0 || (fixedParent && pm.flags&lmPctH != 0)
+		fixedW := pm.flags&lmFixedW != 0 || (fixedParent && pm.flags&lmPctW != 0) ||
+			(parent.parent == e.root && pm.flags&(lmHasAlignSelf|lmHasAutoMargin) == 0)
 		if !fixedH || !fixedW {
 			return 0, nil, nil, false
 		}
 	}
-	if fi.spans[0].start != pm.padT || px.contentH != fi.spans[len(fi.spans)-1].end+pm.padB {
+	if px.contentW > parent.w || pm.padL+pm.padR > parent.w ||
+		fi.spans[0].start != pm.padT || px.contentH != fi.spans[len(fi.spans)-1].end+pm.padB {
 		return 0, nil, nil, false
 	}
 	return pid, px, pm, true
@@ -393,9 +396,11 @@ func (e *engine) appendForSlots(id nodeID, fi *flowIndex, added []nodeID) {
 	if !ok {
 		return
 	}
-	const badChild = lmOutOfFlow | lmRelative | lmHasMargin | lmHasGrow | lmHasBasis |
+	const badChild = lmOutOfFlow | lmRelative | lmScrollX | lmScrollY | lmHasMargin | lmHasGrow | lmHasBasis |
 		lmFixedW | lmFixedH | lmPctW | lmPctH | lmIntrinsicW | lmIntrinsicH |
 		lmHasMinMaxW | lmHasMinMaxH | lmHasAspect | lmHasCollapse | lmHasAlignSelf | lmHasOrder
+	parent := e.n(pid)
+	iw := max(parent.w-pm.padL-pm.padR, 0)
 	prevLast := fi.spans[len(fi.spans)-1].id
 	for _, g := range added {
 		gn := e.n(g)
@@ -405,19 +410,17 @@ func (e *engine) appendForSlots(id nodeID, fi *flowIndex, added []nodeID) {
 		prevLast = g
 		c := gn.first
 		cn := e.n(c)
-		if cn.kind != kindText || cn.first != 0 || cn.flags != 0 || e.ext[c] != nil {
+		if cn.kind != kindText || cn.first != 0 || cn.flags != 0 || cn.lifted || e.ext[c] != nil {
 			return
 		}
 		cm := e.meta(c)
-		if cm.flags&badChild != 0 || cm.extra&(lmeStickyOrZ|lmeHasInk) != 0 {
+		if cm.flags&badChild != 0 || cm.extra&(lmeStickyOrZ|lmeHasInk) != 0 || cm.padL+cm.padR > iw {
 			return
 		}
 	}
 	if e.n(id).last != prevLast {
 		return
 	}
-	parent := e.n(pid)
-	iw := max(parent.w-pm.padL-pm.padR, 0)
 	y := fi.spans[len(fi.spans)-1].end
 	for _, g := range added {
 		y += pm.gapY

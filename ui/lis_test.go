@@ -547,3 +547,71 @@ func TestForStoreFlatSnapShrink(t *testing.T) {
 		t.Fatalf("ForStore flatSnap shrink/update failed: texts=%v", tt.Texts())
 	}
 }
+
+// TestScrollForParentRejectsAutoSizedPercentScrollView verifies that a
+// ScrollView with Percent height inside an auto-sized Column (whose outer
+// height depends on content) does not skip relayout on tail append/pop.
+func TestScrollForParentRejectsAutoSizedPercentScrollView(t *testing.T) {
+	rows := make([]int, 35)
+	for i := range rows {
+		rows[i] = i
+	}
+	sig := NewSignalFunc(rows, nil)
+	var scroller Element
+	tt := NewTester(func() {
+		Column().Style(style.Width(200)).Children(func() {
+			scroller = ScrollView().Style(style.Width(200), style.Height(style.Percent(50))).Children(func() {
+				For(sig, self, func(i int) {
+					Text(fmt.Sprintf("Item %d", i))
+				})
+			})
+		})
+	}, 200, 2000)
+	defer tt.Close()
+	tt.Frame()
+
+	hBefore := tt.e.n(scroller.node()).h
+	sig.Set(append(rows[:len(rows):len(rows)], 35, 36, 37, 38, 39))
+	tt.Frame()
+	hAfter := tt.e.n(scroller.node()).h
+	if hAfter <= hBefore {
+		t.Fatalf("auto-height percent ScrollView did not grow after append: before=%.1f after=%.1f", hBefore, hAfter)
+	}
+}
+
+// TestForStoreRemovedRowPeekWhileStale verifies that reading a ForStore row's
+// store after its item is deleted from the backing slice but before ForStore
+// reconciles (e.g. within the same Batch / click handler) returns the row's
+// last remembered item instead of a zero value (which would nil-deref *T).
+func TestForStoreRemovedRowPeekWhileStale(t *testing.T) {
+	type item struct {
+		ID   int
+		Name string
+	}
+	st := NewStore([]*item{{1, "a"}, {2, "b"}})
+	var row2 *Store[*item]
+	var peeked *item
+	tt := NewTester(func() {
+		Column().Children(func() {
+			ForStore(st, func(it *item) int { return it.ID }, func(r *Store[*item]) {
+				if r.Peek().ID == 2 {
+					row2 = r
+				}
+				Text(r.Select(func(v **item) string { return (*v).Name }))
+			})
+			Button("Delete").OnClick(func() {
+				st.Update(func(l *[]*item) { *l = (*l)[:1] })
+				peeked = row2.Peek()
+			})
+		})
+	}, 200, 200)
+	defer tt.Close()
+	tt.Frame()
+
+	if err := tt.Click("Delete"); err != nil {
+		t.Fatal(err)
+	}
+	if peeked == nil || peeked.Name != "b" {
+		t.Fatalf("removed row Peek while stale = %+v, want &{2 b}", peeked)
+	}
+}
