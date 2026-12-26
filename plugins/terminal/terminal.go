@@ -918,6 +918,9 @@ func (t *Terminal) run() {
 	go t.in.run(t.src)
 }
 
+// startPTY is a seam for tests.
+var startPTY = pty.Start
+
 // start starts the program of launch, which the caller took, in a
 // pseudo-terminal of the screen's size.
 func (t *Terminal) start(o *pty.Options) {
@@ -928,7 +931,7 @@ func (t *Terminal) start(o *pty.Options) {
 	s := t.size
 	t.mu.Unlock()
 	o.Cols, o.Rows, o.Width, o.Height = s.cols, s.rows, s.cols*s.cellW, s.rows*s.cellH
-	proc, err := pty.Start(*o)
+	proc, err := startPTY(*o)
 	if err != nil {
 		t.write([]byte("\x1b[31m" + err.Error() + "\x1b[0m"))
 		t.code.Store(-1)
@@ -938,7 +941,11 @@ func (t *Terminal) start(o *pty.Options) {
 	t.mu.Lock()
 	if t.closed {
 		t.mu.Unlock()
+		// Closing the console waits for its output to be read on Windows
+		// before 11 24H2, and no reader of ours runs yet.
+		go io.Copy(io.Discard, proc)
 		proc.Close()
+		go killLater(proc)
 		t.finish()
 		return
 	}
@@ -1497,14 +1504,7 @@ func (t *Terminal) Close() error {
 		t.finish()
 	}
 	if proc != nil {
-		// A program that ignores the hangup is killed after a moment.
-		go func() {
-			select {
-			case <-proc.Exited():
-			case <-time.After(2 * time.Second):
-				proc.Kill()
-			}
-		}()
+		go killLater(proc)
 	}
 	t.in.close()
 	// The reader may be writing to the emulator, and a frame drawing it:
@@ -1520,6 +1520,16 @@ func (t *Terminal) Close() error {
 	t.mu.Unlock()
 	t.redraw()
 	return err
+}
+
+// killLater kills a program that was hung up and goes on after a moment: one
+// that ignores the hangup, or a shell on Windows that was only just starting.
+func killLater(proc *pty.PTY) {
+	select {
+	case <-proc.Exited():
+	case <-time.After(2 * time.Second):
+		proc.Kill()
+	}
 }
 
 // closeSrc closes the program's pseudo-terminal, or Conn, once.
