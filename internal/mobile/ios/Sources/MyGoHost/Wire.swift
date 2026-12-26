@@ -1078,9 +1078,11 @@ public struct AccessibilityChangedCall {
 
 public struct AnnounceCall {
     public var text: String = ""
+    public var interrupt: Bool = false
     public init() {}
     init(_ r: inout WireReader) {
         text = r.string()
+        interrupt = r.bool()
     }
 }
 
@@ -1675,6 +1677,7 @@ public protocol HostCalls: AnyObject {
     func setCursor(_ c: SetCursorCall)
     /// the tree of accessible elements changed; Focus names the one with the focus
     func accessibilityChanged(_ c: AccessibilityChangedCall)
+    /// a text for the screen reader to read out: after what it is reading, or at once with Interrupt, as an alert's
     func announce(_ c: AnnounceCall)
     /// the system's edit menu at a point, with the actions given (cut, copy, paste, selectAll); TextCommand answers
     func showMenu(_ c: ShowMenuCall)

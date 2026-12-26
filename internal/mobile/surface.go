@@ -300,6 +300,9 @@ func (s *surface) UpdateAccessibility(tree *platform.AccessTree) {
 	for _, a := range tree.Announcements {
 		s.w.b.call(&wire.Announce{Text: a}, nil)
 	}
+	for _, a := range tree.Alerts {
+		s.w.b.call(&wire.Announce{Text: a, Interrupt: true}, nil)
+	}
 }
 
 func (s *surface) Haptic(kind string) { s.w.b.Haptic(kind) }
