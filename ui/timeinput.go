@@ -60,6 +60,16 @@ type timeSegment struct {
 	typedAt time.Time
 }
 
+// TimeInputOptions styles the parts of a TimeInput. Zero options use the
+// widget's theme styles.
+type TimeInputOptions struct {
+	// SegmentStyle applies to the hours, minutes and day period. Use
+	// style.Focused to customize the segment that has the focus.
+	SegmentStyle style.Attr
+	// SeparatorStyle applies to the text between the hours and minutes.
+	SeparatorStyle style.Attr
+}
+
 // TimeInput returns a field of the time of day of tm, in the hour cycle
 // of the user's regional formats (Context.Region): 15:04, or 3:04 PM with
 // the window's language's names of the halves of the day, before the
@@ -77,6 +87,13 @@ type timeSegment struct {
 //
 //	ui.Field("Alarm", func() { ui.TimeInput(alarm) })
 func TimeInput(tm *Signal[time.Time]) Element {
+	return TimeInputWith(tm, TimeInputOptions{})
+}
+
+// TimeInputWith is TimeInput with styles for the segments and separator.
+// The options apply again when the window's language or hour cycle changes.
+// Use Style on the returned element for the field around these parts.
+func TimeInputWith(tm *Signal[time.Time], o TimeInputOptions) Element {
 	c := cur()
 	e := c.e
 	f := c.formatsOf()
@@ -126,11 +143,17 @@ func TimeInput(tm *Signal[time.Time]) Element {
 			var segs [3]Element
 			for i, k := range order {
 				if k == 1 {
-					Text(tf.sep).Style(timeLooks().timeSepStyle)
+					sep := Text(tf.sep).Style(timeLooks().timeSepStyle)
+					if o.SeparatorStyle != (style.Attr{}) {
+						sep.Style(o.SeparatorStyle)
+					}
 				} else if i > 0 {
 					Box().Style(style.Width(4))
 				}
 				segs[k] = timeSegmentView(c, f, tm, group, k, tf)
+				if o.SegmentStyle != (style.Attr{}) {
+					segs[k].Style(o.SegmentStyle)
+				}
 			}
 			for i, k := range order {
 				seg, st := segs[k], &timeSegment{}
