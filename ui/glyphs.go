@@ -91,6 +91,53 @@ func Shape(s string, f Font) []Glyph {
 	return out
 }
 
+// inkEm is how many pixels to the em Ink rasterizes a glyph at: enough to
+// place its edges within about a hundredth of the font's size, and few
+// enough for a glyph 15 ems wide, as a word of joined letters is where
+// engines draw it as one glyph, in the 2048 pixels they draw at most.
+const inkEm = 128
+
+// Ink returns how far left and right the glyph's ink reaches between top
+// and bottom, in DIPs below the baseline (negative above it, as a
+// Painter's y): from the start of the text, as X is, in one range with any
+// gaps within it, or ok false where the glyph has no ink there. It is what
+// an underline of glyphs a Painter draws leaves out to skip their
+// descenders, as CSS's text-decoration-skip-ink does:
+//
+//	for _, g := range glyphs {
+//		if l, r, ok := g.Ink(2, 3); ok {
+//			// Leave x+l-1 to x+r+1 out of a line 2 to 3 DIPs down.
+//		}
+//	}
+//
+// The ink is the glyph's shape, whatever the scale it is painted at, to
+// about a hundredth of the font's size: hinting, smoothing and antialiasing
+// may move the edges painted by about a pixel more.
+// Ink rasterizes the glyph each time: keep what it returns with the glyphs.
+func (g Glyph) Ink(top, bottom float32) (left, right float32, ok bool) {
+	if g.font == nil || !(top < bottom) { // NaN too
+		return 0, 0, false
+	}
+	scale := inkEm / g.font.Size
+	bx, by, w, h, pix := text.Shared().GlyphBitmap(g.font, g.id, scale, 0, 0)
+	// The rows of the bitmap from top to bottom, those they cross included.
+	row := func(y float64) int { return int(min(max(y-float64(by), 0), float64(h))) }
+	y0 := row(math.Floor(float64((top - g.y) * scale)))
+	y1 := row(math.Ceil(float64((bottom - g.y) * scale)))
+	x0, x1 := w, 0
+	for y := y0; y < y1; y++ {
+		for x, v := range pix[y*w : (y+1)*w] {
+			if v >= 128 { // an edge within the pixel is past its middle
+				x0, x1 = min(x0, x), max(x1, x+1)
+			}
+		}
+	}
+	if x0 >= x1 {
+		return 0, 0, false
+	}
+	return g.X + float32(bx+x0)/scale, g.X + float32(bx+x1)/scale, true
+}
+
 // GlyphShadow paints the shadow of glyphs that Shape made, drawn in c
 // from x on the baseline at y as Glyphs places them, and nothing of the
 // glyphs: their shapes offset by sx and sy DIPs and blurred by blur, in
