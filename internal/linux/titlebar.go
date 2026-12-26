@@ -133,7 +133,7 @@ func (w *window) newControlsBar(side int) (bar, controls ptr) {
 	if h := w.opts.TitleBarHeight; h > 0 {
 		gtkWidgetAddCSSClass(bar, cs("mygo-sized"))
 		gtkWidgetAddCSSClass(bar, cs(controlsClassForHeight(h)))
-		styleOnce(controlsCSSForHeight(h, controlsBaseOfTheme()))
+		applyControlsHeightCSS(h)
 		width, height := controlsSizeRequest(h)
 		gtkWidgetSetSizeRequest(bar, width, height)
 	}

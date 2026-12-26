@@ -11,14 +11,13 @@ import (
 // before GTK 4 where the settings portal names none.
 func TestGTKButtonLayout(t *testing.T) {
 	for _, c := range []struct{ wm, want string }{
-		{":minimize,maximize,close", ":minimize,maximize,close"},
-		{"appmenu:close", "menu:close"},
+		{"appmenu:minimize,maximize,close", "menu:minimize,maximize,close"},
+		{"close,minimize,maximize:appmenu", "close,minimize,maximize:menu"},
 		{"menu:minimize,maximize,close", "icon:minimize,maximize,close"},
-		{"close,minimize,maximize:", "close,minimize,maximize:"},
-		{"close,spacer,minimize:appmenu", "close,minimize:menu"},
-		{"close", "close"},
-		{"", ""},
+		{"appmenu:close", "menu:close"},
+		{"close:", "close:"},
 		{":", ":"},
+		{"", ""},
 	} {
 		if got := gtkButtonLayout(c.wm); got != c.want {
 			t.Errorf("gtkButtonLayout(%q) = %q, want %q", c.wm, got, c.want)
@@ -26,15 +25,17 @@ func TestGTKButtonLayout(t *testing.T) {
 	}
 }
 
-// A 52 DIP title bar scales the theme's title button icons with it: GTK
-// stretches the buttons' boxes with the bar but draws their icons at the
-// theme's size, so the CSS sizes the icons themselves (#4402). The base is
-// the theme's own title bar and icon, here Default's 47 and 16 DIPs:
-// 16 * 52 / 47 rounds to 18. Breeze measures 48 and 18 DIPs, which 52
-// scales to 20.
+// A custom TitleBarHeight scales the theme's title button icons with it:
+// GTK stretches the buttons' boxes with the bar but draws their icons at
+// the theme's size, so the CSS sizes the icons themselves (#4402). The base
+// is the theme's own title bar and icon, here Default's 47 and 16 DIPs
+// (with a 30 DIP hover circle): 52 scales them to 18 and 33, and 28 scales
+// them down to 10 and 18. Breeze measures 48 and 18 DIPs, which 52 scales
+// to 20 (growing the button's min size too so the background image is not
+// clipped).
 func TestControlsCSSForHeight(t *testing.T) {
-	base := controlsBase{bar: 47, icon: 16}
-	css := controlsCSSForHeight(52, base)
+	plain := controlsBase{bar: 47, icon: 16}
+	css := controlsCSSForHeight(52, plain)
 	for _, want := range []string{
 		"headerbar.mygo-window-controls.mygo-height-52 { min-height: 0; }",
 		"windowcontrols button > image { -gtk-icon-size: 18px; }",
@@ -45,13 +46,36 @@ func TestControlsCSSForHeight(t *testing.T) {
 	}
 	for _, unwanted := range []string{"min-width", "min-height: 18px", "background-size"} {
 		if strings.Contains(css, unwanted) {
-			t.Errorf("controlsCSSForHeight(52) contains %q for a theme that draws its icons in images:\n%s", unwanted, css)
+			t.Errorf("controlsCSSForHeight(52) contains %q for a theme without a padded face:\n%s", unwanted, css)
 		}
 	}
+
+	padded := controlsBase{bar: 47, icon: 16, face: 30}
+	for _, tc := range []struct {
+		height int
+		want   []string
+	}{
+		{52, []string{
+			"headerbar.mygo-window-controls.mygo-height-52 { min-height: 0; }",
+			"windowcontrols button > image { -gtk-icon-size: 18px; min-width: 33px; min-height: 33px; }",
+		}},
+		{28, []string{
+			"headerbar.mygo-window-controls.mygo-height-28 { min-height: 0; }",
+			"windowcontrols button > image { -gtk-icon-size: 10px; min-width: 18px; min-height: 18px; }",
+		}},
+	} {
+		got := controlsCSSForHeight(tc.height, padded)
+		for _, want := range tc.want {
+			if !strings.Contains(got, want) {
+				t.Errorf("controlsCSSForHeight(%d, padded) does not contain %q:\n%s", tc.height, want, got)
+			}
+		}
+	}
+
 	breeze := controlsCSSForHeight(52, controlsBase{bar: 48, icon: 18, background: true})
 	for _, want := range []string{
 		"headerbar.mygo-window-controls.mygo-height-52 { min-height: 0; }",
-		"windowcontrols button { background-size: 20px 20px; }",
+		"windowcontrols button { min-width: 20px; min-height: 20px; background-size: 20px 20px; }",
 	} {
 		if !strings.Contains(breeze, want) {
 			t.Errorf("controlsCSSForHeight(52) for Breeze does not contain %q:\n%s", want, breeze)
@@ -67,7 +91,7 @@ func TestControlsCSSForHeight(t *testing.T) {
 		t.Errorf("controlsSizeRequest(52) = %d, %d; want -1, 52", width, height)
 	}
 	// TitleBarHeight 0 keeps the theme's title bar as it is.
-	if css := controlsCSSForHeight(0, base); css != "" {
+	if css := controlsCSSForHeight(0, plain); css != "" {
 		t.Errorf("controlsCSSForHeight(0) = %q, want no CSS", css)
 	}
 	// A theme that cannot be measured leaves the theme's icon size alone.
