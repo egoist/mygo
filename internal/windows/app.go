@@ -268,14 +268,14 @@ func (b *Backend) Signal() {
 func (b *Backend) post(fn func()) {
 	b.postMu.RLock()
 	defer b.postMu.RUnlock()
-	if b.postClosed || b.appHwnd == 0 {
+	if b.postClosed {
 		return
 	}
 	b.postedMu.Lock()
 	b.posted = append(b.posted, fn)
 	first := len(b.posted) == 1
 	b.postedMu.Unlock()
-	if first {
+	if first && b.appHwnd != 0 {
 		postAppMessage(b.appHwnd, wmAppRun, 0, 0)
 	}
 }
