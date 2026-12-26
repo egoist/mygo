@@ -90,6 +90,12 @@ row.Tooltip(path).TooltipAtPointer(s.Horizontal).TooltipPlacement(ui.Placement{S
 
 三者同样适用于 `ui.TooltipBase` 的提示。
 
+`c.SetTooltipAtPointer` 一次对窗口里所有提示这样做，相当于在每个元素上调用 `TooltipPlacement` 和 `TooltipAtPointer`，自己设置了位置的元素除外。为键盘焦点显示的提示和文本中链接的提示仍位于元素旁边。AppKit 的提示出现在指针下方 18 点处，左边缘对齐指针：
+
+```go
+ui.Current().SetTooltipAtPointer(ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: 18})
+```
+
 ## 自定义提示
 
 提示立即出现和消失。`c.SetTooltipStyle` 在主题的外观之上设置窗口中提示的样式：颜色、圆角和尺寸，或它们自己的动效（`ui.Animate` 加上 `Enter` 和 `Exit` 样式）：

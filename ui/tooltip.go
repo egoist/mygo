@@ -359,6 +359,10 @@ type tipState struct {
 	// shown stays where the pointer was as it showed (TooltipAtPointer).
 	places map[nodeID]tipPlace
 	still  bool
+	// by places the window's other tips by the pointer, once byPointer is
+	// (SetTooltipAtPointer).
+	by        Placement
+	byPointer bool
 }
 
 // delay returns how long the pointer rests on id before its tip shows,
@@ -592,7 +596,13 @@ func (t *tipState) show(id nodeID, link int, pointer bool) {
 	t.shown, t.link = id, link
 	t.l.anchor = id
 	t.l.place, t.l.follow, t.still = tipPlacement, 0, false
-	if tp, ok := t.places[id]; ok && tp.gen == e.n(id).gen && link < 0 {
+	if tp, ok := t.places[id]; link >= 0 {
+		// By the link's words.
+	} else if !ok || tp.gen != e.n(id).gen {
+		if pointer && t.byPointer {
+			t.l.place, t.l.follow, t.l.pt, t.still = t.by, 3, e.pointer, true
+		}
+	} else {
 		if tp.set {
 			t.l.place = tp.place
 		}
@@ -703,4 +713,21 @@ func (c *Context) SetTooltipStyle(st style.Attr) {
 		t = newTips(c)
 	}
 	t.style = st
+}
+
+// SetTooltipAtPointer places the tips of the window by the pointer, where it
+// is as they show, as p says from it, and has them stay there while it moves
+// on their element, as the system's tips do: for each element
+// TooltipPlacement and TooltipAtPointer at once, but for those that place
+// theirs themselves. Tips shown for the keyboard focus, and those of links
+// in a text, go by their element as they would. AppKit's tips are 18
+// points below the pointer, their left edge at it:
+//
+//	c.SetTooltipAtPointer(ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: 18})
+func (c *Context) SetTooltipAtPointer(p Placement) {
+	t, _ := c.e.tips.(*tipState)
+	if t == nil {
+		t = newTips(c)
+	}
+	t.by, t.byPointer = p, true
 }
