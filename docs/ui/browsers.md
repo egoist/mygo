@@ -57,7 +57,11 @@ Serve the directory over HTTP, with WebAssembly as `application/wasm`, as
 most servers do. A window fills the element with the ID `mygo`, or else
 the page; a window opened later covers the earlier ones. The page sets the
 window's size: the size, position and title bar options do nothing, and
-the title of the window opened last is the page's.
+the title of the window opened last is the page's. `SetFullScreen` asks
+the browser, which allows it only while the user acts, as in a button's
+`OnClick`, and which the user leaves with Escape; Safari on iPhones has no
+full screen. `OnEnterFullScreen`, `OnLeaveFullScreen` and `IsFullScreen`
+tell what the browser did.
 
 ## What works
 

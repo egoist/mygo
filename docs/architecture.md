@@ -1110,7 +1110,10 @@ gained one field, `SurfaceNative.Canvas`.
   set before each frame to the frame's size, `ceil(width × scale)` as
   package ui computes it. `RequestFrame` asks `requestAnimationFrame`;
   `Occluded` is `document.hidden`, where browsers give no frames, and
-  `visibilitychange` brings `SurfaceShown`, or `SurfaceHidden`.
+  `visibilitychange` brings `SurfaceShown`, or `SurfaceHidden`. A window
+  is in full screen while the browser shows its element there, as
+  `fullscreenchange` says: nothing else on the page shows then, so the
+  menus go in the element.
 - **Drawing.** The canvas's WebGL 2 context (`gl.NewContext`: premultiplied
   alpha, no depth, stencil or antialiasing) is current while a frame is
   handled, as the GL renderer expects of a context, and
