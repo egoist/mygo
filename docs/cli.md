@@ -136,6 +136,18 @@ Both arrays are empty on a clean run. A complete report with findings exits
 with status 1. If a check cannot complete, the command exits with status 1
 and prints the error to stderr without writing a report.
 
+Pass `-perf` to also report opt-in native UI performance findings
+(`PERF01`–`PERF05`: outer `Store` updates inside `ForStore` row handlers,
+non-flat/non-comparable items or interface keys in keyed collections,
+static `style.Of` bundles inside `style.Dynamic`, `ui.Text` closures
+wrapping `fmt.Sprintf`/`fmt.Sprint` where `ui.Text` or `ui.Textf` has a
+zero-`fmt` fast path, and element-creating loops inside `ui.Dynamic`).
+With `-perf`, performance findings are warnings and do not fail the exit
+status; pass `-strict` (which implies `-perf`) to fail on performance
+findings as well. With `-json -perf`, each `nativeUI` entry also includes
+`kind` (`"error"` or `"finding"`), and performance findings include `code`
+and `hint`.
+
 ## mygo migrate-ui
 
 ```

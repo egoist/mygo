@@ -31,13 +31,66 @@ const (
 	stylePath    = "github.com/egoist/mygo/style"
 )
 
+// Kind classifies a diagnostic as a semantic error, a performance finding,
+// or an informational note.
+type Kind uint8
+
+const (
+	KindError Kind = iota
+	KindFinding
+	KindNote
+)
+
+func (k Kind) String() string {
+	switch k {
+	case KindError:
+		return "error"
+	case KindFinding:
+		return "finding"
+	case KindNote:
+		return "note"
+	default:
+		return "error"
+	}
+}
+
 // Diagnostic is a finding at a position.
 type Diagnostic struct {
 	Position token.Position
 	Message  string
+	Code     string
+	Kind     Kind
+	Hint     string
 }
 
-func (d Diagnostic) String() string { return fmt.Sprintf("%s: %s", d.Position, d.Message) }
+func (d Diagnostic) String() string {
+	if d.Kind == KindError && d.Code == "" && d.Hint == "" {
+		return fmt.Sprintf("%s: %s", d.Position, d.Message)
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s: ", d.Position)
+	if d.Kind != KindError || d.Code != "" {
+		b.WriteString(d.Kind.String())
+		if d.Code != "" {
+			b.WriteByte('[')
+			b.WriteString(d.Code)
+			b.WriteByte(']')
+		}
+		b.WriteString(": ")
+	}
+	b.WriteString(d.Message)
+	if d.Hint != "" {
+		b.WriteString("\n\thint: ")
+		b.WriteString(d.Hint)
+	}
+	return b.String()
+}
+
+// Options configures what AnalyzeWithOptions and CheckWithOptions check.
+type Options struct {
+	// Perf enables performance findings (PERF01-PERF05).
+	Perf bool
+}
 
 // role is where a function's code runs, as far as package ui is concerned.
 type role uint8
@@ -112,6 +165,11 @@ type result struct {
 	pending bool
 }
 
+type diagKey struct {
+	pos  token.Pos
+	code string
+}
+
 type analysis struct {
 	fs      *token.FileSet
 	pkg     *types.Package
@@ -133,12 +191,21 @@ type analysis struct {
 	// declared (=, op=, ++): state a function reading them may find
 	// changed.
 	assigned map[types.Object]bool
-	out      []Diagnostic
-	seen     map[token.Pos]bool
+	// perfMutated records broader mutation targets (&v, := re-assignments,
+	// and indexed/sliced/selected bases) populated only when Options.Perf
+	// is enabled so default uivet.Check semantics remain unchanged.
+	perfMutated map[types.Object]bool
+	out         []Diagnostic
+	seen        map[diagKey]bool
 }
 
 // Analyze checks one type-checked package.
 func Analyze(fs *token.FileSet, files []*ast.File, pkg *types.Package, info *types.Info) []Diagnostic {
+	return AnalyzeWithOptions(fs, files, pkg, info, Options{})
+}
+
+// AnalyzeWithOptions checks one type-checked package using opts.
+func AnalyzeWithOptions(fs *token.FileSet, files []*ast.File, pkg *types.Package, info *types.Info, opts Options) []Diagnostic {
 	if pkg.Path() == uiPath || strings.HasPrefix(pkg.Path(), uiPath+"/") || pkg.Path() == reactivePath {
 		return nil
 	}
@@ -152,7 +219,7 @@ func Analyze(fs *token.FileSet, files []*ast.File, pkg *types.Package, info *typ
 		makes:    map[*ast.FuncDecl]int8{},
 		owned:    map[types.Object]bool{},
 		assigned: map[types.Object]bool{},
-		seen:     map[token.Pos]bool{},
+		seen:     map[diagKey]bool{},
 	}
 	for _, f := range files {
 		var stack []ast.Node
@@ -214,12 +281,21 @@ func Analyze(fs *token.FileSet, files []*ast.File, pkg *types.Package, info *typ
 			return true
 		})
 	}
+	if opts.Perf {
+		a.checkPerf(files)
+	}
 	sort.Slice(a.out, func(i, j int) bool {
 		x, y := a.out[i].Position, a.out[j].Position
 		if x.Filename != y.Filename {
 			return x.Filename < y.Filename
 		}
-		return x.Offset < y.Offset
+		if x.Offset != y.Offset {
+			return x.Offset < y.Offset
+		}
+		if a.out[i].Kind != a.out[j].Kind {
+			return a.out[i].Kind < a.out[j].Kind
+		}
+		return a.out[i].Code < a.out[j].Code
 	})
 	return a.out
 }
@@ -292,11 +368,30 @@ func (a *analysis) ownedReceiver(call *ast.CallExpr) bool {
 }
 
 func (a *analysis) report(pos token.Pos, format string, args ...any) {
-	if a.seen[pos] {
+	key := diagKey{pos: pos}
+	if a.seen[key] {
 		return
 	}
-	a.seen[pos] = true
-	a.out = append(a.out, Diagnostic{a.fs.Position(pos), fmt.Sprintf(format, args...)})
+	a.seen[key] = true
+	a.out = append(a.out, Diagnostic{
+		Position: a.fs.Position(pos),
+		Message:  fmt.Sprintf(format, args...),
+	})
+}
+
+func (a *analysis) reportFinding(pos token.Pos, code, hint, format string, args ...any) {
+	key := diagKey{pos: pos, code: code}
+	if a.seen[key] {
+		return
+	}
+	a.seen[key] = true
+	a.out = append(a.out, Diagnostic{
+		Position: a.fs.Position(pos),
+		Message:  fmt.Sprintf(format, args...),
+		Code:     code,
+		Kind:     KindFinding,
+		Hint:     hint,
+	})
 }
 
 // isUI reports whether a package is ui or one of its subpackages.
@@ -952,6 +1047,7 @@ func reactiveValue(t types.Type) bool {
 	if t == nil {
 		return false
 	}
+	t = types.Unalias(t)
 	if p, ok := t.(*types.Pointer); ok {
 		t = p.Elem()
 	}
@@ -976,9 +1072,23 @@ var fmtReads = map[string]bool{
 }
 
 func (a *analysis) src(e ast.Expr) string {
-	s := types.ExprString(e)
-	if len(s) > 60 {
-		s = s[:57] + "..."
+	return truncateRunes(types.ExprString(e), 60)
+}
+
+func truncateRunes(s string, maxRunes int) string {
+	if len(s) <= maxRunes {
+		return s
+	}
+	n := 0
+	cut := 0
+	for i := range s {
+		if n == maxRunes-3 {
+			cut = i
+		}
+		if n >= maxRunes {
+			return s[:cut] + "..."
+		}
+		n++
 	}
 	return s
 }
@@ -1293,6 +1403,7 @@ func (a *analysis) changes(e ast.Expr) bool {
 	if t == nil {
 		return false
 	}
+	t = types.Unalias(t)
 	if _, ok := t.Underlying().(*types.Signature); ok {
 		return true
 	}

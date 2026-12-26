@@ -26,6 +26,13 @@ type listedPackage struct {
 // dependencies' compiled export data (go list -export) and reports what
 // Analyze finds in each, with the package's import path.
 func Check(dir string, patterns []string, stderr io.Writer, report func(pkg string, d Diagnostic)) error {
+	return CheckWithOptions(dir, patterns, stderr, Options{}, report)
+}
+
+// CheckWithOptions type-checks the packages matching patterns in dir against
+// their dependencies' compiled export data (go list -export) and reports what
+// AnalyzeWithOptions finds in each, with the package's import path.
+func CheckWithOptions(dir string, patterns []string, stderr io.Writer, opts Options, report func(pkg string, d Diagnostic)) error {
 	args := append([]string{"list", "-export", "-deps", "-json"}, patterns...)
 	cmd := exec.Command("go", args...)
 	cmd.Dir = dir
@@ -98,7 +105,7 @@ func Check(dir string, patterns []string, stderr io.Writer, report func(pkg stri
 		if err != nil {
 			return err
 		}
-		for _, d := range Analyze(fs, files, checked, info) {
+		for _, d := range AnalyzeWithOptions(fs, files, checked, info, opts) {
 			report(path, d)
 		}
 	}
