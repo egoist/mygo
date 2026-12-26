@@ -234,7 +234,9 @@ func (t *Terminal) viewOf(c *ui.Context) *view {
 	if v == nil {
 		v = &view{t: t, painterGen: -1}
 		v.shaped.init(4096)
-		t.v = v
+		t.mu.Lock()
+		t.v = v // which swap reads from any goroutine
+		t.mu.Unlock()
 	}
 	v.stopTimers()
 	v.resetPointer()
