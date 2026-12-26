@@ -1283,6 +1283,7 @@ func (e *engine) close() {
 	e.styles = styleTable{}
 	e.painter = Painter{}
 	e.cur, e.prev = &scene.Scene{}, &scene.Scene{}
+	reactive.Trim()
 }
 
 // framePath tells how the window drew its last frame, for
