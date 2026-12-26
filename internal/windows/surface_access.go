@@ -867,6 +867,8 @@ func (e *uiaElement) act(action platform.AccessActionKind, text string) uintptr 
 		return uiaElementNotAvailable
 	case e.n.States&platform.AccessDisabled != 0 && (action != platform.AccessFocus || e.n.Actions&platform.ActionFocus == 0):
 		return uiaElementNotEnabled
+	case action == platform.AccessPress && e.n.States&platform.AccessReadOnly != 0 && e.n.Actions&platform.ActionPress == 0:
+		return uiaInvalidOperation
 	}
 	e.tree.s.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: e.n.ID, Action: action, Text: text})
 	return sOK

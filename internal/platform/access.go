@@ -114,6 +114,10 @@ type AccessNode struct {
 	// (RangeBounds). Empty for a field that gives none, whose
 	// Bounds then stand for any range.
 	LineBoxes []AccessLineBox
+	// TextStart and TextEnd identify this node's range in its parent text
+	// field when HasTextRange is set. Offsets count runes.
+	TextStart, TextEnd int
+	HasTextRange       bool
 }
 
 // AccessLineBox is where a line of the Value of a text field shows

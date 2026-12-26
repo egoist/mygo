@@ -609,6 +609,7 @@ type engine struct {
 	// and its memory from frame to frame, and tells only a tree that
 	// changed (tellAccess). accessTelling says the host is being told.
 	accessTold, accessSpare *platform.AccessTree
+	accessChildPress        map[uint64]accessChildPress
 	accessTelling           bool
 	// accessPace is how often at most a window tells what changed while
 	// the user did nothing (putOffAccess), 0 for every frame (a
