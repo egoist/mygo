@@ -402,10 +402,13 @@ On touchscreens (Windows, Linux, browsers, iOS and Android):
   `Pressure` and contact `Width`/`Height` (where reported).
 - `Element.OnLongPress(func())` runs when a finger holds still on the
   element.
-- `Element.DragAxis(s.Horizontal | s.Vertical)` lets an `OnPointer`
-  element claim touch drags along one axis without blocking an enclosing
-  scroll container along the other. A mouse drags it too from an element
-  inside it that takes clicks, which then hears none.
+- `Element.DragAxis(s.Horizontal)` or `Element.DragAxis(s.Vertical)` lets
+  an `OnPointer` element claim touch drags along the given axis. Drags along
+  the other axis can scroll an enclosing container. A mouse drag can also
+  start on a clickable child and be claimed after it passes the drag threshold.
+- `Element.DragBothAxes()` lets an `OnPointer` control such as an XY pad claim
+  drags that start on it in either direction. Start a drag outside the control
+  to scroll the enclosing container.
 - `Element.PullToRefresh(refreshing, fn)` adds pull-to-refresh to a scroll
   container, calling `fn` when pulled past the threshold while
   `refreshing` (`*ui.Signal[bool]`) tracks completion.

@@ -109,10 +109,10 @@ const (
 // presses (nodeExt.touch).
 type touchExt struct {
 	onLongPress func()
-	// drags is the way its OnPointer follows a finger (DragAxis);
+	// drags is the way its OnPointer follows a finger (DragAxis or DragBothAxes);
 	// onPinch hears two fingers pinch (OnPinch).
 	drags panAxes
-	// dragAxis says DragAxis gave drags, which a mouse then follows too.
+	// dragAxis says drags was set explicitly, which a mouse then follows too.
 	dragAxis        bool
 	alwaysBounce    bool
 	keyboardDismiss bool
@@ -139,6 +139,21 @@ func (e *engine) touchOf(id nodeID) *touchExt {
 // goes that way, unless that element follows the pointer itself, as a
 // slider or text to select: the element then hears no click.
 func (el Element) DragAxis(d style.Axis) Element {
+	if d == style.Horizontal {
+		return el.dragAxes(panX)
+	}
+	return el.dragAxes(panY)
+}
+
+// DragBothAxes is like DragAxis for both axes. The element's
+// OnPointer keeps horizontal and vertical drags that start on the
+// control inside a scroll container. Use it for an XY pad or a slider
+// that should keep cross-axis drags.
+func (el Element) DragBothAxes() Element {
+	return el.dragAxes(panX | panY)
+}
+
+func (el Element) dragAxes(axes panAxes) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		if e.dragAround == nil {
@@ -146,10 +161,7 @@ func (el Element) DragAxis(d style.Axis) Element {
 		}
 		t := e.touchOf(id)
 		t.dragAxis = true
-		t.drags = panY
-		if d == style.Horizontal {
-			t.drags = panX
-		}
+		t.drags = axes
 	}
 	return el
 }
