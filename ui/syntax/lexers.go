@@ -294,150 +294,148 @@ func (t *templateLexer) opener(line string, i int) (int, int) {
 type cssLexer struct{}
 
 func (cssLexer) Tokenize(line string, state uint64, tokens []Token) ([]Token, uint64) {
-	out := lexOut{toks: tokens}
+	return (cssLexer{}).tokenizeAt(line, 0, state, tokens)
+}
+
+func (cssLexer) tokenizeAt(line string, base int, state uint64, tokens []Token) ([]Token, uint64) {
+	toks := tokens
+	lastKind := noTokenKind
+	if k := len(toks); k > 0 {
+		lastKind = toks[k-1].Kind
+	}
 	mode := int(state & 0xf)
 	depth := int(state >> 8 & 0xff)
 	n := len(line)
 	// value: after a property's colon, until ; or }.
 	value := false
 	for i := 0; i < n; {
-		c := line[i]
+		var j int
+		var kind TokenKind
 		if mode == 1 {
-			end := strings.Index(line[i:], "*/")
-			if end < 0 {
-				out.add(n, TokenComment)
-				i = n
-				continue
+			if end := strings.Index(line[i:], "*/"); end < 0 {
+				j, kind = n, TokenComment
+			} else {
+				j, kind = i+end+2, TokenComment
+				mode = 0
 			}
-			out.add(i+end+2, TokenComment)
-			i += end + 2
-			mode = 0
-			continue
+			goto emitCSS
 		}
-		switch {
-		case c == ' ' || c == '\t' || c == '\r':
-			out.add(i+1, TokenText)
-			i++
-		case strings.HasPrefix(line[i:], "/*"):
-			mode = 1
-			out.add(i+2, TokenComment)
-			i += 2
-		case strings.HasPrefix(line[i:], "//") && (i == 0 || line[i-1] != ':'):
-			out.add(n, TokenComment)
-			i = n
-		case c == '"' || c == '\'':
-			j := i + 1
-			for j < n && line[j] != c {
-				if line[j] == '\\' {
+		{
+			c := line[i]
+			switch {
+			case c == ' ' || c == '\t' || c == '\r':
+				j = i + 1
+				for j < n && (line[j] == ' ' || line[j] == '\t' || line[j] == '\r') {
 					j++
 				}
-				j++
-			}
-			out.add(min(n, j+1), TokenString)
-			i = min(n, j+1)
-		case c == '{':
-			depth = min(depth+1, 255)
-			value = false
-			out.add(i+1, TokenPunctuation)
-			i++
-		case c == '}':
-			depth = max(depth-1, 0)
-			value = false
-			out.add(i+1, TokenPunctuation)
-			i++
-		case c == ';':
-			value = false
-			out.add(i+1, TokenPunctuation)
-			i++
-		case c == '@':
-			j := i + 1
-			for j < n && (isIdentByte(line[j]) || line[j] == '-') {
-				j++
-			}
-			out.add(j, TokenKeyword)
-			i = j
-		case c == '$' && i+1 < n && (isIdentByte(line[i+1]) || line[i+1] == '-'):
-			j := i + 1
-			for j < n && (isIdentByte(line[j]) || line[j] == '-') {
-				j++
-			}
-			out.add(j, TokenVariable)
-			i = j
-		case c == '#' && value:
-			j := i + 1
-			for j < n && isIdentByte(line[j]) {
-				j++
-			}
-			out.add(j, TokenNumber)
-			i = j
-		case c >= '0' && c <= '9' || (c == '.' || c == '-' || c == '+') && i+1 < n && line[i+1] >= '0' && line[i+1] <= '9' && value:
-			j := i + 1
-			for j < n && (line[j] >= '0' && line[j] <= '9' || line[j] == '.') {
-				j++
-			}
-			// The unit.
-			for j < n && (line[j] >= 'a' && line[j] <= 'z' || line[j] == '%') {
-				j++
-			}
-			out.add(j, TokenNumber)
-			i = j
-		case isIdentByte(c) || c == '-' || c >= 0x80:
-			j := i
-			for j < n && (isIdentByte(line[j]) || line[j] == '-' || line[j] >= 0x80) {
-				j++
-			}
-			k := j
-			for k < n && (line[k] == ' ' || line[k] == '\t') {
-				k++
-			}
-			kind := TokenTag
-			switch {
-			case value && k < n && line[k] == '(':
-				kind = TokenFunction
-			case value:
-				kind = TokenConstant
-				if line[i] == '-' && strings.HasPrefix(line[i:], "--") {
+				kind = TokenText
+			case c == '/' && i+1 < n && line[i+1] == '*':
+				mode = 1
+				j, kind = i+2, TokenComment
+			case c == '/' && i+1 < n && line[i+1] == '/' && (i == 0 || line[i-1] != ':'):
+				j, kind = n, TokenComment
+			case c == '"' || c == '\'':
+				j = i + 1
+				for j < n && line[j] != c {
+					if line[j] == '\\' {
+						j++
+					}
+					j++
+				}
+				j, kind = min(n, j+1), TokenString
+			case c == '{':
+				depth = min(depth+1, 255)
+				value = false
+				j, kind = i+1, TokenPunctuation
+			case c == '}':
+				depth = max(depth-1, 0)
+				value = false
+				j, kind = i+1, TokenPunctuation
+			case c == ';':
+				value = false
+				j, kind = i+1, TokenPunctuation
+			case c == '@':
+				j = i + 1
+				for j < n && (identByteTab[line[j]] || line[j] == '-') {
+					j++
+				}
+				kind = TokenKeyword
+			case c == '$' && i+1 < n && (identByteTab[line[i+1]] || line[i+1] == '-'):
+				j = i + 1
+				for j < n && (identByteTab[line[j]] || line[j] == '-') {
+					j++
+				}
+				kind = TokenVariable
+			case c == '#' && value:
+				j = i + 1
+				for j < n && identByteTab[line[j]] {
+					j++
+				}
+				kind = TokenNumber
+			case c >= '0' && c <= '9' || (c == '.' || c == '-' || c == '+') && i+1 < n && line[i+1] >= '0' && line[i+1] <= '9' && value:
+				j = i + 1
+				for j < n && (line[j] >= '0' && line[j] <= '9' || line[j] == '.') {
+					j++
+				}
+				// The unit.
+				for j < n && (line[j] >= 'a' && line[j] <= 'z' || line[j] == '%') {
+					j++
+				}
+				kind = TokenNumber
+			case identByteTab[c] || c == '-' || c >= 0x80:
+				j = i + 1
+				for j < n && (identByteTab[line[j]] || line[j] == '-' || line[j] >= 0x80) {
+					j++
+				}
+				k := j
+				for k < n && (line[k] == ' ' || line[k] == '\t') {
+					k++
+				}
+				kind = TokenTag
+				switch {
+				case value && k < n && line[k] == '(':
+					kind = TokenFunction
+				case value:
+					kind = TokenConstant
+					if c == '-' && i+1 < n && line[i+1] == '-' {
+						kind = TokenVariable
+					}
+				case depth > 0 && k < n && line[k] == ':' && !cssSelectorAhead(line[k:]):
+					kind = TokenProperty
+				case c == '-' && i+1 < n && line[i+1] == '-':
 					kind = TokenVariable
 				}
-			case depth > 0 && k < n && line[k] == ':' && !cssSelectorAhead(line[k:]):
-				kind = TokenProperty
-			case strings.HasPrefix(line[i:], "--"):
-				kind = TokenVariable
+			case c == ':' && !value && depth > 0 && !cssSelectorAhead(line[i:]):
+				value = true
+				j, kind = i+1, TokenPunctuation
+			case c == ':':
+				// A pseudo-class or element.
+				j = i + 1
+				for j < n && (line[j] == ':' || identByteTab[line[j]] || line[j] == '-') {
+					j++
+				}
+				kind = TokenKeyword
+			case (c == '.' || c == '#') && !value && i+1 < n && (identByteTab[line[i+1]] || line[i+1] == '-'):
+				j = i + 1
+				for j < n && (identByteTab[line[j]] || line[j] == '-') {
+					j++
+				}
+				kind = TokenType
+			case c == '!' && strings.HasPrefix(line[i:], "!important"):
+				j, kind = i+10, TokenKeyword
+			default:
+				kind = TokenOperator
+				if c == '(' || c == ')' || c == ',' || c == '[' || c == ']' {
+					kind = TokenPunctuation
+				}
+				j = i + 1
 			}
-			out.add(j, kind)
-			i = j
-		case c == ':' && !value && depth > 0 && !cssSelectorAhead(line[i:]):
-			value = true
-			out.add(i+1, TokenPunctuation)
-			i++
-		case c == ':':
-			// A pseudo-class or element.
-			j := i + 1
-			for j < n && (line[j] == ':' || isIdentByte(line[j]) || line[j] == '-') {
-				j++
-			}
-			out.add(j, TokenKeyword)
-			i = j
-		case (c == '.' || c == '#') && !value && i+1 < n && (isIdentByte(line[i+1]) || line[i+1] == '-'):
-			j := i + 1
-			for j < n && (isIdentByte(line[j]) || line[j] == '-') {
-				j++
-			}
-			out.add(j, TokenType)
-			i = j
-		case c == '!' && strings.HasPrefix(line[i:], "!important"):
-			out.add(i+10, TokenKeyword)
-			i += 10
-		default:
-			kind := TokenOperator
-			if strings.IndexByte("(),[]", c) >= 0 {
-				kind = TokenPunctuation
-			}
-			out.add(i+1, kind)
-			i++
 		}
+	emitCSS:
+		toks, lastKind = emitTok(toks, lastKind, base+j, kind)
+		i = j
 	}
-	return out.toks, uint64(mode) | uint64(depth)<<8
+	return toks, uint64(mode) | uint64(depth)<<8
 }
 
 // cssSelectorAhead reports whether what follows a colon is a selector
@@ -482,8 +480,77 @@ const (
 // The modes an expression goes back to when it ends.
 var mlExprBack = [...]int{mlText, mlTag, mlDouble, mlSingle}
 
+var markupAttrStop = func() (t [256]bool) {
+	for _, c := range []byte(" \t\r=>/\"'{") {
+		t[c] = true
+	}
+	return
+}()
+
+var markupTagName = func() (t [256]bool) {
+	t['_'] = true
+	t['-'] = true
+	t[':'] = true
+	t['.'] = true
+	for c := byte('a'); c <= 'z'; c++ {
+		t[c] = true
+	}
+	for c := byte('A'); c <= 'Z'; c++ {
+		t[c] = true
+	}
+	for c := byte('0'); c <= '9'; c++ {
+		t[c] = true
+	}
+	return
+}()
+
+var mdInlineStop = func() (t [256]bool) {
+	for _, c := range []byte("\\`<[!*_~h|") {
+		t[c] = true
+	}
+	return
+}()
+
+func isIdentStartAt(line string, idx int) bool {
+	c := line[idx]
+	if c < 0x80 {
+		return c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+	}
+	return identStart(line[idx:], "")
+}
+
+// emitTok appends or extends the last token in toks when kind matches lastKind.
+func emitTok(toks []Token, lastKind TokenKind, end int, kind TokenKind) ([]Token, TokenKind) {
+	if kind == lastKind {
+		toks[len(toks)-1].End = end
+		return toks, lastKind
+	}
+	return append(toks, Token{End: end, Kind: kind}), kind
+}
+
+// svelteBlockEnd returns the end offset of a Svelte block/tag prefix
+// (#if, :else, /if, @html) starting at i right after '{', or i if none.
+func svelteBlockEnd(line string, i int) int {
+	n := len(line)
+	if i+1 < n {
+		c := line[i]
+		if (c == '#' || c == ':' || c == '/' || c == '@') && isIdentStartAt(line, i+1) {
+			k := i + 1
+			for k < n && identByteTab[line[k]] {
+				k++
+			}
+			return k
+		}
+	}
+	return i
+}
+
 func (m *markupLexer) Tokenize(line string, state uint64, tokens []Token) ([]Token, uint64) {
-	out := lexOut{toks: tokens}
+	toks := tokens
+	lastKind := noTokenKind
+	if k := len(toks); k > 0 {
+		lastKind = toks[k-1].Kind
+	}
 	mode := int(state & 0xf)
 	embed := int(state >> 4 & 3)
 	ts := state >> 6 & 1
@@ -491,43 +558,31 @@ func (m *markupLexer) Tokenize(line string, state uint64, tokens []Token) ([]Tok
 	back := int(state >> 14 & 3)
 	inner := state >> 16
 	n := len(line)
-	// expr starts an expression at the { at i, going back to the mode
-	// after it ends.
-	expr := func(i, after int) int {
-		out.add(i+1, TokenPunctuation)
-		mode, back, depth, inner = mlExpr, after, 0, 0
-		// A block's tag: {#if}, {:else}, {/each}, {@html}.
-		j := i + 1
-		if j+1 < n && strings.IndexByte("#:/@", line[j]) >= 0 && identStart(line[j+1:], "") {
-			j++
-			for j < n && isIdentByte(line[j]) {
-				j++
-			}
-			out.add(j, TokenKeyword)
-		}
-		return j
-	}
 	for i := 0; i < n; {
 		switch mode {
 		case mlExpr:
 			if lx, ok := m.script.(*lexer); ok {
-				end, next, nextDepth := lx.tokenizeUntilBrace(line[i:], i, inner, &out, depth)
+				var end int
+				toks, end, inner, depth = lx.tokenizeUntilBrace(line[i:], i, inner, toks, depth)
+				if k := len(toks); k > 0 {
+					lastKind = toks[k-1].Kind
+				}
 				if end < 0 {
-					inner, depth = next, nextDepth
 					i = n
 					continue
 				}
-				out.add(i+end+1, TokenPunctuation)
+				// tokenizeUntilBrace already emitted the closing '}' as TokenPunctuation.
 				i += end + 1
 				mode, depth, back, inner = mlExprBack[back], 0, 0, 0
 				continue
 			}
 			// Lexed into the room after the line's tokens, and each
 			// written back behind where it is read.
-			toks, next := m.script.Tokenize(line[i:], inner, out.toks[len(out.toks):])
+			out := lexOut{toks: toks}
+			subToks, next := m.script.Tokenize(line[i:], inner, out.toks[len(out.toks):])
 			end := -1
 			from := 0
-			for _, tk := range toks {
+			for _, tk := range subToks {
 				if tk.Kind == TokenPunctuation {
 					for k := from; k < tk.End && end < 0; k++ {
 						switch line[i+k] {
@@ -551,11 +606,19 @@ func (m *markupLexer) Tokenize(line string, state uint64, tokens []Token) ([]Tok
 			}
 			if end < 0 {
 				// The expression goes on to the next line.
+				toks = out.toks
+				if k := len(toks); k > 0 {
+					lastKind = toks[k-1].Kind
+				}
 				inner = next
 				i = n
 				continue
 			}
 			out.add(i+end+1, TokenPunctuation)
+			toks = out.toks
+			if k := len(toks); k > 0 {
+				lastKind = toks[k-1].Kind
+			}
 			i += end + 1
 			mode, depth, back, inner = mlExprBack[back], 0, 0, 0
 		case mlScript, mlStyle:
@@ -573,14 +636,28 @@ func (m *markupLexer) Tokenize(line string, state uint64, tokens []Token) ([]Tok
 				stop = i + end
 			}
 			if t != nil && stop > i {
-				toks, next := t.Tokenize(line[i:stop], inner, out.toks[len(out.toks):])
-				inner = next
-				for _, tk := range toks {
-					out.add(i+tk.End, tk.Kind)
+				switch sub := t.(type) {
+				case *lexer:
+					toks, inner = sub.tokenizeAt(line[i:stop], i, inner, toks)
+				case cssLexer:
+					toks, inner = sub.tokenizeAt(line[i:stop], i, inner, toks)
+				case *cssLexer:
+					toks, inner = sub.tokenizeAt(line[i:stop], i, inner, toks)
+				default:
+					out := lexOut{toks: toks}
+					subToks, next := t.Tokenize(line[i:stop], inner, out.toks[len(out.toks):])
+					inner = next
+					for _, tk := range subToks {
+						out.add(i+tk.End, tk.Kind)
+					}
+					toks = out.toks
+				}
+				if k := len(toks); k > 0 {
+					lastKind = toks[k-1].Kind
 				}
 			}
-			if stop > i {
-				out.add(stop, TokenText)
+			if stop > i && (len(toks) == 0 || toks[len(toks)-1].End < stop) {
+				toks, lastKind = emitTok(toks, lastKind, stop, TokenText)
 			}
 			i = stop
 			if end >= 0 {
@@ -589,173 +666,331 @@ func (m *markupLexer) Tokenize(line string, state uint64, tokens []Token) ([]Tok
 		case mlComment:
 			end := strings.Index(line[i:], "-->")
 			if end < 0 {
-				out.add(n, TokenComment)
+				toks, lastKind = emitTok(toks, lastKind, n, TokenComment)
 				i = n
 				continue
 			}
-			out.add(i+end+3, TokenComment)
-			i += end + 3
+			e := i + end + 3
+			toks, lastKind = emitTok(toks, lastKind, e, TokenComment)
+			i = e
 			mode = mlText
 		case mlCData:
 			end := strings.Index(line[i:], "]]>")
 			if end < 0 {
-				out.add(n, TokenString)
+				toks, lastKind = emitTok(toks, lastKind, n, TokenString)
 				i = n
 				continue
 			}
-			out.add(i+end+3, TokenString)
-			i += end + 3
+			e := i + end + 3
+			toks, lastKind = emitTok(toks, lastKind, e, TokenString)
+			i = e
 			mode = mlText
 		case mlDouble, mlSingle:
-			q, after := "\"{", 2
+			qByte, after := byte('"'), 2
 			if mode == mlSingle {
-				q, after = "'{", 3
+				qByte, after = '\'', 3
 			}
+			j := i
 			if !m.braces {
-				q = q[:1]
+				for j < n && line[j] != qByte {
+					j++
+				}
+			} else {
+				for j < n && line[j] != qByte && line[j] != '{' {
+					j++
+				}
 			}
-			end := strings.IndexAny(line[i:], q)
-			if end < 0 {
-				out.add(n, TokenString)
+			if j >= n {
+				toks, lastKind = emitTok(toks, lastKind, n, TokenString)
 				i = n
 				continue
 			}
-			if line[i+end] == '{' {
-				out.add(i+end, TokenString)
-				i = expr(i+end, after)
+			if line[j] == '{' {
+				if j > i {
+					toks, lastKind = emitTok(toks, lastKind, j, TokenString)
+				}
+				mode, back, depth, inner = mlExpr, after, 0, 0
+				toks, lastKind = emitTok(toks, lastKind, j+1, TokenPunctuation)
+				i = j + 1
+				if k := svelteBlockEnd(line, i); k > i {
+					toks, lastKind = emitTok(toks, lastKind, k, TokenKeyword)
+					i = k
+				}
 				continue
 			}
-			out.add(i+end+1, TokenString)
-			i += end + 1
+			e := j + 1
+			toks, lastKind = emitTok(toks, lastKind, e, TokenString)
+			i = e
 			mode = mlTag
 		case mlTag:
-			c := line[i]
-			switch {
-			case c == '>':
-				out.add(i+1, TokenPunctuation)
-				i++
-				mode = mlText
-				switch embed {
-				case 1:
-					mode = mlScript
-				case 2:
-					mode = mlStyle
-				}
-				embed = 0
-			case c == '/' && i+1 < n && line[i+1] == '>':
-				out.add(i+2, TokenPunctuation)
-				i += 2
-				mode, embed = mlText, 0
-			case c == '"':
-				out.add(i+1, TokenString)
-				i++
-				mode = mlDouble
-			case c == '\'':
-				out.add(i+1, TokenString)
-				i++
-				mode = mlSingle
-			case c == '=':
-				out.add(i+1, TokenOperator)
-				i++
-			case c == ' ' || c == '\t' || c == '\r':
-				out.add(i+1, TokenText)
-				i++
-			case c == '{' && m.braces:
-				i = expr(i, 1)
-			default:
-				j := i
-				for j < n && !isMarkupAttrStop(line[j]) {
-					j++
-				}
-				if j == i {
-					j++
-				}
-				if embed == 1 && m.ts != nil && strings.EqualFold(line[i:j], "lang") {
-					ts = 0
-					if v := strings.TrimLeft(line[j:], " \t="); len(v) > 0 && (v[0] == '"' || v[0] == '\'') {
-						if e := strings.IndexByte(v[1:], v[0]); e >= 0 && (v[1:1+e] == "ts" || v[1:1+e] == "typescript") {
-							ts = 1
+			// Stay in mlTag across attributes, whitespace, '=', and quoted values
+			// without bouncing through the outer mode switch on every token.
+			scriptLx, _ := m.script.(*lexer)
+		tagLoop:
+			for i < n {
+				c := line[i]
+				var j int
+				var kind TokenKind
+				switch {
+				case c == '>':
+					j, kind = i+1, TokenPunctuation
+					mode = mlText
+					switch embed {
+					case 1:
+						mode = mlScript
+					case 2:
+						mode = mlStyle
+					}
+					embed = 0
+				case c == '/' && i+1 < n && line[i+1] == '>':
+					j, kind = i+2, TokenPunctuation
+					mode, embed = mlText, 0
+				case c == '"' || c == '\'':
+					qByte, qMode, after := byte('"'), mlDouble, 2
+					if c == '\'' {
+						qByte, qMode, after = '\'', mlSingle, 3
+					}
+					j = i + 1
+					if !m.braces {
+						for j < n && line[j] != qByte {
+							j++
+						}
+						if j >= n {
+							j, kind = n, TokenString
+							mode = qMode
+						} else {
+							j, kind = j+1, TokenString
+						}
+					} else {
+						for {
+							for j < n && line[j] != qByte && line[j] != '{' {
+								j++
+							}
+							if j >= n {
+								if j > i {
+									toks, lastKind = emitTok(toks, lastKind, n, TokenString)
+								}
+								i = n
+								mode = qMode
+								break tagLoop
+							}
+							if line[j] == qByte {
+								j++
+								toks, lastKind = emitTok(toks, lastKind, j, TokenString)
+								i = j
+								break
+							}
+							// line[j] == '{'
+							if j > i {
+								toks, lastKind = emitTok(toks, lastKind, j, TokenString)
+							}
+							toks, lastKind = emitTok(toks, lastKind, j+1, TokenPunctuation)
+							i = j + 1
+							if k := svelteBlockEnd(line, i); k > i {
+								toks, lastKind = emitTok(toks, lastKind, k, TokenKeyword)
+								i = k
+							}
+							if scriptLx != nil {
+								var end int
+								toks, end, inner, depth = scriptLx.tokenizeUntilBrace(line[i:], i, 0, toks, 0)
+								if k := len(toks); k > 0 {
+									lastKind = toks[k-1].Kind
+								}
+								if end < 0 {
+									i = n
+									mode, back = mlExpr, after
+									break tagLoop
+								}
+								i += end + 1
+								inner, depth = 0, 0
+								j = i
+								continue
+							}
+							mode, back, depth, inner = mlExpr, after, 0, 0
+							break tagLoop
+						}
+						continue tagLoop
+					}
+				case c == '=':
+					j, kind = i+1, TokenOperator
+				case c == ' ' || c == '\t' || c == '\r':
+					j = i + 1
+					for j < n && (line[j] == ' ' || line[j] == '\t' || line[j] == '\r') {
+						j++
+					}
+					kind = TokenText
+				case c == '{' && m.braces:
+					toks, lastKind = emitTok(toks, lastKind, i+1, TokenPunctuation)
+					i++
+					if k := svelteBlockEnd(line, i); k > i {
+						toks, lastKind = emitTok(toks, lastKind, k, TokenKeyword)
+						i = k
+					}
+					if scriptLx != nil {
+						var end int
+						toks, end, inner, depth = scriptLx.tokenizeUntilBrace(line[i:], i, 0, toks, 0)
+						if k := len(toks); k > 0 {
+							lastKind = toks[k-1].Kind
+						}
+						if end < 0 {
+							i = n
+							mode, back = mlExpr, 1
+							break tagLoop
+						}
+						i += end + 1
+						inner, depth = 0, 0
+						continue tagLoop
+					}
+					mode, back, depth, inner = mlExpr, 1, 0, 0
+					break tagLoop
+				default:
+					j = i
+					for j < n && !markupAttrStop[line[j]] {
+						j++
+					}
+					if j == i {
+						j++
+					}
+					if embed == 1 && m.ts != nil && j-i == 4 && asciiEqualFold(line[i:j], "lang") {
+						ts = 0
+						if v := strings.TrimLeft(line[j:], " \t="); len(v) > 0 && (v[0] == '"' || v[0] == '\'') {
+							if e := strings.IndexByte(v[1:], v[0]); e >= 0 && (v[1:1+e] == "ts" || v[1:1+e] == "typescript") {
+								ts = 1
+							}
 						}
 					}
+					kind = TokenAttribute
 				}
-				out.add(j, TokenAttribute)
+				toks, lastKind = emitTok(toks, lastKind, j, kind)
 				i = j
+				if mode != mlTag {
+					break
+				}
 			}
 		default:
-			c := line[i]
-			switch {
-			case strings.HasPrefix(line[i:], "<!--"):
-				out.add(i+4, TokenComment)
-				i += 4
-				mode = mlComment
-			case strings.HasPrefix(line[i:], "<![CDATA["):
-				out.add(i+9, TokenString)
-				i += 9
-				mode = mlCData
-			case c == '<' && i+1 < n && (line[i+1] == '!' || line[i+1] == '?'):
-				j := i + 2
-				for j < n && line[j] != '>' && line[j] != ' ' {
-					j++
-				}
-				out.add(j, TokenMeta)
-				i = j
-				mode = mlTag
-			case c == '<' && i+1 < n && (line[i+1] == '/' || identStart(line[i+1:], "")):
-				out.add(i+1, TokenPunctuation)
-				j := i + 1
-				if line[j] == '/' {
-					out.add(j+1, TokenPunctuation)
-					j++
-				}
-				k := j
-				for k < n && (isIdentByte(line[k]) || line[k] == '-' || line[k] == ':' || line[k] == '.') {
-					k++
-				}
-				out.add(k, TokenTag)
-				embed, ts = 0, 0
-				if m.html && line[i+1] != '/' {
-					tag := line[j:k]
-					if len(tag) == 6 && asciiEqualFold(tag, "script") {
-						embed = 1
-					} else if len(tag) == 5 && asciiEqualFold(tag, "style") {
-						embed = 2
+			scriptLx, _ := m.script.(*lexer)
+			for i < n {
+				c := line[i]
+				switch {
+				case c == '<':
+					switch {
+					case i+3 < n && line[i+1] == '!' && line[i+2] == '-' && line[i+3] == '-':
+						end := strings.Index(line[i+4:], "-->")
+						var e int
+						if end < 0 {
+							e = n
+							mode = mlComment
+						} else {
+							e = i + 4 + end + 3
+						}
+						toks, lastKind = emitTok(toks, lastKind, e, TokenComment)
+						i = e
+					case i+8 < n && line[i+1] == '!' && line[i+2] == '[' && line[i+3:i+9] == "CDATA[":
+						toks, lastKind = emitTok(toks, lastKind, i+9, TokenString)
+						i += 9
+						mode = mlCData
+					case i+1 < n && (line[i+1] == '!' || line[i+1] == '?'):
+						j := i + 2
+						for j < n && line[j] != '>' && line[j] != ' ' {
+							j++
+						}
+						toks, lastKind = emitTok(toks, lastKind, j, TokenMeta)
+						i = j
+						mode = mlTag
+					case i+1 < n && (line[i+1] == '/' || isIdentStartAt(line, i+1)):
+						j := i + 1
+						if line[j] == '/' {
+							j++
+						}
+						toks, lastKind = emitTok(toks, lastKind, j, TokenPunctuation)
+						k := j
+						for k < n && markupTagName[line[k]] {
+							k++
+						}
+						if k > j {
+							toks, lastKind = emitTok(toks, lastKind, k, TokenTag)
+						}
+						embed, ts = 0, 0
+						if m.html && line[i+1] != '/' {
+							tag := line[j:k]
+							if len(tag) == 6 && asciiEqualFold(tag, "script") {
+								embed = 1
+							} else if len(tag) == 5 && asciiEqualFold(tag, "style") {
+								embed = 2
+							}
+						}
+						i = k
+						mode = mlTag
+					default:
+						j := i + 1
+						if m.braces {
+							for j < n && line[j] != '<' && line[j] != '&' && line[j] != '{' {
+								j++
+							}
+						} else {
+							for j < n && line[j] != '<' && line[j] != '&' {
+								j++
+							}
+						}
+						toks, lastKind = emitTok(toks, lastKind, j, TokenText)
+						i = j
 					}
-				}
-				i = k
-				mode = mlTag
-			case c == '&':
-				j := i + 1
-				for j < n && j-i < 32 && (isIdentByte(line[j]) || line[j] == '#') {
-					j++
-				}
-				if j < n && line[j] == ';' {
-					out.add(j+1, TokenEscape)
-					i = j + 1
-				} else {
-					out.add(i+1, TokenText)
+				case c == '&':
+					j := i + 1
+					for j < n && j-i < 32 && (identByteTab[line[j]] || line[j] == '#') {
+						j++
+					}
+					if j < n && line[j] == ';' {
+						toks, lastKind = emitTok(toks, lastKind, j+1, TokenEscape)
+						i = j + 1
+					} else {
+						toks, lastKind = emitTok(toks, lastKind, i+1, TokenText)
+						i++
+					}
+				case c == '{' && m.braces:
+					toks, lastKind = emitTok(toks, lastKind, i+1, TokenPunctuation)
 					i++
+					if k := svelteBlockEnd(line, i); k > i {
+						toks, lastKind = emitTok(toks, lastKind, k, TokenKeyword)
+						i = k
+					}
+					if scriptLx != nil {
+						var end int
+						toks, end, inner, depth = scriptLx.tokenizeUntilBrace(line[i:], i, 0, toks, 0)
+						if k := len(toks); k > 0 {
+							lastKind = toks[k-1].Kind
+						}
+						if end < 0 {
+							i = n
+							mode, back = mlExpr, 0
+							break
+						}
+						i += end + 1
+						inner, depth = 0, 0
+						continue
+					}
+					mode, back, depth, inner = mlExpr, 0, 0, 0
+				default:
+					j := i + 1
+					if m.braces {
+						for j < n && line[j] != '<' && line[j] != '&' && line[j] != '{' {
+							j++
+						}
+					} else {
+						for j < n && line[j] != '<' && line[j] != '&' {
+							j++
+						}
+					}
+					toks, lastKind = emitTok(toks, lastKind, j, TokenText)
+					i = j
 				}
-			case c == '{' && m.braces:
-				i = expr(i, 0)
-			default:
-				j := i + 1
-				for j < n && line[j] != '<' && line[j] != '&' && (line[j] != '{' || !m.braces) {
-					j++
+				if mode != mlText {
+					break
 				}
-				out.add(j, TokenText)
-				i = j
 			}
 		}
 	}
-	return out.toks, uint64(mode) | uint64(embed)<<4 | ts<<6 | uint64(depth)<<8 | uint64(back)<<14 | inner<<16
-}
-
-func isMarkupAttrStop(c byte) bool {
-	switch c {
-	case ' ', '\t', '\r', '=', '>', '/', '"', '\'', '{':
-		return true
-	}
-	return false
+	return toks, uint64(mode) | uint64(embed)<<4 | ts<<6 | uint64(depth)<<8 | uint64(back)<<14 | inner<<16
 }
 
 // asciiEqualFold reports whether a equals lower, where lower is ASCII lowercase.
@@ -780,6 +1015,9 @@ func asciiEqualFold(a, lower string) bool {
 func indexFold(s, sub string) int {
 	if len(sub) == 0 {
 		return 0
+	}
+	if len(s) < len(sub) {
+		return -1
 	}
 	first := sub[0]
 	if first < 'a' || first > 'z' {
@@ -1067,7 +1305,7 @@ func mdInline(line string, i int, out *lexOut) bool {
 			i++
 		default:
 			j := i + 1
-			for j < n && strings.IndexByte("\\`<[!*_~h|", line[j]) < 0 {
+			for j < n && !mdInlineStop[line[j]] {
 				j++
 			}
 			out.add(j, TokenText)

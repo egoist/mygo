@@ -1,6 +1,8 @@
 package syntax
 
 import (
+	"maps"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -56,8 +58,63 @@ type lexer struct {
 	nonASCIIBlockCmt bool
 	nonASCIILineCmt  bool
 	nonASCIIStrOpen  bool
-	ascii            [utf8.RuneSelf]uint8
+	wordNonASCII     bool
+	identFlags       uint8
+	slashBlockMode   uint8
+	minWordLen       int
+	maxWordLen       int
+	wordFirst        [2]uint64
+	prefixOpen       [2]uint64
+	wordMask         uint32
+	wordShift        uint8
+	wordTab          []wordEntry
+	ascii            [256]uint8
+	fast             [256]uint8
 }
+
+const (
+	identFlagPrefixes uint8 = 1 << iota
+	identFlagKeys
+	identFlagAssignKeys
+	identFlagCalls
+	identFlagCapitalTypes
+	identFlagFoldCase
+	identFlagExtra = identFlagKeys | identFlagAssignKeys | identFlagCapitalTypes
+)
+
+type wordEntry struct {
+	word string
+	kind TokenKind
+}
+
+const (
+	fastSlow uint8 = iota
+	fastWS
+	fastIdentKW
+	fastIdent
+	fastPunct
+	fastOp
+	fastDigit
+	fastDot
+	fastQuoteBS
+	fastRawStr
+	fastSlashCmt
+	fastHashCmt
+)
+
+var identByteTab = func() (t [256]bool) {
+	t['_'] = true
+	for c := byte('a'); c <= 'z'; c++ {
+		t[c] = true
+	}
+	for c := byte('A'); c <= 'Z'; c++ {
+		t[c] = true
+	}
+	for c := byte('0'); c <= '9'; c++ {
+		t[c] = true
+	}
+	return
+}()
 
 const (
 	lexWS uint8 = 1 << iota
@@ -129,6 +186,10 @@ func (lx *lexer) compile() {
 	for _, s := range lx.strings {
 		if s.prefix != "" {
 			lx.hasPrefixes = true
+			if len(s.open) > 0 && s.open[0] < utf8.RuneSelf {
+				c := s.open[0]
+				lx.prefixOpen[c>>6] |= 1 << (c & 63)
+			}
 			continue
 		}
 		if len(s.open) == 0 {
@@ -138,6 +199,245 @@ func (lx *lexer) compile() {
 			lx.ascii[c] |= lexStrOpen
 		} else {
 			lx.nonASCIIStrOpen = true
+		}
+	}
+	var idFlags uint8
+	if lx.hasPrefixes {
+		idFlags |= identFlagPrefixes
+	}
+	if lx.keys {
+		idFlags |= identFlagKeys
+	}
+	if lx.assignKeys {
+		idFlags |= identFlagAssignKeys
+	}
+	if lx.calls {
+		idFlags |= identFlagCalls
+	}
+	if lx.capitalTypes {
+		idFlags |= identFlagCapitalTypes
+	}
+	if lx.foldCase {
+		idFlags |= identFlagFoldCase
+	}
+	lx.identFlags = idFlags
+	// Build deterministic open-addressed keyword table for fast O(1) lookups
+	// before computing fast[] so fastIdentKW vs fastIdent knows wordFirst.
+	if len(lx.words) > 0 {
+		size := 16
+		bits := uint8(4)
+		for size < len(lx.words)*3 {
+			size *= 2
+			bits++
+		}
+		lx.wordTab = make([]wordEntry, size)
+		lx.wordMask = uint32(size - 1)
+		lx.wordShift = 32 - bits
+		lx.minWordLen = 1 << 30
+		for _, w := range slices.Sorted(maps.Keys(lx.words)) {
+			if w == "" {
+				continue
+			}
+			if lx.foldCase && w != strings.ToLower(w) {
+				continue
+			}
+			k := lx.words[w]
+			if len(w) < lx.minWordLen {
+				lx.minWordLen = len(w)
+			}
+			if len(w) > lx.maxWordLen {
+				lx.maxWordLen = len(w)
+			}
+			c0 := w[0]
+			if c0 < utf8.RuneSelf {
+				lx.wordFirst[c0>>6] |= 1 << (c0 & 63)
+				if lx.foldCase && c0 >= 'a' && c0 <= 'z' {
+					u := c0 - ('a' - 'A')
+					lx.wordFirst[u>>6] |= 1 << (u & 63)
+				}
+			} else {
+				lx.wordNonASCII = true
+			}
+			h := wordHash(w)
+			for idx := (h >> lx.wordShift) & lx.wordMask; ; idx = (idx + 1) & lx.wordMask {
+				if lx.wordTab[idx].word == "" {
+					lx.wordTab[idx] = wordEntry{word: w, kind: k}
+					break
+				}
+			}
+		}
+	}
+	// Check whether '/' can use the fast // and /* comment dispatch.
+	slashOK := false
+	if lx.ascii['/']&(lexWS|lexStrOpen|lexIdentStart) == 0 && lx.decorator != '/' && lx.ascii['/']&lexLineCmt != 0 {
+		slashLineOK := true
+		for _, p := range lx.lineComments {
+			if len(p) > 0 && p[0] == '/' && p != "//" {
+				slashLineOK = false
+				break
+			}
+		}
+		slashBlockOK := true
+		var slashBlk uint8
+		if slashLineOK && lx.ascii['/']&lexBlockCmt != 0 {
+			if lx.nestComments {
+				slashBlockOK = false
+			} else {
+				count := 0
+				for k, b := range lx.blockComments {
+					if len(b[0]) > 0 && b[0][0] == '/' {
+						count++
+						if count == 1 && b[0] == "/*" && b[1] == "*/" {
+							slashBlk = uint8(lexModeComment + k)
+						} else {
+							slashBlockOK = false
+						}
+					}
+				}
+			}
+		}
+		if slashLineOK && slashBlockOK {
+			slashOK = true
+			lx.slashBlockMode = slashBlk
+		}
+	}
+	// Precompute single-byte dispatch class matching the exact precedence
+	// of code() when mode == 0 and stack == 0.
+	for c := range utf8.RuneSelf {
+		b := byte(c)
+		m := lx.ascii[b]
+		if m&lexWS != 0 {
+			lx.fast[b] = fastWS
+			continue
+		}
+		if b == '/' && slashOK {
+			lx.fast[b] = fastSlashCmt
+			continue
+		}
+		if m&lexBlockCmt == 0 && m&lexLineCmt != 0 {
+			for _, p := range lx.lineComments {
+				if len(p) == 1 && p[0] == b {
+					lx.fast[b] = fastHashCmt
+					break
+				}
+			}
+			continue
+		}
+		if m&(lexBlockCmt|lexLineCmt) != 0 {
+			continue
+		}
+		if lx.lifetimes && b == '\'' {
+			continue
+		}
+		if m&lexStrOpen != 0 {
+			for _, s := range lx.strings {
+				if s.prefix == "" && len(s.open) > 0 && s.open[0] == b {
+					if len(s.open) == 1 && s.close == s.open && s.interpOpen == "" && !s.dollar && s.kind == TokenString {
+						if s.escape == '\\' && !s.multiline && b != '\\' {
+							lx.fast[b] = fastQuoteBS
+						} else if s.escape == 0 {
+							lx.fast[b] = fastRawStr
+						}
+					}
+					break
+				}
+			}
+			continue
+		}
+		if lx.directives && b == '#' || lx.decorator != 0 && b == lx.decorator || lx.variables && b == '$' {
+			continue
+		}
+		if b >= '0' && b <= '9' {
+			lx.fast[b] = fastDigit
+			continue
+		}
+		if b == '.' {
+			lx.fast[b] = fastDot
+			continue
+		}
+		if m&lexIdentStart != 0 {
+			if lx.wordFirst[b>>6]&(1<<(b&63)) != 0 {
+				lx.fast[b] = fastIdentKW
+			} else {
+				lx.fast[b] = fastIdent
+			}
+			continue
+		}
+		if lx.regexps && b == '/' {
+			continue
+		}
+		if m&lexPunct != 0 {
+			lx.fast[b] = fastPunct
+			continue
+		}
+		if m&lexOp != 0 {
+			lx.fast[b] = fastOp
+		}
+	}
+}
+
+func wordHash(w string) uint32 {
+	n := len(w)
+	return (uint32(w[0]) | uint32(w[n>>1])<<8 | uint32(w[n-1])<<16 | uint32(n)<<24) * 2654435761
+}
+
+func (lx *lexer) lookupWord(word string) (TokenKind, bool) {
+	n := len(word)
+	if n < lx.minWordLen || n > lx.maxWordLen {
+		return 0, false
+	}
+	c0 := word[0]
+	if c0 < utf8.RuneSelf {
+		if lx.wordFirst[c0>>6]&(1<<(c0&63)) == 0 {
+			return 0, false
+		}
+	} else if !lx.wordNonASCII {
+		return 0, false
+	}
+	if lx.foldCase {
+		return lx.lookupWordFold(word)
+	}
+	mask := lx.wordMask
+	tab := lx.wordTab
+	for idx := (wordHash(word) >> lx.wordShift) & mask; ; idx = (idx + 1) & mask {
+		e := &tab[idx]
+		if e.word == "" {
+			return 0, false
+		}
+		if e.word == word {
+			return e.kind, true
+		}
+	}
+}
+
+func (lx *lexer) lookupWordFold(word string) (TokenKind, bool) {
+	n := len(word)
+	for i := range n {
+		if word[i] >= utf8.RuneSelf {
+			k, ok := lx.words[strings.ToLower(word)]
+			return k, ok
+		}
+	}
+	b0, bm, bl := word[0], word[n>>1], word[n-1]
+	if b0 >= 'A' && b0 <= 'Z' {
+		b0 += 'a' - 'A'
+	}
+	if bm >= 'A' && bm <= 'Z' {
+		bm += 'a' - 'A'
+	}
+	if bl >= 'A' && bl <= 'Z' {
+		bl += 'a' - 'A'
+	}
+	h := (uint32(b0) | uint32(bm)<<8 | uint32(bl)<<16 | uint32(n)<<24) * 2654435761
+	mask := lx.wordMask
+	tab := lx.wordTab
+	for idx := (h >> lx.wordShift) & mask; ; idx = (idx + 1) & mask {
+		e := &tab[idx]
+		if e.word == "" {
+			return 0, false
+		}
+		if asciiEqualFold(word, e.word) {
+			return e.kind, true
 		}
 	}
 }
@@ -201,45 +501,422 @@ type lexState struct {
 	regexOK bool // an expression may start
 }
 
-func (lx *lexer) Tokenize(line string, state uint64, tokens []Token) ([]Token, uint64) {
-	st := lexState{line: line, out: lexOut{toks: tokens}, mode: int(state & 0xff), depth: int(state >> 8 & 0xff),
-		stack: state >> 16 & 0xffffff, regexOK: true}
-	for i := 0; i < len(line); {
-		switch {
-		case st.mode >= lexModeString:
-			i = lx.inString(&st, i)
-		case st.mode >= lexModeComment:
-			i = lx.inComment(&st, i)
-		default:
-			i = lx.code(&st, i)
-		}
+const noTokenKind = TokenKind(255)
+
+// stepSlow runs one token through inString, inComment, or code without
+// taking the address of any local in tokenizeAt's hot loop.
+func (lx *lexer) stepSlow(line string, base, i int, toks []Token, mode, depth int, stack uint64, prevDot, regexOK bool) (int, []Token, int, int, uint64, bool, bool) {
+	st := lexState{line: line, out: lexOut{toks: toks, base: base}, mode: mode, depth: depth, stack: stack, prevDot: prevDot, regexOK: regexOK}
+	switch {
+	case mode >= lexModeString:
+		i = lx.inString(&st, i)
+	case mode >= lexModeComment:
+		i = lx.inComment(&st, i)
+	default:
+		i = lx.code(&st, i)
 	}
-	if st.mode >= lexModeString && !lx.strings[st.mode-lexModeString].multiline {
-		st.mode = 0
-		st.stack = 0
-	}
-	return st.out.toks, uint64(st.mode) | uint64(st.depth&0xff)<<8 | st.stack<<16
+	return i, st.out.toks, st.mode, st.depth, st.stack, st.prevDot, st.regexOK
 }
 
-// tokenizeUntilBrace lexes line from base directly into out until a top-level
-// '}' punctuation token closes the expression at depth 0, or the line ends.
-// It returns end >= 0 (offset in line of the closing '}') if closed, else -1.
-func (lx *lexer) tokenizeUntilBrace(line string, base int, state uint64, out *lexOut, depth int) (end int, next uint64, nextDepth int) {
-	st := lexState{line: line, out: lexOut{toks: out.toks, base: base}, mode: int(state & 0xff), depth: int(state >> 8 & 0xff),
-		stack: state >> 16 & 0xffffff, regexOK: true}
-	for i := 0; i < len(line); {
-		switch {
-		case st.mode >= lexModeString:
-			i = lx.inString(&st, i)
-		case st.mode >= lexModeComment:
-			i = lx.inComment(&st, i)
-		default:
-			prevEnd := base
-			if n := len(st.out.toks); n > 0 {
-				prevEnd = st.out.toks[n-1].End
+func (lx *lexer) Tokenize(line string, state uint64, tokens []Token) ([]Token, uint64) {
+	return lx.tokenizeAt(line, 0, state, tokens)
+}
+
+// tokenizeFast is a leaf fast path for mode == 0 && stack == 0. Because it
+// contains no function calls, the Go compiler keeps its hot state in registers
+// without per-token stack spills. When braceDepth >= 0 (Svelte expressions),
+// it tracks top-level '{'/' }' depth and returns closed >= 0 at the closing
+// '}'; when braceDepth < 0, braces are ordinary punctuation. Any complex token
+// returns early so the caller can handle it via stepSlow or grow toks.
+func (lx *lexer) tokenizeFast(line string, base, i int, buf []Token, t int, lastKind TokenKind, prevDot, regexOK bool, braceDepth int) (int, int, TokenKind, bool, bool, int, int) {
+	n := len(line)
+	capT := len(buf)
+	_ = lx.fast[0]
+fastLoop:
+	for i < n && t < capT {
+		c := line[i]
+		var j int
+		var kind TokenKind
+		fc := lx.fast[c]
+		switch fc {
+		case fastWS:
+			j = i + 1
+			for j < n && lx.ascii[line[j]]&lexWS != 0 {
+				j++
 			}
-			nextI := lx.code(&st, i)
-			if n := len(st.out.toks); n > 0 && st.out.toks[n-1].Kind == TokenPunctuation && st.out.toks[n-1].End > prevEnd {
+			kind = TokenText
+		case fastIdentKW, fastIdent:
+			j = i + 1
+			for j < n && lx.ascii[line[j]]&lexIdentPart != 0 {
+				j++
+			}
+			if j < n && line[j] >= utf8.RuneSelf {
+				break fastLoop
+			}
+			idFlags := lx.identFlags
+			if idFlags&identFlagPrefixes != 0 && j < n {
+				if d := line[j]; d >= utf8.RuneSelf || lx.prefixOpen[d>>6]&(1<<(d&63)) != 0 {
+					break fastLoop
+				}
+			}
+			kind = TokenVariable
+			if fc == fastIdentKW && !prevDot {
+				if wl := j - i; wl >= lx.minWordLen && wl <= lx.maxWordLen {
+					wTab := lx.wordTab
+					wMask := lx.wordMask
+					if idFlags&identFlagFoldCase == 0 {
+						h := (uint32(c) | uint32(line[i+wl>>1])<<8 | uint32(line[j-1])<<16 | uint32(wl)<<24) * 2654435761
+						for idx := (h >> lx.wordShift) & wMask; ; idx = (idx + 1) & wMask {
+							ew := wTab[idx].word
+							if ew == "" {
+								break
+							}
+							if len(ew) == wl && ew[0] == c && ew[wl-1] == line[j-1] {
+								match := true
+								for p := 1; p < wl-1; p++ {
+									if ew[p] != line[i+p] {
+										match = false
+										break
+									}
+								}
+								if match {
+									kind = wTab[idx].kind
+									prevDot = false
+									regexOK = kind == TokenKeyword
+									goto emit
+								}
+							}
+						}
+					} else {
+						b0, bm, bl := c, line[i+wl>>1], line[j-1]
+						if b0 >= 'A' && b0 <= 'Z' {
+							b0 += 'a' - 'A'
+						}
+						if bm >= 'A' && bm <= 'Z' {
+							bm += 'a' - 'A'
+						}
+						if bl >= 'A' && bl <= 'Z' {
+							bl += 'a' - 'A'
+						}
+						h := (uint32(b0) | uint32(bm)<<8 | uint32(bl)<<16 | uint32(wl)<<24) * 2654435761
+						for idx := (h >> lx.wordShift) & wMask; ; idx = (idx + 1) & wMask {
+							ew := wTab[idx].word
+							if ew == "" {
+								break
+							}
+							if len(ew) == wl {
+								match := true
+								for p := range wl {
+									ch := line[i+p]
+									if ch != ew[p] {
+										if ch >= 'A' && ch <= 'Z' && ch+('a'-'A') == ew[p] {
+											continue
+										}
+										match = false
+										break
+									}
+								}
+								if match {
+									kind = wTab[idx].kind
+									prevDot = false
+									regexOK = kind == TokenKeyword
+									goto emit
+								}
+							}
+						}
+					}
+				}
+			}
+			if idFlags&identFlagExtra == 0 {
+				if idFlags&identFlagCalls != 0 && j < n {
+					d := line[j]
+					if d == '(' {
+						kind = TokenFunction
+					} else if d == ' ' || d == '\t' || d == '!' {
+						k := j
+						for k < n && (line[k] == ' ' || line[k] == '\t') {
+							k++
+						}
+						if k < n && (line[k] == '(' || line[k] == '!' && k+1 < n && line[k+1] == '(') {
+							kind = TokenFunction
+						} else if prevDot {
+							kind = TokenProperty
+						}
+					} else if prevDot {
+						kind = TokenProperty
+					}
+				} else if prevDot {
+					kind = TokenProperty
+				}
+			} else {
+				k := j
+				for k < n && (line[k] == ' ' || line[k] == '\t') {
+					k++
+				}
+				next := byte(0)
+				if k < n {
+					next = line[k]
+				}
+				if idFlags&identFlagAssignKeys != 0 && (next == '.' || next == '=') {
+					break fastLoop
+				}
+				switch {
+				case idFlags&identFlagKeys != 0 && next == ':' && (k+1 >= n || line[k+1] != ':'):
+					kind = TokenProperty
+				case idFlags&identFlagCalls != 0 && (next == '(' || next == '!' && k+1 < n && line[k+1] == '('):
+					kind = TokenFunction
+				case prevDot:
+					kind = TokenProperty
+				case idFlags&identFlagCapitalTypes != 0 && c >= 'A' && c <= 'Z':
+					kind = TokenType
+				}
+			}
+			prevDot = false
+			regexOK = false
+		case fastPunct:
+			if braceDepth >= 0 {
+				if TokenPunctuation == lastKind {
+					buf[t-1].End = base + i + 1
+				} else {
+					buf[t] = Token{End: base + i + 1, Kind: TokenPunctuation}
+					t++
+					lastKind = TokenPunctuation
+				}
+				if c == '{' {
+					braceDepth = min(braceDepth+1, 0x3f)
+				} else if c == '}' {
+					if braceDepth == 0 {
+						return i, t, lastKind, false, false, 0, i
+					}
+					braceDepth--
+				}
+				prevDot = false
+				regexOK = c != ')' && c != ']' && c != '}'
+				i++
+				continue
+			}
+			j = i + 1
+			kind = TokenPunctuation
+			prevDot = false
+			regexOK = c != ')' && c != ']' && c != '}'
+		case fastOp:
+			j = i + 1
+			for j < n && lx.ascii[line[j]]&lexOp != 0 {
+				if lx.ascii[line[j]]&(lexBlockCmt|lexLineCmt) != 0 {
+					break fastLoop
+				}
+				j++
+			}
+			kind = TokenOperator
+			prevDot, regexOK = false, true
+		case fastDot:
+			if i+1 < n && line[i+1] >= '0' && line[i+1] <= '9' && !prevDot {
+				j = i + 1
+				for j < n {
+					d := line[j]
+					if identByteTab[d] {
+						j++
+						continue
+					}
+					if d == '.' && j+1 < n && line[j+1] >= '0' && line[j+1] <= '9' {
+						j++
+						continue
+					}
+					if (d == '+' || d == '-') && (line[j-1] == 'e' || line[j-1] == 'E') {
+						j++
+						continue
+					}
+					break
+				}
+				kind = TokenNumber
+				prevDot, regexOK = false, false
+			} else {
+				j = i + 1
+				kind = TokenPunctuation
+				prevDot, regexOK = true, false
+			}
+		case fastDigit:
+			hex := c == '0' && i+1 < n && (line[i+1] == 'x' || line[i+1] == 'X')
+			j = i + 1
+			for j < n {
+				d := line[j]
+				if identByteTab[d] {
+					j++
+					continue
+				}
+				if d == '.' && j+1 < n && line[j+1] >= '0' && line[j+1] <= '9' {
+					j++
+					continue
+				}
+				if d == '+' || d == '-' {
+					e := line[j-1]
+					if !hex && (e == 'e' || e == 'E') || hex && (e == 'p' || e == 'P') {
+						j++
+						continue
+					}
+				}
+				break
+			}
+			kind = TokenNumber
+			prevDot, regexOK = false, false
+		case fastQuoteBS:
+			j = i + 1
+			for j < n && line[j] != c && line[j] != '\\' {
+				j++
+			}
+			if j < n {
+				if line[j] == '\\' {
+					break fastLoop
+				}
+				j++
+			}
+			kind = TokenString
+			prevDot, regexOK = false, false
+		case fastRawStr:
+			j = i + 1
+			for j < n && line[j] != c {
+				j++
+			}
+			if j >= n {
+				// Unclosed raw string may be multiline; let stepSlow enter string mode.
+				break fastLoop
+			}
+			j++
+			kind = TokenString
+			prevDot, regexOK = false, false
+		case fastSlashCmt:
+			if i+1 < n {
+				d := line[i+1]
+				if d == '/' {
+					j, kind = n, TokenComment
+					goto emit
+				}
+				if d == '*' && lx.slashBlockMode != 0 {
+					break fastLoop
+				}
+			}
+			if lx.regexps && regexOK || lx.ascii['/']&lexOp == 0 {
+				break fastLoop
+			}
+			j = i + 1
+			for j < n && lx.ascii[line[j]]&lexOp != 0 {
+				if lx.ascii[line[j]]&(lexBlockCmt|lexLineCmt) != 0 {
+					break fastLoop
+				}
+				j++
+			}
+			kind = TokenOperator
+			prevDot, regexOK = false, true
+		case fastHashCmt:
+			j, kind = n, TokenComment
+		default:
+			break fastLoop
+		}
+	emit:
+		if kind == lastKind {
+			buf[t-1].End = base + j
+		} else {
+			buf[t] = Token{End: base + j, Kind: kind}
+			t++
+			lastKind = kind
+		}
+		i = j
+	}
+	return i, t, lastKind, prevDot, regexOK, braceDepth, -1
+}
+
+func (lx *lexer) tokenizeAt(line string, base int, state uint64, tokens []Token) ([]Token, uint64) {
+	n := len(line)
+	mode := int(state & 0xff)
+	depth := int(state >> 8 & 0xff)
+	stack := state >> 16 & 0xffffff
+	if n == 0 {
+		if mode >= lexModeString && !lx.strings[mode-lexModeString].multiline {
+			mode = 0
+			stack = 0
+		}
+		return tokens, uint64(mode) | uint64(depth&0xff)<<8 | stack<<16
+	}
+	toks := tokens
+	lastKind := noTokenKind
+	if m := len(toks); m > 0 {
+		lastKind = toks[m-1].Kind
+	}
+	prevDot := false
+	regexOK := true
+	i := 0
+	for i < n {
+		if uint64(mode)|stack == 0 {
+			if len(toks) == cap(toks) {
+				toks = slices.Grow(toks, min(max((n-i)/4, 8), 64))
+			}
+			var t int
+			i, t, lastKind, prevDot, regexOK, _, _ = lx.tokenizeFast(line, base, i, toks[:cap(toks)], len(toks), lastKind, prevDot, regexOK, -1)
+			toks = toks[:t]
+			if i >= n {
+				break
+			}
+			if len(toks) == cap(toks) {
+				continue
+			}
+		}
+		i, toks, mode, depth, stack, prevDot, regexOK = lx.stepSlow(line, base, i, toks, mode, depth, stack, prevDot, regexOK)
+		if m := len(toks); m > 0 {
+			lastKind = toks[m-1].Kind
+		}
+	}
+	if mode >= lexModeString && !lx.strings[mode-lexModeString].multiline {
+		mode = 0
+		stack = 0
+	}
+	return toks, uint64(mode) | uint64(depth&0xff)<<8 | stack<<16
+}
+
+// tokenizeUntilBrace lexes line from base directly into tokens until a
+// top-level '}' punctuation token closes the expression at depth 0, or the
+// line ends. It returns the updated token slice, end >= 0 (offset in line of
+// the closing '}') if closed else -1, next state, and next brace depth.
+func (lx *lexer) tokenizeUntilBrace(line string, base int, state uint64, tokens []Token, depth int) (toks []Token, end int, next uint64, nextDepth int) {
+	n := len(line)
+	toks = tokens
+	lastKind := noTokenKind
+	if m := len(toks); m > 0 {
+		lastKind = toks[m-1].Kind
+	}
+	mode := int(state & 0xff)
+	cmtDepth := int(state >> 8 & 0xff)
+	stack := state >> 16 & 0xffffff
+	prevDot := false
+	regexOK := true
+	i := 0
+	for i < n {
+		if uint64(mode)|stack == 0 {
+			if len(toks) == cap(toks) {
+				toks = slices.Grow(toks, min(max((n-i)/4, 8), 64))
+			}
+			var t, closed int
+			i, t, lastKind, prevDot, regexOK, depth, closed = lx.tokenizeFast(line, base, i, toks[:cap(toks)], len(toks), lastKind, prevDot, regexOK, depth)
+			toks = toks[:t]
+			if closed >= 0 {
+				return toks, closed, 0, 0
+			}
+			if i >= n {
+				break
+			}
+			if len(toks) == cap(toks) {
+				continue
+			}
+		}
+		wasCode := mode == 0
+		prevEnd := base
+		if m := len(toks); m > 0 {
+			prevEnd = toks[m-1].End
+		}
+		var nextI int
+		nextI, toks, mode, cmtDepth, stack, prevDot, regexOK = lx.stepSlow(line, base, i, toks, mode, cmtDepth, stack, prevDot, regexOK)
+		if m := len(toks); m > 0 {
+			lastKind = toks[m-1].Kind
+			if wasCode && lastKind == TokenPunctuation && toks[m-1].End > prevEnd {
 				for k := i; k < nextI; k++ {
 					switch line[k] {
 					case '{':
@@ -247,24 +924,22 @@ func (lx *lexer) tokenizeUntilBrace(line string, base int, state uint64, out *le
 					case '}':
 						if depth == 0 {
 							if k+1 < nextI {
-								st.out.toks[n-1].End = base + k + 1
+								toks[m-1].End = base + k + 1
 							}
-							out.toks = st.out.toks
-							return k, 0, 0
+							return toks, k, 0, 0
 						}
 						depth--
 					}
 				}
 			}
-			i = nextI
 		}
+		i = nextI
 	}
-	if st.mode >= lexModeString && !lx.strings[st.mode-lexModeString].multiline {
-		st.mode = 0
-		st.stack = 0
+	if mode >= lexModeString && !lx.strings[mode-lexModeString].multiline {
+		mode = 0
+		stack = 0
 	}
-	out.toks = st.out.toks
-	return -1, uint64(st.mode) | uint64(st.depth&0xff)<<8 | st.stack<<16, depth
+	return toks, -1, uint64(mode) | uint64(cmtDepth&0xff)<<8 | stack<<16, depth
 }
 
 func (lx *lexer) inComment(st *lexState, i int) int {
@@ -563,13 +1238,13 @@ func (lx *lexer) code(st *lexState, i int) int {
 			}
 		}
 		kind := TokenVariable
-		key := word
-		if lx.foldCase {
-			key = strings.ToLower(word)
+		if !st.prevDot {
+			if k, ok := lx.lookupWord(word); ok {
+				kind = k
+				goto codeEmitIdent
+			}
 		}
-		if k, ok := lx.words[key]; ok && !st.prevDot {
-			kind = k
-		} else {
+		{
 			k := j
 			for k < n && (line[k] == ' ' || line[k] == '\t') {
 				k++
@@ -591,6 +1266,7 @@ func (lx *lexer) code(st *lexState, i int) int {
 				kind = TokenType
 			}
 		}
+	codeEmitIdent:
 		out.add(j, kind)
 		st.prevDot = false
 		st.regexOK = kind == TokenKeyword
@@ -739,6 +1415,22 @@ func (lx *lexer) scanIdent(line string, i int) int {
 			}
 			i++
 		} else {
+			return lx.scanIdentUnicode(line, i)
+		}
+	}
+	return i
+}
+
+func (lx *lexer) scanIdentUnicode(line string, i int) int {
+	n := len(line)
+	for i < n {
+		c := line[i]
+		if c < utf8.RuneSelf {
+			if lx.ascii[c]&lexIdentPart == 0 {
+				break
+			}
+			i++
+		} else {
 			r, k := utf8.DecodeRuneInString(line[i:])
 			if !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.Is(unicode.Mn, r) {
 				break
@@ -752,9 +1444,14 @@ func (lx *lexer) scanIdent(line string, i int) int {
 // stringStart starts a string at i, after prefix, which it colors as the
 // string.
 func (lx *lexer) stringStart(st *lexState, i int, prefix string) (int, bool) {
+	line := st.line
+	c := line[i]
 	for k := range lx.strings {
 		s := &lx.strings[k]
-		if s.prefix != prefix || !strings.HasPrefix(st.line[i:], s.open) {
+		if s.prefix != prefix || len(s.open) == 0 || s.open[0] != c {
+			continue
+		}
+		if len(s.open) > 1 && !strings.HasPrefix(line[i:], s.open) {
 			continue
 		}
 		e := i + len(s.open)
@@ -767,7 +1464,7 @@ func (lx *lexer) stringStart(st *lexState, i int, prefix string) (int, bool) {
 }
 
 func isIdentByte(c byte) bool {
-	return c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+	return identByteTab[c]
 }
 
 func identStart(s string, extra string) bool {
