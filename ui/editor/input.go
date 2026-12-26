@@ -227,8 +227,8 @@ func (ed *editor) regionAt(x, y float32) region {
 
 // fingerDrags reports whether a finger landing at x, y drags what is there,
 // as a mouse does, rather than scroll the editor (ui.Element.DragWhere): the
-// thumb of a scroll bar that stays. Over the bars that only a pointer shows
-// it scrolls the text.
+// thumb of a scroll bar that stays, or the numbers of a diff's lines, which
+// select them. Over the bars that only a pointer shows it scrolls the text.
 func (ed *editor) fingerDrags(x, y float32) bool {
 	if ed.c == nil {
 		return false // unmounted
@@ -239,6 +239,9 @@ func (ed *editor) fingerDrags(x, y float32) bool {
 		return ed.barsStay(ed.c.Preferences()) && ed.bar(false).onThumb(y)
 	case regionHScroll:
 		return ed.barsStay(ed.c.Preferences()) && ed.bar(true).onThumb(x)
+	case regionGutter:
+		ds, ok := ed.o.decor.(*diffSide)
+		return ok && ds.selectsLineAt(ed, y)
 	}
 	return false
 }

@@ -138,7 +138,8 @@ Shift+Alt+F5 off macOS) jump between changes, as does `GoToHunk`.
 - `LineSelection: true` lets clicking, Shift-clicking, or dragging line
   numbers select a `DiffLineRange`, reported by `OnLineSelection` and
   readable/settable via `SelectedLines`, `SetSelectedLines`, and
-  `DraggingLines`. Clicking the one line selected clears the selection,
+  `DraggingLines`. A finger drags the numbers too, and scrolls the diff from
+  elsewhere. Clicking the one line selected clears the selection,
   which `OnLineSelection` reports with the zero range (`SelectedLines`
   then returns false); `SetSelectedLines` reports nothing.
 - `SetExtraSelectedLines` paints further line ranges as selected, beside
