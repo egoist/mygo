@@ -438,8 +438,8 @@ func (ed *textEdit) ownBarGeometry(box Rect) scrollGeometry {
 		return g
 	}
 	var hide uint8
-	if xe := ed.e.ext[ed.id]; xe != nil && xe.bars != nil {
-		hide = xe.bars.hide
+	if xe := ed.e.ext[ed.id]; xe != nil && xe.scroll.bars != nil {
+		hide = xe.scroll.bars.hide
 	}
 	if hide&barHideAll != 0 {
 		return g

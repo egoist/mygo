@@ -274,7 +274,7 @@ func (a *clientEditor) describe(an *platform.AccessNode) {
 	if a.c == nil || a.e.n(a.id).gen != a.gen {
 		return
 	}
-	if x := a.e.ext[a.id]; x != nil && x.access != nil {
+	if x := a.e.ext[a.id]; x != nil && x.acc.access != nil {
 		readOnly := false
 		if o, ok := a.c.(TextInputOptions); ok {
 			a.e.handle(func() { readOnly = o.ReadOnly() })

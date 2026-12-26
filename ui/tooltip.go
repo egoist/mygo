@@ -59,7 +59,9 @@ func (el Element) Tooltip[V StringValue](v V) Element {
 		if e.n(id).flags&flagRemoved != 0 {
 			return
 		}
-		e.x(id).desc = s
+		if x := e.x(id); s != "" || x.acc != &emptyAcc {
+			x.accOf().desc = s
+		}
 		e.mark(id, dirtyAccess)
 		if t.shown == id && t.link < 0 {
 			t.text.Set(s)
@@ -396,7 +398,7 @@ func (t *tipState) tipped(id nodeID, focus bool) (bool, int) {
 			return true, k
 		}
 	}
-	return x.desc != "" || x.tipCut && t.e.truncated(id), -1
+	return x.acc.desc != "" || x.tipCut && t.e.truncated(id), -1
 }
 
 func (t *tipState) update() {
@@ -553,7 +555,7 @@ func (t *tipState) layerOpened(l *layer) {
 }
 
 func (t *tipState) pressed() {
-	if x := t.e.ext[t.hover]; x != nil && x.accessDisabled && x.role != RoleMenuButton && x.onMenu == nil {
+	if x := t.e.ext[t.hover]; x != nil && x.accessDisabled && x.role != RoleMenuButton && x.more.onMenu == nil {
 		// One read as unavailable keeps its tip, which says why its press
 		// does nothing; one opening a menu does not.
 		return
@@ -610,7 +612,7 @@ func (t *tipState) show(id nodeID, link int, pointer bool) {
 		t.l.anchor, t.l.at = 0, box
 		t.text.Set(s)
 		look = fill
-	} else if s := e.ext[id].desc; s != "" {
+	} else if s := e.ext[id].acc.desc; s != "" {
 		t.text.Set(s)
 	} else {
 		t.text.Set(e.fullText(id))

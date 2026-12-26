@@ -663,7 +663,7 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 	// it is on its way out.
 	depart := func(r *forRow[T]) bool {
 		if e.motion != nil && (e.hasExit || e.matches != nil) {
-			e.x(r.group).owner = r.owner
+			e.x(r.group).moreOf().owner = r.owner
 			return e.motion.leave(e, r.group)
 		}
 		e.remove(r.group)
@@ -706,8 +706,8 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 			rows = make(map[K]*forRow[T], len(list))
 		}
 		var indexed *flowIndex
-		if x := e.ext[id]; x != nil && x.flow != nil && x.flow.valid && !x.flow.row && !layoutDirty(e.n(id)) && len(x.flow.spans) == len(list) && len(rows) == len(list) && len(leaving)+len(odd)+len(oddLeaving) == 0 {
-			indexed = x.flow
+		if x := e.ext[id]; x != nil && x.more.flow != nil && x.more.flow.valid && !x.more.flow.row && !layoutDirty(e.n(id)) && len(x.more.flow.spans) == len(list) && len(rows) == len(list) && len(leaving)+len(odd)+len(oddLeaving) == 0 {
+			indexed = x.more.flow
 		}
 		changed := -1
 		revision++
@@ -744,7 +744,9 @@ func For[T any, K comparable, V ListValue[T]](items V, key func(T) K, row func(i
 				g := e.n(r.group)
 				if g.gen == r.gen && g.flags&(flagRemoved|flagExiting) == flagExiting && same(r.item, item) {
 					// Back, from where it is.
-					e.ext[r.group].owner = nil
+					if x := e.ext[r.group]; x != nil && x.more != &emptyMore {
+						x.more.owner = nil
+					}
 					e.motion.revive(e, r.group)
 					if reactive.DisposedMemoDiagnostics && (reactive.DisposedDepended != nil || reactive.DisposedRead != nil) {
 						reactive.SetOwnerExiting(r.owner, false)

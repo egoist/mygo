@@ -33,8 +33,8 @@ type flowIndex struct {
 }
 
 func (e *engine) invalidateNodeFlow(id nodeID) {
-	if x := e.ext[id]; x != nil && x.flow != nil {
-		x.flow.valid = false
+	if x := e.ext[id]; x != nil && x.more.flow != nil {
+		x.more.flow.valid = false
 	}
 }
 
@@ -94,7 +94,7 @@ func (e *engine) updateFlowIndex(id nodeID, row, eligible bool) {
 	}
 	if count >= flowIndexMin {
 		e.buildFlowIndex(id, row, count)
-		if x := e.ext[id]; x != nil && x.flow != nil && x.flow.valid {
+		if x := e.ext[id]; x != nil && x.more.flow != nil && x.more.flow.valid {
 			if hasGroup {
 				for c := e.n(id).first; c != 0; c = e.n(c).next {
 					if e.n(c).kind == kindGroup {
@@ -132,8 +132,8 @@ func (e *engine) updateFlowIndex(id nodeID, row, eligible bool) {
 func (e *engine) buildFlowIndex(id nodeID, row bool, capHint int) {
 	n := e.n(id)
 	var fi *flowIndex
-	if x := e.ext[id]; x != nil && x.flow != nil {
-		fi = x.flow
+	if x := e.ext[id]; x != nil && x.more.flow != nil {
+		fi = x.more.flow
 		fi.spans = fi.spans[:0]
 		fi.valid = false
 	}
@@ -178,7 +178,7 @@ func (e *engine) buildFlowIndex(id nodeID, row bool, capHint int) {
 		if tm.flags&lmOutOfFlow != 0 || tm.extra&lmeStickyOrZ != 0 {
 			return
 		}
-		if tx := e.ext[target]; tx != nil && (tx.draw != nil || tx.drawOver != nil || tx.fx != nil || tx.rules != nil && tx.rules.debug) {
+		if tx := e.ext[target]; tx != nil && (tx.more.draw != nil || tx.more.drawOver != nil || tx.more.fx != nil || tx.more.rules != nil && tx.more.rules.debug) {
 			return
 		}
 		var s, end, cs0, cs1 float32
@@ -220,7 +220,7 @@ func (e *engine) buildFlowIndex(id nodeID, row bool, capHint int) {
 	}
 	if fi == nil {
 		fi = &flowIndex{}
-		e.x(id).flow = fi
+		e.x(id).moreOf().flow = fi
 	}
 	fi.spans = spans
 	fi.row = row
