@@ -455,7 +455,7 @@ func (n *nilElemSrc[T]) ElemMoved()  { n.moved++ }
 // TestStoreElemNilAndDetachLastKinds verifies Update/Get when ElemPtr returns
 // nil and DetachLast across cmpFlat, cmpEq, cmpElem, and cmpDeep.
 func TestStoreElemNilAndDetachLastKinds(t *testing.T) {
-	// Nil ElemPtr must read zero value and skip Update without corrupting snap.
+	// Nil ElemPtr must read last remembered value and skip Update without corrupting snap.
 	val := storeTodo{ID: 1, Title: "live"}
 	src := &nilElemSrc[storeTodo]{ptr: &val}
 	var st Store[storeTodo]
@@ -464,8 +464,8 @@ func TestStoreElemNilAndDetachLastKinds(t *testing.T) {
 		t.Fatal("storeTodo should be Flat")
 	}
 	src.ptr = nil
-	if got := st.Peek(); got != (storeTodo{}) {
-		t.Fatalf("nil ElemPtr Peek = %+v, want zero", got)
+	if got := st.Peek(); got != val {
+		t.Fatalf("nil ElemPtr Peek = %+v, want %+v", got, val)
 	}
 	called := false
 	st.Update(func(v *storeTodo) { called = true; v.Title = "corrupted" })

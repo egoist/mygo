@@ -53,17 +53,17 @@ const virtualMaxRows = 4096
 
 // vrow is a row a virtual container made.
 type vrow[T any, K comparable] struct {
-	v    *virtual[T, K]
+	v     *virtual[T, K]
+	owner reactive.Owner
+	// idx is the row's index for those reading it, made as one does.
+	idx  *reactive.Signal[int]
 	key  K
 	item T
 	i    int
 	// of is how many rows there were as the row was placed (placed):
 	// assistive technology reads it with its index.
-	of    int
-	node  nodeID
-	owner *reactive.Owner
-	// idx is the row's index for those reading it, made as one does.
-	idx *reactive.Signal[int]
+	of   int
+	node nodeID
 	// pass is the layout that last placed it, made the generation of the
 	// items it was made or kept from.
 	pass, made uint32
@@ -823,24 +823,31 @@ func (v *virtual[T, K]) make(i int, k K, it T) *vrow[T, K] {
 	e.link(v.id, id, 0)
 	e.setBase(id, v.rowStyle)
 	r := &vrow[T, K]{v: v, key: k, item: it, i: i, of: v.n, node: id, made: v.gen}
-	run := func() { r.owner = reactive.NewRoot() }
-	if v.owner != nil {
-		// Under the component's owner, for the depth that orders effects.
-		v.owner.Run(run)
-	} else {
-		run()
-	}
+	// Under the component's owner, for the depth that orders effects.
+	reactive.InitRootUnder(&r.owner, v.owner)
 	x := e.x(id)
-	x.moreOf().owner = r.owner
+	x.moreOf().owner = &r.owner
 	x.role = v.role
 	e.setNodeKey(id, k)
-	r.owner.Run(func() { v.c.in(id, 0, func() { v.mount(r) }) })
+	v.mountIn(r, id)
 	if v.placed != nil {
 		v.placed(r)
 	}
 	e.mark(id, e.n(id).dirty)
 	v.rows[k] = r
 	return r
+}
+
+func (v *virtual[T, K]) mountIn(r *vrow[T, K], id nodeID) {
+	ok := false
+	rs := r.owner.EnterRun()
+	is := v.c.enterIn(id, 0)
+	defer func() {
+		v.c.exitIn(is)
+		r.owner.ExitRun(&rs, ok)
+	}()
+	v.mount(r)
+	ok = true
 }
 
 // isRow reports whether c is one of the rows the list made, rather than
@@ -2600,34 +2607,54 @@ func (v *virtual[T, K]) eachStyleID(t *styleTable) {
 	}
 }
 
+type chosenBind[K comparable] struct {
+	eff    reactive.RunnerEffect
+	e      *engine
+	chosen func(K) bool
+	focus  *Signal[bool]
+	styles *chosenStyles
+	k      K
+	id     nodeID
+	last   uint8
+}
+
+func (b *chosenBind[K]) RunEffect() {
+	var s uint8
+	if b.chosen(b.k) {
+		if b.focus.Get() {
+			s = 2
+		} else {
+			s = 1
+		}
+	}
+	if s == b.last {
+		return
+	}
+	u := reactive.EnterUntrack()
+	defer reactive.ExitUntrack(u)
+	e, id := b.e, b.id
+	if e.n(id).flags&flagRemoved != 0 {
+		return
+	}
+	e.setBase(id, b.styles[s])
+	e.setState(id, stateChecked, s > 0)
+	x := e.x(id)
+	x.states |= accessSelectable
+	if s > 0 {
+		x.states |= accessSelected
+	} else {
+		x.states &^= accessSelected
+	}
+	e.mark(id, dirtyAccess)
+	b.last = s
+}
+
 // bindChosen shows on node id whether the item of key k is chosen, in
 // the accent while the collection has the focus and in gray otherwise:
 // one binding, which reads the focus only while the item is chosen.
 func bindChosen[K comparable](e *engine, id nodeID, k K, chosen func(K) bool, focus *Signal[bool], styles *chosenStyles) {
-	reactive.Bind(func() uint8 {
-		if !chosen(k) {
-			return 0
-		}
-		if focus.Get() {
-			return 2
-		}
-		return 1
-	}, func(s uint8) {
-		n := e.n(id)
-		if n.flags&flagRemoved != 0 {
-			return
-		}
-		e.setBase(id, styles[s])
-		e.setState(id, stateChecked, s > 0)
-		x := e.x(id)
-		x.states |= accessSelectable
-		if s > 0 {
-			x.states |= accessSelected
-		} else {
-			x.states &^= accessSelected
-		}
-		e.mark(id, dirtyAccess)
-	})
+	b := &chosenBind[K]{e: e, id: id, k: k, chosen: chosen, focus: focus, styles: styles, last: 255}
+	reactive.InitRunnerEffect(&b.eff, b)
 }
 
 // rowOfNode returns the mounted row containing target, or nil.

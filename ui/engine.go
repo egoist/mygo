@@ -37,10 +37,11 @@ type engine struct {
 	// treeGen counts node allocations and retirements, so windowHost can
 	// tell when the tree stopped changing even while small repaints keep
 	// presenting frames.
-	treeGen uint64
-	free    []nodeID
-	retired []nodeID
-	freeExt []*nodeExt
+	treeGen    uint64
+	free       []nodeID
+	retired    []nodeID
+	freeExt    []*nodeExt
+	forScratch forScratch
 	// tidyAsked tells that the host was asked to tidy (engine.tidy);
 	// tidyChecked, that a node was retired outside a frame since the
 	// last recycle, which asked whether the window shows.
@@ -1650,6 +1651,28 @@ func (c *Context) add(k kind) Element {
 	return Element{c: c, id: id, gen: e.n(id).gen}
 }
 
+// inState holds the Context and reactive body state saved by enterIn and
+// restored by exitIn on hot row-mount paths to avoid closure allocations.
+type inState struct {
+	parent, before nodeID
+	depth          int
+	body           reactive.Body
+}
+
+func (c *Context) enterIn(id, before nodeID) inState {
+	s := inState{parent: c.parent, before: c.before}
+	c.parent, c.before = id, before
+	s.depth = push(c)
+	s.body = reactive.EnterBody()
+	return s
+}
+
+func (c *Context) exitIn(s inState) {
+	c.parent, c.before = s.parent, s.before
+	pop(s.depth)
+	reactive.ExitBody(s.body)
+}
+
 // in runs fn with new elements going into id, before before.
 func (c *Context) in(id, before nodeID, fn func()) {
 	p, b := c.parent, c.before
@@ -1747,22 +1770,69 @@ func (el Element) Children(fn func()) Element {
 // lookups. The last call names it: a value an earlier call gave as a
 // function or a signal no longer does as it changes, as a Button's own
 // text, which names it, once the app calls Label.
+func (e *engine) setLabel(id nodeID, by uint32, s string) {
+	if x := e.x(id); x.labelBy == by {
+		x.label, x.named = s, s != ""
+		e.mark(id, dirtyAccess)
+	}
+}
+
 func (el Element) Label[V StringValue](v V) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		x := e.x(id)
 		x.labelBy++
 		by := x.labelBy
+		if s, ok := any(v).(string); ok {
+			if sayAgain != nil {
+				if say := sayAgain(s); say != nil {
+					reactive.Bind(say, func(s string) {
+						if el.node() != 0 {
+							e.setLabel(id, by, s)
+						}
+					})
+					return el
+				}
+			}
+			x.label, x.named = s, s != ""
+			e.mark(id, dirtyAccess)
+			return el
+		}
 		bindString(v, func(s string) {
 			if el.node() != 0 {
-				if x := e.x(id); x.labelBy == by {
-					x.label, x.named = s, s != ""
-					e.mark(id, dirtyAccess)
-				}
+				e.setLabel(id, by, s)
 			}
 		})
 	}
 	return el
+}
+
+func (el Element) setDisabled(id nodeID, on bool) {
+	e := el.c.e
+	n := e.n(id)
+	if on {
+		n.flags |= flagDisabled
+		if e.within(e.focused, id) {
+			e.setFocus(e.focusOutside(id), false)
+		}
+		if e.within(e.pressed, id) {
+			e.cancelPress(e.pointer)
+		}
+	} else {
+		n.flags &^= flagDisabled
+	}
+	// Its state, and that of what is inside it, as before 1.0's
+	// IsDisabled; its dimming, its own.
+	e.inheritDisabled(id)
+	e.restyle(id)
+	e.disabledRead(id)
+	// What it draws may read it, and what reads the frames, as a
+	// selection holding its text, looks again; a run's paragraph
+	// takes clicks on its words, or not.
+	e.mark(id, dirtyPaint|dirtyAccess)
+	if n.kind == kindRun && e.inline != nil {
+		e.inline.runChanged(id)
+	}
 }
 
 // Disabled turns the element off while v is true, with what is inside
@@ -1774,80 +1844,66 @@ func (el Element) Label[V StringValue](v V) Element {
 // DisableAutoDimming.
 func (el Element) Disabled[V BoolValue](v V) Element {
 	if id := el.node(); id != 0 {
-		e := el.c.e
+		if on, ok := any(v).(bool); ok {
+			el.setDisabled(id, on)
+			return el
+		}
 		bindBool(v, func(on bool) {
-			if el.node() == 0 {
-				return
-			}
-			n := e.n(id)
-			if on {
-				n.flags |= flagDisabled
-				if e.within(e.focused, id) {
-					e.setFocus(e.focusOutside(id), false)
-				}
-				if e.within(e.pressed, id) {
-					e.cancelPress(e.pointer)
-				}
-			} else {
-				n.flags &^= flagDisabled
-			}
-			// Its state, and that of what is inside it, as before 1.0's
-			// IsDisabled; its dimming, its own.
-			e.inheritDisabled(id)
-			e.restyle(id)
-			e.disabledRead(id)
-			// What it draws may read it, and what reads the frames, as a
-			// selection holding its text, looks again; a run's paragraph
-			// takes clicks on its words, or not.
-			e.mark(id, dirtyPaint|dirtyAccess)
-			if n.kind == kindRun && e.inline != nil {
-				e.inline.runChanged(id)
+			if el.node() != 0 {
+				el.setDisabled(id, on)
 			}
 		})
 	}
 	return el
 }
 
+func (el Element) setHidden(id nodeID, on bool) {
+	e := el.c.e
+	n := e.n(id)
+	if n.kind == kindRun {
+		// A run leaves its paragraph's words.
+		if r := e.x(id).runOf(); r.off != on {
+			r.off = on
+			e.inline.runChanged(id)
+		}
+		return
+	}
+	over := e.overHidden(id)
+	if (n.flags&flagHidden != 0) == on && !over {
+		return
+	}
+	if over {
+		// Hidden by the app now, not by its toolbar.
+		e.ext[id].over = false
+	}
+	if on {
+		n.flags |= flagHidden
+		if e.focused != 0 && e.within(e.focused, id) {
+			// As the web's display: none, the focus goes.
+			e.setFocus(e.focusOutside(id), false)
+		}
+	} else {
+		n.flags &^= flagHidden
+	}
+	e.moved++
+	e.mark(n.parent, dirtyLayout|dirtyPaint|dirtyAccess)
+	e.mark(id, dirtyLayout|dirtyPaint)
+	// The layers opened from inside it, with it.
+	e.syncLayers()
+}
+
 // Hidden takes the element out of the window while v is true: it takes
 // no room, shows nothing and takes no input, and keeps what is in it.
 func (el Element) Hidden[V BoolValue](v V) Element {
 	if id := el.node(); id != 0 {
-		e := el.c.e
+		if on, ok := any(v).(bool); ok {
+			el.setHidden(id, on)
+			return el
+		}
 		bindBool(v, func(on bool) {
-			if el.node() == 0 {
-				return
+			if el.node() != 0 {
+				el.setHidden(id, on)
 			}
-			n := e.n(id)
-			if n.kind == kindRun {
-				// A run leaves its paragraph's words.
-				if r := e.x(id).runOf(); r.off != on {
-					r.off = on
-					e.inline.runChanged(id)
-				}
-				return
-			}
-			over := e.overHidden(id)
-			if (n.flags&flagHidden != 0) == on && !over {
-				return
-			}
-			if over {
-				// Hidden by the app now, not by its toolbar.
-				e.ext[id].over = false
-			}
-			if on {
-				n.flags |= flagHidden
-				if e.focused != 0 && e.within(e.focused, id) {
-					// As the web's display: none, the focus goes.
-					e.setFocus(e.focusOutside(id), false)
-				}
-			} else {
-				n.flags &^= flagHidden
-			}
-			e.moved++
-			e.mark(n.parent, dirtyLayout|dirtyPaint|dirtyAccess)
-			e.mark(id, dirtyLayout|dirtyPaint)
-			// The layers opened from inside it, with it.
-			e.syncLayers()
 		})
 	}
 	return el
@@ -1858,6 +1914,11 @@ func (el Element) Hidden[V BoolValue](v V) Element {
 func (el Element) Checked[V BoolValue](v V) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
+		if on, ok := any(v).(bool); ok {
+			e.setState(id, stateChecked, on)
+			e.mark(id, dirtyAccess)
+			return el
+		}
 		bindBool(v, func(on bool) {
 			if el.node() != 0 {
 				e.setState(id, stateChecked, on)

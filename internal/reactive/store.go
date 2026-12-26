@@ -360,7 +360,9 @@ func (s *Store[T]) ready() {
 }
 
 // ptr returns where the value is now. A part not there (a nil pointer a Field
-// found, or a live ElementSource returning nil) reads as the zero value.
+// found) reads as the zero value; an ElementSource whose row left the slice
+// before DetachLast still reads a copy of its last remembered value so reads
+// do not see zero (nor can child Field writes corrupt snap).
 func (s *Store[T]) ptr() *T {
 	if s.flags&storeGone != 0 {
 		return &s.value
@@ -369,8 +371,13 @@ func (s *Store[T]) ptr() *T {
 		if p := s.elem.ElemPtr(); p != nil {
 			return p
 		}
-		var zero T
-		return &zero
+		var v T
+		if s.flags&storeTold != 0 {
+			v = s.snap
+		} else {
+			v = s.value
+		}
+		return &v
 	}
 	if s.at == nil {
 		return &s.value

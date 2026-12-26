@@ -1279,6 +1279,7 @@ func (e *engine) close() {
 	// to megabytes.
 	e.nodes, e.texts, e.tcache, e.ext, e.inks = nil, nil, nil, nil, nil
 	e.keys, e.clips, e.free, e.retired, e.freeExt, e.dirSigs = nil, nil, nil, nil, nil, nil
+	e.forScratch = forScratch{}
 	e.pictures, e.picturesBy = nil, nil
 	e.styles = styleTable{}
 	e.painter = Painter{}
