@@ -713,11 +713,12 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   `/StatusNotifierItem` and the menu as `com.canonical.dbusmenu` at
   `/MenuBar`, which KDE Plasma, GNOME's AppIndicator extension, waybar and
   quickshell read. Each icon opens a connection of its own to the bus,
-  which owns the name `org.kde.StatusNotifierItem-<pid>-<n>-<unique>`
+  which asks for the name `org.kde.StatusNotifierItem-<pid>-<n>-<unique>`
   (the connection's unique name, so that apps in containers, whose PIDs
   two of them can share, take names of their own), the name a panel finds
-  those paths under, and registers it with the
-  `org.kde.StatusNotifierWatcher` the shell owns; a `NameOwnerChanged`
+  those paths under. If the bus refuses the name, as in Flatpak, the
+  icon uses the connection's unique name instead. It registers its
+  name with the shell's `org.kde.StatusNotifierWatcher`. A `NameOwnerChanged`
   subscription registers every icon again when the watcher gets a new
   owner, as when the shell restarts. `Destroy` closes the connection: the
   bus releases the name and the watcher forgets the icon. The icon keeps
