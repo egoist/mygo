@@ -1152,20 +1152,23 @@ object HostImpl : HostCalls {
 
     /** A menu shown by the app, as a context menu, at a point of the window. */
     override fun popupMenu(c: PopupMenuCall) {
-        val w = surface(c.id)
         val a = activity
-        val host = w?.view ?: front()?.view
+        val host = windows[c.id]?.view?.takeIf { it.isAttachedToWindow } ?: front()?.view
         if (a == null || host == null) {
             Go.send(Event.menuPicked(c.req, 0))
             return
         }
-        // Where it shows: a view at the point, gone as the menu goes.
+        // Where it shows: a view at the point, in the screen of the window or
+        // in the sheet that shows it, gone as the menu goes.
         val anchor = View(a)
         val d = density
+        val at = IntArray(2)
+        host.getLocationInWindow(at)
         val lp = FrameLayout.LayoutParams(1, 1)
-        lp.leftMargin = (c.x * d).toInt()
-        lp.topMargin = (c.y * d).toInt()
-        root.addView(anchor, lp)
+        lp.leftMargin = at[0] + (c.x * d).toInt()
+        lp.topMargin = at[1] + (c.y * d).toInt()
+        val screen = host.rootView as FrameLayout
+        screen.addView(anchor, lp)
         val menu = android.widget.PopupMenu(a, anchor)
         val r = WireReader(c.items)
         var group = 0
@@ -1192,10 +1195,10 @@ object HostImpl : HostCalls {
             true
         }
         menu.setOnDismissListener {
-            root.removeView(anchor)
+            screen.removeView(anchor)
             Go.send(Event.menuPicked(c.req, picked))
         }
-        root.post { menu.show() }
+        anchor.post { menu.show() }
     }
 
     override fun setBarItems(c: SetBarItemsCall) {
