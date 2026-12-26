@@ -38,6 +38,13 @@ import (
 // the GPU, is unchanged for the paths that fit; the first spill is
 // logged once, and so is a path that still cannot draw (pathState.lost).
 //
+// A layer draws into a bitmap of its scene's size (spillSheet), and keeps
+// only what of it shows. Once the scene draws anything else after a layer,
+// nothing more goes into it: it is finished there, and the next layer
+// draws into the same bitmap. So a scene of many layers, as a canvas with
+// fills between its paths, takes one such bitmap and not one for each,
+// and a canvas, whose layers last as long as what it shows, keeps none.
+//
 // What paints into a layer paints anew in every frame the window paints
 // (node.fleeting), rather than copy what it painted: the layer it drew
 // into is reused by a later paint.
@@ -46,6 +53,8 @@ import (
 // spill.
 type pathSpills struct {
 	layers []*pathSpill
+	// sheets are what no layer draws into now, for the next one.
+	sheets []*spillSheet
 	// epoch counts the paints of the window, each try of a frame's.
 	epoch uint64
 	// last tells that the paint is the frame's last (pathState.lastRoom),
@@ -78,6 +87,14 @@ type pathSpill struct {
 	// has not finished it (finishSpills).
 	epoch uint64
 	open  bool
+	// It draws into its sheet, which it has only while open.
+	*spillSheet
+}
+
+// spillSheet is what a layer draws into.
+type spillSheet struct {
+	// used is the last paint it drew in (pathSpills.epoch).
+	used uint64
 	// dst is what it drew, the scene's size, with draw, and mini the masks
 	// yet to draw into it, of atlas, within pend; dirty is what of dst it
 	// drew into.
@@ -159,6 +176,12 @@ func (p *Painter) openSpill() *pathSpill {
 	if s.Width <= 0 || s.Height <= 0 {
 		return nil
 	}
+	// The scene draws something after the layers it has: they are done.
+	for _, c := range sp.layers {
+		if c.open && c.s == s && c.epoch == sp.epoch && c.shown() {
+			sp.finish(c)
+		}
+	}
 	var l *pathSpill
 	for _, c := range sp.layers {
 		// A layer of an earlier paint of the window is free: the window's
@@ -171,9 +194,13 @@ func (p *Painter) openSpill() *pathSpill {
 		}
 	}
 	if l == nil {
-		l = &pathSpill{img: scene.NewImageRGBA(1, 1, make([]byte, 4)), atlas: scene.NewAtlas(1, spillAtlas, spillAtlas)}
+		l = &pathSpill{img: scene.NewImageRGBA(1, 1, make([]byte, 4))}
 		sp.layers = append(sp.layers, l)
 	}
+	if l.spillSheet == nil {
+		l.spillSheet = sp.sheet(s.Width, s.Height)
+	}
+	l.used = sp.epoch
 	l.reset(s)
 	l.op, l.epoch, l.open, l.window = -1, sp.epoch, true, s == e.cur
 	if sp.last {
@@ -185,6 +212,43 @@ func (p *Painter) openSpill() *pathSpill {
 			"opaque StrokePolyline lines draw without masks on a GPU")
 	}
 	return l
+}
+
+// sheet returns what a layer of w×h pixels draws into: of those no layer
+// uses, one of that size if any.
+func (sp *pathSpills) sheet(w, h int) *spillSheet {
+	n := len(sp.sheets)
+	if n == 0 {
+		return &spillSheet{atlas: scene.NewAtlas(1, spillAtlas, spillAtlas)}
+	}
+	at := n - 1
+	for i, c := range sp.sheets {
+		if c.dst.W == w && c.dst.H == h {
+			at = i
+			break
+		}
+	}
+	found := sp.sheets[at]
+	sp.sheets[at], sp.sheets[n-1] = sp.sheets[n-1], nil
+	sp.sheets = sp.sheets[:n-1]
+	return found
+}
+
+// finish has the layer's bitmap hold what it drew, and leaves its sheet to
+// the next.
+func (sp *pathSpills) finish(l *pathSpill) {
+	l.open = false
+	l.flush()
+	l.show()
+	sp.leave(l)
+}
+
+// leave takes the layer's sheet, if it has one, for the next.
+func (sp *pathSpills) leave(l *pathSpill) {
+	if l.spillSheet != nil {
+		sp.sheets = append(sp.sheets, l.spillSheet)
+		l.spillSheet = nil
+	}
 }
 
 // shown reports whether the layer's scene still shows it.
@@ -384,9 +448,7 @@ func (e *engine) finishSpills() {
 	keep := sp.layers[:0]
 	for _, l := range sp.layers {
 		if l.open {
-			l.open = false
-			l.flush()
-			l.show()
+			sp.finish(l)
 		}
 		// Drop the layers no paint opened for a while, unless a canvas
 		// still shows one.
@@ -396,6 +458,15 @@ func (e *engine) finishSpills() {
 	}
 	clear(sp.layers[len(keep):])
 	sp.layers = keep
+	// And so with what none drew into for a while.
+	sheets := sp.sheets[:0]
+	for _, c := range sp.sheets {
+		if sp.epoch-c.used < 2*pathCrowdedPaints {
+			sheets = append(sheets, c)
+		}
+	}
+	clear(sp.sheets[len(sheets):])
+	sp.sheets = sheets
 }
 
 // show has the layer's bitmap hold what it drew, and its op draw it there.
