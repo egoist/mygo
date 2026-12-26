@@ -583,10 +583,13 @@ func TestSafeAreaPadding(t *testing.T) {
 	if bar.Y+bar.H != 800-34 {
 		t.Errorf("the bar ends at %v", bar.Y+bar.H)
 	}
-	tt.SetInsets(0, 0, 300, 0)
-	tt.Frame()
+	tt.SetKeyboardHeight(80)
 	if _, ok := tt.Find("bar"); ok {
 		t.Error("the bar shows over the keyboard")
+	}
+	tt.SetKeyboardHeight(0)
+	if r, ok := tt.Find("bar"); !ok || r.Y+r.H != 800-34 {
+		t.Errorf("after hiding the keyboard, bar = %v, visible = %v", r, ok)
 	}
 }
 

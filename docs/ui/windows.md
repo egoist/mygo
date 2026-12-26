@@ -193,6 +193,23 @@ ui.Effect(func() {
 locale, first day of the week, hour cycle, measurement system), which
 follows the system's settings as they change.
 
+## On-screen keyboard inset
+
+`c.KeyboardHeight()` is a `ui.Reader[float32]` for the inset the iOS or
+Android host reports at the bottom of the window, in the content's DIPs.
+It reads as zero when there is no reported keyboard inset, including on
+desktops and in browsers. A view can use it to hide a bar or change a
+composer's padding as the keyboard moves.
+
+```go
+keyboard := ui.Current().KeyboardHeight()
+bar.Hidden(func() bool { return keyboard.Get() > 0 })
+```
+
+`c.SafeArea()` includes the keyboard in its bottom inset for layout.
+In tests, `tt.SetKeyboardHeight(height)` simulates the keyboard inset
+independently of the system bars set by `tt.SetInsets(...)`.
+
 ## Flyouts that fit their content
 
 A flyout created with `FitContent: true` measures its native UI's
@@ -207,9 +224,9 @@ view lays out in a window `1/z` its size and shows `z` times larger,
 drawn at the screen's resolution times `z`, so that text, icons and
 images stay sharp. `c.Zoom()` returns it, 1 for none; it is clamped to
 between 0.25 and 5. What the view sees (`c.Size()`, `c.TitleBar()`,
-`c.SafeArea()`, `Bounds`) is in the content's DIPs; the pointer, text
-input, accessibility, context menus, drags and web views follow the zoom,
-and the window's own sizes stay in its DIPs.
+`c.SafeArea()`, `c.KeyboardHeight()`, `Bounds`) is in the content's DIPs.
+The pointer, text input, accessibility, context menus, drags and web
+views follow the zoom, and the window's own sizes stay in its DIPs.
 
 ```go
 c := ui.Current()

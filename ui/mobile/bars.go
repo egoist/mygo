@@ -80,11 +80,12 @@ func BottomBar(selected *ui.Signal[int], buttons ...BarButton) ui.Element {
 	if !cupertino {
 		height, size = 80, 12
 	}
-	safe := ui.Current().SafeArea()
+	c := ui.Current()
+	safe, keyboard := c.SafeArea(), c.KeyboardHeight()
 	bar := ui.Row().BaseStyle(style.Direction(style.Horizontal), style.Width(style.Fill), style.Background(style.Palette.Surface), style.NoShrink(true)).Role(ui.RoleTabList).
 		FocusGroup(ui.Horizontal)
 	// The keyboard covers it, as it does the system's.
-	bar.Hidden(func() bool { return safe.Get().Bottom > keyboardAtLeast })
+	bar.Hidden(func() bool { return keyboard.Get() > 0 })
 	bar.Children(func() {
 		// Down to the screen's edge, under the home indicator or the
 		// system's bar: the window's root keeps the bar above it.
@@ -132,10 +133,6 @@ func BottomBar(selected *ui.Signal[int], buttons ...BarButton) ui.Element {
 	})
 	return bar
 }
-
-// keyboardAtLeast tells a keyboard from the system's bars in the window's
-// inset at the bottom, in DIPs.
-const keyboardAtLeast = 120
 
 // DrawerOptions are how a Drawer shows.
 type DrawerOptions struct {

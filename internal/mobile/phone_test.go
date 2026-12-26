@@ -712,6 +712,21 @@ func TestResizeRenewsSurface(t *testing.T) {
 	}
 }
 
+func TestResizedReportsKeyboardInset(t *testing.T) {
+	b, h := startBackend(t)
+	w, _ := surfaceWindow(t, b, h)
+	for _, keyboard := range []float64{0, 20, 80, 0} {
+		var got platform.Insets
+		onMain(b, func() {
+			w.resized(&wire.ResizedEvent{Width: w.width, Height: w.height, Scale: w.scale, SafeBottom: 34, Keyboard: keyboard})
+			got = w.s.Insets()
+		})
+		if got.Keyboard != keyboard || got.Bottom != max(34, keyboard) {
+			t.Errorf("keyboard = %g: insets = %+v, want bottom = %g", keyboard, got, max(34, keyboard))
+		}
+	}
+}
+
 // A change of light or dark that came while the app was in the background
 // with no window to hear it, as the app's own choice in a process Android
 // started without one (an always-on VPN), is told as the app comes back.

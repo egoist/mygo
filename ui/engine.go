@@ -112,6 +112,8 @@ type engine struct {
 	lastTouch bool
 	// insetsSig is Context.SafeArea's signal, nil until a view reads it.
 	insetsSig *reactive.Signal[Insets]
+	// keyboardSig is Context.KeyboardHeight's signal, made on demand.
+	keyboardSig *reactive.Signal[float32]
 	// reservedSig is Context.Reserved's, nil until a view reads it.
 	reservedSig *reactive.Signal[Reserved]
 	// regionChanged reads the user's regional formats again, once a view
