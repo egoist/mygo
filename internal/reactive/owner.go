@@ -546,27 +546,20 @@ type RunState struct {
 	untracked bool
 	owned     bool
 	counted   bool
+	done      bool
 }
 
 // EnterRun enters o as the current owner, as Owner.Run does, returning
 // the previous state for ExitRun. Callers on hot mount paths use it to
 // avoid allocating a closure per row.
 //
-// Because Go evaluates defer arguments eagerly, pair EnterRun with ExitRun
-// using either a deferred closure:
-//
-//	ok := false
-//	rs := o.EnterRun()
-//	defer func() { o.ExitRun(rs, ok) }()
-//	...
-//	ok = true
-//
-// or (for zero-closure callers, relying on ExitRun's idempotency):
+// Pair EnterRun with ExitRun using a pointer to the RunState so ExitRun
+// is idempotent when called both on the normal path and from a defer:
 //
 //	rs := o.EnterRun()
-//	defer o.ExitRun(rs, false)
+//	defer o.ExitRun(&rs, false)
 //	...
-//	o.ExitRun(rs, true)
+//	o.ExitRun(&rs, true)
 func (o *Owner) EnterRun() RunState {
 	s := RunState{
 		observer:  rt.observer,
@@ -584,8 +577,13 @@ func (o *Owner) EnterRun() RunState {
 }
 
 // ExitRun restores the state saved by EnterRun. ok is true when the
-// body completed without panicking.
-func (o *Owner) ExitRun(s RunState, ok bool) {
+// body completed without panicking. Calling ExitRun more than once on
+// the same RunState is a no-op.
+func (o *Owner) ExitRun(s *RunState, ok bool) {
+	if s.done {
+		return
+	}
+	s.done = true
 	if s.counted {
 		if ok {
 			defer func() {

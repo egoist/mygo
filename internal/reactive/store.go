@@ -70,24 +70,9 @@ type Store[T any] struct {
 	// slot is the node's index in its parent's kids.
 	slot  int32
 	flags storeFlags
-}
-
-type elementFuncSource[T any] struct {
-	at    func() *T
+	// moved, for a row's node made with NewElement, is told after its own
+	// Update changed it, for ui.ForStore to check its key.
 	moved func()
-}
-
-func (e *elementFuncSource[T]) ElemPtr() *T {
-	if e.at == nil {
-		return nil
-	}
-	return e.at()
-}
-
-func (e *elementFuncSource[T]) ElemMoved() {
-	if e.moved != nil {
-		e.moved()
-	}
 }
 
 type storeFlags uint8
@@ -202,8 +187,12 @@ func InitElement[T any](s *Store[T], view *View, src ElementSource[T], kind *Sto
 // at returns where its item is, moved is told when its own Update changed
 // it, and view, which AddView returned, is its parent.
 func NewElement[T any](view *View, at func() *T, kind *StoreKind, moved func()) *Store[T] {
-	s := &Store[T]{}
-	InitElement(s, view, &elementFuncSource[T]{at: at, moved: moved}, kind)
+	s := &Store[T]{at: at, kind: kind, moved: moved}
+	if view != nil {
+		s.parent = view
+	}
+	s.n.kind = kindSignal
+	s.remember()
 	return s
 }
 
@@ -220,16 +209,12 @@ func DiffAt[T any](s *Store[T], p *T) bool { return s.diffAt(p) }
 func Stale[T any](s *Store[T]) bool { return s.stale() }
 
 // Detach freezes s, a row's node whose row went, with last as its value:
-// reads give it, and Update does nothing. For NewElement stores, ef.moved is
+// reads give it, and Update does nothing. For NewElement stores, moved is
 // preserved so a later Attach still reports moves.
 func Detach[T any](s *Store[T], last T) {
 	s.value = last
 	s.at = nil
-	if ef, ok := s.elem.(*elementFuncSource[T]); ok {
-		ef.at = nil
-	} else {
-		s.elem = nil
-	}
+	s.elem = nil
 	s.flags |= storeGone
 }
 
@@ -248,11 +233,7 @@ func DetachLast[T any](s *Store[T]) {
 // Attach brings back s, a row's node detached as its row went, which
 // came back: at returns where its item is again.
 func Attach[T any](s *Store[T], at func() *T) {
-	if ef, ok := s.elem.(*elementFuncSource[T]); ok {
-		ef.at = at
-	} else {
-		s.at = at
-	}
+	s.at = at
 	s.flags &^= storeGone
 	s.diff()
 	settle()
@@ -319,6 +300,8 @@ func (s *Store[T]) Update(fn func(v *T)) {
 		}
 		if s.elem != nil {
 			s.elem.ElemMoved()
+		} else if s.moved != nil {
+			s.moved()
 		}
 		if s.parent != nil {
 			s.parent.touched(s)
@@ -553,6 +536,8 @@ func (s *Store[T]) touched(from storeKid) {
 	s.bump()
 	if s.elem != nil {
 		s.elem.ElemMoved()
+	} else if s.moved != nil {
+		s.moved()
 	}
 	if s.parent != nil {
 		s.parent.touched(s)

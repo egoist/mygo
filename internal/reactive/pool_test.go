@@ -237,11 +237,10 @@ func TestInitRootAndEnterRun(t *testing.T) {
 
 	// Normal EnterRun / ExitRun records an outside read as Run does.
 	func() {
-		ok := false
 		rs := h.owner.EnterRun()
-		defer func() { h.owner.ExitRun(rs, ok) }()
+		defer h.owner.ExitRun(&rs, false)
 		reads.Add(1)
-		ok = true
+		h.owner.ExitRun(&rs, true)
 	}()
 	if len(bodyOwners) != 1 || bodyOwners[0] != &h.owner {
 		t.Fatalf("bodyOwners = %v, want [&h.owner]", bodyOwners)
@@ -250,9 +249,8 @@ func TestInitRootAndEnterRun(t *testing.T) {
 	// Panic inside EnterRun restores runtime state and does not report body.
 	func() {
 		defer func() { _ = recover() }()
-		ok := false
 		rs := h.owner.EnterRun()
-		defer func() { h.owner.ExitRun(rs, ok) }()
+		defer h.owner.ExitRun(&rs, false)
 		reads.Add(1)
 		panic("boom")
 	}()
@@ -425,7 +423,7 @@ func TestExitRunRestoresStateWhenOutsideBodyPanics(t *testing.T) {
 		}()
 		s := o.EnterRun()
 		reads.Add(1)
-		o.ExitRun(s, true)
+		o.ExitRun(&s, true)
 	}()
 	if !panicked {
 		t.Fatal("expected panic from rt.out.body")
@@ -629,22 +627,42 @@ func TestRunnerEffectBoundaryAndZeroClosureEnterRun(t *testing.T) {
 	}
 
 	// Zero-closure EnterRun / ExitRun(true) nested inside Owner.Run with Outside.
+	// A BindOutside in the outer body after ExitRun(&rs, true) must not be
+	// clobbered when the deferred ExitRun(&rs, false) runs on return.
 	var reads atomic.Uint64
-	bodies := 0
-	Outside(&reads, func(*Owner) { bodies++ })
+	var bodyOwners []*Owner
+	Outside(&reads, func(owner *Owner) { bodyOwners = append(bodyOwners, owner) })
 	defer Outside(nil, nil)
 	o.Run(func() {
 		var child Owner
 		InitOwner(&child)
 		func() {
 			rs := child.EnterRun()
-			defer child.ExitRun(rs, false)
+			defer child.ExitRun(&rs, false)
 			reads.Add(1)
-			child.ExitRun(rs, true)
+			child.ExitRun(&rs, true)
+			// Now back in o's body: read and bind an outside value before
+			// the deferred ExitRun(&rs, false) runs.
+			at := reads.Add(1)
+			if !BindOutside(at) {
+				t.Error("BindOutside in outer body after ExitRun(&rs, true) returned false")
+			}
 		}()
 	})
-	if bodies != 1 {
-		t.Fatalf("zero-closure EnterRun/ExitRun(true) bodies = %d, want 1", bodies)
+	if len(bodyOwners) != 1 || bodyOwners[0] == o {
+		t.Fatalf("zero-closure EnterRun/ExitRun(true) bodyOwners = %v, want only child", bodyOwners)
+	}
+
+	// Verify EnterRun + defer ExitRun(&rs, false) + ExitRun(&rs, true) allocates
+	// nothing on the heap.
+	Outside(nil, nil)
+	allocs := testing.AllocsPerRun(20, func() {
+		rs := o.EnterRun()
+		defer o.ExitRun(&rs, false)
+		o.ExitRun(&rs, true)
+	})
+	if allocs != 0 {
+		t.Fatalf("EnterRun/ExitRun allocated %v times per run, want 0", allocs)
 	}
 }
 
