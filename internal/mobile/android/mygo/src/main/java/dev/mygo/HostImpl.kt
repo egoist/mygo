@@ -661,7 +661,8 @@ object HostImpl : HostCalls {
             }
             Thread {
                 try {
-                    app.contentResolver.openOutputStream(uri)!!.use { out -> File(from).inputStream().use { it.copyTo(out) } }
+                    // Truncated: "w", the default, keeps the rest of a longer file from Android 10 on.
+                    app.contentResolver.openOutputStream(uri, "wt")!!.use { out -> File(from).inputStream().use { it.copyTo(out) } }
                     Go.send(Event.filesResult(req, listOf(uri.toString()), ""))
                 } catch (e: Exception) {
                     Go.send(Event.filesResult(req, emptyList(), e.toString()))
