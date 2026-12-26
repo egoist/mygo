@@ -1928,7 +1928,7 @@ func (e *engine) scrollBy(id nodeID, dx, dy float32) {
 // down, as Pointer Events have it.
 func pointerOf(ev *platform.SurfaceEvent, down bool) (PointerType, float32) {
 	pr := float32(min(max(ev.Pressure, 0), 1))
-	if pr == 0 && down && ev.Kind != platform.PointerUp {
+	if pr == 0 && !ev.PressureKnown && down && ev.Kind != platform.PointerUp {
 		pr = 0.5
 	}
 	return PointerType(ev.Pointer), pr

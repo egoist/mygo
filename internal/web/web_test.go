@@ -281,18 +281,20 @@ func TestDevice(t *testing.T) {
 		props    map[string]any
 		want     platform.PointerKind
 		pressure float64
+		known    bool
 	}{
-		{map[string]any{"pointerType": "mouse", "pressure": 0.5}, platform.PointerMouse, 0.5},
-		{map[string]any{"pointerType": "pen", "pressure": 0.75}, platform.PointerPen, 0.75},
-		{map[string]any{"pointerType": "touch", "pressure": 0}, platform.PointerTouch, 0},
-		{map[string]any{}, platform.PointerMouse, 0},
+		{map[string]any{"pointerType": "mouse", "pressure": 0.5}, platform.PointerMouse, 0.5, false},
+		{map[string]any{"pointerType": "pen", "pressure": 0.75}, platform.PointerPen, 0.75, true},
+		{map[string]any{"pointerType": "pen", "pressure": 0}, platform.PointerPen, 0, true},
+		{map[string]any{"pointerType": "touch", "pressure": 0}, platform.PointerTouch, 0, false},
+		{map[string]any{}, platform.PointerMouse, 0, false},
 	} {
 		e := js.Global().Get("Object").New()
 		for k, v := range tc.props {
 			e.Set(k, v)
 		}
-		if k, p := device(e); k != tc.want || p != tc.pressure {
-			t.Errorf("device(%v) = %d, %v; want %d, %v", tc.props, k, p, tc.want, tc.pressure)
+		if k, p, known := device(e); k != tc.want || p != tc.pressure || known != tc.known {
+			t.Errorf("device(%v) = %d, %v, %v; want %d, %v, %v", tc.props, k, p, known, tc.want, tc.pressure, tc.known)
 		}
 	}
 }
@@ -330,7 +332,9 @@ func TestPointerSample(t *testing.T) {
 		want  platform.SurfaceEvent
 	}{
 		{map[string]any{"pointerType": "pen", "pressure": 0.75, "timeStamp": 10.25, "tiltX": -20, "tiltY": 15, "twist": 90},
-			platform.SurfaceEvent{Kind: platform.PointerMove, Pointer: platform.PointerPen, Pressure: 0.75, Time: 10.25, TiltX: -20, TiltY: 15, Twist: 90}},
+			platform.SurfaceEvent{Kind: platform.PointerMove, Pointer: platform.PointerPen, Pressure: 0.75, PressureKnown: true, Time: 10.25, TiltX: -20, TiltY: 15, Twist: 90}},
+		{map[string]any{"pointerType": "pen", "pressure": 0, "timeStamp": 10.5},
+			platform.SurfaceEvent{Kind: platform.PointerMove, Pointer: platform.PointerPen, Pressure: 0, PressureKnown: true, Time: 10.5}},
 		{map[string]any{"pointerType": "mouse", "pressure": 0.5, "timeStamp": 11.5},
 			platform.SurfaceEvent{Kind: platform.PointerMove, Pointer: platform.PointerMouse, Pressure: 0.5, Time: 11.5}},
 		{map[string]any{}, platform.SurfaceEvent{Kind: platform.PointerMove}},
@@ -341,6 +345,7 @@ func TestPointerSample(t *testing.T) {
 		}
 		got := pointerSample(platform.PointerMove, e)
 		if got.Kind != tc.want.Kind || got.Pointer != tc.want.Pointer || got.Pressure != tc.want.Pressure ||
+			got.PressureKnown != tc.want.PressureKnown ||
 			got.Time != tc.want.Time || got.TiltX != tc.want.TiltX || got.TiltY != tc.want.TiltY || got.Twist != tc.want.Twist {
 			t.Errorf("pointer sample = %+v, want %+v", got, tc.want)
 		}
