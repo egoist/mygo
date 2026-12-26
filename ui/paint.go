@@ -1174,11 +1174,12 @@ func (p *Painter) child(c nodeID, ox, oy float32, clips bool, childPrev, start [
 // around its link with the focus.
 type ringOwner interface{ ownRing() bool }
 
-// focusRing rings the node with the focus, when the keyboard gave it, or
+// focusRing rings the node with the focus, when the keyboard gave it, in a
+// window drawn active, as AppKit rings that of the key window only, or
 // whose :focus-visible the inspector forces.
 func (p *Painter) focusRing(id nodeID, box Rect, st *cstyle) {
 	e := p.e
-	if (e.focused != id || !e.focusVisible) && !(inspectorBuilt && e.insp != nil && e.insp.forced(id)&stateFocusVisible != 0) ||
+	if (e.focused != id || !e.focusVisible || e.inactive) && !(inspectorBuilt && e.insp != nil && e.insp.forced(id)&stateFocusVisible != 0) ||
 		e.n(id).flags&flagTextInput != 0 {
 		return
 	}
