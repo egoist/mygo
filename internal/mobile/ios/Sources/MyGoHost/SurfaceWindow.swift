@@ -864,7 +864,7 @@ final class AccessElement: UIAccessibilityElement {
     // platform.AccessRole and its states, as Go numbers them.
     private enum Role: Int {
         case group = 0, text, button, link, checkBox, radio, toggle, slider, progress, textField, image
-        case popUpButton = 16, menuButton = 28
+        case popUpButton = 16, menuButton = 28, comboBox = 32, disclosure = 33
         case tab = 18, toggleButton = 31, menuItem = 40, heading = 43
     }
 
@@ -889,7 +889,14 @@ final class AccessElement: UIAccessibilityElement {
                 e.accessibilityFrameInContainerSpace = e.box
                 var traits: UIAccessibilityTraits = []
                 switch Role(rawValue: role) {
-                case .button, .popUpButton, .menuButton, .toggleButton, .menuItem, .tab, .checkBox, .radio, .toggle: traits.insert(.button)
+                // What is chosen among others, and a button that stays
+                // pressed, is selected while on, as UIKit's are.
+                case .button, .popUpButton, .menuButton, .toggleButton, .disclosure, .menuItem, .tab, .radio: traits.insert(.button)
+                case .checkBox, .toggle:
+                    // As a UISwitch: VoiceOver reads the value as on or off,
+                    // and 2 as mixed, which WebKit's check boxes give.
+                    traits.insert([.button, .toggleButton])
+                    if value.isEmpty { e.accessibilityValue = states & 8 != 0 ? "2" : states & 4 != 0 ? "1" : "0" }
                 case .link: traits.insert(.link)
                 case .slider: traits.insert(.adjustable)
                 case .image: traits.insert(.image)
@@ -900,7 +907,15 @@ final class AccessElement: UIAccessibilityElement {
                 }
                 if role == Role.text.rawValue || role == Role.heading.rawValue { _ = level }
                 if states & 2 != 0 { traits.insert(.notEnabled) }
-                if states & (4 | 16) != 0 { traits.insert(.selected) }
+                if states & 16 != 0 || states & 4 != 0 && !traits.contains(.toggleButton) { traits.insert(.selected) }
+                if #available(iOS 18.0, *) {
+                    // What always opens something says so while closed too.
+                    switch Role(rawValue: role) {
+                    case _ where states & 32 != 0: e.accessibilityExpandedStatus = .expanded
+                    case .popUpButton, .menuButton, .comboBox, .disclosure: e.accessibilityExpandedStatus = .collapsed
+                    default: e.accessibilityExpandedStatus = states & (1 << 17) != 0 ? .collapsed : .unsupported
+                    }
+                }
                 e.accessibilityTraits = traits
                 // Groups without a name of their own hold others, which
                 // VoiceOver reads instead.
