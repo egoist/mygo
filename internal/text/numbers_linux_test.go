@@ -14,7 +14,10 @@ func TestPangoNumbers(t *testing.T) {
 	s := newSystem()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	e := s.engine().(*pangoEngine)
+	e, ok := s.engine().(*pangoEngine)
+	if !ok {
+		t.Skip("Pango is not available")
+	}
 	put := 0
 	for _, style := range styles {
 		for _, number := range numbers {
@@ -48,7 +51,10 @@ func TestPangoNumbersLeftOut(t *testing.T) {
 	s := newSystem()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	e := s.engine().(*pangoEngine)
+	e, ok := s.engine().(*pangoEngine)
+	if !ok {
+		t.Skip("Pango is not available")
+	}
 	style := Style{Size: 13}
 	for _, c := range []struct {
 		text  string
