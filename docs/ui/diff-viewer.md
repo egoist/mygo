@@ -309,8 +309,8 @@ diff.RenderHunkActions = func(bar ui.Element, a *editor.DiffHunkActions) {
 ## Patches
 
 `editor.ParsePatch` parses unified diffs (`git diff`, `diff -u`), including
-renames, modes, and new/deleted files; `FilePatch.Apply` applies a patch to a
-file's text. `SetPatch` displays a patch's hunks without full files, and
+copies, renames, modes, and new/deleted files. `FilePatch.Apply` applies a
+patch to a file's text. `SetPatch` displays a patch's hunks without full files, and
 `SetPatchFiles(f, old, new)` displays full files aligned to the patch's exact
 hunks (returning an error if binary or mismatched):
 
@@ -337,6 +337,10 @@ if err := os.WriteFile("notes.patch", []byte(p.Format()), 0o644); err != nil {
 	return err
 }
 ```
+
+When the two file names are nonempty and differ, `Format` writes a rename by
+default. Set `p.Copy = true` to keep the source file. `ParsePatch` sets this
+flag automatically for Git copies.
 
 ## Accessibility
 
