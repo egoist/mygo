@@ -718,6 +718,12 @@ func (ed *editor) keyDown(key ui.Key, mods ui.Modifiers) bool {
 		case st.CodeBlock && !shift:
 			ed.insert("\t")
 			return true
+		case ed.opts.TabIndents != nil && ed.opts.TabIndents() &&
+			st.Heading == 0 && !st.Quote && !st.CodeBlock:
+			if shift {
+				return ed.run("outdent")
+			}
+			return ed.run("indent")
 		}
 		return false
 	}

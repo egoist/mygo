@@ -146,6 +146,10 @@ omits those for custom framing.
 - `Font` (family), `FontSize` (DIPs), and `LineHeight` (ems);
 - `ReadOnly` (selectable, copyable, clickable links) and `NoMarkdown`
   (disables Markdown typing shortcuts);
+- `TabIndents func() bool` — reports whether Tab and Shift+Tab indent and
+  outdent ordinary paragraphs through the editor's normal command path at
+  that moment; nil or false keeps the default, and list items, tables, and
+  code blocks keep their existing behavior;
 - `OnChange func()` — runs after each edit made by the user in the editor;
 - `OnLink func(url string)` — handles link clicks instead of opening `http`,
   `https`, and `mailto` URLs in the system browser;
@@ -217,7 +221,8 @@ whole paragraph.
 | Code | ⌘E | Ctrl+Shift+E |
 | Link | ⌘K | Ctrl+K |
 | Numbered, bulleted, task list | ⇧⌘7, ⇧⌘8, ⇧⌘L | Ctrl+Shift+7, 8, L |
-| Indent, outdent | ⌘], ⌘[ (Tab / ⇧Tab in a list) | Ctrl+], Ctrl+[ |
+| Toggle the task at the caret | ⇧⌘Space | Ctrl+Shift+Space |
+| Indent, outdent | ⌘], ⌘[ (Tab / ⇧Tab in a list, or in an ordinary paragraph when `TabIndents` reports true) | Ctrl+], Ctrl+[ |
 | Align start, center, end | ⌘{, ⌘\|, ⌘} | Ctrl+L, Ctrl+E, Ctrl+R |
 | Heading 1–6, body | ⌥⌘1–⌥⌘6, ⌥⌘0 | Ctrl+Alt+1–6, Ctrl+Alt+0 |
 | Previous, next paragraph | ⌥↑, ⌥↓ | Ctrl+↑, Ctrl+↓ |
@@ -227,6 +232,13 @@ Markdown shortcuts format as you type unless `NoMarkdown` is set: `# ` to
 `###### `, `- `, `* `, `+ `, `1. `, `[ ] `, `[x] `, `> `, ```` ``` ````+Enter,
 and inline `**bold**`, `*italic*`, `_italic_`, `` `code` ``, and
 `~~strikethrough~~`.
+
+`ParagraphStyle.Indent` of an ordinary paragraph is transient when exported
+as Markdown. Top-level indented paragraphs are written as plain paragraphs,
+because leading indentation is Markdown code-block syntax; the indentation
+round-trips only when the paragraph is under a list item. Apps that need
+standalone paragraph indentation after reopening a Markdown file must keep
+that metadata separately.
 
 The [Format menu roles](../menus.md#roles) (`RoleFormatMenu`, `RoleBold`, …)
 route automatically to the focused rich text editor.
