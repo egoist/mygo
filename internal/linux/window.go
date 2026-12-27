@@ -1295,6 +1295,10 @@ func (w *window) applyX11Hints(hintsOnly bool) {
 	if w.skipTaskbar {
 		xlib.setSkipTaskbar(s, true)
 	}
+	if !w.takesKeyboard() {
+		xSetInput(id, false)
+		xDropProtocol(id, "WM_TAKE_FOCUS")
+	}
 	w.applyX11MotifFunctions()
 	if o.Center {
 		w.Center()
@@ -1358,6 +1362,7 @@ func (w *window) x11Mapped(id uint64) {
 	}
 	if !w.takesKeyboard() {
 		xSetInput(id, false)
+		xDropProtocol(id, "WM_TAKE_FOCUS")
 	}
 	w.applyX11MotifFunctions()
 	w.applyX11Hints(true)
@@ -1369,6 +1374,14 @@ func (w *window) x11Mapped(id uint64) {
 func (w *window) keepX11Input() {
 	if id := w.xid(); id != 0 && !w.popover && !w.closed && !w.takesKeyboard() {
 		xSetInput(id, false)
+	}
+}
+
+// keepX11Protocols removes WM_TAKE_FOCUS from WM_PROTOCOLS for a window
+// that never takes the keyboard, if GDK writes WM_PROTOCOLS anew.
+func (w *window) keepX11Protocols() {
+	if id := w.xid(); id != 0 && !w.popover && !w.closed && !w.takesKeyboard() {
+		xDropProtocol(id, "WM_TAKE_FOCUS")
 	}
 }
 
@@ -2084,7 +2097,7 @@ func initWindowCallbacks() {
 	})
 	cbActive = purego.NewCallback(func(win, pspec, data ptr) {
 		w := b().window(data)
-		if w == nil {
+		if w == nil || !w.takesKeyboard() {
 			return
 		}
 		if gtkWindowIsActive(w.win) {
