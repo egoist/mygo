@@ -130,6 +130,39 @@ func TestSelectableListDragScrolls(t *testing.T) {
 	}
 }
 
+func selectableScrollList() Element {
+	return List(ints(30), self, func(i int, r ListRow) {
+		Textf("Row %02d", i)
+	}).RowHeight(20).Style(style.Height(100), style.NoShrink(true)).Label("list").Selectable()
+}
+
+func dragFromBottom(t *testing.T, tt *Tester) Point {
+	t.Helper()
+	tt.Scroll(Point{X: 50, Y: 100}, 0, 10000)
+	tt.Advance(time.Second)
+	r, ok := tt.Find("Row 28")
+	if !ok {
+		t.Fatalf("scrolled to the bottom, Row 28 not there: %q", tt.Texts())
+	}
+	tt.PressButton(Point{X: r.X + 1, Y: r.Y + 10}, 0, 1)
+	above := Point{X: 0, Y: 10}
+	tt.MoveTo(above)
+	return above
+}
+
+func stepWithoutFrame(t *testing.T, tt *Tester, sc *selScope, list nodeID) {
+	t.Helper()
+	edge := sc.edge
+	if edge == nil {
+		t.Fatal("expected an active edge scroll")
+	}
+	if edge.timer != nil {
+		edge.timer()
+		edge.timer = nil
+	}
+	edge.drag(tt.e, sc.around, list, edge.at, func() bool { return sc.edge == edge }, sc.dragTo)
+}
+
 // dragListUp presses at the start of Row 28 and holds the pointer above the list.
 func dragListUp(t *testing.T) (*Tester, *ListElement[int, int], Point) {
 	t.Helper()
@@ -199,6 +232,76 @@ func TestSelectableListDragScrollsUpRelease(t *testing.T) {
 	}
 	if got := list.SelectedTexts(); list.Selecting() || !slices.Equal(got, parts) {
 		t.Errorf("after release selecting %v, selected %+v, want %+v", list.Selecting(), got, parts)
+	}
+}
+
+func TestSelectableListDragScrollsDownToLastRow(t *testing.T) {
+	tt := NewTester(func() {
+		Column().Style(style.PaddingTop(50)).Children(func() { selectableScrollList() })
+	}, 300, 200)
+	tt.PressButton(textAt(t, tt, "Row 01", 2), 0, 1)
+	below := Point{X: 0, Y: 190}
+	tt.MoveTo(below)
+	for range 60 {
+		tt.Advance(16 * time.Millisecond)
+	}
+	tt.ReleaseButton(below, 0)
+	if got := copied(tt); !strings.HasSuffix(got, "Row 29") {
+		t.Errorf("copied ...%q, want it ending at Row 29", got[max(len(got)-30, 0):])
+	}
+}
+
+func TestSelectableListDragReleasedBeforeFollow(t *testing.T) {
+	tt := NewTester(func() {
+		Column().Style(style.PaddingTop(50)).Children(func() { selectableScrollList() })
+	}, 300, 200)
+	list := tt.find("list")
+	sc := tt.e.ext[list].scoped()
+	above := dragFromBottom(t, tt)
+	tt.Advance(16 * time.Millisecond)
+	off, _, _ := tt.e.x(list).scroll.virt.bar()
+	stepWithoutFrame(t, tt, sc, list)
+	if later, _, _ := tt.e.x(list).scroll.virt.bar(); later >= off {
+		t.Fatalf("a step scrolled the list from %v nowhere", off)
+	}
+	end := tt.e.texts[sc.caret.id]
+	tt.ReleaseButton(above, 0)
+	if got := tt.e.texts[sc.caret.id]; got != end {
+		t.Errorf("the selection's end moved to %q after the drag ended", got)
+	}
+	if got := copied(tt); !strings.HasPrefix(got, end) {
+		t.Errorf("copied %q, want it from %q as the drag ended", got, end)
+	}
+}
+
+func TestSelectableListDragTakenAwayBeforeFollow(t *testing.T) {
+	on := NewSignal(true)
+	tt := NewTester(func() {
+		Column().Style(style.PaddingTop(50)).Children(func() {
+			Show(on, func() { selectableScrollList() }, func() { Text("Gone") })
+		})
+	}, 300, 200)
+	list := tt.find("list")
+	sc := tt.e.ext[list].scoped()
+	dragFromBottom(t, tt)
+	tt.Advance(16 * time.Millisecond)
+	off, _, _ := tt.e.x(list).scroll.virt.bar()
+	stepWithoutFrame(t, tt, sc, list)
+	if later, _, _ := tt.e.x(list).scroll.virt.bar(); later >= off {
+		t.Fatalf("a step scrolled the list from %v nowhere", off)
+	}
+	on.Set(false)
+	tt.Advance(time.Second)
+	if _, ok := tt.Find("Row 00"); ok {
+		t.Errorf("the list is still there")
+	}
+	if _, ok := tt.Find("Gone"); !ok {
+		t.Fatalf("what replaced the list did not show")
+	}
+	tt.SetClipboard("")
+	tt.Key(Cmd, KeyC)
+	if got := tt.Clipboard(); got != "" {
+		t.Errorf("copied %q with the list gone", got)
 	}
 }
 

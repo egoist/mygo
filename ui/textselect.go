@@ -54,8 +54,6 @@ type selScope struct {
 	// edge is set while the pointer selects. Each press has its own
 	// scroller so a pending step cannot follow a later drag.
 	edge *edgeScroll
-	// pending says the selection waits for layout to place the rows.
-	pending bool
 	// goalX is the x Up and Down keep, in the window, while goal says.
 	goalX float32
 	goal  bool
@@ -464,7 +462,7 @@ func (sc *selScope) pointer(ev PointerEvent) {
 			sc.anchor, sc.caret = textPoint{at.id, a}, textPoint{at.id, b}
 		}
 		sc.start = [2]textPoint{sc.anchor, sc.caret}
-		sc.edge, sc.pending = &edgeScroll{}, false
+		sc.edge = &edgeScroll{}
 		sc.sync()
 	case PointerMove:
 		edge := sc.edge
@@ -530,8 +528,9 @@ func (e *engine) common(a, z, box nodeID) nodeID {
 type edgeScroll struct {
 	// at is where the pointer drags, in the window; timer the step to
 	// come, nil for none.
-	at    Point
-	timer func()
+	at      Point
+	timer   func()
+	waiting bool
 }
 
 // drag edge-scrolls per axis from from() up through scope, stopping after
@@ -543,7 +542,7 @@ func (s *edgeScroll) drag(e *engine, from func() nodeID, scope nodeID, at Point,
 	}
 	gen := e.n(scope).gen
 	var took [2]bool
-	outer, virtUp := false, false
+	outer, virt := false, false
 	for id := from(); id != 0; id = e.n(id).parent {
 		if id == scope {
 			outer = true // from scope up, the first scroll container alone
@@ -556,12 +555,13 @@ func (s *edgeScroll) drag(e *engine, from func() nodeID, scope nodeID, at Point,
 		if sx && !took[0] {
 			if dx := dragScrollSpeed(p.X-b.X, b.W); dx != 0 && e.edgeStep(id, dx, 0) {
 				took[0] = true
+				virt = virt || e.x(id).scroll.virt != nil
 			}
 		}
 		if sy && !took[1] {
 			if dy := dragScrollSpeed(p.Y-b.Y, b.H); dy != 0 && e.edgeStep(id, 0, dy) {
 				took[1] = true
-				virtUp = dy < 0 && virtualList(e.ext[id]) != nil
+				virt = virt || e.x(id).scroll.virt != nil
 			}
 		}
 		if outer || took[0] && took[1] {
@@ -571,20 +571,21 @@ func (s *edgeScroll) drag(e *engine, from func() nodeID, scope nodeID, at Point,
 	if !took[0] && !took[1] {
 		return
 	}
-	if sc := e.ext[scope].scoped(); virtUp && sc != nil {
-		// Scrolling up moves the list's anchor. Only layout puts
-		// the rows above it in place, even on the last step.
-		if !sc.pending {
-			sc.pending = true
-			e.beforeLayout = append(e.beforeLayout, func() {
-				if e.alive(scope, gen) && on() {
-					sc.pending = false
-					follow(s.at)
-				}
-			})
-		}
-	} else {
+	if !virt {
 		follow(s.at)
+	} else if !s.waiting {
+		// Virtual containers position scrolled-in rows on the next layout.
+		s.waiting = true
+		e.beforeLayout = append(e.beforeLayout, func() {
+			if !s.waiting {
+				return
+			}
+			s.waiting = false
+			if e.alive(scope, gen) && on() {
+				follow(s.at)
+			}
+		})
+		e.wake()
 	}
 	s.timer = e.schedule(16*time.Millisecond, func() {
 		s.timer = nil
