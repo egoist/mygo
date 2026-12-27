@@ -577,10 +577,10 @@ func (e *engine) overHidden(id nodeID) bool {
 }
 
 // maxFreeExt bounds the pooled 128-byte nodeExt records kept per engine so
-// steady virtual list scrolling and jumps recycle them with at most 4 KB of
+// steady virtual list scrolling and jumps recycle them with at most 8 KB of
 // retention while active; idle windows and closed engines release freeExt
 // completely.
-const maxFreeExt = 32
+const maxFreeExt = 64
 
 func (e *engine) x(id nodeID) *nodeExt {
 	x := e.ext[id]
@@ -599,10 +599,22 @@ func (e *engine) x(id nodeID) *nodeExt {
 
 // nodeKey returns the key given to id, or nil for none.
 func (e *engine) nodeKey(id nodeID) any {
-	if len(e.keys) == 0 {
+	if id == 0 {
 		return nil
 	}
-	return e.keys[id]
+	if len(e.keys) > 0 {
+		if k := e.keys[id]; k != nil {
+			return k
+		}
+	}
+	if p := e.n(id).parent; p != 0 && e.n(p).flags&flagVirtual != 0 {
+		if px := e.ext[p]; px != nil {
+			if h, ok := px.scroll.virt.(virtualRowHost); ok {
+				return h.rowKey(id)
+			}
+		}
+	}
+	return nil
 }
 
 // setNodeKey sets id's key, clearing it when k is nil.
@@ -640,14 +652,21 @@ func (e *engine) insert(parent, id, before nodeID) {
 // container, which places its rows itself, links them so.
 func (e *engine) link(parent, id, before nodeID) {
 	n := e.n(id)
-	p := e.n(parent)
-	n.parent = parent
-	n.tight = false
 	if n.kind == kindText {
 		e.tcache[id].tsGen = 0
 	} else if n.first != 0 {
 		e.bumpTextStyle()
 	}
+	e.relink(parent, id, before)
+}
+
+// relink links id into parent before before without bumping textStyleGen:
+// for reordering siblings within the same parent.
+func (e *engine) relink(parent, id, before nodeID) {
+	n := e.n(id)
+	p := e.n(parent)
+	n.parent = parent
+	n.tight = false
 	if before == 0 {
 		n.prev, n.next = p.last, 0
 		if p.last != 0 {

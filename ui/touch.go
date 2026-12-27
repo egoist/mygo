@@ -1204,7 +1204,7 @@ func (e *engine) mouseDragAround(p Point) {
 		return
 	}
 	if xe := e.ext[e.pressed]; e.n(e.pressed).flags&flagTextInput != 0 ||
-		xe != nil && xe.more.onPointer != nil && (xe.fingerPans || xe.onClick == nil && xe.role != RoleButton) {
+		xe != nil && (xe.fingerPans || xe.more.onPointer != nil && xe.onClick == nil && xe.role != RoleButton) {
 		// It selects its text, or follows the pointer itself. A button's
 		// OnPointer only hears its press, as Material's ink.
 		return

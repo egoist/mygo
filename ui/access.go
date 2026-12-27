@@ -255,6 +255,13 @@ func (e *engine) accessTreeIn(t *platform.AccessTree, tell bool) {
 				an.Min, an.Max, an.Now = x.acc.min, x.acc.max, x.acc.now
 				an.Description = x.acc.desc
 				an.PosInSet, an.SetSize, an.Level = x.acc.posInSet, x.acc.setSize, x.acc.level
+				if an.PosInSet == 0 && an.SetSize == 0 && n.parent != 0 && e.n(n.parent).flags&flagVirtual != 0 {
+					if px := e.ext[n.parent]; px != nil {
+						if rp, ok := px.scroll.virt.(virtualRowHost); ok {
+							an.PosInSet, an.SetSize = rp.rowPosition(id)
+						}
+					}
+				}
 				an.States |= x.states
 				if (x.role == platform.RoleTab || x.role == platform.RoleTreeItem) && !e.focusesAsRow(id) {
 					// A tab or an item of a tree told it is selected
@@ -977,19 +984,32 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 		e.setFocus(id, true)
 		e.handle(func() { ed.accessEdit(ev) })
 	default:
-		if x != nil && x.onClick == nil && x.more.onPointer != nil && !e.disabledIn(id, 0) {
-			// What takes clicks only as pointer events, as a row of a
-			// collection, is clicked in its middle, as platforms press a
-			// control of their own.
-			r := e.absRect(id)
-			ev := PointerEvent{Kind: PointerPress, X: n.w / 2, Y: n.h / 2, Window: Point{r.X + r.W/2, r.Y + r.H/2}, Clicks: 1, Pressure: 0.5}
+		if x != nil && x.onClick == nil && !e.disabledIn(id, 0) {
 			fn := x.more.onPointer
-			e.handle(func() {
-				fn(ev)
-				ev.Kind, ev.Pressure = PointerRelease, 0
-				fn(ev)
-			})
-			return
+			rp := e.virtualRowPointer(id)
+			if fn != nil || rp != nil {
+				// What takes clicks only as pointer events, as a row of a
+				// collection, is clicked in its middle, as platforms press a
+				// control of their own.
+				r := e.absRect(id)
+				ev := PointerEvent{Kind: PointerPress, X: n.w / 2, Y: n.h / 2, Window: Point{r.X + r.W/2, r.Y + r.H/2}, Clicks: 1, Pressure: 0.5}
+				e.handle(func() {
+					if fn != nil {
+						fn(ev)
+					}
+					if rp != nil {
+						rp.rowPointer(id, ev)
+					}
+					ev.Kind, ev.Pressure = PointerRelease, 0
+					if fn != nil {
+						fn(ev)
+					}
+					if rp != nil {
+						rp.rowPointer(id, ev)
+					}
+				})
+				return
+			}
 		}
 		if !e.activate(id) && n.flags&(flagFocusable|flagTextInput) != 0 {
 			e.setFocus(id, true)

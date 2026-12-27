@@ -1101,7 +1101,12 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 // pointerTo tells id's pointer handler of an event.
 func (e *engine) pointerTo(id nodeID, k PointerEventKind, p Point, button, clicks int) {
 	x := e.ext[id]
-	if x == nil || x.more.onPointer == nil {
+	var fn func(PointerEvent)
+	if x != nil {
+		fn = x.more.onPointer
+	}
+	rp := e.virtualRowPointer(id)
+	if fn == nil && rp == nil {
 		return
 	}
 	r := e.absRect(id)
@@ -1114,7 +1119,14 @@ func (e *engine) pointerTo(id nodeID, k PointerEventKind, p Point, button, click
 	if k == PointerCancel {
 		ev.Time, ev.TiltX, ev.TiltY, ev.Twist = 0, 0, 0, 0
 	}
-	e.handle(func() { x.more.onPointer(ev) })
+	e.handle(func() {
+		if fn != nil {
+			fn(ev)
+		}
+		if rp != nil {
+			rp.rowPointer(id, ev)
+		}
+	})
 }
 
 // endPress ends the press held, whose release will not come, as the

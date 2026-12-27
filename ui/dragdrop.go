@@ -290,7 +290,7 @@ func (d *dragger) press(p Point, button int) {
 		if e.n(id).flags&flagTextInput != 0 {
 			return
 		}
-		if x := e.ext[id]; x != nil && x.more.onPointer != nil {
+		if x := e.ext[id]; x != nil && x.more.onPointer != nil || e.virtualRowPointer(id) != nil {
 			return
 		}
 	}

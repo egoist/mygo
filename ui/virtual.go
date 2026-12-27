@@ -43,6 +43,27 @@ type virtualLayout interface {
 	bar() (off, content, view float64)
 }
 
+// virtualRowHost is an optional interface implemented by virtual containers
+// so assistive technology, pointer dispatch and key lookup query rows directly
+// without per-row accessExt/moreExt allocations or boxing keys into engine.keys.
+type virtualRowHost interface {
+	rowPosition(id nodeID) (pos, size int)
+	rowKey(id nodeID) any
+	takesRowPointer(id nodeID) bool
+	rowPointer(id nodeID, ev PointerEvent)
+}
+
+func (e *engine) virtualRowPointer(id nodeID) virtualRowHost {
+	if p := e.n(id).parent; p != 0 && e.n(p).flags&flagVirtual != 0 {
+		if px := e.ext[p]; px != nil {
+			if h, ok := px.scroll.virt.(virtualRowHost); ok && h.takesRowPointer(id) {
+				return h
+			}
+		}
+	}
+	return nil
+}
+
 // virtualOverscan is how many rows a virtual container makes beyond each
 // edge of its view, for Tab to reach and assistive technology to read.
 const virtualOverscan = 2
@@ -56,10 +77,15 @@ type vrow[T any, K comparable] struct {
 	v     *virtual[T, K]
 	owner reactive.Owner
 	// idx is the row's index for those reading it, made as one does.
-	idx  *reactive.Signal[int]
-	key  K
-	item T
-	i    int
+	idx *reactive.Signal[int]
+	// selSig and focSig are made lazily when a row calls ListRow.Selected
+	// or ListRow.Focused, updated in place by the list's single choice watcher
+	// instead of creating per-row Selector entries.
+	selSig *reactive.Signal[bool]
+	focSig *reactive.Signal[bool]
+	key    K
+	item   T
+	i      int
 	// of is how many rows there were as the row was placed (placed):
 	// assistive technology reads it with its index.
 	of   int
@@ -76,6 +102,9 @@ type vrow[T any, K comparable] struct {
 	// that placed it first, for MoveAnimation.
 	moved, fresh uint32
 	slid         float32
+	// chosenState caches the last applied selection visual state on r.node
+	// (0 unselected, 1 dim, 2 focus, 255 uninitialized).
+	chosenState uint8
 	// named is set once the row's RowLabel binding is made.
 	named bool
 }
@@ -88,6 +117,12 @@ func (r *vrow[T, K]) index() int {
 }
 
 func (r *vrow[T, K]) selected() bool {
+	if r.v.peekSelected != nil {
+		if r.selSig == nil {
+			r.selSig = reactive.NewSignal(r.v.peekSelected(r.key)).OwnedWrite()
+		}
+		return r.selSig.Get()
+	}
 	if r.v.selected == nil {
 		return false
 	}
@@ -95,6 +130,12 @@ func (r *vrow[T, K]) selected() bool {
 }
 
 func (r *vrow[T, K]) focused() bool {
+	if r.v.peekFocused != nil {
+		if r.focSig == nil {
+			r.focSig = reactive.NewSignal(r.v.peekFocused(r.key)).OwnedWrite()
+		}
+		return r.focSig.Get()
+	}
 	if r.v.focused == nil {
 		return false
 	}
@@ -139,7 +180,13 @@ type virtual[T any, K comparable] struct {
 	columns func(w, gap float32)
 	// selected reports whether the row of a key is chosen, and focused
 	// whether it is the one the keys are on, with the focus, following it.
-	selected, focused func(K) bool
+	// peekSelected/peekFocused read them untracked when list-level choice
+	// syncing owns row selection signals (zero per-row Selector churn).
+	selected, focused         func(K) bool
+	peekSelected, peekFocused func(K) bool
+	// rowPtr handles row pointer events at the list level when set.
+	rowPtr      func(r *vrow[T, K], ev PointerEvent)
+	takesRowPtr func() bool
 	// move, when set, glides rows to their places as the items change
 	// (ListElement.MoveAnimation).
 	move *Animation
@@ -266,8 +313,9 @@ type virtual[T any, K comparable] struct {
 	coverFor   func(top float32)
 	cover      [2]float64
 
-	rows  map[K]*vrow[T, K]
-	order []*vrow[T, K]
+	rows   map[K]*vrow[T, K]
+	byNode map[nodeID]*vrow[T, K]
+	order  []*vrow[T, K]
 	pass  uint32
 	// What the last layout found: the rows in view, the size of the view,
 	// the gap between rows, the height of the content, and whether the
@@ -295,7 +343,7 @@ func newVirtual[T any, K comparable](c *Context, keyOf func(T) K, style style.At
 	e := c.e
 	v := &virtual[T, K]{
 		e: e, c: c, id: el.id, owner: reactive.CurrentOwner(), keyOf: keyOf,
-		rows: map[K]*vrow[T, K]{}, want: -1, overscan: virtualOverscan, role: RoleListItem,
+		rows: map[K]*vrow[T, K]{}, byNode: map[nodeID]*vrow[T, K]{}, want: -1, overscan: virtualOverscan, role: RoleListItem,
 	}
 	v.hs.def = float64(lineHeight(e) + 8)
 	e.n(el.id).flags |= flagVirtual
@@ -303,12 +351,52 @@ func newVirtual[T any, K comparable](c *Context, keyOf func(T) K, style style.At
 	x.scrollOf().virt = v
 	x.scrollOf().onScroll = v.scroll
 	e.n(el.id).grp |= groupManaged
-	reactive.OnCleanup(func() {
+	disposeAll := func() {
 		for _, r := range v.rows {
 			r.owner.Dispose()
 		}
-	})
+	}
+	reactive.OnCleanup(disposeAll)
+	x.moreOf().gone = disposeAll
 	return v, el
+}
+
+// rowPosition returns the 1-based position and set size of row node id for
+// assistive technology without requiring an accessExt per row.
+func (v *virtual[T, K]) rowPosition(id nodeID) (pos, size int) {
+	if v.role == 0 {
+		return 0, 0
+	}
+	if r := v.byNode[id]; r != nil && v.rows[r.key] == r {
+		return r.i + 1, v.n
+	}
+	return 0, 0
+}
+
+// rowKey returns the key of mounted row node id on demand for inspector,
+// automation and duplicate-key checks without boxing keys into engine.keys
+// during scrolling.
+func (v *virtual[T, K]) rowKey(id nodeID) any {
+	if r := v.byNode[id]; r != nil && v.rows[r.key] == r {
+		return r.key
+	}
+	return nil
+}
+
+func (v *virtual[T, K]) takesRowPointer(id nodeID) bool {
+	if v.rowPtr == nil || v.takesRowPtr != nil && !v.takesRowPtr() {
+		return false
+	}
+	return v.isRow(id)
+}
+
+func (v *virtual[T, K]) rowPointer(id nodeID, ev PointerEvent) {
+	if v.rowPtr == nil {
+		return
+	}
+	if r := v.byNode[id]; r != nil && v.rows[r.key] == r {
+		v.rowPtr(r, ev)
+	}
 }
 
 // activeNode returns the node of the row the keys move from, if made.
@@ -837,9 +925,8 @@ func (v *virtual[T, K]) make(i int, k K, it T) *vrow[T, K] {
 	// Under the component's owner, for the depth that orders effects.
 	reactive.InitRootUnder(&r.owner, v.owner)
 	x := e.x(id)
-	x.moreOf().owner = &r.owner
 	x.role = v.role
-	e.setNodeKey(id, k)
+	v.byNode[id] = r
 	v.mountIn(r, id)
 	if v.placed != nil {
 		v.placed(r)
@@ -864,12 +951,8 @@ func (v *virtual[T, K]) mountIn(r *vrow[T, K], id nodeID) {
 // isRow reports whether c is one of the rows the list made, rather than
 // a child given it besides.
 func (v *virtual[T, K]) isRow(c nodeID) bool {
-	k, ok := v.e.nodeKey(c).(K)
-	if !ok {
-		return false
-	}
-	r := v.rows[k]
-	return r != nil && r.node == c
+	r := v.byNode[c]
+	return r != nil && v.rows[r.key] == r
 }
 
 // empty reports whether the list has no rows to show.
@@ -885,13 +968,16 @@ func (v *virtual[T, K]) drop(r *vrow[T, K]) {
 		delete(v.rows, r.key)
 	}
 	if e.n(r.node).gen == 0 || e.n(r.node).flags&flagRemoved != 0 {
+		r.owner.Dispose()
 		return
 	}
 	if v.dropped != nil {
 		v.dropped(r)
 	}
+	delete(v.byNode, r.node)
 	e.detach(r.node)
 	e.retire(r.node)
+	r.owner.Dispose()
 	e.mark(v.id, dirtyPaint|dirtyAccess)
 }
 
@@ -1508,7 +1594,7 @@ func (v *virtual[T, K]) layout(full bool) {
 		// under it, and takes the pointer there: it goes last.
 		if id := v.stuck.node; e.n(v.id).last != id {
 			e.detach(id)
-			e.link(v.id, id, 0)
+			e.relink(v.id, id, 0)
 			e.mark(v.id, dirtyPaint|dirtyAccess)
 		}
 		next = v.stuck.node
@@ -1520,7 +1606,7 @@ func (v *virtual[T, K]) layout(full bool) {
 		id := v.order[i].node
 		if e.n(id).next != next {
 			e.detach(id)
-			e.link(v.id, id, next)
+			e.relink(v.id, id, next)
 			e.mark(v.id, dirtyPaint|dirtyAccess)
 		}
 		next = id
@@ -2043,6 +2129,32 @@ type choice[K comparable] struct {
 	focusSig *reactive.Signal[bool]
 	keyRow   *reactive.Selector[K]
 	led      *reactive.Signal[bool]
+	// onLead, when set, runs when lead updates the cursor row (for list-level
+	// focus-ring syncing without per-row Selector allocations).
+	onLead func()
+}
+
+// peekChosen reports whether the item of key k is chosen, without subscribing.
+func (ch *choice[K]) peekChosen(k K) bool {
+	if ch.set != nil {
+		return ch.set.PeekHas(k)
+	}
+	if ch.sel != nil {
+		return ch.sel.Peek() == k
+	}
+	return false
+}
+
+// peekFocused reports whether the keys are on the item of key k while the
+// collection has the keyboard focus, without subscribing.
+func (ch *choice[K]) peekFocused(k K) bool {
+	if ch.sel == nil || !ch.hasFocus {
+		return false
+	}
+	if !ch.appSel && !ch.ok {
+		return false
+	}
+	return ch.sel.Peek() == k
 }
 
 // focusIn tells the choice whether its collection has the keyboard focus.
@@ -2080,6 +2192,11 @@ func (ch *choice[K]) focused(k K) bool {
 func (ch *choice[K]) chosen(k K) bool {
 	if ch.set != nil {
 		return ch.set.Has(k)
+	}
+	if ch.selector == nil && ch.sel != nil && ch.scope != nil {
+		ch.scope.Within(func() {
+			ch.selector = reactive.NewSelector[K](ch.sel)
+		})
 	}
 	if ch.selector != nil {
 		return ch.selector.Is(k)
@@ -2134,6 +2251,9 @@ func (ch *choice[K]) lead(i int, pivot bool) {
 	ch.at, ch.atKey, ch.ok = i, k, true
 	if ch.led != nil {
 		ch.led.Set(true)
+	}
+	if ch.onLead != nil {
+		ch.onLead()
 	}
 	if ch.sel != nil {
 		if ch.set == nil && ch.sel.Peek() != k {
@@ -2673,13 +2793,8 @@ func (v *virtual[T, K]) rowOfNode(target nodeID) *vrow[T, K] {
 	e := v.e
 	for c := target; c != 0; c = e.n(c).parent {
 		if e.n(c).parent == v.id {
-			for _, r := range v.order {
-				if r.node == c {
-					return r
-				}
-			}
-			if v.stuck != nil && v.stuck.node == c {
-				return v.stuck
+			if r := v.byNode[c]; r != nil && v.rows[r.key] == r {
+				return r
 			}
 			return nil
 		}
