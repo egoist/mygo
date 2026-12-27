@@ -1,12 +1,15 @@
 package editor
 
 import (
-	"github.com/egoist/mygo/internal/l10n"
 	"regexp"
+	"regexp/syntax"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
+
+	"github.com/egoist/mygo/internal/l10n"
 )
 
 // finder is an editor's find bar and its matches, as Zed's buffer
@@ -316,17 +319,15 @@ func (f *finder) narrowASCIIQuery() bool {
 func (f *finder) scan(ed *editor, text, lower string, base int, found func(m diffRange, sub []int) bool) {
 	// The query's matcher, made once for the shown ranges of one search.
 	var re *regexp.Regexp
+	var rm regexMatcher
 	switch {
 	case f.regex:
-		pat := f.query
-		if !f.caseSens {
-			pat = "(?i)" + pat
-		}
 		var err error
-		if re, err = regexp.Compile("(?m)" + pat); err != nil {
+		if rm, err = compileRegexMatcher(f.query, f.caseSens); err != nil {
 			f.err = err
 			return
 		}
+		re = rm.re
 	case !(f.caseSens || isASCII(f.query)):
 		re = regexp.MustCompile("(?i)" + regexp.QuoteMeta(f.query))
 	case !f.caseSens && isASCII(f.query) && lower == "":
@@ -363,12 +364,118 @@ func (f *finder) scan(ed *editor, text, lower string, base int, found func(m dif
 		if from >= to {
 			break
 		}
-		if !f.scanShown(ed, text, lower, re, base, from, start, found) {
+		if !f.scanShown(ed, text, lower, re, &rm, base, from, start, found) {
 			return
 		}
 		from = end
 	}
-	f.scanShown(ed, text, lower, re, base, min(from, to), to, found)
+	f.scanShown(ed, text, lower, re, &rm, base, min(from, to), to, found)
+}
+
+type regexMatcher struct {
+	re         *regexp.Regexp
+	pat        string
+	after      *regexp.Regexp
+	hasBegin   bool
+	hasEnd     bool
+	hasEndText bool
+}
+
+func compileRegexMatcher(query string, caseSens bool) (regexMatcher, error) {
+	pat := query
+	if !caseSens {
+		pat = "(?i)" + pat
+	}
+	expr := "(?m)" + pat
+	re, err := regexp.Compile(expr)
+	if err != nil {
+		return regexMatcher{}, err
+	}
+	hasBegin, hasEnd, hasEndText := parseRegexAnchors(expr)
+	return regexMatcher{
+		re:         re,
+		pat:        pat,
+		hasBegin:   hasBegin,
+		hasEnd:     hasEnd,
+		hasEndText: hasEndText,
+	}, nil
+}
+
+func parseRegexAnchors(expr string) (hasBegin, hasEnd, hasEndText bool) {
+	p, err := syntax.Parse(expr, syntax.Perl)
+	if err != nil {
+		return true, true, true
+	}
+	var walk func(*syntax.Regexp)
+	walk = func(r *syntax.Regexp) {
+		switch r.Op {
+		case syntax.OpBeginLine, syntax.OpBeginText:
+			hasBegin = true
+		case syntax.OpEndLine:
+			hasEnd = true
+		case syntax.OpEndText:
+			hasEnd, hasEndText = true, true
+		case syntax.OpWordBoundary, syntax.OpNoWordBoundary:
+			hasBegin, hasEnd = true, true
+		}
+		for _, sub := range r.Sub {
+			walk(sub)
+		}
+	}
+	walk(p)
+	return
+}
+
+// findNext returns the leftmost submatch of rm in seg[:end] starting at or
+// after at, preserving seg's true left context for ^, \A, \b, and \B.
+func (rm *regexMatcher) findNext(seg string, at, end int) []int {
+	if at >= end {
+		return nil
+	}
+	if at == 0 || !rm.hasBegin {
+		m := rm.re.FindStringSubmatchIndex(seg[at:end])
+		if m == nil {
+			return nil
+		}
+		if at > 0 {
+			for j := range m {
+				if m[j] >= 0 {
+					m[j] += at
+				}
+			}
+		}
+		return m
+	}
+	if rm.after == nil {
+		rm.after = regexp.MustCompile("(?m)(?s:^.+?)(" + rm.pat + ")")
+	}
+	_, prevSize := utf8.DecodeLastRuneInString(seg[:at])
+	prevStart := at - max(prevSize, 1)
+	sub := rm.after.FindStringSubmatchIndex(seg[prevStart:end])
+	if sub == nil {
+		return nil
+	}
+	m := sub[2:]
+	for j := range m {
+		if m[j] >= 0 {
+			m[j] += prevStart
+		}
+	}
+	return m
+}
+
+// skipWordStart returns the earliest offset after a (up to limit) that is not
+// immediately preceded by a word rune, so a whole-word match can start there.
+func skipWordStart(seg string, a, limit int, extra string) int {
+	p := a
+	for p < limit {
+		r, sz := utf8.DecodeRuneInString(seg[p:limit])
+		p += max(sz, 1)
+		if classOf(r, extra) != classWord {
+			break
+		}
+	}
+	return p
 }
 
 // scanShown finds the query in the shown range [from, to) of the editor's
@@ -377,83 +484,135 @@ func (f *finder) scan(ed *editor, text, lower string, base int, found func(m dif
 // mean in it what they mean in the whole text ($ and \z match empty at a
 // gap's edge, and empty matches hold nothing), and the cap counts the
 // matches kept, of the lines the diff shows (scan).
-func (f *finder) scanShown(ed *editor, text, lower string, re *regexp.Regexp, base, from, to int, found func(m diffRange, sub []int) bool) bool {
+func (f *finder) scanShown(ed *editor, text, lower string, re *regexp.Regexp, rm *regexMatcher, base, from, to int, found func(m diffRange, sub []int) bool) bool {
 	if to <= from {
 		return true
 	}
 	seg := text[from-base : to-base]
 	extra := ed.wordChars()
-	// The saved selections have ordered starts and ends, even after edits.
-	// Matches arrive in increasing offset order, so a selection ending
-	// before a match ends cannot contain this or any later match.
-	scope := f.scope
-	if f.inSelection && len(scope) > 1 && from > 0 {
-		scope = scope[sort.Search(len(scope), func(i int) bool { return scope[i].end() >= from }):]
-	}
-	keep := func(a, b int) bool {
-		if f.wholeWord && !isWholeWord(seg, a, b, extra) {
-			return false
+	// The saved selections have ordered, non-overlapping starts and ends,
+	// even after edits. Searching each clipped selection directly skips
+	// text outside the scope and avoids letting a boundary-crossing
+	// candidate swallow a valid match inside a selection.
+	eachRange := func(fn func(lo, hi int) bool) bool {
+		if !f.inSelection || len(f.scope) == 0 {
+			return fn(0, len(seg))
 		}
-		if f.inSelection && len(f.scope) > 0 {
-			if len(f.scope) == 1 {
-				s := f.scope[0]
-				return from+a >= s.start() && from+b <= s.end()
+		scope := f.scope
+		if len(scope) > 1 && from > 0 {
+			scope = scope[sort.Search(len(scope), func(i int) bool { return scope[i].end() > from }):]
+		}
+		for _, s := range scope {
+			if s.start() >= to {
+				break
 			}
-			end := from + b
-			for len(scope) > 0 && scope[0].end() < end {
-				// Dense matches walk adjacent selections; sparse
-				// matches skip long runs of expired selections.
-				const skip = 16
-				if len(scope) > skip && scope[skip-1].end() < end {
-					scope = scope[skip:]
-					scope = scope[sort.Search(len(scope), func(i int) bool { return scope[i].end() >= end }):]
-					break
-				}
-				scope = scope[1:]
+			lo := max(0, s.start()-from)
+			hi := min(len(seg), s.end()-from)
+			if hi <= lo {
+				continue
 			}
-			return len(scope) > 0 && scope[0].start() <= from+a
+			if !fn(lo, hi) {
+				return false
+			}
 		}
 		return true
 	}
 	switch {
 	case f.regex:
-		for _, m := range re.FindAllStringSubmatchIndex(seg, maxMatches) {
-			if m[1] == m[0] || !keep(m[0], m[1]) {
-				continue
-			}
-			for j := range m {
-				if m[j] >= 0 {
-					m[j] += from
+		if !f.wholeWord && !(f.inSelection && len(f.scope) > 0) {
+			for _, m := range re.FindAllStringSubmatchIndex(seg, maxMatches) {
+				if m[1] == m[0] {
+					continue
+				}
+				for j := range m {
+					if m[j] >= 0 {
+						m[j] += from
+					}
+				}
+				if !found(diffRange{m[0], m[1]}, m) {
+					return false
 				}
 			}
-			if !found(diffRange{m[0], m[1]}, m) {
-				return false
-			}
+			return true
 		}
+		return eachRange(func(lo, hi int) bool {
+			end := hi
+			if rm.hasEnd && hi < len(seg) && (rm.hasEndText || seg[hi] != '\n') {
+				end = len(seg)
+			}
+			for at := lo; at < hi; {
+				m := rm.findNext(seg, at, end)
+				if m == nil || m[0] >= hi {
+					return true
+				}
+				a, b := m[0], m[1]
+				if b == a {
+					_, sz := utf8.DecodeRuneInString(seg[a:hi])
+					at = a + max(sz, 1)
+					continue
+				}
+				if b > hi {
+					return true
+				}
+				if !f.wholeWord || isWholeWord(seg, a, b, extra) {
+					for j := range m {
+						if m[j] >= 0 {
+							m[j] += from
+						}
+					}
+					if !found(diffRange{m[0], m[1]}, m) {
+						return false
+					}
+					at = b
+				} else {
+					at = skipWordStart(seg, a, hi, extra)
+				}
+			}
+			return true
+		})
 	case f.caseSens || isASCII(f.query):
 		q, in := f.query, seg
 		if !f.caseSens {
 			q, in = asciiLower(f.query), lower[from-base:to-base]
 		}
-		for at := 0; ; {
-			i := strings.Index(in[at:], q)
-			if i < 0 {
-				return true
+		return eachRange(func(lo, hi int) bool {
+			for at := lo; at < hi; {
+				i := strings.Index(in[at:hi], q)
+				if i < 0 {
+					return true
+				}
+				a, b := at+i, at+i+len(q)
+				if !f.wholeWord || isWholeWord(seg, a, b, extra) {
+					if !found(diffRange{from + a, from + b}, nil) {
+						return false
+					}
+					at = b
+				} else {
+					at = skipWordStart(seg, a, hi, extra)
+				}
 			}
-			a, b := at+i, at+i+len(q)
-			if keep(a, b) && !found(diffRange{from + a, from + b}, nil) {
-				return false
-			}
-			at = b
-		}
+			return true
+		})
 	default:
-		for _, m := range re.FindAllStringIndex(seg, maxMatches) {
-			if keep(m[0], m[1]) && !found(diffRange{from + m[0], from + m[1]}, nil) {
-				return false
+		return eachRange(func(lo, hi int) bool {
+			for at := lo; at < hi; {
+				m := re.FindStringIndex(seg[at:hi])
+				if m == nil {
+					return true
+				}
+				a, b := at+m[0], at+m[1]
+				if !f.wholeWord || isWholeWord(seg, a, b, extra) {
+					if !found(diffRange{from + a, from + b}, nil) {
+						return false
+					}
+					at = b
+				} else {
+					at = skipWordStart(seg, a, hi, extra)
+				}
 			}
-		}
+			return true
+		})
 	}
-	return true
 }
 
 // moved follows edits of the text the matches were found in: those an
