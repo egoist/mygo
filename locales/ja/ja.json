@@ -1,5 +1,13 @@
 {
   "@@locale": "ja",
+  "historyChange": "{direction, select, undo {取り消し} other {やり直し}}: {change, select, inserted {{content}を挿入} restored {{content}を復元} removed {{content}を削除} checked {タスクをチェック} unchecked {タスクのチェックを解除} complex {複雑な変更} named {{content}} other {{content}}}",
+  "historyReplace": "{direction, select, undo {取り消し} other {やり直し}}: {before}を{after}に置換",
+  "historyIndent": "{direction, select, undo {取り消し} other {やり直し}}: {change, select, indent {インデント} other {インデント解除}}、{n, plural, =1 {レベル{level}} other {#項目}}",
+  "historyCharacters": "{n, plural, other {#文字}}",
+  "historyWhitespace": "{n, plural, other {#個の空白文字}}",
+  "historyLineBreak": "改行",
+  "historyTab": "タブ",
+  "historySpace": "スペース",
   "previousMonth": "前の月",
   "nextMonth": "次の月",
   "selectedRange": "選択した範囲: {range}",

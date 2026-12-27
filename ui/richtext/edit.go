@@ -5,6 +5,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
@@ -510,13 +511,27 @@ func (ed *editor) editCommand(name string) bool {
 		return true
 	case "undo", "redo":
 		if !ed.opts.ReadOnly {
+			redo := name == "redo"
+			var message string
+			ed.doc.lock()
+			steps := ed.doc.undo
+			if redo {
+				steps = ed.doc.redo
+			}
+			if len(steps) > 0 {
+				message = historyMessage(steps[len(steps)-1], redo, l10n.In(ed.c.Locale()))
+			}
+			ed.doc.unlock()
 			ed.command(func(d *Document) {
-				if name == "redo" {
+				if redo {
 					d.Redo()
 				} else {
 					d.Undo()
 				}
 			})
+			if message != "" {
+				ed.c.Announce(message)
+			}
 		}
 		return true
 	}
