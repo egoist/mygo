@@ -1229,7 +1229,12 @@ gained one field, `SurfaceNative.Canvas`.
   browser's own buttons goes to the entry of its number; one just before
   the router's first or after its last, as after a reload (which takes
   the number of the browser's entry for the router's), becomes the
-  router's; a fragment typed in, without a state, is pushed.
+  router's; a fragment typed in, without a state, is pushed. While an
+  overlay that Escape closes (a sheet, dialog, popover or menu, not a
+  no-input tooltip) is open above the router, a browser Back closes it
+  and `sync` returns the browser to the current entry instead of
+  navigating the page under it, and a modal layer holds both Back and
+  Forward from changing the page.
 
 ### Phones (`internal/mobile`)
 
