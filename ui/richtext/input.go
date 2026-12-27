@@ -708,12 +708,16 @@ func (ed *editor) keyDown(key ui.Key, mods ui.Modifiers) bool {
 		switch {
 		case m != 0:
 			return false
+		case ed.mixedTabIndentSelection():
+			action := "indent"
+			if shift {
+				action = "outdent"
+			}
+			ed.c.Announce(l10n.In(ed.c.Locale()).MixedListIndent(action))
+			return true
 		case st.Row != NoRow:
 			return ed.tableTab(shift)
 		case st.List != NoList:
-			if ed.opts.TabIndents != nil && ed.opts.TabIndents() && !ed.onlyListsSelected() {
-				return false
-			}
 			if shift {
 				return ed.run("outdent")
 			}
@@ -747,15 +751,25 @@ func (ed *editor) canTabIndent() bool {
 	return all
 }
 
-func (ed *editor) onlyListsSelected() bool {
+func (ed *editor) mixedTabIndentSelection() bool {
+	if ed.opts.TabIndents == nil || !ed.opts.TabIndents() {
+		return false
+	}
 	a, z := ed.selection()
+	if a == z {
+		return false
+	}
 	first, last := ed.text.paragraphSpan(a, z)
-	all := true
+	lists, other := false, false
 	seqEach(ed.text.seq(), first, func(i int, p *richPara) bool {
-		all = p.style.List != NoList && p.style.Row == NoRow
-		return all && i < last
+		if p.style.List == NoList {
+			other = true
+		} else {
+			lists = true
+		}
+		return i < last
 	})
-	return all
+	return lists && other
 }
 
 // focusBlock gives the focus to the element of the block the caret is

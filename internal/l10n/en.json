@@ -40,6 +40,13 @@
       "level": {"type": "int"}
     }
   },
+  "mixedListIndent": "{action, select, indent {Cannot indent} other {Cannot outdent}} a selection that mixes list items and other paragraphs",
+  "@mixedListIndent": {
+    "description": "Announced when Tab indentation is requested for a selection containing list and non-list paragraphs.",
+    "placeholders": {
+      "action": {"type": "String"}
+    }
+  },
   "previousMonth": "Previous month",
   "@previousMonth": {
     "description": "Labels the button of a calendar that shows the previous month."
