@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/gpu"
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/wait"
 )
 
@@ -128,7 +129,7 @@ func TestPrepareLock(t *testing.T) {
 			var makeCalls atomic.Int32
 			fakeDev := &device{}
 			prevMake := makeDevice
-			makeDevice = func(bool) (*device, error) {
+			makeDevice = func(bool, string, []platform.DMABUFFormat) (*device, error) {
 				makeCalls.Add(1)
 				close(inAcquire)
 				<-releaseAcquire
@@ -250,7 +251,7 @@ func TestPrepareLock(t *testing.T) {
 
 		var makeCalls atomic.Int32
 		prevMake := makeDevice
-		makeDevice = func(bool) (*device, error) {
+		makeDevice = func(bool, string, []platform.DMABUFFormat) (*device, error) {
 			makeCalls.Add(1)
 			return nil, errors.New("unexpected makeDevice call")
 		}
@@ -290,7 +291,7 @@ func TestPrepareLock(t *testing.T) {
 
 		fakeDev := &device{name: "Test GPU"}
 		prevMake := makeDevice
-		makeDevice = func(bool) (*device, error) { return fakeDev, nil }
+		makeDevice = func(bool, string, []platform.DMABUFFormat) (*device, error) { return fakeDev, nil }
 		t.Cleanup(func() { makeDevice = prevMake })
 
 		inPipe, releasePipe := make(chan struct{}), make(chan struct{})
@@ -364,7 +365,7 @@ func TestPrepareLock(t *testing.T) {
 
 		var makeCalls atomic.Int32
 		prevMake := makeDevice
-		makeDevice = func(bool) (*device, error) {
+		makeDevice = func(bool, string, []platform.DMABUFFormat) (*device, error) {
 			makeCalls.Add(1)
 			return &device{name: "Broken GPU"}, nil
 		}
