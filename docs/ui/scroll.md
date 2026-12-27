@@ -376,9 +376,11 @@ ui.Box().Style(s.Grow(1)).OnScroll(func(ev ui.ScrollEvent) bool {
 `ui.ScrollEvent` carries `X`, `Y` (element-relative pointer coordinates),
 `DX`, `DY`, `Precise`, `Momentum`, `Phase`, and `Mods`.
 
-An element that has `OnPointer` too follows a finger rather than scroll
-under it, unless it takes text input: `Element.DragWhere` says where it
-does (see [Touchscreens](input.md#touchscreens)).
+An element that has `OnPointer` too — unless it takes text input, which a
+finger pans over and holds on to select — follows a finger where
+`Element.DragWhere` says, along the axes `Element.DragAxis` claims, and,
+claiming none, when nothing scrolls around it (see
+[Touchscreens](input.md#touchscreens)).
 
 ### Following the fingers
 
