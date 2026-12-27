@@ -130,7 +130,7 @@ func TestSelectableListDragScrolls(t *testing.T) {
 	}
 }
 
-func scrollList() Element {
+func selectableScrollList() Element {
 	return List(ints(30), self, func(i int, r ListRow) {
 		Textf("Row %02d", i)
 	}).RowHeight(20).Style(style.Height(100), style.NoShrink(true)).Label("list").Selectable()
@@ -160,7 +160,7 @@ func stepWithoutFrame(t *testing.T, tt *Tester, sc *selScope, list nodeID) {
 		edge.timer()
 		edge.timer = nil
 	}
-	edge.drag(tt.e, list, edge.at, func() bool { return sc.edge == edge }, sc.dragTo)
+	edge.drag(tt.e, sc.around, list, edge.at, func() bool { return sc.edge == edge }, sc.dragTo)
 }
 
 // dragListUp presses at the start of Row 28 and holds the pointer above the list.
@@ -237,7 +237,7 @@ func TestSelectableListDragScrollsUpRelease(t *testing.T) {
 
 func TestSelectableListDragScrollsDownToLastRow(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(style.PaddingTop(50)).Children(func() { scrollList() })
+		Column().Style(style.PaddingTop(50)).Children(func() { selectableScrollList() })
 	}, 300, 200)
 	tt.PressButton(textAt(t, tt, "Row 01", 2), 0, 1)
 	below := Point{X: 0, Y: 190}
@@ -253,7 +253,7 @@ func TestSelectableListDragScrollsDownToLastRow(t *testing.T) {
 
 func TestSelectableListDragReleasedBeforeFollow(t *testing.T) {
 	tt := NewTester(func() {
-		Column().Style(style.PaddingTop(50)).Children(func() { scrollList() })
+		Column().Style(style.PaddingTop(50)).Children(func() { selectableScrollList() })
 	}, 300, 200)
 	list := tt.find("list")
 	sc := tt.e.ext[list].scoped()
@@ -278,7 +278,7 @@ func TestSelectableListDragTakenAwayBeforeFollow(t *testing.T) {
 	on := NewSignal(true)
 	tt := NewTester(func() {
 		Column().Style(style.PaddingTop(50)).Children(func() {
-			Show(on, func() { scrollList() }, func() { Text("Gone") })
+			Show(on, func() { selectableScrollList() }, func() { Text("Gone") })
 		})
 	}, 300, 200)
 	list := tt.find("list")

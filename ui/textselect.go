@@ -470,7 +470,7 @@ func (sc *selScope) pointer(ev PointerEvent) {
 			return
 		}
 		sc.dragTo(p)
-		edge.drag(e, sc.id, p, func() bool { return sc.edge == edge }, sc.dragTo)
+		edge.drag(e, sc.around, sc.id, p, func() bool { return sc.edge == edge }, sc.dragTo)
 	case PointerRelease, PointerCancel:
 		if sc.edge != nil {
 			sc.edge = nil
@@ -502,9 +502,29 @@ func (sc *selScope) dragTo(p Point) {
 	sc.sync()
 }
 
-// edgeScroll scrolls the scroll container around a text selecting while
-// the pointer drags near its edges, or past them, a step every frame, the
-// selection following the text coming in.
+func (sc *selScope) around() nodeID {
+	return sc.e.common(sc.anchor.id, sc.caret.id, sc.id)
+}
+
+// common returns the innermost ancestor of both a and z within box, or box.
+func (e *engine) common(a, z, box nodeID) nodeID {
+	if !e.inside(a, box) || !e.inside(z, box) {
+		return box
+	}
+	for id := z; id != 0; id = e.n(id).parent {
+		if e.inside(a, id) {
+			return id
+		}
+		if id == box {
+			break
+		}
+	}
+	return box
+}
+
+// edgeScroll scrolls the scroll containers around a text selecting while
+// the pointer drags near their edges, or past them, a step every frame,
+// the selection following the text coming in.
 type edgeScroll struct {
 	// at is where the pointer drags, in the window; timer the step to
 	// come, nil for none.
@@ -513,55 +533,66 @@ type edgeScroll struct {
 	waiting bool
 }
 
-// drag notes that the pointer drags at at, in the window, selecting in
-// from: while on, the scroll container around from scrolls as at is near
-// its edges, and follow moves the selection to at after each step.
-func (s *edgeScroll) drag(e *engine, from nodeID, at Point, on func() bool, follow func(Point)) {
+// drag edge-scrolls per axis from from() up through scope, stopping after
+// the first scroll container at or outside scope, then runs follow(s.at).
+func (s *edgeScroll) drag(e *engine, from func() nodeID, scope nodeID, at Point, on func() bool, follow func(Point)) {
 	s.at = at
 	if s.timer != nil || !on() {
 		return
 	}
-	for id := from; id != 0; id = e.n(id).parent {
+	gen := e.n(scope).gen
+	var took [2]bool
+	outer, virt := false, false
+	for id := from(); id != 0; id = e.n(id).parent {
+		if id == scope {
+			outer = true // from scope up, the first scroll container alone
+		}
 		sx, sy := e.style(id).scrolls()
 		if !sx && !sy {
 			continue
 		}
 		b, p := e.absRect(id), e.unpose(id, at)
-		var dx, dy float32
-		if sx {
-			dx = dragScrollSpeed(p.X-b.X, b.W)
-		}
-		if sy {
-			dy = dragScrollSpeed(p.Y-b.Y, b.H)
-		}
-		gen := e.n(from).gen
-		if dx == 0 && dy == 0 || !e.edgeStep(id, dx, dy) {
-			return
-		}
-		if e.x(id).scroll.virt == nil {
-			follow(s.at)
-		} else if !s.waiting {
-			// Virtual containers position scrolled-in rows on the next layout.
-			s.waiting = true
-			e.beforeLayout = append(e.beforeLayout, func() {
-				if !s.waiting {
-					return
-				}
-				s.waiting = false
-				if e.alive(from, gen) && on() {
-					follow(s.at)
-				}
-			})
-			e.wake()
-		}
-		s.timer = e.schedule(16*time.Millisecond, func() {
-			s.timer = nil
-			if e.alive(from, gen) {
-				s.drag(e, from, s.at, on, follow)
+		if sx && !took[0] {
+			if dx := dragScrollSpeed(p.X-b.X, b.W); dx != 0 && e.edgeStep(id, dx, 0) {
+				took[0] = true
+				virt = virt || e.x(id).scroll.virt != nil
 			}
-		})
+		}
+		if sy && !took[1] {
+			if dy := dragScrollSpeed(p.Y-b.Y, b.H); dy != 0 && e.edgeStep(id, 0, dy) {
+				took[1] = true
+				virt = virt || e.x(id).scroll.virt != nil
+			}
+		}
+		if outer || took[0] && took[1] {
+			break
+		}
+	}
+	if !took[0] && !took[1] {
 		return
 	}
+	if !virt {
+		follow(s.at)
+	} else if !s.waiting {
+		// Virtual containers position scrolled-in rows on the next layout.
+		s.waiting = true
+		e.beforeLayout = append(e.beforeLayout, func() {
+			if !s.waiting {
+				return
+			}
+			s.waiting = false
+			if e.alive(scope, gen) && on() {
+				follow(s.at)
+			}
+		})
+		e.wake()
+	}
+	s.timer = e.schedule(16*time.Millisecond, func() {
+		s.timer = nil
+		if e.alive(scope, gen) {
+			s.drag(e, from, scope, s.at, on, follow)
+		}
+	})
 }
 
 // pointerOver shows the text cursor over the texts of the container.

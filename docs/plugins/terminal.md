@@ -358,7 +358,8 @@ term, err := terminal.New(terminal.Options{
   are silent. With `ResizeByConn` the view's request is silent too, until
   the app applies a new size with `Resize` or `ResizePixels`.
   The callback runs synchronously on the main thread for a view or in
-  the caller of either method. Keep it brief. It can call the terminal's
+  the caller of either method (with `ShellIntegration`, a delayed `Resize`
+  or `ResizePixels` reports from a goroutine of its own). Keep it brief. It can call the terminal's
   methods, including `Close`. Calls can nest, overlap or arrive out of
   order, so `Size()` may already differ from the arguments. `Close` does
   not wait for callbacks from earlier changes.
