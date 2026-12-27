@@ -250,8 +250,10 @@ name, as Testing Library's `getByRole` ("" for any name),
 element in reading order, each a `ui.AccessInfo` with its `ID` (the same
 from frame to frame) and `ParentID` (0 for a root), role, name,
 value, states (`Checked`, `Selected`, `Disabled`, `Expanded`, etc.),
-properties and, for a text field, its selection, formats and lines
-([accessibility](accessibility.md#testing)).
+properties (including `CustomActions`) and, for a text field, its
+selection, formats and lines ([accessibility](accessibility.md#testing)).
+`tt.AccessAction(name, action)` triggers a named custom accessibility
+action (`Element.AccessAction`) on the matching element and runs a frame.
 Its `Bounds` is what shows of the element, cut by the scroll containers
 and clips around it (W and H 0 where none shows, `Offscreen`), and its
 `UnclippedBounds` the whole box, also of a row past a scroll's fold: to

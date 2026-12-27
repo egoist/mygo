@@ -4,6 +4,7 @@ import (
 	"math"
 	"runtime"
 	"strconv"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/internal/mobile/wire"
@@ -713,16 +714,17 @@ func (s *surface) accessTree() []byte {
 		if n.Role.Ranged() && value == "" && n.Max > n.Min && n.Now >= n.Min {
 			value = strconv.Itoa(int(math.Round(100*(n.Now-n.Min)/(n.Max-n.Min)))) + "%"
 		}
+		hasCustom := len(n.CustomActions) > 0
 		named := n.Label != "" || value != "" || n.Description != ""
 		control := accessControlRole(n.Role)
-		interactive := control || n.States&platform.AccessFocusable != 0 ||
+		interactive := control || hasCustom || n.States&platform.AccessFocusable != 0 ||
 			n.Actions&^platform.ActionScrollIntoView != 0 || value != ""
-		if !named && !control || inCovered && !interactive {
+		if !named && !control && !hasCustom || inCovered && !interactive {
 			covered[i] = inCovered
 			emitted[i] = parent
 			continue
 		}
-		covered[i] = inCovered || n.Label != "" && accessCoversContent(n.Role)
+		covered[i] = inCovered || n.Label != "" && (accessCoversContent(n.Role) || hasCustom)
 		emitted[i] = int(n.ID)
 		w.Int(int(n.ID))
 		w.Int(parent)
@@ -737,6 +739,7 @@ func (s *surface) accessTree() []byte {
 		w.Int(int(n.States))
 		w.Int(int(n.Actions))
 		w.Int(n.Level)
+		w.Strings(n.CustomActions)
 	}
 	return w.Buf
 }
@@ -773,6 +776,9 @@ func accessCoversContent(r platform.AccessRole) bool {
 
 // accessAction performs an assistive technology's action on an element.
 func (s *surface) accessAction(node int, action string) bool {
+	if name, ok := strings.CutPrefix(action, "custom:"); ok && name != "" {
+		return s.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: uint64(node), Action: platform.AccessCustomAction, Text: name})
+	}
 	kinds := map[string]platform.AccessActionKind{
 		"press": platform.AccessPress, "focus": platform.AccessFocus, "increment": platform.AccessIncrement,
 		"decrement": platform.AccessDecrement, "scrollIntoView": platform.AccessScrollIntoView,

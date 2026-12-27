@@ -157,6 +157,26 @@ func SwipeRow(s *SwipeState, o SwipeOptions, content func()) ui.Element {
 				return style.Of(style.Width(style.Fill), style.Background(style.Palette.Background),
 					style.X(side*rest.Get()+d.at.Get()), style.Scale(1), ui.Animate(d.transition()))
 			}))
+			// Expose swipe actions to assistive technology (VoiceOver Actions
+			// rotor, TalkBack actions menu) on the face so screen readers can
+			// run them while the row rests closed and its name stays the
+			// content's when open.
+			register := func(list []SwipeAction) {
+				for _, a := range list {
+					if a.Label == "" {
+						continue
+					}
+					onTap := a.OnTap
+					face.AccessAction(a.Label, func() {
+						s.Close()
+						if onTap != nil {
+							onTap()
+						}
+					})
+				}
+			}
+			register(o.Leading)
+			register(o.Trailing)
 			d.on(face).OnClick(func() {
 				// A tap on the content of an open row closes it.
 				if !d.moved && rest.Peek() != 0 {

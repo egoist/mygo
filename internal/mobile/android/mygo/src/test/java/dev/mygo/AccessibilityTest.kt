@@ -67,12 +67,14 @@ class AccessibilityTest {
 
     @Test fun decodeReadsNodesAndSkipsUnnamedGroups() {
         val w = WireWriter()
-        // Unnamed group: skipped
+        // Unnamed group without custom actions: skipped
         w.int(1); w.int(0); w.int(0); w.string(""); w.string(""); w.string("")
         w.float(0.0); w.float(0.0); w.float(300.0); w.float(200.0); w.int(0); w.int(0); w.int(0)
-        // Button: kept
+        w.strings(emptyList())
+        // Button with custom actions: kept
         w.int(4); w.int(1); w.int(2); w.string("Play"); w.string(""); w.string("Starts song")
         w.float(10.0); w.float(20.0); w.float(80.0); w.float(40.0); w.int(1); w.int(3); w.int(0)
+        w.strings(listOf("Add to queue", "Remove"))
 
         val decoded = Node.decode(w.toByteArray())
         assertEquals(1, decoded.size)
@@ -80,6 +82,26 @@ class AccessibilityTest {
         assertEquals("Play", decoded[0].label)
         assertEquals("Starts song", decoded[0].hint)
         assertEquals(3L, decoded[0].actions)
+        assertEquals(listOf("Add to queue", "Remove"), decoded[0].customActions)
+    }
+
+    @Test fun customActionIdsStayStablePerLabelAndEvictInactive() {
+        val ids = CustomActionIds(base = Node.CUSTOM_ACTION_BASE, limit = 2)
+        val pinId = ids.idFor("Pin")
+        val deleteId = ids.idFor("Delete")
+        assertTrue((pinId and 0xff000000.toInt()) != 0)
+        assertTrue((deleteId and 0xff000000.toInt()) != 0)
+        assertEquals(pinId, ids.idFor("Pin"))
+        assertEquals("Pin", ids.labelFor(pinId))
+        assertEquals("Delete", ids.labelFor(deleteId))
+        assertNull(ids.labelFor(AccessibilityNodeInfo.ACTION_CLICK))
+        assertNull(ids.labelFor(Node.ACTION_SHOW_ON_SCREEN_ID))
+
+        // When the pool fills, inactive labels are evicted while active ones keep their IDs.
+        val archiveId = ids.idFor("Archive") { listOf("Delete") }
+        assertEquals(pinId, archiveId)
+        assertEquals("Delete", ids.labelFor(deleteId))
+        assertEquals("Archive", ids.labelFor(archiveId))
     }
 
     @Test fun hitTestRowAndInnerButtonStops() {

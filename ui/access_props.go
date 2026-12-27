@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/internal/platform"
@@ -85,6 +86,17 @@ type accessProps struct {
 	// place is the element's place in its set and the set's size
 	// (PositionInSet), 0 for either not given.
 	place [2]int
+	// actions are the custom actions registered on the element
+	// (Element.AccessAction), and actionNames is the immutable snapshot
+	// of non-empty unique names published in AccessNode.CustomActions.
+	actions     []accessCustomAction
+	actionNames []string
+}
+
+// accessCustomAction is a named custom action registered by Element.AccessAction.
+type accessCustomAction struct {
+	name string
+	fn   func()
 }
 
 // What an accessProps gives.
@@ -155,6 +167,33 @@ func (a *accessProps) describe(n *platform.AccessNode) {
 			n.SetSize = a.place[1]
 		}
 	}
+	if len(a.actionNames) > 0 {
+		n.CustomActions = a.actionNames
+	}
+}
+
+// customAction returns the handler of the first active custom action named
+// name, or nil when none matches.
+func (a *accessProps) customAction(name string) func() {
+	for _, ca := range a.actions {
+		if ca.name == name && ca.fn != nil {
+			return ca.fn
+		}
+	}
+	return nil
+}
+
+// customActionNames returns a fresh slice of the non-empty unique names
+// in actions, in registration order, or nil when none are active.
+func customActionNames(actions []accessCustomAction) []string {
+	var out []string
+	for _, ca := range actions {
+		if ca.name == "" || ca.fn == nil || slices.Contains(out, ca.name) {
+			continue
+		}
+		out = append(out, ca.name)
+	}
+	return out
 }
 
 // cursor returns the cursor the pointer shows over the element for what
@@ -467,6 +506,52 @@ func (el Element) RowIndex(i int) Element {
 // some out.
 func (el Element) ColumnIndex(i int) Element {
 	return el.prop(func(a *accessProps) { a.grid[3], a.has = max(i, 0), a.has|propColumnIndex })
+}
+
+// AccessAction registers a named custom action on the element for
+// assistive technology, such as VoiceOver's Actions rotor on macOS and
+// iOS and TalkBack's actions menu on Android: extra operations on an
+// item without a separate screen-reader stop for each button.
+//
+// name is read to the user in the app's language, and takes a string, or
+// a function, signal or memo giving one, which it follows; an empty name
+// omits the action. Call AccessAction once for each action, in the order
+// screen readers should offer them. A nil fn is ignored.
+//
+//	row.AccessAction("Add to queue", func() { queue.Add(track) }).
+//		AccessAction(func() string {
+//			if track.Liked.Get() {
+//				return "Unlike"
+//			}
+//			return "Like"
+//		}, func() { track.ToggleLike() })
+func (el Element) AccessAction[V StringValue](name V, fn func()) Element {
+	if fn == nil {
+		return el
+	}
+	id := el.node()
+	if id == 0 {
+		return el
+	}
+	e := el.c.e
+	a := e.propsOf(id)
+	idx := len(a.actions)
+	a.actions = append(a.actions, accessCustomAction{fn: fn})
+	bindString(name, func(s string) {
+		if el.node() == 0 {
+			return
+		}
+		if a.actions[idx].name == s {
+			return
+		}
+		a.actions[idx].name = s
+		next := customActionNames(a.actions)
+		if !slices.Equal(a.actionNames, next) {
+			a.actionNames = next
+			e.mark(id, dirtyAccess)
+		}
+	})
+	return el
 }
 
 // Error marks the element's value as not valid while v is not empty, as

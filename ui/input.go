@@ -597,7 +597,7 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 			e.tellAccess()
 		}
 	case platform.AccessAction:
-		e.accessAction(ev)
+		return e.accessAction(ev)
 	case platform.SurfaceCommand, platform.SurfaceCommandEnabled:
 		if fn := e.events[ev.Kind]; fn != nil {
 			return fn(ev)

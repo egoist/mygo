@@ -282,7 +282,8 @@ func testTree() (*platform.AccessTree, map[uint64]any) {
 		{ID: 7, Parent: -1, Role: platform.RoleGroup},
 		{ID: 1 << 60, Parent: 0, Role: platform.RoleButton, Label: "Add", KeyShortcuts: "Ctrl+N",
 			States: platform.AccessFocusable, Actions: platform.ActionPress | platform.ActionFocus,
-			Bounds: platform.RectF{X: 1, Y: 2, W: 30, H: 20}},
+			CustomActions: []string{"Add to queue", "Remove"},
+			Bounds:        platform.RectF{X: 1, Y: 2, W: 30, H: 20}},
 		{ID: 9, Parent: 0, Role: platform.RoleTextField, Value: "hey", SelStart: 3, SelEnd: 3, AutoComplete: platform.AutoCompleteList},
 		{ID: 11, Parent: 0, Role: platform.RoleSlider, Min: 0, Max: 10, Now: 4},
 	}}
@@ -307,6 +308,12 @@ func TestTreeRequest(t *testing.T) {
 	}
 	if !slices.Equal(button["states"].([]any), []any{"focusable"}) || !slices.Equal(button["actions"].([]any), []any{"press", "focus"}) {
 		t.Errorf("button's states and actions: %v %v", button["states"], button["actions"])
+	}
+	if !slices.Equal(button["customActions"].([]any), []any{"Add to queue", "Remove"}) {
+		t.Errorf("button's customActions: %v", button["customActions"])
+	}
+	if _, ok := field["customActions"]; ok {
+		t.Errorf("a text field with customActions: %v", field)
 	}
 	if b := button["bounds"].(map[string]any); b["x"] != 1.0 || b["height"] != 20.0 {
 		t.Errorf("button's bounds: %v", b)
@@ -362,6 +369,7 @@ func TestActRequest(t *testing.T) {
 		`{"id": 2, "method": "act", "params": {"key": "add", "action": "press"}}`,
 		`{"id": 3, "method": "act", "params": {"key": 42, "action": "setValue", "text": "hi"}}`,
 		`{"id": 4, "method": "act", "params": {"id": 9, "action": "selectText", "from": 1, "to": 2}}`,
+		`{"id": 5, "method": "act", "params": {"id": 9, "action": "custom", "text": "Add to queue"}}`,
 	} {
 		if m := do(t, d, line); m["error"] != nil {
 			t.Fatalf("%s: %v", line, m["error"])
@@ -372,6 +380,7 @@ func TestActRequest(t *testing.T) {
 		{Kind: platform.AccessAction, ID: 1 << 60, Action: platform.AccessPress},
 		{Kind: platform.AccessAction, ID: 9, Action: platform.AccessSetValue, Text: "hi"},
 		{Kind: platform.AccessAction, ID: 9, Action: platform.AccessSelectText, From: 1, To: 2},
+		{Kind: platform.AccessAction, ID: 9, Action: platform.AccessCustomAction, Text: "Add to queue"},
 	}
 	if len(d.acted) != len(want) {
 		t.Fatalf("acted %+v", d.acted)
@@ -387,6 +396,7 @@ func TestActRequest(t *testing.T) {
 		{`{"id": 1, "method": "act", "params": {"action": "press"}}`, codeInvalid},
 		{`{"id": 1, "method": "act", "params": {"id": "7", "key": "add", "action": "press"}}`, codeInvalid},
 		{`{"id": 1, "method": "act", "params": {"id": "7", "action": "smash"}}`, codeInvalid},
+		{`{"id": 1, "method": "act", "params": {"id": "7", "action": "custom"}}`, codeInvalid},
 		{`{"id": 1, "method": "act", "params": {"id": "seven", "action": "press"}}`, codeInvalid},
 		{`{"id": 1, "method": "act", "params": {"key": "remove", "action": "press"}}`, codeNoElement},
 		{`{"id": 1, "method": "act", "params": {"key": "add", "action": "press"}}`, codeInvalid},
@@ -556,8 +566,8 @@ func TestNames(t *testing.T) {
 		}
 		seen[n] = true
 	}
-	if len(actionKinds) != int(platform.AccessInsertText)+1 {
-		t.Errorf("%d actions for %d", len(actionKinds), platform.AccessInsertText+1)
+	if len(actionKinds) != int(platform.AccessCustomAction)+1 {
+		t.Errorf("%d actions for %d", len(actionKinds), platform.AccessCustomAction+1)
 	}
 }
 

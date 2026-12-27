@@ -114,6 +114,11 @@ type AccessNode struct {
 	// (RangeBounds). Empty for a field that gives none, whose
 	// Bounds then stand for any range.
 	LineBoxes []AccessLineBox
+	// CustomActions are the localized names of the element's custom
+	// actions for assistive technology (Element.AccessAction), in the
+	// order they were registered. Empty when the element has none or is
+	// disabled.
+	CustomActions []string
 }
 
 // AccessLineBox is where a line of the Value of a text field shows
@@ -495,4 +500,7 @@ const (
 	// AccessInsertText replaces the selection of a text field with Text,
 	// as typing it does: at the caret when nothing is selected.
 	AccessInsertText
+	// AccessCustomAction runs the element's custom accessibility action
+	// named by Text (Element.AccessAction).
+	AccessCustomAction
 )

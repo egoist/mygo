@@ -283,6 +283,10 @@ func TestCommands(t *testing.T) {
 	if got := app.acted[len(app.acted)-1]; got["action"] != "selectText" || got["from"] != float64(0) || got["to"] != float64(2) {
 		t.Errorf("act selectText sent %v", got)
 	}
+	c.must("ok\n", "act", "@e4", "custom", "Add to queue")
+	if got := app.acted[len(app.acted)-1]; got["action"] != "custom" || got["text"] != "Add to queue" {
+		t.Errorf("act custom sent %v", got)
+	}
 
 	// Pointers go to an element's center, or to a point.
 	c.must("ok\n", "click", "@e4", "--button", "right", "--mods", "shift")

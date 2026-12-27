@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/internal/mobile/wire"
@@ -8,15 +9,16 @@ import (
 )
 
 type wireAccessNode struct {
-	id, parent int
-	role       platform.AccessRole
-	label      string
-	value      string
-	hint       string
-	box        platform.RectF
-	states     platform.AccessStates
-	actions    platform.AccessActions
-	level      int
+	id, parent    int
+	role          platform.AccessRole
+	label         string
+	value         string
+	hint          string
+	box           platform.RectF
+	states        platform.AccessStates
+	actions       platform.AccessActions
+	level         int
+	customActions []string
 }
 
 func decodeAccessTree(buf []byte) []wireAccessNode {
@@ -24,16 +26,17 @@ func decodeAccessTree(buf []byte) []wireAccessNode {
 	r := wire.Reader{Buf: buf}
 	for len(r.Buf) > 0 {
 		n := wireAccessNode{
-			id:     r.Int(),
-			parent: r.Int(),
-			role:   platform.AccessRole(r.Int()),
-			label:  r.String(),
-			value:  r.String(),
-			hint:   r.String(),
-			box:    platform.RectF{X: r.Float(), Y: r.Float(), W: r.Float(), H: r.Float()},
-			states: platform.AccessStates(r.Int()),
-			actions: platform.AccessActions(r.Int()),
-			level:  r.Int(),
+			id:            r.Int(),
+			parent:        r.Int(),
+			role:          platform.AccessRole(r.Int()),
+			label:         r.String(),
+			value:         r.String(),
+			hint:          r.String(),
+			box:           platform.RectF{X: r.Float(), Y: r.Float(), W: r.Float(), H: r.Float()},
+			states:        platform.AccessStates(r.Int()),
+			actions:       platform.AccessActions(r.Int()),
+			level:         r.Int(),
+			customActions: r.Strings(),
 		}
 		out = append(out, n)
 	}
@@ -158,5 +161,58 @@ func TestAccessTreeContainersAndUnnamedItemsKeepChildren(t *testing.T) {
 		if got[i].id != id {
 			t.Errorf("stop %d: id=%d, want %d", i, got[i].id, id)
 		}
+	}
+}
+
+// Custom actions are encoded on the wire, keep a group with actions as a stop,
+// and cover redundant passive text children when named.
+func TestAccessTreeCustomActions(t *testing.T) {
+	s := &surface{accessOn: true, access: &platform.AccessTree{Nodes: []platform.AccessNode{
+		{ID: 1, Parent: -1, Role: platform.RoleList},
+		{ID: 2, Parent: 0, Role: platform.RoleListItem, Label: "Song 1 3:45", CustomActions: []string{"Like", "Add to queue", "Remove"}},
+		{ID: 3, Parent: 1, Role: platform.RoleText, Label: "Song 1"},
+		{ID: 4, Parent: 1, Role: platform.RoleText, Label: "3:45"},
+		// A plain group with custom actions becomes a single stop covering its passive text.
+		{ID: 5, Parent: -1, Role: platform.RoleGroup, Label: "Inbox row", CustomActions: []string{"Archive", "Delete"}},
+		{ID: 6, Parent: 4, Role: platform.RoleText, Label: "Inbox row"},
+		{ID: 7, Parent: 4, Role: platform.RoleButton, Label: "Star", States: platform.AccessFocusable, Actions: platform.ActionPress | platform.ActionFocus},
+	}}}
+
+	got := decodeAccessTree(s.accessTree())
+	if len(got) != 3 {
+		t.Fatalf("got %d stops %+v, want 3 (row, group, button)", len(got), got)
+	}
+	if got[0].id != 2 || !slices.Equal(got[0].customActions, []string{"Like", "Add to queue", "Remove"}) {
+		t.Errorf("stop 0 = %+v, want id 2 with custom actions", got[0])
+	}
+	if got[1].id != 5 || !slices.Equal(got[1].customActions, []string{"Archive", "Delete"}) {
+		t.Errorf("stop 1 = %+v, want id 5 with custom actions", got[1])
+	}
+	if got[2].id != 7 || len(got[2].customActions) != 0 {
+		t.Errorf("stop 2 = %+v, want id 7 with no custom actions", got[2])
+	}
+}
+
+func TestAccessActionCustomDispatch(t *testing.T) {
+	var got []platform.SurfaceEvent
+	reply := true
+	sh := &sheetWindow{scrollFn: func(ev platform.SurfaceEvent) bool {
+		got = append(got, ev)
+		return reply
+	}}
+	s := &surface{w: &window{h: sh}}
+
+	if !s.accessAction(42, "custom:Add to queue") {
+		t.Fatal("accessAction(custom:Add to queue) = false, want true")
+	}
+	if len(got) != 1 || got[0].Kind != platform.AccessAction || got[0].ID != 42 || got[0].Action != platform.AccessCustomAction || got[0].Text != "Add to queue" {
+		t.Fatalf("dispatched = %+v, want AccessCustomAction(42, Add to queue)", got)
+	}
+	if s.accessAction(42, "custom:") {
+		t.Error("empty custom action name should be rejected")
+	}
+	reply = false
+	if s.accessAction(42, "custom:Missing") {
+		t.Error("unhandled custom action should return false")
 	}
 }
