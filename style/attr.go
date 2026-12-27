@@ -39,10 +39,24 @@ func Of(attrs ...Attr) Attr {
 	n, consts := 0, true
 	var only *Attr
 	for i := range attrs {
-		if x := &attrs[i]; sa.OpOf(x) != nil {
-			n++
-			only = x
-			consts = consts && static(x)
+		x := &attrs[i]
+		op := sa.OpOf(x)
+		if op == nil {
+			continue
+		}
+		n++
+		only = x
+		if consts {
+			switch op.Kind {
+			case sa.KindPlain, sa.KindState:
+			case sa.KindBundle:
+				_, _, p := sa.Words(*x)
+				if (*sa.Bundle)(p).Parts != nil {
+					consts = false
+				}
+			default:
+				consts = false
+			}
 		}
 	}
 	switch n {
@@ -81,6 +95,8 @@ func init() {
 			if op := sa.OpOf(x); op != nil {
 				if op.WordSize != 0 {
 					sa.PutWordsFast(m, x)
+				} else if op.Kind == sa.KindPlain {
+					op.Decode(m, *x)
 				} else {
 					decodeStatic(m, x, "")
 				}
@@ -125,6 +141,10 @@ func decodeStatic(m unsafe.Pointer, x *Attr, in string) {
 		}
 	case sa.KindBundle:
 		b := (*sa.Bundle)(p)
+		if in == "" && b.Decoded() == nil && b.Consts != nil && sa.IsTransient(b) {
+			sa.DecodeConsts(m, b.Consts)
+			return
+		}
 		if in != "" && sa.HasStates(b.Resolved()) {
 			panic("style: a bundle with states, Enter or Exit given to s." + in + ": the attributes of a state are properties")
 		}
@@ -326,8 +346,10 @@ type AttrValue interface {
 // It reads what the attributes it returns read, in the same binding: a
 // When's condition, a function given to a property. Prefer properties
 // given functions where one property changes (s.Width(func() s.Length
-// {…})), and bundles made once where whole styles switch: Of called in
-// the function allocates each time it runs.
+// {…})), and bundles made once where whole styles switch. Bundles created
+// by s.Of inside a Dynamic function are transient to that evaluation and
+// must not be cached in plain variables across calls (hoist constant
+// bundles outside Dynamic or cache derived ones with ui.NewMemo).
 func Dynamic[V AttrValue](v V) Attr {
 	if x, ok := is[Attr](&v); ok {
 		return x

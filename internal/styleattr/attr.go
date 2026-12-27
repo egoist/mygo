@@ -165,10 +165,134 @@ type Bundle struct {
 	Cache atomic.Uint64
 }
 
+// TransientCacheTag is stored in Bundle.Cache of transient bundles taken
+// from the main-thread dynamic evaluation arena so dynamicID recognizes them
+// without touching their Cache or interning them via bundleID.
+const TransientCacheTag = ^uint64(0)
+
+const (
+	transientSlots    = 16
+	transientMaxAttrs = 16
+)
+
+type transientBundle struct {
+	Bundle
+	inline [transientMaxAttrs]Attr
+}
+
+// DynamicEvalMark records the transient arena watermark and memo count at
+// the start of a BindDynamic evaluation (BeginDynamicEval / EndDynamicEval).
+type DynamicEvalMark struct {
+	used  int
+	memos int
+}
+
+var (
+	transientArena [transientSlots]*transientBundle
+	transientUsed  int
+	dynamicDepth   int
+	// allocTransient is registered by BeginDynamicEval so apps that never use
+	// style.Dynamic do not link the transient bundle arena or its type metadata.
+	allocTransient func(n int) *Bundle
+)
+
+func takeTransientConsts(n int) *Bundle {
+	if n > transientMaxAttrs || transientUsed >= transientSlots {
+		return nil
+	}
+	tb := transientArena[transientUsed]
+	if tb == nil {
+		tb = new(transientBundle)
+		tb.Cache.Store(TransientCacheTag)
+		transientArena[transientUsed] = tb
+	}
+	transientUsed++
+	tb.Consts = tb.inline[:0:n]
+	return &tb.Bundle
+}
+
+// BeginDynamicEval activates the main-thread transient Bundle arena for
+// style.Of calls during a BindDynamic evaluation. Every call must be paired
+// with EndDynamicEval using the returned mark.
+func BeginDynamicEval() DynamicEvalMark {
+	if allocTransient == nil {
+		allocTransient = takeTransientConsts
+	}
+	dynamicDepth++
+	return DynamicEvalMark{used: transientUsed, memos: reactive.ReadStats().Memos}
+}
+
+// EndDynamicEval restores the transient Bundle arena to mark and reports
+// whether any transient slots were detached because a reactive Memo computed
+// during the evaluation (which might have cached a returned Attr). Any slot
+// whose Cache was overwritten (for example by bundleID via an Element.Style
+// call inside Dynamic) is also detached.
+func EndDynamicEval(m DynamicEvalMark) (memoDetached bool) {
+	if reactive.ReadStats().Memos != m.memos {
+		if transientUsed > m.used {
+			memoDetached = true
+		}
+		for i := m.used; i < transientUsed; i++ {
+			if tb := transientArena[i]; tb != nil {
+				if tb.Cache.Load() == TransientCacheTag {
+					tb.Cache.Store(0)
+				}
+				transientArena[i] = nil
+			}
+		}
+	} else {
+		for i := m.used; i < transientUsed; i++ {
+			tb := transientArena[i]
+			if tb == nil {
+				continue
+			}
+			if tb.Cache.Load() != TransientCacheTag {
+				transientArena[i] = nil
+				continue
+			}
+			if n := len(tb.Consts); n > 0 {
+				clear(tb.inline[:n])
+			}
+			tb.Style = nil
+			tb.Consts = nil
+			tb.Parts = nil
+		}
+	}
+	transientUsed = m.used
+	dynamicDepth--
+	return memoDetached
+}
+
+// DynamicActive reports whether the transient dynamic evaluation arena is
+// currently active on the main thread.
+func DynamicActive() bool { return dynamicDepth > 0 }
+
+// PauseDynamicEval temporarily suspends the transient Bundle arena (so lazy
+// package-level style initializers called inside a Dynamic binding allocate
+// permanent heap bundles) and returns the saved depth for ResumeDynamicEval.
+func PauseDynamicEval() int {
+	d := dynamicDepth
+	dynamicDepth = 0
+	return d
+}
+
+// ResumeDynamicEval restores the dynamic evaluation depth saved by
+// PauseDynamicEval.
+func ResumeDynamicEval(d int) { dynamicDepth = d }
+
+// IsTransient reports whether b was allocated from the transient dynamic
+// evaluation arena.
+func IsTransient(b *Bundle) bool { return b.Cache.Load() == TransientCacheTag }
+
 // NewConsts returns a bundle of constants with room for n attributes in
-// its Consts: in the bundle's own memory, one allocation, for as many as
-// most hold.
+// its Consts: from the transient arena while BindDynamic evaluates, else in
+// the bundle's own memory, one allocation, for as many as most hold.
 func NewConsts(n int) *Bundle {
+	if dynamicDepth > 0 && allocTransient != nil {
+		if b := allocTransient(n); b != nil {
+			return b
+		}
+	}
 	switch {
 	case n <= 2:
 		cb := new(constsBundle2)
@@ -400,6 +524,149 @@ func CopyChanged(dst, src unsafe.Pointer, u uint) bool {
 	return true
 }
 
+// CopyUnitBytes copies sz bytes of a UnitBytes field at off from src to dst,
+// reports whether dst changed, and zeroes src. Supported sizes are 1, 2, 4,
+// 8, 12 and 16.
+func CopyUnitBytes(dst, src unsafe.Pointer, off uintptr, sz uint16) bool {
+	d, s := unsafe.Add(dst, off), unsafe.Add(src, off)
+	switch sz {
+	case 1:
+		v := *(*uint8)(s)
+		*(*uint8)(s) = 0
+		if *(*uint8)(d) == v {
+			return false
+		}
+		*(*uint8)(d) = v
+		return true
+	case 2:
+		v := *(*[2]byte)(s)
+		*(*[2]byte)(s) = [2]byte{}
+		if *(*[2]byte)(d) == v {
+			return false
+		}
+		*(*[2]byte)(d) = v
+		return true
+	case 4:
+		v := *(*uint32)(s)
+		*(*uint32)(s) = 0
+		if *(*uint32)(d) == v {
+			return false
+		}
+		*(*uint32)(d) = v
+		return true
+	case 8:
+		v := *(*uint64)(s)
+		*(*uint64)(s) = 0
+		if *(*uint64)(d) == v {
+			return false
+		}
+		*(*uint64)(d) = v
+		return true
+	case 12:
+		v := *(*[12]byte)(s)
+		*(*[12]byte)(s) = [12]byte{}
+		if *(*[12]byte)(d) == v {
+			return false
+		}
+		*(*[12]byte)(d) = v
+		return true
+	case 16:
+		v := *(*[16]byte)(s)
+		*(*[16]byte)(s) = [16]byte{}
+		if *(*[16]byte)(d) == v {
+			return false
+		}
+		*(*[16]byte)(d) = v
+		return true
+	}
+	panic("styleattr: CopyUnitBytes unsupported size")
+}
+
+// PatchUnitBytes copies sz bytes of a UnitBytes field at off from src to dst
+// and reports whether the copied value differs from prev at off.
+//
+//go:noinline
+func PatchUnitBytes(dst, prev, src unsafe.Pointer, off uintptr, sz uint16) bool {
+	d, p, s := unsafe.Add(dst, off), unsafe.Add(prev, off), unsafe.Add(src, off)
+	switch sz {
+	case 1:
+		v := *(*uint8)(s)
+		*(*uint8)(d) = v
+		return *(*uint8)(p) != v
+	case 2:
+		v := *(*[2]byte)(s)
+		*(*[2]byte)(d) = v
+		return *(*[2]byte)(p) != v
+	case 4:
+		v := *(*uint32)(s)
+		*(*uint32)(d) = v
+		return *(*uint32)(p) != v
+	case 8:
+		v := *(*uint64)(s)
+		*(*uint64)(d) = v
+		return *(*uint64)(p) != v
+	case 12:
+		v := *(*[12]byte)(s)
+		*(*[12]byte)(d) = v
+		return *(*[12]byte)(p) != v
+	case 16:
+		v := *(*[16]byte)(s)
+		*(*[16]byte)(d) = v
+		return *(*[16]byte)(p) != v
+	}
+	panic("styleattr: PatchUnitBytes unsupported size")
+}
+
+// DiffSetUnits compares the set units of a and b, which must have the same
+// set mask and no states, and returns the mask of units whose values differ.
+func DiffSetUnits(a, b unsafe.Pointer) (diff [MaskWords]uint64) {
+	m := Mask(a)
+	for w, bitsOf := range m {
+		for ; bitsOf != 0; bitsOf &= bitsOf - 1 {
+			bit := uint(bits.TrailingZeros64(bitsOf))
+			un := &Units[uint(w*64)+bit]
+			pa, pb := unsafe.Add(a, uintptr(un.Off)), unsafe.Add(b, uintptr(un.Off))
+			var eq bool
+			switch un.Kind {
+			case UnitBytes:
+				switch un.Size {
+				case 1:
+					eq = *(*uint8)(pa) == *(*uint8)(pb)
+				case 2:
+					eq = *(*[2]byte)(pa) == *(*[2]byte)(pb)
+				case 4:
+					eq = *(*uint32)(pa) == *(*uint32)(pb)
+				case 8:
+					eq = *(*uint64)(pa) == *(*uint64)(pb)
+				case 12:
+					eq = *(*[12]byte)(pa) == *(*[12]byte)(pb)
+				case 16:
+					eq = *(*[16]byte)(pa) == *(*[16]byte)(pb)
+				case 20:
+					eq = *(*[20]byte)(pa) == *(*[20]byte)(pb)
+				case 24:
+					eq = *(*[24]byte)(pa) == *(*[24]byte)(pb)
+				case 32:
+					eq = *(*[32]byte)(pa) == *(*[32]byte)(pb)
+				default:
+					n := int(un.Size)
+					eq = unsafe.String((*byte)(pa), n) == unsafe.String((*byte)(pb), n)
+				}
+			case UnitPointer, UnitState:
+				eq = *(*unsafe.Pointer)(pa) == *(*unsafe.Pointer)(pb)
+			case UnitString:
+				eq = *(*string)(pa) == *(*string)(pb)
+			case UnitInterface:
+				eq = *(*[2]unsafe.Pointer)(pa) == *(*[2]unsafe.Pointer)(pb)
+			}
+			if !eq {
+				diff[w] |= 1 << bit
+			}
+		}
+	}
+	return diff
+}
+
 // Clear zeroes unit u of the resolved style at p and marks it set, as
 // an attribute does that takes away what another set (BorderWidth taking
 // away the sides Borders set).
@@ -432,7 +699,7 @@ func clearUnit(p unsafe.Pointer, un *Unit) {
 		case 1:
 			*(*uint8)(d) = 0
 		case 2:
-			*(*uint16)(d) = 0
+			*(*[2]byte)(d) = [2]byte{}
 		case 4:
 			*(*uint32)(d) = 0
 		case 8:

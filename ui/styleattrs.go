@@ -87,10 +87,10 @@ func (e *engine) applyStyle(el Element, id nodeID, attrs []style.Attr) {
 			case b.Parts != nil:
 				flush()
 				e.applyStyle(el, id, b.Parts)
-			case m == nil && one == nil:
+			case m == nil && one == nil && !sa.IsTransient(b):
 				one = b
 			default:
-				t.merge(run(), (*cstyle)(b.Resolved()))
+				t.decode(run(), x)
 			}
 		default:
 			// Reactive, When, Dynamic and live attributes bind through
@@ -117,7 +117,7 @@ func (t *styleTable) internConstAttrs(attrs []style.Attr) (uint32, bool) {
 		if op.Kind == sa.KindBundle {
 			_, _, p := sa.Words(x)
 			b := (*sa.Bundle)(p)
-			if b.Parts != nil {
+			if b.Parts != nil || sa.IsTransient(b) {
 				return 0, false
 			}
 			return t.bundleID(b), true
@@ -137,7 +137,7 @@ func (t *styleTable) internConstAttrs(attrs []style.Attr) (uint32, bool) {
 				return 0, false
 			}
 		case sa.KindBundle:
-			if (*sa.Bundle)(p).Parts != nil {
+			if (*sa.Bundle)(p).Parts != nil || sa.IsTransient((*sa.Bundle)(p)) || sa.DynamicActive() {
 				return 0, false
 			}
 		default:
@@ -196,6 +196,20 @@ func (h *styleHost) BindEval(id, gen uint32, x style.Attr) {
 	el := Element{(*Context)(h), nodeID(id), gen}
 	k := el.c.e.addLayer(el.id, true)
 	op := sa.OpOf(&x)
+	u := uint(op.Unit)
+	un := sa.Units[u]
+	canSingle := !sa.IsState(u) && un.Kind == sa.UnitBytes &&
+		(un.Size == 1 || un.Size == 2 || un.Size == 4 || un.Size == 8 || un.Size == 12 || un.Size == 16)
+	if canSingle {
+		enableSingleLayers()
+	}
+	var singleMask [sa.MaskWords]uint64
+	singleMask[u/64] = 1 << (u % 64)
+	singleTag := layerBound | layerSingle | uint64(u)<<layerUnitShift
+	off := uintptr(un.Off)
+	sz := un.Size
+	w := u / 64
+	maybeLogical := isLogicalUnit(u)
 	again := false
 	reactive.Bind(func() restyled {
 		e := el.c.e
@@ -203,11 +217,53 @@ func (h *styleHost) BindEval(id, gen uint32, x style.Attr) {
 		m := t.takeEval()
 		defer t.giveEval(m)
 		op.Eval(m.p(), x)
+		// Fast path for single-unit scalar properties in layered styles:
+		// compare and update the single unit directly in the layer's hashOwn
+		// slot and clear the scratch slot inline without scanning the full
+		// unit mask, checking logical edges, or rewriting x.layers[k].
+		if canSingle && m.set == singleMask {
+			if nid := el.node(); nid != 0 && e.n(nid).styled == appLayers {
+				ext := e.ext[nid]
+				lv := ext.layers[k]
+				v := uint32(lv)
+				if again && lv&(layerBound|layerSingle|layerUnitMask) == singleTag &&
+					v != 0 && t.valid(v) && t.hashed[v&styleSlotMask] == hashOwn {
+					o := &t.list[v&styleSlotMask]
+					changed := sa.CopyUnitBytes(o.p(), m.p(), off, sz)
+					m.set[w] = 0
+					if !changed {
+						return restyled{}
+					}
+					if maybeLogical && !t.logical && o.logical() {
+						t.logical = true
+					}
+					if reactive.Flushing() {
+						e.queueLayersOnly(nid, ext)
+						return restyled{}
+					}
+					return restyled{el, e.mergeLayers(nid), uint32(t.serial)}
+				}
+				var changed bool
+				v, changed = t.ownChanged(v, m)
+				if again && !changed {
+					return restyled{}
+				}
+				r := el.setBound(k, v, again)
+				if t.hashed[v&styleSlotMask] == hashOwn {
+					ext.layers[k] = ext.layers[k]&^(layerSingle|layerUnitMask) | layerSingle | uint64(u)<<layerUnitShift
+					// Clear sync bits so the next mergeLayers validates canSyncLayers
+					// with layer k tagged before entering mergeSingleLayers.
+					ext.layers[0] &^= layerSyncedBoth
+				}
+				again = true
+				return r
+			}
+		}
 		// The style of the value before, if the same; else one of its own
 		// (fresh), as a value changing each frame is no other's. Among
 		// other layers, which alone hold it, one changed in place (own).
 		v := e.boundStyle(el, k)
-		if id := el.node(); id != 0 && e.n(id).styled == appLayers {
+		if nid := el.node(); nid != 0 && e.n(nid).styled == appLayers {
 			var changed bool
 			v, changed = t.ownChanged(v, m)
 			if again && !changed {
@@ -229,6 +285,13 @@ func (h *styleHost) BindWhen(id, gen uint32, x style.Attr) {
 	k := el.c.e.addLayer(el.id, true)
 	_, _, p := sa.Words(x)
 	w := (*sa.When)(p)
+	if sa.DynamicActive() {
+		// Materialize w.Then (and any nested transient bundles) and clear
+		// TransientCacheTag so EndDynamicEval detaches w.Then instead of
+		// clearing it when w.Cond starts false.
+		w.Then.Resolved()
+		w.Then.Cache.CompareAndSwap(sa.TransientCacheTag, 0)
+	}
 	again := false
 	reactive.Bind(func() restyled {
 		v := uint32(0)
@@ -241,23 +304,37 @@ func (h *styleHost) BindWhen(id, gen uint32, x style.Attr) {
 	}, restyleTo)
 }
 
+func endDynamicEval(m sa.DynamicEvalMark, memoDetaches *uint8) {
+	if sa.EndDynamicEval(m) && *memoDetaches < 2 {
+		*memoDetaches++
+	}
+}
+
 // BindDynamic binds x, a Dynamic: one binding giving attributes anew.
 func (h *styleHost) BindDynamic(id, gen uint32, x style.Attr) {
 	el := Element{(*Context)(h), nodeID(id), gen}
 	k := el.c.e.addLayer(el.id, true)
 	src, _, fn := sa.Words(x)
 	again := false
+	var memoDetaches uint8
 	var ping [2]uint32
 	reactive.Bind(func() restyled {
 		e := el.c.e
+		if again && sa.Src(src) == sa.SrcFunc && memoDetaches < 2 {
+			mark := sa.BeginDynamicEval()
+			defer endDynamicEval(mark, &memoDetaches)
+		}
 		x := sa.Read[style.Attr](sa.Src(src), fn)
-		id := el.node()
-		own := id != 0 && e.n(id).styled == appLayers
+		var n *node
+		if id := el.node(); id != 0 {
+			n = e.n(id)
+		}
+		own := n != nil && n.styled == appLayers
 		var pp *[2]uint32
-		if !own && !(inspectorBuilt && e.insp != nil) {
+		if !own && n != nil && !(inspectorBuilt && e.insp != nil) {
 			pp = &ping
 		}
-		r := el.setBound(k, e.styles.dynamicID(x, e.boundStyle(el, k), own, pp), again)
+		r := el.setBound(k, e.styles.dynamicID(x, e.boundStyle(el, k), own, pp, n), again)
 		again = true
 		return r
 	}, restyleTo)
@@ -291,7 +368,9 @@ func (t *styleTable) takeEval() *cstyle {
 
 // giveEval clears only the units written into m and returns it to evalScratch.
 func (t *styleTable) giveEval(m *cstyle) {
-	sa.ClearSet(m.p())
+	if m.set != [sa.MaskWords]uint64{} {
+		sa.ClearSet(m.p())
+	}
 	t.evalTaken--
 }
 
@@ -311,7 +390,12 @@ func (t *styleTable) decode(m *cstyle, x style.Attr) {
 			op.Decode(m.p(), x)
 		}
 	case sa.KindBundle:
-		t.merge(m, (*cstyle)((*sa.Bundle)(p).Resolved()))
+		b := (*sa.Bundle)(p)
+		if b.Decoded() == nil && b.Consts != nil && sa.IsTransient(b) {
+			sa.DecodeConsts(m.p(), b.Consts)
+		} else {
+			t.merge(m, (*cstyle)(b.Resolved()))
+		}
 	case sa.KindState:
 		at := (*unsafe.Pointer)(unsafe.Add(m.p(), op.Off))
 		*at = t.Join(*at, (*sa.Bundle)(p).Resolved())
@@ -345,7 +429,11 @@ func (t *styleTable) decodeAll(m *cstyle, x style.Attr) {
 	case sa.KindWhen:
 		w := (*sa.When)(p)
 		if sa.Read[bool](w.Src, w.Cond) {
-			t.merge(m, (*cstyle)(w.Then.Resolved()))
+			if w.Then.Decoded() == nil && w.Then.Consts != nil && sa.IsTransient(w.Then) {
+				sa.DecodeConsts(m.p(), w.Then.Consts)
+			} else {
+				t.merge(m, (*cstyle)(w.Then.Resolved()))
+			}
 		}
 	case sa.KindDynamic:
 		t.decodeAll(m, sa.Read[style.Attr](sa.Src(a), p))
@@ -361,7 +449,7 @@ func (t *styleTable) decodeAll(m *cstyle, x style.Attr) {
 // A bundle made as the function ran is in a style of its own, prev, the
 // one before, kept if the same: among other layers (own), changed in
 // place (styleTable.own).
-func (t *styleTable) dynamicID(x style.Attr, prev uint32, own bool, ping *[2]uint32) uint32 {
+func (t *styleTable) dynamicID(x style.Attr, prev uint32, own bool, ping *[2]uint32, n *node) uint32 {
 	op := sa.OpOf(&x)
 	if op == nil {
 		return 0
@@ -375,14 +463,17 @@ func (t *styleTable) dynamicID(x style.Attr, prev uint32, own bool, ping *[2]uin
 	if op.Kind == sa.KindBundle {
 		_, _, p := sa.Words(x)
 		if b := (*sa.Bundle)(p); b.Parts == nil {
-			if c := b.Cache.Load(); b.Consts == nil || b.Decoded() != nil || c != 0 {
-				return t.bundleID(b)
+			c := b.Cache.Load()
+			if c != sa.TransientCacheTag {
+				if b.Consts == nil || b.Decoded() != nil || c != 0 {
+					return t.bundleID(b)
+				}
+				// Mark this bundle as seen once: a fresh s.Of(...) created per call
+				// is only seen once and stays uninterned; a reused bundle (such as
+				// package-level styles returned from a Dynamic switch) is interned
+				// and cached on its second use.
+				b.Cache.CompareAndSwap(0, 1)
 			}
-			// Mark this bundle as seen once: a fresh s.Of(...) created per call
-			// is only seen once and stays uninterned; a reused bundle (such as
-			// package-level styles returned from a Dynamic switch) is interned
-			// and cached on its second use.
-			b.Cache.CompareAndSwap(0, 1)
 			// A bundle made as the function ran, as s.Of in it makes one
 			// each time: decoded in the slot a style of its own would take
 			// (fresh), not looked for among the others, and kept as the
@@ -407,27 +498,40 @@ func (t *styleTable) dynamicID(x style.Attr, prev uint32, own bool, ping *[2]uin
 				if ping[0] == prev {
 					pi = 1
 				}
-				if oldID := ping[pi]; oldID != 0 && t.valid(oldID) && t.hashed[oldID&styleSlotMask] == hashOwn {
-					slot := oldID & styleSlotMask
-					if nextGen := (t.gens[slot] + 1) & styleGenMask; nextGen != 0 {
-						m := &t.list[slot]
-						*m = cstyle{}
-						sa.DecodeConsts(m.p(), b.Consts)
-						if sa.HasStates(m.p()) {
-							t.canonStates(m)
-						}
-						if prev != 0 && t.valid(prev) && t.get(prev).equal(m) {
+				if slot, nextGen, ok := reusablePingSlot(t, n, ping[pi]); ok {
+					m := &t.list[slot]
+					sa.ClearSet(m.p())
+					sa.DecodeConsts(m.p(), b.Consts)
+					hasStates := sa.HasStates(m.p())
+					if hasStates {
+						t.canonStates(m)
+					}
+					metaUpdated := false
+					if prev != 0 && t.valid(prev) {
+						prevSlot := prev & styleSlotMask
+						ps := t.get(prev)
+						if !hasStates && !sa.HasStates(ps.p()) && ps.set == m.set {
+							diff := sa.DiffSetUnits(ps.p(), m.p())
+							if diff == [sa.MaskWords]uint64{} {
+								t.meta[slot] = t.meta[prevSlot]
+								return prev
+							}
+							metaUpdated = t.patchMetaFromDiff(slot, prevSlot, m, diff)
+						} else if ps.equal(m) {
+							t.meta[slot] = t.meta[prevSlot]
 							return prev
 						}
-						if !t.logical && m.anyLogical() {
-							t.logical = true
-						}
-						t.updateMeta(slot)
-						t.gens[slot] = nextGen
-						id := slot | uint32(nextGen)<<styleSlotBits
-						ping[pi] = id
-						return id
 					}
+					if !t.logical && (hasStates || hasLogicalUnit(m)) && m.anyLogical() {
+						t.logical = true
+					}
+					if !metaUpdated {
+						t.updateMeta(slot)
+					}
+					t.gens[slot] = nextGen
+					id := slot | uint32(nextGen)<<styleSlotBits
+					ping[pi] = id
+					return id
 				}
 			}
 			slot := t.reserve()
@@ -462,9 +566,9 @@ func (t *styleTable) bundleID(b *sa.Bundle) uint32 {
 		return uint32(c)
 	}
 	var id uint32
-	if m := b.Decoded(); m != nil || b.Consts == nil {
+	if m := b.Decoded(); m != nil {
 		id = t.internp((*cstyle)(m))
-	} else {
+	} else if b.Consts != nil {
 		// Its attributes, not decoded yet, decoded where it is used, as a
 		// Dynamic's function makes a bundle each time it runs: nothing of
 		// it is kept but its id.
@@ -472,6 +576,8 @@ func (t *styleTable) bundleID(b *sa.Bundle) uint32 {
 		sa.DecodeConsts(m.p(), b.Consts)
 		id = t.internp(m)
 		t.give()
+	} else {
+		return 0
 	}
 	b.Cache.Store(t.serial<<32 | uint64(id))
 	return id
@@ -795,6 +901,9 @@ type lazyStyle struct {
 // get returns the style, made the first time.
 func (l *lazyStyle) get() style.Attr {
 	if !l.made {
+		if d := sa.PauseDynamicEval(); d != 0 {
+			defer sa.ResumeDynamicEval(d)
+		}
 		l.attr, l.made = l.make(), true
 	}
 	return l.attr
