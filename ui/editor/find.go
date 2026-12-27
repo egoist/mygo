@@ -42,12 +42,13 @@ type finder struct {
 	// hiddenVer is the version of the diff's hidden lines the matches
 	// were found of (hideV): they change with the gaps, not with the
 	// text.
-	hiddenVer int
-	err       error
-	lower     string // the text lowered, for searching without case
-	lowerVer  uint64
-	scrollTo  bool
-	builtW    float32 // the editor's width the bar was built for
+	hiddenVer    int
+	err          error
+	lower        string // the text lowered, for searching without case
+	lowerVer     uint64
+	lowerHasFold bool // cached lower text has a non-ASCII rune folding to ASCII (U+017F, U+212A)
+	scrollTo     bool
+	builtW       float32 // the editor's width the bar was built for
 	// A split diff has one find for both sides: the new side's finder (the
 	// one with the bar) has the old side's as peer, and the old side's has
 	// the new side's as master; peerEd is the editor of the other. They search the same query, the
@@ -250,19 +251,34 @@ func (f *finder) search(ed *editor) {
 			}
 		}
 	}
-	foldASCII := !f.regex && !f.caseSens && asciiFoldOnly(f.query)
+	asciiQuery := !f.regex && !f.caseSens && isASCII(f.query)
 	hasLower := f.lowerVer == ed.view.version && f.lower != ""
-	var text string
-	if foldASCII && hasLower && !f.wholeWord {
-		// Plain ASCII matching only needs the folded bytes and their offsets.
-		text = f.lower
-	} else {
-		text = ed.view.text.String()
-		if foldASCII && !hasLower {
-			f.lower, f.lowerVer = asciiLower(text), ed.view.version
+	var text, lower string
+	foldASCII := false
+	switch {
+	case asciiQuery && hasLower:
+		foldASCII = f.canFoldASCII(f.query)
+		if foldASCII {
+			lower = f.lower
 		}
+		if foldASCII && !f.wholeWord {
+			// Plain ASCII matching only needs the folded bytes and their offsets.
+			text = f.lower
+		} else {
+			text = ed.view.text.String()
+		}
+	case asciiQuery:
+		text = ed.view.text.String()
+		f.lower, f.lowerHasFold = asciiLowerCheck(text)
+		f.lowerVer = ed.view.version
+		foldASCII = f.canFoldASCII(f.query)
+		if foldASCII {
+			lower = f.lower
+		}
+	default:
+		text = ed.view.text.String()
 	}
-	f.scan(ed, text, f.lower, 0, func(m diffRange, sub []int) bool {
+	f.scan(ed, text, lower, foldASCII, 0, func(m diffRange, sub []int) bool {
 		f.matches = append(f.matches, m)
 		if sub != nil {
 			f.subs = append(f.subs, sub)
@@ -283,7 +299,7 @@ func (f *finder) narrowASCIIQuery() bool {
 	// Keep the overlap check bounded for queries pasted from large selections.
 	const maxPrefixLength = 64
 	if len(f.searched) == 0 || len(f.searched) >= len(f.query) || len(f.query) > maxPrefixLength ||
-		len(f.matches) >= maxMatches || !asciiFoldOnly(f.searched) || !asciiFoldOnly(f.query) {
+		len(f.matches) >= maxMatches || !f.canFoldASCII(f.searched) || !f.canFoldASCII(f.query) {
 		return false
 	}
 	// When candidates are dense, a full strings.Index scan can be faster
@@ -318,7 +334,7 @@ func (f *finder) narrowASCIIQuery() bool {
 // returns false. The lines a diff collapses hold no matches: its find
 // runs over the lines it shows, one shown range at a time, and a jump to
 // a match of theirs would land on the gap's separator.
-func (f *finder) scan(ed *editor, text, lower string, base int, found func(m diffRange, sub []int) bool) {
+func (f *finder) scan(ed *editor, text, lower string, foldASCII bool, base int, found func(m diffRange, sub []int) bool) {
 	// The query's matcher, made once for the shown ranges of one search.
 	var re *regexp.Regexp
 	var rm regexMatcher
@@ -330,11 +346,19 @@ func (f *finder) scan(ed *editor, text, lower string, base int, found func(m dif
 			return
 		}
 		re = rm.re
-	case !(f.caseSens || asciiFoldOnly(f.query)):
+	case f.caseSens:
+		// Exact byte match on text.
+	case foldASCII:
+		if lower == "" {
+			var hasFold bool
+			lower, hasFold = asciiLowerCheck(text)
+			if hasFold && !asciiFoldOnly(f.query) {
+				foldASCII = false
+				re = regexp.MustCompile("(?i)" + regexp.QuoteMeta(f.query))
+			}
+		}
+	default:
 		re = regexp.MustCompile("(?i)" + regexp.QuoteMeta(f.query))
-	case !f.caseSens && asciiFoldOnly(f.query) && lower == "":
-		// The shown ranges slice the lowered text.
-		lower = asciiLower(text)
 	}
 	var hidden []diffRange
 	if ds, ok := ed.o.decor.(*diffSide); ok {
@@ -366,12 +390,12 @@ func (f *finder) scan(ed *editor, text, lower string, base int, found func(m dif
 		if from >= to {
 			break
 		}
-		if !f.scanShown(ed, text, lower, re, &rm, base, from, start, found) {
+		if !f.scanShown(ed, text, lower, foldASCII, re, &rm, base, from, start, found) {
 			return
 		}
 		from = end
 	}
-	f.scanShown(ed, text, lower, re, &rm, base, min(from, to), to, found)
+	f.scanShown(ed, text, lower, foldASCII, re, &rm, base, min(from, to), to, found)
 }
 
 type regexMatcher struct {
@@ -558,7 +582,7 @@ func skipWordStart(seg string, a, limit int, extra string) int {
 // mean in it what they mean in the whole text ($ and \z match empty at a
 // gap's edge, and empty matches hold nothing), and the cap counts the
 // matches kept, of the lines the diff shows (scan).
-func (f *finder) scanShown(ed *editor, text, lower string, re *regexp.Regexp, rm *regexMatcher, base, from, to int, found func(m diffRange, sub []int) bool) bool {
+func (f *finder) scanShown(ed *editor, text, lower string, foldASCII bool, re *regexp.Regexp, rm *regexMatcher, base, from, to int, found func(m diffRange, sub []int) bool) bool {
 	if to <= from {
 		return true
 	}
@@ -638,7 +662,7 @@ func (f *finder) scanShown(ed *editor, text, lower string, re *regexp.Regexp, rm
 			}
 			return true
 		})
-	case f.caseSens || asciiFoldOnly(f.query):
+	case f.caseSens || foldASCII:
 		q, in := f.query, seg
 		if !f.caseSens {
 			q, in = asciiLower(f.query), lower[from-base:to-base]
@@ -740,7 +764,7 @@ func (f *finder) searchLines(ed *editor) {
 			end++
 		}
 		found = found[:0]
-		f.scan(ed, r.Slice(a, z), "", a, func(m diffRange, _ []int) bool {
+		f.scan(ed, r.Slice(a, z), "", !f.regex && !f.caseSens && isASCII(f.query), a, func(m diffRange, _ []int) bool {
 			found = append(found, m)
 			return true
 		})
@@ -768,10 +792,16 @@ func (f *finder) searchLines(ed *editor) {
 	f.current = min(f.current, max(0, len(f.matches)-1))
 }
 
+// canFoldASCII reports whether a case-insensitive literal search for query can
+// use f.lower (whose lowerHasFold flag reflects the current buffer version).
+func (f *finder) canFoldASCII(query string) bool {
+	return isASCII(query) && (!f.lowerHasFold || asciiFoldOnly(query))
+}
+
 // asciiFoldOnly reports whether every rune of s is ASCII and has no non-ASCII
 // Unicode simple case-fold equivalent (unlike K/k with U+212A or S/s with U+017F).
 func asciiFoldOnly(s string) bool {
-	for i := 0; i < len(s); i++ {
+	for i := range len(s) {
 		c := s[i]
 		if c >= utf8.RuneSelf {
 			return false
@@ -783,6 +813,40 @@ func asciiFoldOnly(s string) bool {
 		}
 	}
 	return true
+}
+
+// foldsToASCII reports whether a non-ASCII rune has an ASCII Unicode simple
+// case-fold equivalent (such as U+212A 'K' or U+017F 'ſ').
+func foldsToASCII(r rune) bool {
+	if r < utf8.RuneSelf {
+		return false
+	}
+	for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
+		if f < utf8.RuneSelf {
+			return true
+		}
+	}
+	return false
+}
+
+// asciiLowerCheck lowers the ASCII letters of s, keeping its length, and
+// reports whether s contains any non-ASCII rune that case-folds to ASCII.
+func asciiLowerCheck(s string) (string, bool) {
+	b := []byte(s)
+	hasFold := false
+	for i := 0; i < len(b); i++ {
+		c := b[i]
+		if c >= 'A' && c <= 'Z' {
+			b[i] = c + 32
+		} else if c >= utf8.RuneSelf && !hasFold {
+			r, size := utf8.DecodeRune(b[i:])
+			if foldsToASCII(r) {
+				hasFold = true
+			}
+			i += size - 1
+		}
+	}
+	return string(b), hasFold
 }
 
 // asciiLower lowers the ASCII letters of s, keeping its length.
