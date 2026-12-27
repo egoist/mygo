@@ -141,6 +141,7 @@ framework safely. Read it before changing anything under `internal/`.
 │                       beyond what apps do (game/gamepad), loading,
 │                       loading.dev's indicators for native UI, lottie,
 │                       a subset of Lottie JSON played in native UI,
+│                       agents, registration of an app's MCP server,
 │                       automation, a socket other processes drive the
 │                       app through, for end-to-end tests, with its
 │                       command line client for agents
