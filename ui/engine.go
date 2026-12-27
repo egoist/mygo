@@ -36,6 +36,14 @@ type engine struct {
 	// paints counts the frames painted, by which masks made lately are
 	// kept (mask.go).
 	paints uint64
+	// checkScene enables sceneMisfit validation after incremental paints.
+	checkScene bool
+	// paintDirty tracks whether a single node was marked dirtyPaint/dirtyRedraw
+	// since the last paint (0 = none, paintDirtyMany = multiple/unknown),
+	// paired with e.moved and e.treeGen at that paint for tryPatchPaint.
+	paintDirty   nodeID
+	paintMoved   uint32
+	paintTreeGen uint64
 	// treeGen counts node allocations and retirements, so windowHost can
 	// tell when the tree stopped changing even while small repaints keep
 	// presenting frames.

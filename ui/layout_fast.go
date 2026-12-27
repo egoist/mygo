@@ -302,6 +302,7 @@ func (e *engine) markPaintFast(id nodeID) {
 	if !e.access && !e.painting {
 		n := &e.nodes[id]
 		n.dirty |= dirtyPaint
+		e.notePaintDirty(id)
 		if p := n.parent; p != 0 && e.nodes[p].dirty&(dirtyPaint|dirtyPaint<<16) != 0 && e.nodes[p].kind != kindGroup {
 			return
 		}

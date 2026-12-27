@@ -115,7 +115,18 @@ const (
 	// dirtyKidMany marks a node whose children all lay out again, as one's
 	// place among them may have changed (reslot).
 	dirtyKidMany = ^nodeID(0)
+	// paintDirtyMany marks that multiple nodes or an unknown set became
+	// paint-dirty since the last paint, disqualifying single-node paint patch.
+	paintDirtyMany = ^nodeID(0)
 )
+
+func (e *engine) notePaintDirty(id nodeID) {
+	if e.paintDirty == 0 {
+		e.paintDirty = id
+	} else if e.paintDirty != id {
+		e.paintDirty = paintDirtyMany
+	}
+}
 
 // Flags of a node.
 const (
@@ -948,6 +959,9 @@ func (e *engine) mark(id nodeID, bits uint32) {
 	}
 	wasLay := n.dirty & (dirtyLayout | dirtyLayout<<16)
 	n.dirty |= bits
+	if bits&(dirtyPaint|dirtyRedraw) != 0 {
+		e.notePaintDirty(id)
+	}
 	// Layout: the ancestors lay out again too, as their size may follow
 	// their children's.
 	up := bits << 16
@@ -1116,6 +1130,9 @@ func (e *engine) markAccess(id nodeID) {
 // markTree marks id and every node inside it.
 func (e *engine) markTree(id nodeID, bits uint32) {
 	e.mark(id, bits)
+	if bits&(dirtyPaint|dirtyRedraw) != 0 {
+		e.paintDirty = paintDirtyMany
+	}
 	bits &^= dirtyAccess
 	if e.access {
 		bits |= dirtyAccess
