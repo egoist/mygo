@@ -346,4 +346,28 @@ func TestTryPatchPaintCases(t *testing.T) {
 	if !bytes.Equal(tPatch.Image().Pix, tWhole.Image().Pix) {
 		t.Fatal("tryPatchPaint pixels differed from fresh whole render")
 	}
+
+	// Custom Draw leaves must not run speculatively twice in one frame when
+	// their output cannot be patched in place (e.g. changing op count).
+	var draws int
+	nOps := 1
+	var box Element
+	tDraw := NewTester(func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			box = Box().Style(style.Width(100), style.Height(40)).Draw(func(p *Painter, r Rect) {
+				draws++
+				for i := range nOps {
+					p.Fill(Rect{r.X + float32(i*4), r.Y, 2, 10}, style.Hex("#ff0000"), 0)
+				}
+			})
+		})
+	}, 200, 100)
+	tDraw.Frame()
+	draws = 0
+	nOps = 2
+	box.Repaint()
+	tDraw.Frame()
+	if draws != 1 {
+		t.Fatalf("custom Draw leaf ran %d times in one frame, want 1", draws)
+	}
 }

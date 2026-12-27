@@ -272,6 +272,7 @@ func (e *engine) tryPatchPaint(pw, ph int, s float32) bool {
 
 	// Case B: visible single leaf node patched into prev in place.
 	if tn.first != 0 || tn.kind == kindGroup || tn.paintFlags&paintWhole == 0 ||
+		tn.paintFlags&paintFleeting != 0 ||
 		tn.flags&(flagRemoved|flagHidden|flagExiting|flagPosed|flagMoving|flagCollapsing) != 0 ||
 		tn.lifted || tn.deferred {
 		return false
@@ -279,8 +280,14 @@ func (e *engine) tryPatchPaint(pw, ph int, s float32) bool {
 	ext := e.ext
 	if txe := ext[target]; txe != nil {
 		if txe.more.fx != nil || txe.more.fading != nil || txe.more.mask != nil ||
-			txe.more.theme != nil || txe.more.motion != nil {
+			txe.more.theme != nil || txe.more.motion != nil ||
+			txe.more.drawOver != nil {
 			return false
+		}
+		if txe.more.draw != nil {
+			if _, ok := txe.widget.(*textEdit); !ok {
+				return false
+			}
 		}
 	}
 	tst := e.paintStyle(target)
@@ -388,6 +395,7 @@ func (e *engine) tryPatchPaint(pw, ph int, s float32) bool {
 		lcd = e.painter.lcdAt(Rect{tx, ty, tn.w, tn.h})
 	}
 	fleeting, spilled := e.text.TransientUses(), e.spilled()
+	savedMarks := len(e.paintMarks)
 	e.painter.self(target, tx, ty, [3]int32{}, [3]int32{}, false)
 
 	// Verify target's output is simple, whole, non-fleeting, same op count, and
@@ -403,6 +411,10 @@ func (e *engine) tryPatchPaint(pw, ph int, s float32) bool {
 		int32(len(cur.Ops)) == oldOpN
 	if ok {
 		e.commitPatchLeaf(prev, cur, target, chain[:depth], oldOpA, oldOpN, oldGlA, oldGlN, lcd)
+	} else {
+		clear(e.canvasDraws)
+		e.canvasDraws = e.canvasDraws[:0]
+		e.paintMarks = e.paintMarks[:savedMarks]
 	}
 	e.opaqueUnder = e.painter.under[:0]
 	e.painter = Painter{}
@@ -450,7 +462,9 @@ func (e *engine) tryPatchOffscreen(target nodeID, chain []nodeID) bool {
 		}
 		if excluded {
 			e.paints++
-			e.skipLayers(target)
+			for j := 0; j <= k; j++ {
+				e.skipLayers(chain[j])
+			}
 			for j := k; j < len(chain); j++ {
 				e.unmarkPaint(chain[j])
 			}
