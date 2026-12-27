@@ -1,5 +1,12 @@
 {
   "@@locale": "en",
+  "historyUnavailable": "{direction, select, undo {Nothing to undo} other {Nothing to redo}}",
+  "@historyUnavailable": {
+    "description": "Announced when the rich text editor has no undo or redo step.",
+    "placeholders": {
+      "direction": {"type": "String"}
+    }
+  },
   "historyChange": "{direction, select, undo {Undo} other {Redo}}: {change, select, inserted {inserted {content}} restored {restored {content}} removed {removed {content}} checked {checked task} unchecked {unchecked task} complex {complex change} named {{content}} other {{content}}}",
   "@historyChange": {
     "description": "Announces the effect of an undo or redo in the rich text editor.",

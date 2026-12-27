@@ -520,6 +520,8 @@ func (ed *editor) editCommand(name string) bool {
 			}
 			if len(steps) > 0 {
 				message = historyMessage(steps[len(steps)-1], redo, l10n.In(ed.c.Locale()))
+			} else {
+				message = l10n.In(ed.c.Locale()).HistoryUnavailable(name)
 			}
 			ed.doc.unlock()
 			ed.command(func(d *Document) {

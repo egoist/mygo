@@ -1,4 +1,5 @@
 {
+  "historyUnavailable": "{direction, select, undo {Nothing to undo} other {Nothing to redo}}",
   "historyChange": "{direction, select, undo {Undo} other {Redo}}: {change, select, inserted {inserted {content}} restored {restored {content}} removed {removed {content}} checked {checked task} unchecked {unchecked task} complex {complex change} named {{content}} other {{content}}}",
   "historyReplace": "{direction, select, undo {Undo} other {Redo}}: replaced {before} with {after}",
   "historyIndent": "{direction, select, undo {Undo} other {Redo}}: {change, select, indent {indented} other {outdented}} {n, plural, =1 {to level {level}} one {# list item} other {# list items}}",

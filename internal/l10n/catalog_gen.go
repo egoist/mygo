@@ -42,6 +42,22 @@ type Messages struct{ locale string }
 // source language.
 func In(locale string) Messages { return Messages{locale} }
 
+// HistoryUnavailable says "{direction, select, undo {Nothing to undo} other {Nothing to redo}}"
+// in the language the app shows.
+//
+// Announced when the rich text editor has no undo or redo step.
+func HistoryUnavailable(direction string) string {
+	return Catalog.Say("historyUnavailable", map[string]any{"direction": direction})
+}
+
+// HistoryUnavailable says "{direction, select, undo {Nothing to undo} other {Nothing to redo}}"
+// in the language of msgs.
+//
+// Announced when the rich text editor has no undo or redo step.
+func (msgs Messages) HistoryUnavailable(direction string) string {
+	return Catalog.Format(msgs.locale, "historyUnavailable", map[string]any{"direction": direction})
+}
+
 // HistoryChange says "{direction, select, undo {Undo} other {Redo}}: {change, select, inserted {inserted {content}} restored {restored {con…"
 // in the language the app shows.
 //

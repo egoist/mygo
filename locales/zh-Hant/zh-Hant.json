@@ -1,5 +1,6 @@
 {
   "@@locale": "zh-Hant",
+  "historyUnavailable": "{direction, select, undo {沒有可復原的操作} other {沒有可重做的操作}}",
   "historyChange": "{direction, select, undo {復原} other {重做}}：{change, select, inserted {插入{content}} restored {還原{content}} removed {刪除{content}} checked {勾選任務} unchecked {取消勾選任務} complex {複雜變更} named {{content}} other {{content}}}",
   "historyReplace": "{direction, select, undo {復原} other {重做}}：將{before}取代為{after}",
   "historyIndent": "{direction, select, undo {復原} other {重做}}：{change, select, indent {增加縮排} other {減少縮排}}，{n, plural, =1 {層級{level}} other {#個清單項目}}",
