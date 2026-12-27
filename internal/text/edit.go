@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/go-text/typesetting/segmenter"
 )
@@ -468,6 +469,25 @@ type Boundaries struct {
 func (b *Boundaries) Reset(runes []rune) {
 	b.runes = runes
 	b.graphemes = b.graphemes[:0]
+	ascii := true
+	for _, r := range runes {
+		if uint32(r) >= utf8.RuneSelf {
+			ascii = false
+			break
+		}
+	}
+	if ascii {
+		for i := 0; i < len(runes); {
+			b.graphemes = append(b.graphemes, i)
+			if runes[i] == '\r' && i+1 < len(runes) && runes[i+1] == '\n' {
+				i += 2
+			} else {
+				i++
+			}
+		}
+		b.graphemes = append(b.graphemes, len(runes))
+		return
+	}
 	b.seg.Init(runes)
 	it := b.seg.GraphemeIterator()
 	prev := 0
