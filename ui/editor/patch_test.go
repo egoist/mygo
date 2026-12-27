@@ -87,6 +87,24 @@ func TestParsePatch(t *testing.T) {
 	}
 }
 
+func TestParsePatchNoPrefix(t *testing.T) {
+	for _, tt := range []struct{ paths, headers, old, new string }{
+		{"b/f b/f", "--- b/f\n+++ b/f\n@@ -1 +1 @@\n-old\n+new\n", "b/f", "b/f"},
+		{"a/f a/f", "--- a/f\n+++ a/f\n", "a/f", "a/f"},
+		{"a/b/f b/b/f", "--- a/b/f\n+++ b/b/f\n", "b/f", "b/f"},
+		{"b/my file b/my file", "new file mode 100644\n--- /dev/null\n+++ b/my file\t\n", "", "b/my file"},
+		{"a/f a/f", "deleted file mode 100644\n--- a/f\n+++ /dev/null\n", "a/f", ""},
+		{"\"b/x\\ty\" \"b/x\\ty\"", "old mode 100644\nnew mode 100755\n", "b/x\ty", "b/x\ty"},
+		{"a/old b/new", "rename from a/old\nrename to b/new\n--- a/old\n+++ b/new\n", "a/old", "b/new"},
+	} {
+		text := "diff --git " + tt.paths + "\n" + tt.headers
+		files, err := ParsePatch(text)
+		if err != nil || len(files) != 1 || files[0].OldName != tt.old || files[0].NewName != tt.new {
+			t.Errorf("ParsePatch(%q) = %+v, %v; want %q -> %q", text, files, err, tt.old, tt.new)
+		}
+	}
+}
+
 func TestParsePatchTrailingNewline(t *testing.T) {
 	for _, eol := range []string{"\n", "\r\n"} {
 		patch := "@@ -1,2 +1,2 @@\n-old" + eol + "+new" + eol

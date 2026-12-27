@@ -84,10 +84,10 @@ func ParsePatch(text string) ([]FilePatch, error) {
 			if cur == nil || len(cur.Hunks) > 0 {
 				cur = start()
 			}
-			if a, ok := patchName(line[4:], "a/"); ok || cur.OldName == "" {
+			if a, ok := patchName(line[4:], "a/", cur.OldName); ok || cur.OldName == "" {
 				cur.OldName = a
 			}
-			if b, ok := patchName(strings.TrimSuffix(lines[i+1], "\r")[4:], "b/"); ok || cur.NewName == "" {
+			if b, ok := patchName(strings.TrimSuffix(lines[i+1], "\r")[4:], "b/", cur.NewName); ok || cur.NewName == "" {
 				cur.NewName = b
 			}
 			i++
@@ -137,6 +137,12 @@ func ParsePatch(text string) ([]FilePatch, error) {
 
 // gitNames splits the names of "diff --git a/x b/x".
 func gitNames(s string) (string, string, bool) {
+	// With git diff --no-prefix both paths are identical, even when a/
+	// or b/ is part of the name. Split before unquoting or stripping it.
+	if mid := len(s) / 2; len(s)%2 == 1 && s[mid] == ' ' && s[:mid] == s[mid+1:] {
+		name := unquoteName(s[:mid])
+		return name, name, true
+	}
 	// Names git quotes, as C strings, when they hold spaces, quotes or
 	// characters past ASCII.
 	if strings.HasPrefix(s, "\"") {
@@ -177,7 +183,7 @@ func unquoteName(s string) string {
 
 // patchName reads the name of a --- or +++ line, "" for /dev/null.
 // ok is true when the line gave a name or /dev/null.
-func patchName(s, prefix string) (string, bool) {
+func patchName(s, prefix, known string) (string, bool) {
 	if i := strings.IndexByte(s, '\t'); i >= 0 {
 		s = s[:i]
 	}
@@ -190,6 +196,10 @@ func patchName(s, prefix string) (string, bool) {
 	}
 	if uq, err := strconv.Unquote(s); err == nil {
 		s = uq
+	}
+	// A path already matching the Git, rename or copy header has no prefix.
+	if s == known {
+		return s, true
 	}
 	name := strings.TrimPrefix(s, prefix)
 	return name, name != ""
