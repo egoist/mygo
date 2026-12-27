@@ -3054,7 +3054,14 @@ as in Tauri:
   but on KWin, which activates such a surface as it maps, none until the
   first press on it (`layerPressed`, KWin then activating it), as an
   exclusive one would take the keyboard from the app the user types in
-  (`layerMode`). Neither Linux nor Windows shows the application menu in
+  (`layerMode`). `Blur` releases a focusable layer surface's keyboard
+  focus without hiding it (`layerBlurMode`): on KWin (and before
+  gtk-layer-shell 0.6) it drops to none and waits for the next press; on
+  other compositors an active surface drops to none until the compositor
+  sends keyboard leave (`layerBlurred`), then restores on-demand mode so
+  both exclusive and click-focused surfaces release focus and stay
+  single-click focusable, while an inactive surface moves to on-demand.
+  Neither Linux nor Windows shows the application menu in
   a panel. A frameless window that is `AlwaysOnTop` and
   `SkipTaskbar`, nobody's child (`overlayWindow`), is a surface of the
   overlay layer too where it can be (`initOverlay`), since Wayland ignores

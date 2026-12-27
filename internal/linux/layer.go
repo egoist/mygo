@@ -131,17 +131,36 @@ func (w *window) initOverlay() bool {
 	return true
 }
 
+// setLayerKeyboardMode applies a wlr-layer-shell keyboard interactivity mode.
+func (w *window) setLayerKeyboardMode(mode int32, old bool) {
+	if old {
+		gtkLayerSetKeyboardInteractivity(w.win, mode == keyboardExclusive)
+	} else {
+		gtkLayerSetKeyboardMode(w.win, mode)
+	}
+}
+
 // layerKeyboard asks for the keyboard of a layer surface as it shows,
 // or not, as ShowInactive shows it (layerMode).
 func (w *window) layerKeyboard(take bool) {
 	old := gtkLayerSetKeyboardMode == nil
 	var mode int32
 	mode, w.layerWaits = layerMode(w.opts.Focusable, take, w.overlay, old, w.b.onKWin)
-	if old {
-		gtkLayerSetKeyboardInteractivity(w.win, mode == keyboardExclusive)
-	} else {
-		gtkLayerSetKeyboardMode(w.win, mode)
+	w.layerRestore = false
+	w.setLayerKeyboardMode(mode, old)
+}
+
+// layerBlur releases keyboard focus from a layer surface without hiding it
+// (layerBlurMode).
+func (w *window) layerBlur() {
+	if w.closed || !w.opts.Focusable {
+		return
 	}
+	old := gtkLayerSetKeyboardMode == nil
+	active := gtkWidgetGetMapped(w.win) && gtkWindowIsActive(w.win)
+	var mode int32
+	mode, w.layerWaits, w.layerRestore = layerBlurMode(w.opts.Focusable, active, w.overlay, old, w.b.onKWin)
+	w.setLayerKeyboardMode(mode, old)
 }
 
 // layerMode is the keyboard mode a layer surface asks for as it shows, and
@@ -172,6 +191,44 @@ func layerMode(focusable, take, overlay, old, kwin bool) (mode int32, waits bool
 		return keyboardOnDemand, false
 	default:
 		return keyboardExclusive, false
+	}
+}
+
+// layerBlurMode returns the keyboard mode a layer surface sets on Blur,
+// whether it waits for the next press to take the keyboard (layerPressed),
+// and whether it restores keyboardOnDemand once the compositor drops keyboard
+// focus (layerBlurred). A non-focusable surface stays keyboardNone. On KWin
+// and before gtk-layer-shell 0.6, Blur drops to keyboardNone and waits for
+// the next press to restore focusability (on KWin, switching to
+// keyboardOnDemand activates the surface immediately). On other compositors,
+// an active layer surface may already be in keyboardOnDemand (after a click
+// or on an overlay), so Blur drops to keyboardNone until keyboard leave
+// (cbActive), and layerBlurred then restores keyboardOnDemand so a single
+// click can focus it again; an inactive surface moves to keyboardOnDemand.
+func layerBlurMode(focusable, active, overlay, old, kwin bool) (mode int32, waits, restore bool) {
+	switch {
+	case !focusable:
+		return keyboardNone, false, false
+	case old && overlay:
+		return keyboardNone, false, false
+	case old, kwin:
+		return keyboardNone, true, false
+	case active:
+		return keyboardNone, false, true
+	default:
+		return keyboardOnDemand, false, false
+	}
+}
+
+// layerBlurred restores on-demand keyboard interactivity once the compositor
+// has released keyboard focus from a blurred layer surface.
+func (w *window) layerBlurred() {
+	if !w.layerRestore || !w.opts.Focusable || w.closed {
+		return
+	}
+	w.layerRestore = false
+	if gtkLayerSetKeyboardMode != nil {
+		gtkLayerSetKeyboardMode(w.win, keyboardOnDemand)
 	}
 }
 

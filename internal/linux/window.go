@@ -116,9 +116,13 @@ type window struct {
 	layerAt *platform.Point
 	// overlay tells that the layer surface is an always-on-top window
 	// (initOverlay), which never takes the keyboard by itself. layerWaits
-	// tells that it showed inactive, taking the keyboard at the first press.
-	overlay    bool
-	layerWaits bool
+	// tells that it showed inactive or blurred and takes the keyboard at
+	// the first press. layerRestore tells that Blur set keyboardNone on an
+	// active layer surface and restores keyboardOnDemand once the
+	// compositor drops focus (layerBlurred).
+	overlay      bool
+	layerWaits   bool
+	layerRestore bool
 
 	// grantPending holds the web view's navigations until WebKit's network
 	// process knows of its page, after the page took a web process
@@ -1034,6 +1038,7 @@ func (w *window) Hide() {
 		w.hideFlyout()
 		return
 	}
+	w.layerRestore = false
 	gtkWidgetSetVisible(w.win, false)
 	w.leaveFlyout()
 }
@@ -1077,7 +1082,11 @@ func (w *window) presentFocused() {
 	gtkWindowPresent(w.win)
 }
 
-func (w *window) Blur() {}
+func (w *window) Blur() {
+	if w.layer {
+		w.layerBlur()
+	}
+}
 func (w *window) IsFocused() bool {
 	if !w.opts.Focusable {
 		return false
@@ -2078,6 +2087,7 @@ func initWindowCallbacks() {
 			return
 		}
 		w.altAlone = false
+		w.layerBlurred()
 		w.h.Blurred()
 		if w.trayFlyout() && w.flyout.Focusable && w.modalChild() == nil {
 			w.dismissFlyout(false)

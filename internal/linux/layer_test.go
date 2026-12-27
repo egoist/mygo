@@ -73,6 +73,233 @@ func TestLayerMode(t *testing.T) {
 	}
 }
 
+// TestLayerBlurMode drops an active layer surface to keyboardNone and waits
+// to restore keyboardOnDemand on non-KWin compositors (so both exclusive and
+// click-focused on-demand surfaces release focus and stay single-click
+// focusable), drops to keyboardNone waiting for the next press on KWin and
+// older gtk-layer-shell, and leaves non-focusable surfaces keyboardNone.
+func TestLayerBlurMode(t *testing.T) {
+	for _, c := range []struct {
+		focusable, active, overlay, old, kwin bool
+		mode                                  int32
+		waits, restore                        bool
+	}{
+		// Non-KWin, modern gtk4-layer-shell:
+		{focusable: true, active: true, mode: keyboardNone, restore: true},
+		{focusable: true, active: true, overlay: true, mode: keyboardNone, restore: true},
+		{focusable: true, active: false, mode: keyboardOnDemand},
+		{focusable: true, active: false, overlay: true, mode: keyboardOnDemand},
+		// KWin: drop to keyboardNone and wait for the next press (which
+		// switches to keyboardOnDemand, activating the surface immediately).
+		{focusable: true, active: true, kwin: true, mode: keyboardNone, waits: true},
+		{focusable: true, active: false, kwin: true, mode: keyboardNone, waits: true},
+		{focusable: true, active: true, overlay: true, kwin: true, mode: keyboardNone, waits: true},
+		{focusable: true, active: false, overlay: true, kwin: true, mode: keyboardNone, waits: true},
+		// Before gtk-layer-shell 0.6: panels drop interactivity and wait
+		// for the next press; overlays stay non-interactive.
+		{focusable: true, active: true, old: true, mode: keyboardNone, waits: true},
+		{focusable: true, active: false, old: true, mode: keyboardNone, waits: true},
+		{focusable: true, active: true, old: true, kwin: true, mode: keyboardNone, waits: true},
+		{focusable: true, active: true, overlay: true, old: true, mode: keyboardNone},
+		{focusable: true, active: false, overlay: true, old: true, mode: keyboardNone},
+		// Non-focusable surfaces never take keyboard focus.
+		{focusable: false, active: true, mode: keyboardNone},
+		{focusable: false, active: false, mode: keyboardNone},
+		{focusable: false, active: true, kwin: true, mode: keyboardNone},
+		{focusable: false, active: true, old: true, mode: keyboardNone},
+		{focusable: false, active: true, overlay: true, mode: keyboardNone},
+	} {
+		mode, waits, restore := layerBlurMode(c.focusable, c.active, c.overlay, c.old, c.kwin)
+		if mode != c.mode || waits != c.waits || restore != c.restore {
+			t.Errorf("layerBlurMode(focusable %v, active %v, overlay %v, old %v, kwin %v) = (%d, %v, %v), want (%d, %v, %v)",
+				c.focusable, c.active, c.overlay, c.old, c.kwin, mode, waits, restore, c.mode, c.waits, c.restore)
+		}
+	}
+}
+
+func TestLayerBlurFlow(t *testing.T) {
+	savedMode := gtkLayerSetKeyboardMode
+	savedInter := gtkLayerSetKeyboardInteractivity
+	savedMapped := gtkWidgetGetMapped
+	savedActive := gtkWindowIsActive
+	savedVisible := gtkWidgetSetVisible
+	t.Cleanup(func() {
+		gtkLayerSetKeyboardMode = savedMode
+		gtkLayerSetKeyboardInteractivity = savedInter
+		gtkWidgetGetMapped = savedMapped
+		gtkWindowIsActive = savedActive
+		gtkWidgetSetVisible = savedVisible
+	})
+
+	var modes []int32
+	var mapped, active bool
+	gtkLayerSetKeyboardMode = func(_ ptr, mode int32) { modes = append(modes, mode) }
+	gtkLayerSetKeyboardInteractivity = nil
+	gtkWidgetGetMapped = func(_ ptr) bool { return mapped }
+	gtkWindowIsActive = func(_ ptr) bool { return active }
+	gtkWidgetSetVisible = func(_ ptr, v bool) { mapped = v }
+
+	t.Run("non-KWin active panel blurs to none then restores on-demand on leave", func(t *testing.T) {
+		modes = nil
+		mapped, active = true, true
+		w := &window{
+			b:     &Backend{},
+			win:   1,
+			layer: true,
+			opts:  &platform.WindowOptions{Focusable: true, Panel: true},
+		}
+
+		// First blur while active (from exclusive): drops to none, waits for leave.
+		w.Blur()
+		if len(modes) != 1 || modes[0] != keyboardNone || !w.layerRestore || w.layerWaits {
+			t.Fatalf("after blur1: modes=%v layerRestore=%v layerWaits=%v", modes, w.layerRestore, w.layerWaits)
+		}
+		// Compositor sends keyboard leave -> cbActive calls layerBlurred.
+		active = false
+		w.layerBlurred()
+		if len(modes) != 2 || modes[1] != keyboardOnDemand || w.layerRestore {
+			t.Fatalf("after leave1: modes=%v layerRestore=%v", modes, w.layerRestore)
+		}
+
+		// User clicks panel: compositor focuses it while still keyboardOnDemand.
+		// Second blur must still drop to none and restore on-demand on leave.
+		active = true
+		w.Blur()
+		if len(modes) != 3 || modes[2] != keyboardNone || !w.layerRestore {
+			t.Fatalf("after blur2: modes=%v layerRestore=%v", modes, w.layerRestore)
+		}
+		active = false
+		w.layerBlurred()
+		if len(modes) != 4 || modes[3] != keyboardOnDemand || w.layerRestore {
+			t.Fatalf("after leave2: modes=%v layerRestore=%v", modes, w.layerRestore)
+		}
+	})
+
+	t.Run("non-KWin Focus or Hide cancels pending restore", func(t *testing.T) {
+		modes = nil
+		mapped, active = true, true
+		w := &window{
+			b:     &Backend{},
+			win:   2,
+			layer: true,
+			opts:  &platform.WindowOptions{Focusable: true, Panel: true},
+		}
+
+		w.Blur()
+		w.layerKeyboard(true) // Focus/Show before keyboard leave arrives
+		if w.layerRestore || len(modes) != 2 || modes[1] != keyboardExclusive {
+			t.Fatalf("after focus: modes=%v layerRestore=%v", modes, w.layerRestore)
+		}
+		// Stale keyboard leave must not overwrite keyboardExclusive.
+		w.layerBlurred()
+		if len(modes) != 2 {
+			t.Fatalf("stale leave changed mode: modes=%v", modes)
+		}
+
+		// Hide clears layerRestore too.
+		w.Blur()
+		if !w.layerRestore {
+			t.Fatal("expected layerRestore after blur")
+		}
+		w.Hide()
+		if w.layerRestore {
+			t.Fatal("Hide left layerRestore set")
+		}
+		w.layerBlurred()
+		if len(modes) != 3 {
+			t.Fatalf("leave after Hide changed mode: modes=%v", modes)
+		}
+	})
+
+	t.Run("KWin blurs to none and restores on-demand on press", func(t *testing.T) {
+		modes = nil
+		mapped, active = true, true
+		w := &window{
+			b:     &Backend{onKWin: true},
+			win:   3,
+			layer: true,
+			opts:  &platform.WindowOptions{Focusable: true, Panel: true},
+		}
+
+		w.Blur()
+		if len(modes) != 1 || modes[0] != keyboardNone || !w.layerWaits || w.layerRestore {
+			t.Fatalf("after KWin blur: modes=%v layerWaits=%v layerRestore=%v", modes, w.layerWaits, w.layerRestore)
+		}
+		// Keyboard leave must not switch KWin to on-demand (KWin activates on it).
+		active = false
+		w.layerBlurred()
+		if len(modes) != 1 || !w.layerWaits {
+			t.Fatalf("after KWin leave: modes=%v layerWaits=%v", modes, w.layerWaits)
+		}
+		// Press restores on-demand so KWin activates the surface on the click.
+		w.layerPressed()
+		if len(modes) != 2 || modes[1] != keyboardOnDemand || w.layerWaits {
+			t.Fatalf("after KWin press: modes=%v layerWaits=%v", modes, w.layerWaits)
+		}
+	})
+
+	t.Run("DisableFocus and non-layer windows ignore Blur", func(t *testing.T) {
+		modes = nil
+		mapped, active = true, true
+		noFocus := &window{
+			b:     &Backend{},
+			win:   4,
+			layer: true,
+			opts:  &platform.WindowOptions{Focusable: false, Panel: true},
+		}
+		noFocus.Blur()
+		if len(modes) != 0 || noFocus.layerWaits || noFocus.layerRestore {
+			t.Fatalf("DisableFocus Blur modified layer mode: modes=%v waits=%v restore=%v", modes, noFocus.layerWaits, noFocus.layerRestore)
+		}
+
+		normal := &window{
+			b:     &Backend{},
+			win:   5,
+			layer: false,
+			opts:  &platform.WindowOptions{Focusable: true},
+		}
+		normal.Blur()
+		if len(modes) != 0 {
+			t.Fatalf("non-layer Blur modified layer mode: modes=%v", modes)
+		}
+	})
+
+	t.Run("old gtk-layer-shell drops interactivity and restores panel on press", func(t *testing.T) {
+		var inter []bool
+		gtkLayerSetKeyboardMode = nil
+		gtkLayerSetKeyboardInteractivity = func(_ ptr, v bool) { inter = append(inter, v) }
+		mapped, active = true, true
+
+		panel := &window{
+			b:     &Backend{},
+			win:   6,
+			layer: true,
+			opts:  &platform.WindowOptions{Focusable: true, Panel: true},
+		}
+		panel.Blur()
+		if len(inter) != 1 || inter[0] || !panel.layerWaits || panel.layerRestore {
+			t.Fatalf("old panel blur: inter=%v waits=%v restore=%v", inter, panel.layerWaits, panel.layerRestore)
+		}
+		panel.layerPressed()
+		if len(inter) != 2 || !inter[1] || panel.layerWaits {
+			t.Fatalf("old panel press: inter=%v waits=%v", inter, panel.layerWaits)
+		}
+
+		inter = nil
+		overlay := &window{
+			b:       &Backend{},
+			win:     7,
+			layer:   true,
+			overlay: true,
+			opts:    &platform.WindowOptions{Focusable: true},
+		}
+		overlay.Blur()
+		if len(inter) != 1 || inter[0] || overlay.layerWaits || overlay.layerRestore {
+			t.Fatalf("old overlay blur: inter=%v waits=%v restore=%v", inter, overlay.layerWaits, overlay.layerRestore)
+		}
+	})
+}
+
 // TestLayerResize stops the edges of a layer surface that the pointer
 // resizes at the work area's, as window managers stop a toplevel's, keeps
 // the opposite edges where they were, shrinks no edge that was past the
