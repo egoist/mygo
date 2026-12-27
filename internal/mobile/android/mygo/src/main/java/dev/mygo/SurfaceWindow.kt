@@ -184,6 +184,7 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
     private val editing get() = input.active
 
     private var nodes: List<Node>? = null
+    private val customActionIds = CustomActionIds()
     /** Whether the content takes the system's back. */
     var backAvailable = false
 
@@ -498,6 +499,12 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
         if (accessFocus != View.NO_ID && n.none { it.id.toInt() == accessFocus }) accessFocus = View.NO_ID
         if (hoveredNode != View.NO_ID && n.none { it.id.toInt() == hoveredNode }) hoveredNode = View.NO_ID
         return n
+    }
+
+    private fun activeCustomActionLabels(): Set<String> {
+        val active = HashSet<String>()
+        nodes?.forEach { active.addAll(it.customActions) }
+        return active
     }
 
     private inner class Surface(context: Context) : SurfaceView(context), SurfaceHolder.Callback2 {
@@ -1162,6 +1169,14 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
                     else AccessibilityNodeInfo.AccessibilityAction.ACTION_EXPAND,
                 )
             }
+            if (n.states and 2L == 0L) {
+                for (label in n.customActions) {
+                    val actionId = customActionIds.idFor(label) { activeCustomActionLabels() }
+                    if (actionId >= 0) {
+                        info.addAction(AccessibilityNodeInfo.AccessibilityAction(actionId, label))
+                    }
+                }
+            }
             return info
         }
 
@@ -1197,6 +1212,14 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
                     }
                     return true
                 }
+            }
+            val customLabel = customActionIds.labelFor(action)
+            if (customLabel != null) {
+                val node = tree().firstOrNull { it.id.toInt() == virtualId } ?: return false
+                if (node.states and 2L != 0L || customLabel !in node.customActions) return false
+                val r = Go.ask(Event.accessibilityAction(wid, virtualId.toLong(), "custom:" + customLabel))
+                    ?: return false
+                return AccessibilityActionReply(r).handled
             }
             val name = Node.actionName(action) ?: return false
             val node = tree().firstOrNull { it.id.toInt() == virtualId } ?: return false
@@ -1265,6 +1288,7 @@ internal inline fun notifyAccessibilityContentChanged(
 class Node(
     val id: Long, val parent: Long, val role: Long, val label: String, val value: String, val hint: String,
     val x: Double, val y: Double, val w: Double, val h: Double, val states: Long, val actions: Long,
+    val customActions: List<String> = emptyList(),
 ) {
     val className: String
         get() = when (role) {
@@ -1300,6 +1324,12 @@ class Node(
         // Android's AccessibilityNodeInfo action IDs, as constants so unit tests
         // can check the mapping without Android's framework stubs.
         internal const val ACTION_SHOW_ON_SCREEN_ID = 0x01020036
+        // Custom accessibility action IDs live in an app-private range whose
+        // top byte is non-zero (Android's AccessibilityAction requires either a
+        // single-bit standard action or a non-zero top byte) and does not
+        // collide with framework (0x01xxxxxx) or app R.id (0x7fxxxxxx) IDs.
+        internal const val CUSTOM_ACTION_BASE = 0x3f000000
+        internal const val CUSTOM_ACTION_LIMIT = 0x00010000
 
         fun actionName(action: Int): String? = when (action) {
             AccessibilityNodeInfo.ACTION_CLICK -> "press"
@@ -1328,16 +1358,78 @@ class Node(
         fun decode(b: ByteArray): List<Node> {
             val r = WireReader(b)
             val out = ArrayList<Node>()
-            while (true) {
-                val n = Node(r.int(), r.int(), r.int(), r.string(), r.string(), r.string(),
-                    r.float(), r.float(), r.float(), r.float(), r.int(), r.int())
+            while (!r.done()) {
+                val id = r.int()
+                if (id == 0L) break
+                val parent = r.int()
+                val role = r.int()
+                val label = r.string()
+                val value = r.string()
+                val hint = r.string()
+                val x = r.float()
+                val y = r.float()
+                val w = r.float()
+                val h = r.float()
+                val states = r.int()
+                val actions = r.int()
                 r.int() // the level
-                if (n.id == 0L) break
+                val customActions = r.strings()
                 // Groups without a name hold others, which TalkBack reads.
-                if (n.role == 0L && n.label.isEmpty() && n.value.isEmpty()) continue
-                out.add(n)
+                if (role == 0L && label.isEmpty() && value.isEmpty() && customActions.isEmpty()) continue
+                out.add(Node(id, parent, role, label, value, hint, x, y, w, h, states, actions, customActions))
             }
             return out
+        }
+    }
+}
+
+/**
+ * Maps custom accessibility action labels to stable Android AccessibilityAction
+ * IDs in a private non-zero-top-byte range so reordering or removing an action
+ * never makes a stale TalkBack action ID invoke a different action.
+ */
+internal class CustomActionIds(
+    private val base: Int = Node.CUSTOM_ACTION_BASE,
+    private val limit: Int = Node.CUSTOM_ACTION_LIMIT,
+) {
+    private val byLabel = HashMap<String, Int>()
+    private val byId = HashMap<Int, String>()
+    private var next = base
+
+    fun idFor(label: String, activeLabels: () -> Collection<String> = { emptyList() }): Int {
+        byLabel[label]?.let { return it }
+        if (next >= base + limit) {
+            prune(activeLabels())
+        }
+        val id = if (next < base + limit) {
+            next++
+        } else {
+            var found = -1
+            for (cand in base until base + limit) {
+                if (!byId.containsKey(cand)) {
+                    found = cand
+                    break
+                }
+            }
+            if (found < 0) return -1
+            found
+        }
+        byLabel[label] = id
+        byId[id] = label
+        return id
+    }
+
+    fun labelFor(actionId: Int): String? = byId[actionId]
+
+    private fun prune(activeLabels: Collection<String>) {
+        val keep = if (activeLabels is Set<*>) activeLabels else activeLabels.toHashSet()
+        val it = byLabel.entries.iterator()
+        while (it.hasNext()) {
+            val e = it.next()
+            if (e.key !in keep) {
+                byId.remove(e.value)
+                it.remove()
+            }
         }
     }
 }

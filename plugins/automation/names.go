@@ -72,6 +72,7 @@ var actionKinds = map[string]platform.AccessActionKind{
 	"collapse":       platform.AccessCollapse,
 	"selectText":     platform.AccessSelectText,
 	"insertText":     platform.AccessInsertText,
+	"custom":         platform.AccessCustomAction,
 }
 
 // maxClicks bounds an event's clicks: windows tell presses apart

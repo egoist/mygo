@@ -92,7 +92,7 @@ if after.Made != before.Made {
 
 ## 辅助功能
 
-`tt.AccessByRole(role, name)` 按角色和无障碍名称查找元素，与 Testing Library 的 `getByRole` 相同（名称为 "" 时匹配任意名称），`tt.AccessNamed(name)` 只按名称查找，`tt.AccessAll()` 按阅读顺序列出所有元素，每一项都是一个 `ui.AccessInfo`，包含角色、名称、值、状态（`Checked`、`Selected`、`Disabled`、`Expanded` 等）、属性，以及文本字段的选区、格式和行（[辅助功能](accessibility.md#测试)）。读取它们不会运行帧。
+`tt.AccessByRole(role, name)` 按角色和无障碍名称查找元素，与 Testing Library 的 `getByRole` 相同（名称为 "" 时匹配任意名称），`tt.AccessNamed(name)` 只按名称查找，`tt.AccessAll()` 按阅读顺序列出所有元素，每一项都是一个 `ui.AccessInfo`，包含角色、名称、值、状态（`Checked`、`Selected`、`Disabled`、`Expanded` 等）、属性（含 `CustomActions`），以及文本字段的选区、格式和行（[辅助功能](accessibility.md#测试)）。读取它们不会运行帧。`tt.AccessAction(name, action)` 触发匹配元素上指定的自定义无障碍操作（`Element.AccessAction`）并运行一帧。
 
 ```go
 if a, ok := tt.AccessByRole(ui.RoleButton, "More"); !ok || !a.Expanded {

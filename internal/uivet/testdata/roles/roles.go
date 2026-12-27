@@ -56,6 +56,13 @@ func view() {
 		count.Set(count.Get() + 1) // a handler reads what it likes
 		ui.Box()                   // want `ui.Box made in an event handler panics`
 	})
+	ui.Box().AccessAction(func() string {
+		ui.Box() // want `ui.Box made in a binding`
+		return fmt.Sprintf("Like %d", count.Get())
+	}, func() {
+		count.Set(count.Get() + 1) // a handler reads what it likes
+		ui.Box()                   // want `ui.Box made in an event handler panics`
+	})
 	ui.Show(func() bool { return count.Get() > 0 }, part[int])
 }
 

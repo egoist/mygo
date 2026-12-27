@@ -709,6 +709,7 @@ func uiArgRole(fn *types.Func, param *types.Var) role {
 	case recv == "Painter":
 		return roleInline // Clip, Transform, ShaderFill: inside a Draw
 	case name == "PullToRefresh", name == "DragFrom", name == "DragDataFrom", name == "CopyData",
+		name == "AccessAction",
 		name == "Breadcrumbs" && param.Name() == "choose":
 		return roleHandler
 	case strings.HasPrefix(name, "On"), name == "OverlayShortcut", name == "ObserveInput", name == "EndReached", name == "Reorder":

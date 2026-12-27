@@ -40,6 +40,7 @@ func TestLine(t *testing.T) {
 		{node{ID: "11", Role: "row", RowIndex: 4122}, true, `[row] rowindex=4122 bounds=0,0,0x0 id=11`},
 		{node{ID: "11", Role: "row", RowIndex: 4122}, false, `[row]`},
 		{node{ID: "12", Role: "cell", Label: "Total", ColSpan: 2}, true, `[cell] "Total" colspan=2 bounds=0,0,0x0 id=12`},
+		{node{ID: "13", Role: "listItem", Label: "Song 1", CustomActions: []string{"Like", "Add to queue"}}, true, `[listItem] "Song 1" customActions="Like","Add to queue" bounds=0,0,0x0 id=13`},
 	} {
 		if got := line(&c.n, "3", c.full); got != c.want {
 			t.Errorf("line(%+v, full %v)\n got %s\nwant %s", c.n, c.full, got, c.want)

@@ -1530,3 +1530,64 @@ func TestMaterialInkDoesNotBlockSwipes(t *testing.T) {
 		}
 	})
 }
+
+func TestSwipeRowAccessActions(t *testing.T) {
+	var s SwipeState
+	disabled := ui.NewSignal(false)
+	var ran []string
+	tt := ui.NewTester(func() {
+		SwipeRow(&s, SwipeOptions{
+			Leading: []SwipeAction{
+				{Label: "Pin", OnTap: func() { ran = append(ran, "pin") }},
+				{Label: "", OnTap: func() { ran = append(ran, "nameless") }},
+			},
+			Trailing: []SwipeAction{
+				{Label: "Archive", OnTap: func() { ran = append(ran, "archive") }},
+				{Label: "Delete", Destructive: true, OnTap: func() { ran = append(ran, "delete") }},
+			},
+		}, func() {
+			ui.Text("Message 1").Style(style.Height(48))
+		}).Disabled(disabled)
+	}, 300, 100)
+	tt.Frame()
+
+	// Closed at rest, swipe buttons are not built, yet custom accessibility actions are offered.
+	if slices.Contains(tt.Texts(), "Delete") {
+		t.Fatal("swipe buttons built at rest")
+	}
+	info, ok := tt.AccessNamed("Message 1")
+	if !ok {
+		t.Fatal("SwipeRow missing from access tree")
+	}
+	want := []string{"Pin", "Archive", "Delete"}
+	if !slices.Equal(info.CustomActions, want) {
+		t.Fatalf("CustomActions = %q, want %q", info.CustomActions, want)
+	}
+	if err := tt.AccessAction("Message 1", "Delete"); err != nil {
+		t.Fatalf("AccessAction(Delete) while closed: %v", err)
+	}
+
+	// Running a custom action while open closes the row and runs OnTap.
+	swipe(tt, ui.Point{X: 280, Y: 24}, ui.Point{X: 100, Y: 24})
+	if !ui.Untrack(s.Open) {
+		t.Fatal("SwipeRow did not open")
+	}
+	if err := tt.AccessAction("Message 1", "Archive"); err != nil {
+		t.Fatalf("AccessAction(Archive) while open: %v", err)
+	}
+	advance(tt, time.Second)
+	if ui.Untrack(s.Open) {
+		t.Error("SwipeRow stayed open after custom action")
+	}
+	if !slices.Equal(ran, []string{"delete", "archive"}) {
+		t.Errorf("ran = %q, want [delete archive]", ran)
+	}
+
+	// Disabling the row removes custom actions.
+	disabled.Set(true)
+	tt.Frame()
+	info, _ = tt.AccessNamed("Message 1")
+	if len(info.CustomActions) != 0 {
+		t.Errorf("disabled SwipeRow CustomActions = %q, want empty", info.CustomActions)
+	}
+}

@@ -799,7 +799,7 @@ func (c *cmd) action(action, use string) error {
 }
 
 // actions are the protocol's actions, which act takes.
-var actions = []string{"press", "focus", "increment", "decrement", "setValue", "insertText", "selectText", "scrollIntoView", "expand", "collapse"}
+var actions = []string{"press", "focus", "increment", "decrement", "setValue", "insertText", "selectText", "scrollIntoView", "expand", "collapse", "custom"}
 
 func (c *cmd) act() error {
 	const use = "act <sel> <action> [<text> | <from> <to>] [--settle]"
@@ -812,7 +812,7 @@ func (c *cmd) act() error {
 	}
 	extra := map[string]any{}
 	switch rest := c.a.pos[2:]; {
-	case action == "setValue" || action == "insertText":
+	case action == "setValue" || action == "insertText" || action == "custom":
 		if len(rest) != 1 {
 			return usagef("usage: mygo-automation act <sel> %s <text>", action)
 		}

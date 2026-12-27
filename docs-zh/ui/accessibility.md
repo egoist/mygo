@@ -89,12 +89,13 @@ ui.Text("直").Lang("ja")
 - `HasPopup(kind)` 是元素打开的弹出层的类型：`PopupMenu`、`PopupListBox`、`PopupTree`、`PopupGrid`、`PopupDialog` 或 `PopupNone`。菜单按钮（`MenuButton`、`Element.Menu`、`MenuBase`、`Element.MenuBase`）自己声明 `PopupMenu`。
 - `Orientation(o)` 表示元素沿 `ui.Vertical` 或 `ui.Horizontal` 方向排列（`aria-orientation`）；它只做说明。
 - `KeyShortcuts(mods, key)` 指出按下或聚焦元素的按键（`aria-keyshortcuts`），写法与平台菜单相同；用 `Shortcut` 处理该按键。每个按键调用一次。
+- `AccessAction(name, fn)` 为屏幕阅读器注册元素上的命名自定义操作（macOS 和 iOS 上 VoiceOver 的操作转轮、Android 上 TalkBack 的操作菜单），让列表项或卡片在一个停留点内提供次要操作，而不必为每个按钮单独停留。`name` 使用应用语言，接受字符串或给出字符串的信号、memo 或函数；名称为空时省略该操作。按希望呈现的顺序为每个操作调用一次。在 Windows、Linux 和浏览器上会被忽略。`mobile.SwipeRow` 会自动注册其滑动操作。
 - `Multiselectable(v)`、`ReadOnly(v)` 和 `Multiline(on)` 说明可以选择多个条目的列表，以及你自己的字段。
 - `RowCount(n)`、`ColumnCount(n)`、`RowIndex(i)` 和 `ColumnIndex(i)` 给出只创建可见行和单元格的自定义表格或网格中，它们在全部行列中的位置，从 1 开始；数量为 -1 表示未知。
 - `Error(msg)` 在 `msg` 不为空时把元素的值标记为无效，`msg` 在它的描述中最先读出，并在出现或变化时由屏幕阅读器读出。`Field` 的 `Error` 还会把它显示在控件下方。
 - `Role(ui.RoleNone)` 把元素排除在树之外，而保留其内部的元素，例如只负责布局的盒子；接收焦点的元素读作一个组。
 
-`Expanded`、`Busy`、`Value`、`Range`、`Multiselectable`、`ReadOnly` 和 `Error` 接受一个值，或者给出该值的信号、memo 或函数，并跟随它变化：
+`Expanded`、`Busy`、`Value`、`Range`、`Multiselectable`、`ReadOnly`、`Error` 和 `AccessAction` 接受一个值，或者给出该值的信号、memo 或函数，并跟随它变化：
 
 ```go
 ui.Button("Details").Expanded(open).OnClick(func() { open.Set(!open.Peek()) })
@@ -105,6 +106,12 @@ ui.Box().Style(track).Draw(drawTrack).Focusable().
 ui.Text("Settings").Role(ui.RoleHeading).Level(2)
 ui.Link("Docs", "/docs").Current(ui.CurrentPage)
 ui.Button("Search").OnClick(openPalette).KeyShortcuts(ui.Cmd, ui.KeyK)
+row.AccessAction("Add to queue", addToQueue).AccessAction(func() string {
+	if liked.Get() {
+		return "Unlike"
+	}
+	return "Like"
+}, toggleLike)
 ui.TextInput(email).Label("Email").Error(func() string {
 	if touched.Get() && !strings.Contains(email.Get(), "@") {
 		return "Enter an email address"
@@ -160,7 +167,7 @@ field := ui.Box().Draw(ed.draw).Focusable().TextInputClient(ed).
 
 ## 测试
 
-`ui.Tester` 读取辅助技术读取的内容。`Tester.AccessByRole(role, name)` 按角色和无障碍名称找到第一个元素，与 Testing Library 的 `getByRole` 相同，名称为 "" 时匹配任意名称；`Tester.AccessNamed(name)` 找到第一个具有该名称的元素，不论其角色；`Tester.AccessAll()` 按屏幕阅读器读取的顺序返回所有元素。每一项都是一个 `ui.AccessInfo`：它的角色、名称、值、描述、边界、状态（`Checked`、`Expanded`、`Selected`、`Busy`、`Disabled`、`Invalid`、`Focused` 等）和属性（`Level`、`Current`、`HasPopup`、`KeyShortcuts`、`Min`、`Max`、`Now`，以及它的 `Controls`、`DescribedBy` 和 `ErrorMessage` 所指元素的名称）：
+`ui.Tester` 读取辅助技术读取的内容。`Tester.AccessByRole(role, name)` 按角色和无障碍名称找到第一个元素，与 Testing Library 的 `getByRole` 相同，名称为 "" 时匹配任意名称；`Tester.AccessNamed(name)` 找到第一个具有该名称的元素，不论其角色；`Tester.AccessAll()` 按屏幕阅读器读取的顺序返回所有元素。每一项都是一个 `ui.AccessInfo`：它的角色、名称、值、描述、边界、状态（`Checked`、`Expanded`、`Selected`、`Busy`、`Disabled`、`Invalid`、`Focused` 等）和属性（`Level`、`Current`、`HasPopup`、`KeyShortcuts`、`CustomActions`、`Min`、`Max`、`Now`，以及它的 `Controls`、`DescribedBy` 和 `ErrorMessage` 所指元素的名称）；`Tester.AccessAction(name, action)` 则像屏幕阅读器那样在匹配元素上触发指定的自定义操作：
 
 ```go
 tt := ui.NewTester(view, 400, 300)

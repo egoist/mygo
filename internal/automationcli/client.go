@@ -154,8 +154,9 @@ type node struct {
 	Description string          `json:"description,omitempty"`
 	Shortcuts   string          `json:"keyShortcuts,omitempty"`
 	Bounds      rect            `json:"bounds"`
-	States      []string        `json:"states,omitempty"`
-	Actions     []string        `json:"actions,omitempty"`
+	States        []string        `json:"states,omitempty"`
+	Actions       []string        `json:"actions,omitempty"`
+	CustomActions []string        `json:"customActions,omitempty"`
 	Min         *float64        `json:"min,omitempty"`
 	Max         *float64        `json:"max,omitempty"`
 	Now         *float64        `json:"now,omitempty"`

@@ -176,6 +176,14 @@ widget tells of itself:
 - `KeyShortcuts(mods, key)` names a key that presses or focuses the
   element (`aria-keyshortcuts`), written as the platform's menus write
   it; handle the key with `Shortcut`. Call it once for each key.
+- `AccessAction(name, fn)` adds a named custom action to the element for
+  screen readers (VoiceOver's Actions rotor on macOS and iOS, TalkBack's
+  actions menu on Android), so an item offers secondary actions without
+  a separate stop for each button. `name` is read in the app's language
+  and takes a string, or a signal, memo or function giving one; an empty
+  name omits the action. Call it once for each action, in order. On
+  Windows, Linux and browsers it is ignored. `mobile.SwipeRow` registers
+  its swipe actions automatically.
 - `Multiselectable(v)`, `ReadOnly(v)`, `Multiline(on)` and
   `Placeholder(v)` tell of a list choosing several items and of a text
   field of your own (`Multiline` and `Placeholder` apply to
@@ -192,8 +200,8 @@ widget tells of itself:
   takes the focus is read as a group.
 
 `Expanded`, `Busy`, `Value`, `Placeholder`, `Range`, `Multiselectable`,
-`ReadOnly` and `Error` take a value, or a signal, memo or function giving
-one, which they follow:
+`ReadOnly`, `Error` and `AccessAction` take a value, or a signal, memo
+or function giving one, which they follow:
 
 ```go
 ui.Button("Details").Expanded(open).OnClick(func() { open.Set(!open.Peek()) })
@@ -204,6 +212,12 @@ ui.Box().Style(track).Draw(drawTrack).Focusable().
 ui.Text("Settings").Role(ui.RoleHeading).Level(2)
 ui.Link("Docs", "/docs").Current(ui.CurrentPage)
 ui.Button("Search").OnClick(openPalette).KeyShortcuts(ui.Cmd, ui.KeyK)
+row.AccessAction("Add to queue", addToQueue).AccessAction(func() string {
+	if liked.Get() {
+		return "Unlike"
+	}
+	return "Like"
+}, toggleLike)
 ui.TextInput(email).Label("Email").Error(func() string {
 	if touched.Get() && !strings.Contains(email.Get(), "@") {
 		return "Enter an email address"
@@ -294,8 +308,10 @@ Each is a `ui.AccessInfo`: its `ID` (the same from frame to frame) and
 `ParentID` (0 for a root), role, name, value, description, bounds,
 states (`Checked`, `Expanded`, `Selected`, `Busy`, `Disabled`,
 `Invalid`, `Focused` and the others) and properties (`Level`,
-`Current`, `HasPopup`, `KeyShortcuts`, `Min`, `Max`, `Now`, the
-names of the elements it `Controls`, `DescribedBy` and `ErrorMessage`):
+`Current`, `HasPopup`, `KeyShortcuts`, `CustomActions`, `Min`, `Max`,
+`Now`, the names of the elements it `Controls`, `DescribedBy` and
+`ErrorMessage`). `Tester.AccessAction(name, action)` runs the named
+custom action on the first matching element, as a screen reader does:
 
 ```go
 tt := ui.NewTester(view, 400, 300)

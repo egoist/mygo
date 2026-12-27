@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"fmt"
+	"slices"
+
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
@@ -109,6 +112,9 @@ type AccessInfo struct {
 	// Bounds (AccessText). Empty for none.
 	TextRuns []AccessTextRun
 	Lines    []AccessTextLine
+	// CustomActions are the names of the element's custom actions for
+	// assistive technology (Element.AccessAction), in the order given.
+	CustomActions []string
 }
 
 // AccessNamed returns what assistive technology reads of the first
@@ -147,6 +153,35 @@ func (t *Tester) AccessAll() []AccessInfo {
 		all[i] = t.accessInfoAt(tree, shown, i)
 	}
 	return all
+}
+
+// AccessAction runs the custom accessibility action named action on the
+// first accessible element named name that offers it (Element.AccessAction),
+// as a screen reader does, and runs a frame.
+func (t *Tester) AccessAction(name, action string) error {
+	if action == "" {
+		return fmt.Errorf("ui: empty accessibility action for %q", name)
+	}
+	tree := t.e.accessTree()
+	foundName := false
+	for i := range tree.Nodes {
+		n := &tree.Nodes[i]
+		if n.Label != name {
+			continue
+		}
+		foundName = true
+		if !slices.Contains(n.CustomActions, action) {
+			continue
+		}
+		if !t.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: n.ID, Action: platform.AccessCustomAction, Text: action}) {
+			return fmt.Errorf("ui: accessibility action %q on %q did not run", action, name)
+		}
+		return nil
+	}
+	if !foundName {
+		return fmt.Errorf("ui: no accessible element %q", name)
+	}
+	return fmt.Errorf("ui: %q has no accessibility action %q", name, action)
 }
 
 // accessFind returns the info of the first node of the tree that match
@@ -247,6 +282,7 @@ func accessInfo(tree *platform.AccessTree, n *platform.AccessNode) AccessInfo {
 		RowSpan: n.RowSpan, ColumnSpan: n.ColSpan,
 		Min: n.Min, Max: n.Max, Now: n.Now, Step: n.Step,
 		SelStart: n.SelStart, SelEnd: n.SelEnd, TextRuns: accessRuns(n.TextRuns),
+		CustomActions: slices.Clone(n.CustomActions),
 	}
 }
 

@@ -500,6 +500,9 @@ func act(d driver, p actParams) (any, error) {
 	if !ok {
 		return nil, errorf(codeInvalid, "no action %q", p.Action)
 	}
+	if kind == platform.AccessCustomAction && p.Text == "" {
+		return nil, errorf(codeInvalid, "custom action needs text naming the action")
+	}
 	hasKey := len(bytes.TrimSpace(p.Key)) > 0
 	switch {
 	case p.ID == 0 && !hasKey:
@@ -562,8 +565,9 @@ func treeJSON(window int, t *platform.AccessTree, keys map[uint64]any) treeResul
 			ID: nodeID(n.ID), Role: roleName(n.Role), Label: n.Label, Value: n.Value,
 			Placeholder: n.Placeholder, Description: n.Description, KeyShortcuts: n.KeyShortcuts,
 			Bounds:  rect{n.Bounds.X, n.Bounds.Y, n.Bounds.W, n.Bounds.H},
-			States:  names(uint64(n.States), stateNames[:]),
-			Actions: names(uint64(n.Actions), actionNames[:]),
+			States:        names(uint64(n.States), stateNames[:]),
+			Actions:       names(uint64(n.Actions), actionNames[:]),
+			CustomActions: n.CustomActions,
 			Level:   n.Level, PosInSet: n.PosInSet, SetSize: n.SetSize,
 			RowCount: n.RowCount, ColCount: n.ColCount, RowIndex: n.RowIndex, ColIndex: n.ColIndex,
 			RowSpan: n.RowSpan, ColSpan: n.ColSpan,
@@ -618,9 +622,10 @@ type nodeJSON struct {
 	Value       string   `json:"value,omitempty"`
 	Placeholder string   `json:"placeholder,omitempty"`
 	Description string   `json:"description,omitempty"`
-	Bounds      rect     `json:"bounds"`
-	States      []string `json:"states,omitempty"`
-	Actions     []string `json:"actions,omitempty"`
+	Bounds        rect     `json:"bounds"`
+	States        []string `json:"states,omitempty"`
+	Actions       []string `json:"actions,omitempty"`
+	CustomActions []string `json:"customActions,omitempty"`
 	// Min, Max, Now and Step are those of a slider, a progress bar, a
 	// meter or a stepper.
 	Min  *float64 `json:"min,omitempty"`

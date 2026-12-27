@@ -883,6 +883,7 @@ final class AccessElement: UIAccessibilityElement {
                 let states = r.int()
                 e.actions = r.int()
                 let level = r.int()
+                let customActions = r.strings()
                 e.accessibilityLabel = label
                 e.accessibilityValue = value.isEmpty ? nil : value
                 e.accessibilityHint = hint.isEmpty ? nil : hint
@@ -902,9 +903,17 @@ final class AccessElement: UIAccessibilityElement {
                 if states & 2 != 0 { traits.insert(.notEnabled) }
                 if states & (4 | 16) != 0 { traits.insert(.selected) }
                 e.accessibilityTraits = traits
+                if !customActions.isEmpty && states & 2 == 0 {
+                    let nodeID = e.node
+                    e.accessibilityCustomActions = customActions.map { name in
+                        UIAccessibilityCustomAction(name: name) { [weak surface] _ in
+                            surface?.accessAction(nodeID, "custom:" + name) ?? false
+                        }
+                    }
+                }
                 // Groups without a name of their own hold others, which
                 // VoiceOver reads instead.
-                if role == Role.group.rawValue && label.isEmpty && value.isEmpty { continue }
+                if role == Role.group.rawValue && label.isEmpty && value.isEmpty && customActions.isEmpty { continue }
                 out.append(e)
             }
         }

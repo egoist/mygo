@@ -99,6 +99,13 @@ func line(n *node, focus string, full bool) string {
 	if len(n.Actions) > 0 {
 		b.WriteString(" actions=" + strings.Join(n.Actions, ","))
 	}
+	if len(n.CustomActions) > 0 {
+		quoted := make([]string, len(n.CustomActions))
+		for i, a := range n.CustomActions {
+			quoted[i] = quote(a, full)
+		}
+		b.WriteString(" customActions=" + strings.Join(quoted, ","))
+	}
 	r := n.Bounds
 	fmt.Fprintf(&b, " bounds=%s,%s,%sx%s id=%s", num(r.X), num(r.Y), num(r.Width), num(r.Height), n.ID)
 	return b.String()
@@ -175,7 +182,7 @@ var controls = map[string]bool{
 // interactive tells whether snapshot -i shows n: controls, and elements
 // with actions other than scrolling into view.
 func interactive(n *node) bool {
-	if controls[n.Role] || n.WebView {
+	if controls[n.Role] || n.WebView || len(n.CustomActions) > 0 {
 		return true
 	}
 	for _, a := range n.Actions {

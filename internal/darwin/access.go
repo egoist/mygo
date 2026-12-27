@@ -558,6 +558,19 @@ func (el *accessElement) apply(n platform.AccessNode, fresh bool) (valueChanged 
 		send(obj, "setAccessibilityNumberOfCharacters:", uintptr(units(text)))
 		send(obj, "setAccessibilitySelectedTextRange:", uintptr(units(text[:a])), uintptr(units(text[a:max(a, b)])))
 	}
+	if fresh && len(n.CustomActions) > 0 || !fresh && !slices.Equal(n.CustomActions, o.CustomActions) {
+		var list id
+		if len(n.CustomActions) > 0 {
+			actions := make([]id, 0, len(n.CustomActions))
+			for _, name := range n.CustomActions {
+				act := send(send(class("NSAccessibilityCustomAction"), "alloc"), "initWithName:target:selector:",
+					uintptr(nsString(name)), uintptr(obj), uintptr(sel("mygoPerformCustomAction:")))
+				actions = append(actions, autorelease(act))
+			}
+			list = nsArray(actions...)
+		}
+		send(obj, "setAccessibilityCustomActions:", uintptr(list))
+	}
 	return valueChanged
 }
 
@@ -953,7 +966,10 @@ func (el *accessElement) act(a platform.AccessActionKind, text string) bool {
 	if el.s.updating {
 		return false
 	}
-	el.s.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: el.node.ID, Action: a, Text: text})
+	ok := el.s.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: el.node.ID, Action: a, Text: text})
+	if a == platform.AccessCustomAction {
+		return ok
+	}
 	return true
 }
 
@@ -1273,6 +1289,9 @@ func registerAccessClass() {
 				if selector == sel("accessibilityPerformShowMenu") {
 					return showsMenu(el.node)
 				}
+				if selector == sel("accessibilityCustomActions") {
+					return len(el.node.CustomActions) > 0
+				}
 				for name, action := range allowed {
 					if sel(name) == selector {
 						if action == platform.ActionSetValue && !textual(el.node.Role) {
@@ -1319,6 +1338,17 @@ func registerAccessClass() {
 			if name == "AXShowMenu" && showsMenu(el.node) {
 				el.act(platform.AccessPress, "")
 			}
+		}),
+		method("mygoPerformCustomAction:", func(self id, _ objc.SEL, action id) bool {
+			el := b().accessElementOf(self)
+			if el == nil || action == 0 || el.node.States&platform.AccessDisabled != 0 {
+				return false
+			}
+			name := stringOf(send(action, "name"))
+			if name == "" || !slices.Contains(el.node.CustomActions, name) {
+				return false
+			}
+			return el.act(platform.AccessCustomAction, name)
 		}),
 		method("accessibilityPerformPress", func(self id, _ objc.SEL) bool {
 			el := b().accessElementOf(self)
