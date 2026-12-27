@@ -1,5 +1,30 @@
 {
   "@@locale": "en",
+  "paragraphStyle": "{kind, select, heading {Heading level {level}} bullets {Bulleted list} numbers {Numbered list} tasks {{checked, select, checked {Checked checklist item} other {Checklist item}}} quote {Quotation} code {Code block} other {Body paragraph}}",
+  "@paragraphStyle": {
+    "description": "Announces the paragraph structure created by a rich text command or Markdown shortcut.",
+    "placeholders": {
+      "kind": {"type": "String"},
+      "level": {"type": "int"},
+      "checked": {"type": "String"}
+    }
+  },
+  "inlineStyle": "{kind, select, bold {Bold} italic {Italic} code {Inline code} strikethrough {Strikethrough} other {Formatted text}}",
+  "@inlineStyle": {
+    "description": "Announces the inline format created by a Markdown shortcut.",
+    "placeholders": {
+      "kind": {"type": "String"}
+    }
+  },
+  "listIndent": "{change, select, cannotindent {Cannot indent} cannotoutdent {Cannot outdent} indent {{n, plural, one {Indented to level {level}} other {Indented # paragraphs}}} other {{n, plural, one {Outdented to level {level}} other {Outdented # paragraphs}}}}",
+  "@listIndent": {
+    "description": "Announces the result of an indent or outdent command.",
+    "placeholders": {
+      "change": {"type": "String"},
+      "n": {"type": "int"},
+      "level": {"type": "int"}
+    }
+  },
   "previousMonth": "Previous month",
   "@previousMonth": {
     "description": "Labels the button of a calendar that shows the previous month."

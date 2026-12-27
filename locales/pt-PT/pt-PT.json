@@ -1,5 +1,8 @@
 {
   "@@locale": "pt-PT",
+  "paragraphStyle": "{kind, select, heading {Título de nível {level}} bullets {Lista com marcas} numbers {Lista numerada} tasks {{checked, select, checked {Item de tarefa marcado} other {Item de tarefa}}} quote {Citação} code {Bloco de código} other {Parágrafo de corpo}}",
+  "inlineStyle": "{kind, select, bold {Negrito} italic {Itálico} code {Código incorporado} strikethrough {Rasurado} other {Texto formatado}}",
+  "listIndent": "{change, select, cannotindent {Não é possível avançar} cannotoutdent {Não é possível recuar} indent {{n, plural, one {Avançado para o nível {level}} many {Avançados # parágrafos} other {Avançados # parágrafos}}} other {{n, plural, one {Recuado para o nível {level}} many {Recuados # parágrafos} other {Recuados # parágrafos}}}}",
   "previousMonth": "Mês anterior",
   "nextMonth": "Mês seguinte",
   "selectedRange": "Intervalo selecionado: {range}",
