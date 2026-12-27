@@ -48,6 +48,7 @@ var (
 	msgSuperFloat      func(sup uintptr, sel objc.SEL) float64
 	msgSuperPoint      func(sup uintptr, sel objc.SEL, p NSPoint) id
 	msgPoint           func(obj id, sel objc.SEL) NSPoint
+	msgPointID         func(obj id, sel objc.SEL, a id) NSPoint
 	msgSetPoint        func(obj id, sel objc.SEL, p NSPoint)
 	msgInitRect        func(obj id, sel objc.SEL, r NSRect) id
 	msgInitRectID      func(obj id, sel objc.SEL, r NSRect, a id) id
@@ -155,6 +156,7 @@ func load() {
 		purego.RegisterFunc(&msgSuperFloat, msgSendSuperAddr)
 		purego.RegisterFunc(&msgSuperPoint, msgSendSuperAddr)
 		purego.RegisterFunc(&msgPoint, msgSendAddr)
+		purego.RegisterFunc(&msgPointID, msgSendAddr)
 		purego.RegisterFunc(&msgSetPoint, msgSendAddr)
 		purego.RegisterFunc(&msgInitRect, msgSendAddr)
 		purego.RegisterFunc(&msgInitRectID, msgSendAddr)
