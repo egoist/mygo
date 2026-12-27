@@ -126,6 +126,24 @@ func (msgs Messages) ListIndent(change string, n int, level int) string {
 	return Catalog.Format(msgs.locale, "listIndent", map[string]any{"change": change, "n": n, "level": level})
 }
 
+// MixedListIndent says "{action, select, indent {Cannot indent} other {Cannot outdent}} a selection that mixes list items and other paragraphs"
+// in the language the app shows.
+//
+// Announced when Tab indentation is requested for a selection containing
+// list and non-list paragraphs.
+func MixedListIndent(action string) string {
+	return Catalog.Say("mixedListIndent", map[string]any{"action": action})
+}
+
+// MixedListIndent says "{action, select, indent {Cannot indent} other {Cannot outdent}} a selection that mixes list items and other paragraphs"
+// in the language of msgs.
+//
+// Announced when Tab indentation is requested for a selection containing
+// list and non-list paragraphs.
+func (msgs Messages) MixedListIndent(action string) string {
+	return Catalog.Format(msgs.locale, "mixedListIndent", map[string]any{"action": action})
+}
+
 // PreviousMonth says "Previous month"
 // in the language the app shows.
 //

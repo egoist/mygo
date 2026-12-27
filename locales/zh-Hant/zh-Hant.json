@@ -5,6 +5,7 @@
   "formatState": "{format, select, bold {粗體} italic {斜體} underline {底線} strikethrough {刪除線} code {行內程式碼} other {格式}}{state, select, on {已開啟} off {已關閉} other {混合}}",
   "paragraphAlign": "{alignment, select, left {靠左對齊} center {置中對齊} right {靠右對齊} other {起始位置對齊}}",
   "listIndent": "{change, select, cannotindent {無法增加縮排} cannotoutdent {無法減少縮排} indent {{n, plural, =1 {增加縮排至第{level}層} other {增加#個段落的縮排}}} other {{n, plural, =1 {減少縮排至第{level}層} other {減少#個段落的縮排}}}}",
+  "mixedListIndent": "{action, select, indent {無法增加縮排} other {無法減少縮排}}：所選內容混合了清單項目和其他段落",
   "previousMonth": "上個月",
   "nextMonth": "下個月",
   "selectedRange": "已選範圍：{range}",

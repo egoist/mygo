@@ -167,28 +167,71 @@ func TestTabIndentSelectedOrdinaryParagraphs(t *testing.T) {
 	}
 }
 
-func TestTabIndentMixedSelectionKeepsFocusNavigation(t *testing.T) {
-	doc := NewDocument(TextOf(
-		para("one"),
-		Paragraph{Style: ParagraphStyle{List: Bullets}, Runs: []Run{{Text: "item"}}},
-	))
-	tt := ui.NewTester(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			Editor(doc, EditorOptions{TabIndents: func() bool { return true }})
-			ui.Button("Next")
-		})
-	}, 500, 300)
-	defer tt.Close()
-	focusEditor(t, tt)
-	doc.SetSelection(0, doc.Text().Len())
-	tt.Frame()
-	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("Next") {
-		t.Fatal("mixed selection did not move focus")
-	}
-	for _, at := range []int{0, doc.Text().paraStart(1)} {
-		if got := doc.Text().ParagraphStyleAt(at).Indent; got != 0 {
-			t.Fatalf("paragraph at %d indent = %d", at, got)
+func TestTabIndentMixedSelectionStaysInEditor(t *testing.T) {
+	for _, reverse := range []bool{false, true} {
+		for _, shift := range []bool{false, true} {
+			name := "forward"
+			if reverse {
+				name = "reverse"
+			}
+			if shift {
+				name += " shift-tab"
+			} else {
+				name += " tab"
+			}
+			t.Run(name, func(t *testing.T) {
+				doc := NewDocument(TextOf(
+					para("one"),
+					Paragraph{Style: ParagraphStyle{List: Bullets}, Runs: []Run{{Text: "item"}}},
+				))
+				changes := 0
+				tt := ui.NewTester(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+						Editor(doc, EditorOptions{
+							TabIndents: func() bool { return true },
+							OnChange:   func() { changes++ },
+						})
+						ui.Button("Next")
+					})
+				}, 500, 300)
+				defer tt.Close()
+				focusEditor(t, tt)
+				tt.UseScreenReader()
+				from, to := 0, doc.Text().Len()
+				if reverse {
+					from, to = to, from
+				}
+				doc.SetSelection(from, to)
+				tt.Frame()
+				tt.Announcements()
+				before := doc.Text()
+				mods := ui.Modifiers(0)
+				want := "Cannot indent a selection that mixes list items and other paragraphs"
+				if shift {
+					mods = ui.Shift
+					want = "Cannot outdent a selection that mixes list items and other paragraphs"
+				}
+				tt.Key(mods, ui.KeyTab)
+				tt.Frame()
+				after := doc.Text()
+				if after.String() != before.String() || after.ParagraphStyleAt(0) != before.ParagraphStyleAt(0) ||
+					after.ParagraphStyleAt(after.paraStart(1)) != before.ParagraphStyleAt(before.paraStart(1)) {
+					t.Fatalf("mixed selection changed: before %+v, after %+v", before.Paragraphs(), after.Paragraphs())
+				}
+				anchor, caret := doc.Selection()
+				if anchor != from || caret != to {
+					t.Fatalf("selection = %d-%d, want %d-%d", anchor, caret, from, to)
+				}
+				if changes != 0 {
+					t.Fatalf("OnChange calls = %d", changes)
+				}
+				if !tt.Focused("Rich text") {
+					t.Fatal("mixed selection moved focus")
+				}
+				if got := tt.Announcements(); !slices.Equal(got, []string{want}) {
+					t.Fatalf("announcements = %q", got)
+				}
+			})
 		}
 	}
 }
@@ -215,6 +258,60 @@ func TestTabIndentBodyHeadingQuotationSelection(t *testing.T) {
 	}
 	if got := tt.Announcements(); !slices.Equal(got, []string{"Indented 3 paragraphs"}) {
 		t.Fatalf("announcements = %q", got)
+	}
+}
+
+func TestTabIndentMixedListAndSpecialSelectionDoesNotEdit(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		special Paragraph
+	}{
+		{"code", Paragraph{Style: ParagraphStyle{CodeBlock: true}, Runs: []Run{{Text: "code"}}}},
+		{"table", Paragraph{Style: ParagraphStyle{Row: BodyRow, Columns: "--"}, Runs: []Run{{Text: "a\tb"}}}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			doc := NewDocument(TextOf(
+				Paragraph{Style: ParagraphStyle{List: Bullets}, Runs: []Run{{Text: "item"}}},
+				test.special,
+			))
+			changes := 0
+			tt := ui.NewTester(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					Editor(doc, EditorOptions{
+						TabIndents: func() bool { return true },
+						OnChange:   func() { changes++ },
+					})
+					ui.Button("Next")
+				})
+			}, 500, 300)
+			defer tt.Close()
+			focusEditor(t, tt)
+			tt.UseScreenReader()
+			doc.SetSelection(0, doc.Text().Len())
+			tt.Frame()
+			tt.Announcements()
+			before := doc.Text()
+			tt.Key(0, ui.KeyTab)
+			tt.Frame()
+			if !tt.Focused("Rich text") {
+				t.Fatal("mixed list and special selection moved focus")
+			}
+			if changes != 0 {
+				t.Fatalf("OnChange calls = %d", changes)
+			}
+			after := doc.Text()
+			if after.String() != before.String() {
+				t.Fatalf("text changed from %q to %q", before.String(), after.String())
+			}
+			for _, at := range []int{0, doc.Text().paraStart(1)} {
+				if got := doc.Text().ParagraphStyleAt(at).Indent; got != 0 {
+					t.Fatalf("paragraph at %d indent = %d", at, got)
+				}
+			}
+			if got := tt.Announcements(); !slices.Equal(got, []string{"Cannot indent a selection that mixes list items and other paragraphs"}) {
+				t.Fatalf("announcements = %q", got)
+			}
+		})
 	}
 }
 

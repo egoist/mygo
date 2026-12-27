@@ -4,6 +4,7 @@
   "formatState": "{format, select, bold {Bold} italic {Italic} underline {Underline} strikethrough {Strikethrough} code {Inline code} other {Format}} {state, select, on {on} off {off} other {mixed}}",
   "paragraphAlign": "{alignment, select, left {Align left} center {Align center} right {Align right} other {Align start}}",
   "listIndent": "{change, select, cannotindent {Cannot indent} cannotoutdent {Cannot outdent} indent {{n, plural, one {Indented to level {level}} other {Indented # paragraphs}}} other {{n, plural, one {Outdented to level {level}} other {Outdented # paragraphs}}}}",
+  "mixedListIndent": "{action, select, indent {Cannot indent} other {Cannot outdent}} a selection that mixes list items and other paragraphs",
   "previousMonth": "Previous month",
   "nextMonth": "Next month",
   "selectedRange": "Selected range: {range}",

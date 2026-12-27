@@ -5,6 +5,7 @@
   "formatState": "{format, select, bold {太字} italic {斜体} underline {下線} strikethrough {取り消し線} code {インラインコード} other {書式}} {state, select, on {オン} off {オフ} other {混在}}",
   "paragraphAlign": "{alignment, select, left {左揃え} center {中央揃え} right {右揃え} other {先頭揃え}}",
   "listIndent": "{change, select, cannotindent {インデントできません} cannotoutdent {インデントを解除できません} indent {{n, plural, =1 {レベル{level}へインデント} other {#段落をインデント}}} other {{n, plural, =1 {レベル{level}へインデント解除} other {#段落のインデントを解除}}}}",
+  "mixedListIndent": "{action, select, indent {インデントできません} other {インデントを解除できません}}：リスト項目とその他の段落が混在する選択です",
   "previousMonth": "前の月",
   "nextMonth": "次の月",
   "selectedRange": "選択した範囲: {range}",
