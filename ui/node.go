@@ -3,6 +3,7 @@ package ui
 import (
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
+	sa "github.com/egoist/mygo/internal/styleattr"
 	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/style"
 )
@@ -1175,6 +1176,102 @@ func (e *engine) setStyle(id nodeID, s uint32) {
 	e.restyle(id)
 }
 
+// setStyleDiff sets the style of id when the caller already computed the exact
+// set-unit diff from prev to s (for example a single-layer Dynamic ping-pong
+// update), bypassing styleDiff and pair cache lookups when neither style was
+// altered by states, RTL, or disabled dimming.
+// Kept apart from setStyle/restyle so apps without reactive styles do not link
+// diffToDirty or its unit masks.
+func (e *engine) setStyleDiff(id nodeID, s, prev uint32, diff [sa.MaskWords]uint64, hasDiff bool) {
+	if !hasDiff || (inspectorBuilt && e.insp != nil) {
+		e.setStyle(id, s)
+		return
+	}
+	n := e.n(id)
+	if n.style == s {
+		return
+	}
+	n.style = s
+	if e.groups != nil {
+		e.groups.restyled(e, id)
+	}
+	e.restyleWithDiff(id, prev, diff)
+}
+
+func (e *engine) restyleWithDiff(id nodeID, prev uint32, diff [sa.MaskWords]uint64) {
+	n := e.n(id)
+	if n.kind == kindRun || n.flags&flagExiting != 0 || n.states() != 0 || e.styles.logical {
+		e.restyle(id)
+		return
+	}
+	r := n.style
+	if r == n.rstyle {
+		return
+	}
+	was := n.rstyle
+	if was != prev {
+		e.restyle(id)
+		return
+	}
+	e.stats.Restyled++
+	n.rstyle = r
+	ma := &e.styles.meta[was&styleSlotMask]
+	mb := &e.styles.meta[r&styleSlotMask]
+	fa, fb := ma.restyle, mb.restyle
+	both := fa | fb
+	if fb&(rfHasHover|rfHasCursor) != 0 {
+		n.flags |= flagHovers
+	}
+	if fb&rfHasTransition != 0 && e.motion == nil {
+		e.motion = e.styles.get(r).Transition.motion()
+	}
+	if fb&rfHasExit != 0 {
+		e.hasExit = true
+	}
+	if e.motion != nil && (fb&rfHasTransition != 0 || n.flags&flagMoving != 0) {
+		e.motion.restyled(e, id, e.styles.get(was), e.styles.get(r))
+	}
+	if n.live && n.flags&flagMoving == 0 {
+		e.relive(e, id, e.styles.get(r))
+	}
+	if mb.extra&lmeStickyOrZ != 0 {
+		e.noteOrder(id, e.styles.get(r))
+	}
+	if e.hasFlow && diffHasAny(diff, diffFlowMask) {
+		e.invalidateFlow(n.parent)
+	}
+	if fb&rfHasPosed != 0 {
+		n.flags |= flagPosed
+		if diffHasAny(diff, poseUnitsMask) {
+			a, b := e.styles.get(was), e.styles.get(r)
+			if a.Pose != b.Pose || a.Transforms != b.Transforms {
+				e.overflowUp(id)
+			}
+		}
+	} else if n.flags&flagPosed != 0 {
+		if x := e.ext[id]; x == nil || x.more.motion == nil || x.more.motion.drag == nil && (x.more.motion.live == nil || !x.more.motion.live.posed) {
+			n.flags &^= flagPosed
+		}
+	}
+	if fb&rfHasInvisible != 0 && fa&rfHasInvisible == 0 && e.focused != 0 && e.within(e.focused, id) {
+		e.setFocus(0, false)
+	}
+	if both&rfHasCursor != 0 && diffHasUnit(diff, sa.UCursor) && (n.state&stateHover != 0 || e.within(e.hovered, id)) {
+		if e.styles.get(was).Cursor != e.styles.get(r).Cursor {
+			e.updateCursor()
+		}
+	}
+	d := diffToDirty(diff)
+	if both&rfHasZIndex != 0 && diffHasUnit(diff, sa.UZIndex) && e.styles.get(was).ZIndex != e.styles.get(r).ZIndex {
+		e.moved++
+	}
+	if both&(rfHasOpacity|rfHasPosed) != 0 && diffHasAny(diff, diffReposeMask) && reposes(e.styles.get(was), e.styles.get(r)) {
+		e.moved++
+		e.repose(id)
+	}
+	e.finishRestyle(id, n, d)
+}
+
 // restyle resolves the style of id with its states, and marks what the
 // change needs.
 func (e *engine) restyle(id nodeID) {
@@ -1204,65 +1301,85 @@ func (e *engine) restyle(id nodeID) {
 	}
 	e.stats.Restyled++
 	was := n.rstyle
-	a, b := e.styles.get(was), e.styles.get(r)
 	n.rstyle = r
+	ma := &e.styles.meta[was&styleSlotMask]
+	mb := &e.styles.meta[r&styleSlotMask]
+	fa, fb := ma.restyle, mb.restyle
+	both := fa | fb
 	// A cursor of its own shows over it, over its parent's: the pointer
 	// finds it.
-	if b.Hover != nil || b.Cursor != 0 || e.styles.get(n.style).Hover != nil {
+	if fb&(rfHasHover|rfHasCursor) != 0 || (n.style != r && e.styles.meta[n.style&styleSlotMask].restyle&rfHasHover != 0) {
 		n.flags |= flagHovers
 	}
-	if b.Transition != nil && e.motion == nil {
+	if fb&rfHasTransition != 0 && e.motion == nil {
 		// The code that animates, which apps without transitions do not
 		// link (TransitionValue).
-		e.motion = b.Transition.motion()
+		e.motion = e.styles.get(r).Transition.motion()
 	}
-	if b.Exit != nil {
+	if fb&rfHasExit != 0 {
 		e.hasExit = true
 	}
-	if e.motion != nil && (b.Transition != nil || n.flags&flagMoving != 0) {
+	if e.motion != nil && (fb&rfHasTransition != 0 || n.flags&flagMoving != 0) {
 		// What its transition animates paints from what it showed.
-		e.motion.restyled(e, id, a, b)
+		e.motion.restyled(e, id, e.styles.get(was), e.styles.get(r))
 	}
 	if n.live && n.flags&flagMoving == 0 {
 		// Its own Pose and Opacity go over its new style.
-		e.relive(e, id, b)
+		e.relive(e, id, e.styles.get(r))
 	}
-	if b.ZIndex != 0 || b.Position == style.Sticky {
-		e.noteOrder(id, b)
+	if mb.extra&lmeStickyOrZ != 0 {
+		e.noteOrder(id, e.styles.get(r))
 	}
-	if e.hasFlow && (b.Shadow != a.Shadow || b.Shadows != a.Shadows || b.Blur != a.Blur || b.ZIndex != a.ZIndex || b.Position != a.Position || b.posed() != a.posed()) {
-		e.invalidateFlow(n.parent)
+	if e.hasFlow && both&(rfHasShadow|rfHasBlur|rfHasZIndex|rfHasPosition|rfHasPosed) != 0 {
+		if (fa^fb)&(rfHasShadow|rfHasBlur|rfHasZIndex|rfHasPosition|rfHasPosed) != 0 {
+			e.invalidateFlow(n.parent)
+		} else {
+			a, b := e.styles.get(was), e.styles.get(r)
+			if (both&rfHasShadow != 0 && (b.Shadow != a.Shadow || b.Shadows != a.Shadows)) ||
+				(both&rfHasBlur != 0 && b.Blur != a.Blur) ||
+				(both&rfHasZIndex != 0 && b.ZIndex != a.ZIndex) ||
+				(both&rfHasPosition != 0 && b.Position != a.Position) {
+				e.invalidateFlow(n.parent)
+			}
+		}
 	}
-	if b.posed() {
+	if fb&rfHasPosed != 0 {
 		n.flags |= flagPosed
+		a, b := e.styles.get(was), e.styles.get(r)
 		if a.Pose != b.Pose || a.Transforms != b.Transforms {
 			// Posed, it may reach out of its ancestors' boxes, as laid
 			// out last: hit testing looks for it there.
 			e.overflowUp(id)
 		}
-	} else if x := e.ext[id]; x == nil || x.more.motion == nil || x.more.motion.drag == nil && (x.more.motion.live == nil || !x.more.motion.live.posed) {
-		n.flags &^= flagPosed
+	} else if n.flags&flagPosed != 0 {
+		if x := e.ext[id]; x == nil || x.more.motion == nil || x.more.motion.drag == nil && (x.more.motion.live == nil || !x.more.motion.live.posed) {
+			n.flags &^= flagPosed
+		}
 	}
-	if b.Invisible && !a.Invisible && e.focused != 0 && e.within(e.focused, id) {
+	if fb&rfHasInvisible != 0 && fa&rfHasInvisible == 0 && e.focused != 0 && e.within(e.focused, id) {
 		// Invisible, it takes the focus no more, as Hidden.
 		e.setFocus(0, false)
 	}
-	if a.Cursor != b.Cursor && (n.state&stateHover != 0 || e.within(e.hovered, id)) {
+	if both&rfHasCursor != 0 && (n.state&stateHover != 0 || e.within(e.hovered, id)) && e.styles.get(was).Cursor != e.styles.get(r).Cursor {
 		// The pointer shows the cursor it set, or no more: as a drag
 		// grabs, or a control disables, under the pointer that does not move.
 		e.updateCursor()
 	}
 	d := e.styles.diff(was, r)
-	if a.ZIndex != b.ZIndex {
+	if both&rfHasZIndex != 0 && e.styles.get(was).ZIndex != e.styles.get(r).ZIndex {
 		// What paints over the web views changed: they look again.
 		e.moved++
 	}
-	if reposes(a, b) {
+	if both&(rfHasOpacity|rfHasPosed) != 0 && reposes(e.styles.get(was), e.styles.get(r)) {
 		// What is inside it paints faded or posed anew, and what follows
 		// boxes, as web views, looks again.
 		e.moved++
 		e.repose(id)
 	}
+	e.finishRestyle(id, n, d)
+}
+
+func (e *engine) finishRestyle(id nodeID, n *node, d uint32) {
 	if d&dirtyLayout != 0 {
 		// Own layout-affecting style (including inherited text metrics) changed:
 		// its box in its parent may change.
@@ -1314,7 +1431,7 @@ func reposes(a, b *cstyle) bool {
 	if a.Opacity != b.Opacity {
 		return true
 	}
-	if (a.set[1]|b.set[1])&poseUnitsMask1 == 0 {
+	if (a.set[0]|b.set[0])&poseUnitsMask[0]|(a.set[1]|b.set[1])&poseUnitsMask[1]|(a.set[2]|b.set[2])&poseUnitsMask[2] == 0 {
 		return false
 	}
 	return a.Transforms != b.Transforms || a.Pose != b.Pose

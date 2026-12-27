@@ -1,16 +1,18 @@
 package ui
 
 import (
-	"github.com/egoist/mygo/internal/gridlayout"
 	"os"
 	"runtime"
 	"strings"
 	"time"
+	"unsafe"
 
+	"github.com/egoist/mygo/internal/gridlayout"
 	"github.com/egoist/mygo/internal/i18nlink"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/scene"
+	sa "github.com/egoist/mygo/internal/styleattr"
 	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/style"
 )
@@ -1777,20 +1779,76 @@ func (e *engine) setLabel(id nodeID, by uint32, s string) {
 	}
 }
 
+const (
+	boolSrcFunc uint8 = iota
+	boolSrcSignal
+	boolSrcMemo
+)
+
+func boolSrc(v any) (uint8, unsafe.Pointer, bool) {
+	switch x := v.(type) {
+	case func() bool:
+		return boolSrcFunc, sa.FuncPtr(x), true
+	case *Signal[bool]:
+		return boolSrcSignal, unsafe.Pointer(x), true
+	case *Memo[bool]:
+		return boolSrcMemo, unsafe.Pointer(x), true
+	}
+	return 0, nil, false
+}
+
+func readBoolSrc(srcK uint8, src unsafe.Pointer) bool {
+	switch srcK {
+	case boolSrcFunc:
+		return (*(*func() bool)(unsafe.Pointer(&src)))()
+	case boolSrcSignal:
+		return (*Signal[bool])(src).Get()
+	default:
+		return (*Memo[bool])(src).Get()
+	}
+}
+
+type labelBinding struct {
+	eff   reactive.RunnerEffect
+	e     *engine
+	src   unsafe.Pointer
+	last  string
+	id    nodeID
+	gen   uint32
+	by    uint32
+	srcK  uint8
+	wrote bool
+}
+
+func bindLabel(e *engine, id nodeID, gen, by uint32, srcK uint8, src unsafe.Pointer) {
+	b := &labelBinding{e: e, id: id, gen: gen, by: by, srcK: srcK, src: src}
+	reactive.InitRunnerEffect(&b.eff, b)
+}
+
+func (b *labelBinding) RunEffect() {
+	s := readStringSrc(b.srcK, b.src)
+	if b.wrote && s == b.last {
+		return
+	}
+	u := reactive.EnterUntrack()
+	defer reactive.ExitUntrack(u)
+	if b.e.alive(b.id, b.gen) {
+		b.e.setLabel(b.id, b.by, s)
+	}
+	b.last, b.wrote = s, true
+}
+
 func (el Element) Label[V StringValue](v V) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		x := e.x(id)
 		x.labelBy++
 		by := x.labelBy
-		if s, ok := any(v).(string); ok {
+		if _, ok := any((*V)(nil)).(*string); ok {
+			s := *(*string)(unsafe.Pointer(&v))
 			if sayAgain != nil {
 				if say := sayAgain(s); say != nil {
-					reactive.Bind(say, func(s string) {
-						if el.node() != 0 {
-							e.setLabel(id, by, s)
-						}
-					})
+					bindLabel(e, id, el.gen, by, strSrcFunc, sa.FuncPtr(say))
 					return el
 				}
 			}
@@ -1798,13 +1856,27 @@ func (el Element) Label[V StringValue](v V) Element {
 			e.mark(id, dirtyAccess)
 			return el
 		}
-		bindString(v, func(s string) {
-			if el.node() != 0 {
-				e.setLabel(id, by, s)
-			}
-		})
+		bindLabelAny(el, id, by, v)
 	}
 	return el
+}
+
+func bindLabelAny(el Element, id nodeID, by uint32, v any) {
+	e := el.c.e
+	if k, p, ok := stringSrc(v); ok {
+		bindLabel(e, id, el.gen, by, k, p)
+		return
+	}
+	if !bindAsync(v, func(s string) {
+		if el.node() != 0 {
+			e.setLabel(id, by, s)
+		}
+	}) {
+		s := anyString(v)
+		x := e.x(id)
+		x.label, x.named = s, s != ""
+		e.mark(id, dirtyAccess)
+	}
 }
 
 func (el Element) setDisabled(id nodeID, on bool) {
@@ -1842,19 +1914,56 @@ func (el Element) setDisabled(id nodeID, on bool) {
 // theme's DisabledOpacity) with what is inside it, unless its Disabled
 // style sets an opacity, DimDisabled(false) keeps it, or the theme's
 // DisableAutoDimming.
+type disabledBinding struct {
+	eff   reactive.RunnerEffect
+	el    Element
+	src   unsafe.Pointer
+	srcK  uint8
+	last  bool
+	wrote bool
+}
+
+func bindDisabled(el Element, srcK uint8, src unsafe.Pointer) {
+	b := &disabledBinding{el: el, srcK: srcK, src: src}
+	reactive.InitRunnerEffect(&b.eff, b)
+}
+
+func (b *disabledBinding) RunEffect() {
+	on := readBoolSrc(b.srcK, b.src)
+	if b.wrote && on == b.last {
+		return
+	}
+	u := reactive.EnterUntrack()
+	defer reactive.ExitUntrack(u)
+	if id := b.el.node(); id != 0 {
+		b.el.setDisabled(id, on)
+	}
+	b.last, b.wrote = on, true
+}
+
 func (el Element) Disabled[V BoolValue](v V) Element {
 	if id := el.node(); id != 0 {
-		if on, ok := any(v).(bool); ok {
-			el.setDisabled(id, on)
+		if _, ok := any((*V)(nil)).(*bool); ok {
+			el.setDisabled(id, *(*bool)(unsafe.Pointer(&v)))
 			return el
 		}
-		bindBool(v, func(on bool) {
-			if el.node() != 0 {
-				el.setDisabled(id, on)
-			}
-		})
+		bindDisabledAny(el, id, v)
 	}
 	return el
+}
+
+func bindDisabledAny(el Element, id nodeID, v any) {
+	if k, p, ok := boolSrc(v); ok {
+		bindDisabled(el, k, p)
+		return
+	}
+	if !bindAsync(v, func(on bool) {
+		if el.node() != 0 {
+			el.setDisabled(id, on)
+		}
+	}) {
+		el.setDisabled(id, anyBool(v))
+	}
 }
 
 func (el Element) setHidden(id nodeID, on bool) {
@@ -1892,21 +2001,88 @@ func (el Element) setHidden(id nodeID, on bool) {
 	e.syncLayers()
 }
 
+type hiddenBinding struct {
+	eff   reactive.RunnerEffect
+	el    Element
+	src   unsafe.Pointer
+	srcK  uint8
+	last  bool
+	wrote bool
+}
+
+func bindHidden(el Element, srcK uint8, src unsafe.Pointer) {
+	b := &hiddenBinding{el: el, srcK: srcK, src: src}
+	reactive.InitRunnerEffect(&b.eff, b)
+}
+
+func (b *hiddenBinding) RunEffect() {
+	on := readBoolSrc(b.srcK, b.src)
+	if b.wrote && on == b.last {
+		return
+	}
+	u := reactive.EnterUntrack()
+	defer reactive.ExitUntrack(u)
+	if id := b.el.node(); id != 0 {
+		b.el.setHidden(id, on)
+	}
+	b.last, b.wrote = on, true
+}
+
 // Hidden takes the element out of the window while v is true: it takes
 // no room, shows nothing and takes no input, and keeps what is in it.
 func (el Element) Hidden[V BoolValue](v V) Element {
 	if id := el.node(); id != 0 {
-		if on, ok := any(v).(bool); ok {
-			el.setHidden(id, on)
+		if _, ok := any((*V)(nil)).(*bool); ok {
+			el.setHidden(id, *(*bool)(unsafe.Pointer(&v)))
 			return el
 		}
-		bindBool(v, func(on bool) {
-			if el.node() != 0 {
-				el.setHidden(id, on)
-			}
-		})
+		bindHiddenAny(el, id, v)
 	}
 	return el
+}
+
+func bindHiddenAny(el Element, id nodeID, v any) {
+	if k, p, ok := boolSrc(v); ok {
+		bindHidden(el, k, p)
+		return
+	}
+	if !bindAsync(v, func(on bool) {
+		if el.node() != 0 {
+			el.setHidden(id, on)
+		}
+	}) {
+		el.setHidden(id, anyBool(v))
+	}
+}
+
+type checkedBinding struct {
+	eff   reactive.RunnerEffect
+	e     *engine
+	src   unsafe.Pointer
+	id    nodeID
+	gen   uint32
+	srcK  uint8
+	last  bool
+	wrote bool
+}
+
+func bindChecked(e *engine, id nodeID, gen uint32, srcK uint8, src unsafe.Pointer) {
+	b := &checkedBinding{e: e, id: id, gen: gen, srcK: srcK, src: src}
+	reactive.InitRunnerEffect(&b.eff, b)
+}
+
+func (b *checkedBinding) RunEffect() {
+	on := readBoolSrc(b.srcK, b.src)
+	if b.wrote && on == b.last {
+		return
+	}
+	u := reactive.EnterUntrack()
+	defer reactive.ExitUntrack(u)
+	if b.e.alive(b.id, b.gen) {
+		b.e.setState(b.id, stateChecked, on)
+		b.e.mark(b.id, dirtyAccess)
+	}
+	b.last, b.wrote = on, true
 }
 
 // Checked shows the element's Checked style while v is true, and tells
@@ -1914,19 +2090,31 @@ func (el Element) Hidden[V BoolValue](v V) Element {
 func (el Element) Checked[V BoolValue](v V) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
-		if on, ok := any(v).(bool); ok {
-			e.setState(id, stateChecked, on)
+		if _, ok := any((*V)(nil)).(*bool); ok {
+			e.setState(id, stateChecked, *(*bool)(unsafe.Pointer(&v)))
 			e.mark(id, dirtyAccess)
 			return el
 		}
-		bindBool(v, func(on bool) {
-			if el.node() != 0 {
-				e.setState(id, stateChecked, on)
-				e.mark(id, dirtyAccess)
-			}
-		})
+		bindCheckedAny(el, id, v)
 	}
 	return el
+}
+
+func bindCheckedAny(el Element, id nodeID, v any) {
+	e := el.c.e
+	if k, p, ok := boolSrc(v); ok {
+		bindChecked(e, id, el.gen, k, p)
+		return
+	}
+	if !bindAsync(v, func(on bool) {
+		if el.node() != 0 {
+			e.setState(id, stateChecked, on)
+			e.mark(id, dirtyAccess)
+		}
+	}) {
+		e.setState(id, stateChecked, anyBool(v))
+		e.mark(id, dirtyAccess)
+	}
 }
 
 // Selected shows the element as chosen among its siblings while v is
