@@ -218,7 +218,7 @@ func xevent(display, ev, data ptr) bool {
 	case xPropertyNotify:
 		// XPropertyEvent: window 32, atom 40.
 		atom := field[uint64](ev, 40)
-		if atom != xatom("_NET_FRAME_EXTENTS") && atom != xatom("WM_NORMAL_HINTS") && atom != xatom("WM_HINTS") && atom != xatom("WM_PROTOCOLS") {
+		if atom != xatom("_NET_FRAME_EXTENTS") && atom != xatom("WM_NORMAL_HINTS") && atom != xatom("WM_HINTS") && atom != xatom("WM_PROTOCOLS") && atom != xatom("_MOTIF_WM_HINTS") {
 			break
 		}
 		w := b.windowOfXID(field[uint64](ev, xeWindow))
@@ -232,6 +232,8 @@ func xevent(display, ev, data ptr) bool {
 			w.keepX11Input()
 		case atom == xatom("WM_PROTOCOLS"):
 			w.keepX11Protocols()
+		case atom == xatom("_MOTIF_WM_HINTS"):
+			w.keepX11MotifFunctions()
 		}
 	case xClientMessageEvent:
 		// XClientMessageEvent: window 32, message_type 40, format 48,
