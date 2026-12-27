@@ -31,8 +31,9 @@ type EditorOptions struct {
 	// paragraph making a heading, **bold** making bold, and the others.
 	NoMarkdown bool
 	// TabIndents reports whether Tab and Shift+Tab indent and outdent
-	// ordinary paragraphs at this moment. Lists always use Tab for
-	// indentation, and tables and code blocks keep their own behavior.
+	// body paragraphs, headings and quotations at this moment. Lists
+	// always use Tab for indentation, and tables and code blocks keep
+	// their own behavior.
 	// Nil or false keeps the default focus-navigation behavior.
 	TabIndents func() bool
 	// OnChange runs after each edit the user makes in the editor, not

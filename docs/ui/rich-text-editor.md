@@ -147,9 +147,9 @@ omits those for custom framing.
 - `ReadOnly` (selectable, copyable, clickable links) and `NoMarkdown`
   (disables Markdown typing shortcuts);
 - `TabIndents func() bool` — reports whether Tab and Shift+Tab indent and
-  outdent ordinary paragraphs through the editor's normal command path at
-  that moment; nil or false keeps the default, and list items, tables, and
-  code blocks keep their existing behavior;
+  outdent body paragraphs, headings and quotations through the editor's
+  normal command path at that moment; nil or false keeps the default, and
+  list items, tables, and code blocks keep their existing behavior;
 - `OnChange func()` — runs after each edit made by the user in the editor;
 - `OnLink func(url string)` — handles link clicks instead of opening `http`,
   `https`, and `mailto` URLs in the system browser;
@@ -233,12 +233,12 @@ Markdown shortcuts format as you type unless `NoMarkdown` is set: `# ` to
 and inline `**bold**`, `*italic*`, `_italic_`, `` `code` ``, and
 `~~strikethrough~~`.
 
-`ParagraphStyle.Indent` of an ordinary paragraph is transient when exported
-as Markdown. Top-level indented paragraphs are written as plain paragraphs,
-because leading indentation is Markdown code-block syntax; the indentation
-round-trips only when the paragraph is under a list item. Apps that need
-standalone paragraph indentation after reopening a Markdown file must keep
-that metadata separately.
+`ParagraphStyle.Indent` of a body paragraph, heading or quotation is transient
+when exported as Markdown. Top-level indentation is not written, because
+leading indentation is Markdown code-block syntax, and quote depth is
+represented independently by the `>` prefix. The indentation round-trips only
+when the paragraph is under a list item. Apps that need standalone paragraph
+indentation after reopening a Markdown file must keep that metadata separately.
 
 The [Format menu roles](../menus.md#roles) (`RoleFormatMenu`, `RoleBold`, …)
 route automatically to the focused rich text editor.
