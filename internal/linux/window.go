@@ -384,12 +384,27 @@ func (w *window) newToplevel() {
 	}
 }
 
-// gtkWindow returns the GtkWindow of the window, or of the window a
-// flyout's popover is in, which GTK's calls of windows take: a popover is
-// none. It is 0 for a popover without a parent window.
-func (w *window) gtkWindow() ptr {
-	if t := w.toplevel(); !t.popover {
-		return t.win
+// exportableWindow returns the GtkWindow of w (or its nearest open
+// ancestor) that GTK's portal-backed dialogs can export via xdg-foreign
+// on Wayland (zxdg_exporter_v2.export_toplevel requires an xdg_toplevel
+// surface). A flyout's GtkPopover is not a GtkWindow, and a
+// wlr-layer-shell surface (w.layer) has the layer role instead of
+// xdg_toplevel, so exporting it triggers a fatal Wayland protocol error.
+// Returns 0 when w is nil, closed, or has no open ordinary toplevel
+// ancestor.
+func (w *window) exportableWindow() ptr {
+	for cur, seen := w, 0; cur != nil && !cur.closed && seen < 16; seen++ {
+		if !cur.popover && !cur.layer {
+			return cur.win
+		}
+		if cur.opts == nil {
+			return 0
+		}
+		p, ok := cur.opts.Parent.(*window)
+		if !ok || p == cur {
+			return 0
+		}
+		cur = p
 	}
 	return 0
 }
