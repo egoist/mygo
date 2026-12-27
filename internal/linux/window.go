@@ -127,6 +127,10 @@ type window struct {
 
 	closed       bool
 	programmatic bool
+	movable      bool
+	minimizable  bool
+	maximizable  bool
+	motifSet     bool
 	keepAbove    bool
 	skipTaskbar  bool
 	sticky       bool
@@ -267,7 +271,10 @@ func (b *Backend) NewWindow(o *platform.WindowOptions, h platform.WindowHandler)
 	styleOnce(windowCSS)
 	styleOnceAt(windowShapeCSS, priorityUser)
 	b.nextID++
-	w := &window{b: b, id: b.nextID, h: h, opts: o, autoHideMenu: o.AutoHideMenu}
+	w := &window{
+		b: b, id: b.nextID, h: h, opts: o, autoHideMenu: o.AutoHideMenu,
+		movable: o.Movable, minimizable: o.Minimizable, maximizable: o.Maximizable,
+	}
 	w.x, w.y = int32(o.X), int32(o.Y)
 	data := ptr(w.id)
 
@@ -885,23 +892,62 @@ func (w *window) SetResizable(v bool) {
 		gtkWindowSetDefaultSize(w.win, width, height)
 	}
 	gtkWindowSetResizable(w.win, v)
+	w.applyX11MotifFunctions()
 	if w.controls != nil {
 		w.layoutControls() // with a maximize button or without
 	}
 }
 
-func (w *window) IsResizable() bool   { return !w.popover && gtkWindowGetResizable(w.win) }
-func (w *window) SetMovable(bool)     {}
-func (w *window) IsMovable() bool     { return true }
-func (w *window) SetMinimizable(bool) {}
-func (w *window) IsMinimizable() bool { return !w.opts.Panel && !w.popover }
-func (w *window) SetMaximizable(bool) {}
-func (w *window) IsMaximizable() bool { return w.IsResizable() && !w.opts.Panel }
+func (w *window) IsResizable() bool { return !w.popover && gtkWindowGetResizable(w.win) }
+
+func (w *window) SetMovable(v bool) {
+	if w.popover {
+		return
+	}
+	w.movable = v
+	if !v {
+		w.dragPending = false
+		if w.layerMove != nil && w.layerMove.edge < 0 {
+			w.layerMove = nil
+		}
+	}
+	w.applyX11MotifFunctions()
+}
+
+func (w *window) IsMovable() bool { return !w.popover && w.movable }
+
+func (w *window) SetMinimizable(v bool) {
+	if w.popover {
+		return
+	}
+	w.minimizable = v
+	w.applyX11MotifFunctions()
+	if w.controls != nil {
+		w.layoutControls() // with a minimize button or without
+	}
+}
+
+func (w *window) IsMinimizable() bool { return !w.popover && w.minimizable }
+
+func (w *window) SetMaximizable(v bool) {
+	if w.popover {
+		return
+	}
+	w.maximizable = v
+	w.applyX11MotifFunctions()
+	if w.controls != nil {
+		w.layoutControls() // with a maximize button or without
+	}
+}
+
+func (w *window) IsMaximizable() bool { return w.IsResizable() && w.maximizable }
+
 func (w *window) SetClosable(v bool) {
 	if w.popover {
 		return
 	}
 	gtkWindowSetDeletable(w.win, v)
+	w.applyX11MotifFunctions()
 	if w.controls != nil {
 		w.layoutControls() // with a close button or without
 	}
@@ -1249,9 +1295,7 @@ func (w *window) applyX11Hints(hintsOnly bool) {
 	if w.skipTaskbar {
 		xlib.setSkipTaskbar(s, true)
 	}
-	if o.Panel {
-		xSetMotifFunctions(id, mwmFuncResize|mwmFuncMove|mwmFuncClose)
-	}
+	w.applyX11MotifFunctions()
 	if o.Center {
 		w.Center()
 	} else if position {
@@ -1315,6 +1359,7 @@ func (w *window) x11Mapped(id uint64) {
 	if !w.takesKeyboard() {
 		xSetInput(id, false)
 	}
+	w.applyX11MotifFunctions()
 	w.applyX11Hints(true)
 }
 
@@ -1463,7 +1508,7 @@ func (w *window) SetWindowButtonsTheme(string) {}
 // press free to reach the page as a double click. Decorated windows
 // observe no motion on the page, so they move at once.
 func (w *window) StartDrag() {
-	if !w.press.hasPressed || w.popover {
+	if !w.press.hasPressed || !w.IsMovable() || w.state&stateFullscreen != 0 {
 		return
 	}
 	if !w.undecorated() {
@@ -1476,6 +1521,9 @@ func (w *window) StartDrag() {
 // beginMove has the window manager move the window with the pointer from
 // the last press.
 func (w *window) beginMove() {
+	if !w.IsMovable() {
+		return
+	}
 	s := w.gdkSurface()
 	if s == 0 {
 		return
@@ -1491,8 +1539,8 @@ func (w *window) checkDragStart(x, y float64, state uint32) bool {
 	if !w.dragPending {
 		return false
 	}
-	if state&(1<<8) == 0 { // GDK_BUTTON1_MASK
-		// The button went up without the pointer moving.
+	if !w.IsMovable() || state&(1<<8) == 0 { // GDK_BUTTON1_MASK
+		// The button went up without the pointer moving, or moving was disabled.
 		w.dragPending = false
 		return false
 	}
@@ -1725,7 +1773,7 @@ func (w *window) HasShadow() bool { return !w.undecorated() || w.csd }
 func (w *window) TitleBarDoubleClicked() {
 	if w.IsMaximized() {
 		w.Unmaximize()
-	} else {
+	} else if w.IsMaximizable() {
 		w.Maximize()
 	}
 }

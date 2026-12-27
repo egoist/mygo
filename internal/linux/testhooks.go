@@ -1387,6 +1387,10 @@ type X11Hints struct {
 	// zero without one; Aspect its minimum and maximum aspect ratios.
 	MaxSize [2]int
 	Aspect  [4]int
+	// MotifFunctions is the functions word of _MOTIF_WM_HINTS, and
+	// HasMotifFunctions whether MWM_HINTS_FUNCTIONS is set.
+	MotifFunctions    uint64
+	HasMotifFunctions bool
 	// Scale is xScale, the screen's pixels in one of GDK's.
 	Scale int
 }
@@ -1441,6 +1445,9 @@ func TestX11Hints(handle uintptr) X11Hints {
 		if size.flags&xPAspect != 0 {
 			h.Aspect = [4]int{int(size.minAspectX), int(size.minAspectY), int(size.maxAspectX), int(size.maxAspectY)}
 		}
+	}
+	if m := xCardinals(id, "_MOTIF_WM_HINTS"); len(m) >= 2 && m[0]&(1<<0) != 0 {
+		h.HasMotifFunctions, h.MotifFunctions = true, m[1]
 	}
 	return h
 }

@@ -99,3 +99,24 @@ func TestControlsCSSForHeight(t *testing.T) {
 		t.Errorf("controlsCSSForHeight with no theme metrics = %q, want only min-height", css)
 	}
 }
+
+func TestFilterWindowButtons(t *testing.T) {
+	for _, tc := range []struct {
+		buttons string
+		minOK   bool
+		maxOK   bool
+		want    string
+	}{
+		{"minimize,maximize,close", true, true, "minimize,maximize,close"},
+		{"minimize,maximize,close", true, false, "minimize,close"},
+		{"minimize,maximize,close", false, true, "maximize,close"},
+		{"minimize,maximize,close", false, false, "close"},
+		{"minimize", false, true, ""},
+		{"maximize", true, false, ""},
+		{"", false, false, ""},
+	} {
+		if got := filterWindowButtons(tc.buttons, tc.minOK, tc.maxOK); got != tc.want {
+			t.Errorf("filterWindowButtons(%q, %v, %v) = %q, want %q", tc.buttons, tc.minOK, tc.maxOK, got, tc.want)
+		}
+	}
+}

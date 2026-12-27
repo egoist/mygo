@@ -218,7 +218,7 @@ func xevent(display, ev, data ptr) bool {
 	case xPropertyNotify:
 		// XPropertyEvent: window 32, atom 40.
 		atom := field[uint64](ev, 40)
-		if atom != xatom("_NET_FRAME_EXTENTS") && atom != xatom("WM_NORMAL_HINTS") && atom != xatom("WM_HINTS") {
+		if atom != xatom("_NET_FRAME_EXTENTS") && atom != xatom("WM_NORMAL_HINTS") && atom != xatom("WM_HINTS") && atom != xatom("_MOTIF_WM_HINTS") {
 			break
 		}
 		w := b.windowOfXID(field[uint64](ev, xeWindow))
@@ -228,6 +228,8 @@ func xevent(display, ev, data ptr) bool {
 			w.xConfigured(true, 0)
 		case atom == xatom("WM_NORMAL_HINTS"):
 			w.keepX11SizeHints() // GDK set them anew
+		case atom == xatom("_MOTIF_WM_HINTS"):
+			w.keepX11MotifFunctions()
 		default:
 			w.keepX11Input()
 		}
