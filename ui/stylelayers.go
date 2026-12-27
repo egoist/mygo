@@ -48,20 +48,20 @@ var metaPaintOnlyMask = [sa.MaskWords]uint64{
 		1<<sa.UWavyUnderline | 1<<sa.UDottedUnderline | 1<<sa.UBalance | 1<<sa.UPretty |
 		1<<sa.UBreakAll | 1<<sa.UTextBoxTrim,
 	1: 1<<(sa.UBackground-64) | 1<<(sa.UBorderStyle-64) | 1<<(sa.UBorderColor-64) |
-		1<<(sa.URadius-64) | 1<<(sa.UCorners-64) | 1<<(sa.UClipInset-64),
-	2: 1 << (sa.UBackfaceHidden - 128),
+		1<<(sa.URadius-64) | 1<<(sa.UCorners-64),
 }
 
 // metaRestylePatchMask marks units whose layMeta effect is limited to
 // layMeta.restyle bits patched cheaply in patchMetaFromDiff.
 var metaRestylePatchMask = [sa.MaskWords]uint64{
 	0: 1 << sa.UTransforms,
-	1: 1<<(sa.UInvisible-64) | 1<<(sa.UOpacity-64) | 1<<(sa.UPoseX-64) | 1<<(sa.UPoseY-64),
+	1: 1<<(sa.UInvisible-64) | 1<<(sa.UClipInset-64) |
+		1<<(sa.UOpacity-64) | 1<<(sa.UPoseX-64) | 1<<(sa.UPoseY-64),
 	2: 1<<(sa.UPoseXPercent-128) | 1<<(sa.UPoseYPercent-128) | 1<<(sa.UPoseScale-128) |
 		1<<(sa.UPoseRotate-128) | 1<<(sa.UPoseOriginX-128) | 1<<(sa.UPoseOriginY-128) |
 		1<<(sa.UPoseScaleX-128) | 1<<(sa.UPoseScaleY-128) | 1<<(sa.UPoseSkewX-128) |
 		1<<(sa.UPoseSkewY-128) | 1<<(sa.UPoseRotateX-128) | 1<<(sa.UPoseRotateY-128) |
-		1<<(sa.UPoseZ-128) | 1<<(sa.UPosePerspective-128) | 1<<(sa.UCursor-128),
+		1<<(sa.UPoseZ-128) | 1<<(sa.UPosePerspective-128) | 1<<(sa.UBackfaceHidden-128) | 1<<(sa.UCursor-128),
 }
 
 var metaAbsLTMask = [sa.MaskWords]uint64{
@@ -145,6 +145,21 @@ var diffReposeMask = [sa.MaskWords]uint64{
 		1<<(sa.UPoseZ-128) | 1<<(sa.UPosePerspective-128),
 }
 
+// diffHitMask covers every style unit that pointer hit-testing reads.
+var diffHitMask = [sa.MaskWords]uint64{
+	0: 1<<sa.UHover | 1<<sa.UTransforms,
+	1: 1<<(sa.UPosition-64) | 1<<(sa.UZIndex-64) | 1<<(sa.UOverflow-64) |
+		1<<(sa.UInvisible-64) | 1<<(sa.UClipInset-64) | 1<<(sa.UPoseX-64) | 1<<(sa.UPoseY-64),
+	2: 1<<(sa.UPoseXPercent-128) | 1<<(sa.UPoseYPercent-128) | 1<<(sa.UPoseScale-128) |
+		1<<(sa.UPoseRotate-128) | 1<<(sa.UPoseOriginX-128) | 1<<(sa.UPoseOriginY-128) |
+		1<<(sa.UPoseScaleX-128) | 1<<(sa.UPoseScaleY-128) | 1<<(sa.UPoseSkewX-128) |
+		1<<(sa.UPoseSkewY-128) | 1<<(sa.UPoseRotateX-128) | 1<<(sa.UPoseRotateY-128) |
+		1<<(sa.UPoseZ-128) | 1<<(sa.UPosePerspective-128) | 1<<(sa.UBackfaceHidden-128) |
+		1<<(sa.UCollapse-128) | 1<<(sa.UCursor-128) |
+		1<<(sa.UHitSlopTop-128) | 1<<(sa.UHitSlopRight-128) | 1<<(sa.UHitSlopBottom-128) |
+		1<<(sa.UHitSlopLeft-128) | 1<<(sa.UHitSlopFlags-128),
+}
+
 func diffHasAny(diff, mask [sa.MaskWords]uint64) bool {
 	return diff[0]&mask[0]|diff[1]&mask[1]|diff[2]&mask[2] != 0
 }
@@ -194,7 +209,7 @@ func (t *styleTable) patchMetaFromDiff(slot, prevSlot uint32, m *cstyle, diff [s
 		meta.absL, meta.absT = lv, tv
 	}
 	if diffHasAny(diff, metaRestylePatchMask) {
-		meta.restyle &^= rfHasInvisible | rfHasOpacity | rfHasPosed | rfHasCursor
+		meta.restyle &^= rfHasInvisible | rfHasOpacity | rfHasPosed | rfHasCursor | rfHasHitShape
 		if m.Invisible {
 			meta.restyle |= rfHasInvisible
 		}
@@ -206,6 +221,9 @@ func (t *styleTable) patchMetaFromDiff(slot, prevSlot uint32, m *cstyle, diff [s
 		}
 		if m.Cursor != 0 {
 			meta.restyle |= rfHasCursor
+		}
+		if m.ClipInset != (style.Inset{}) || m.BackfaceHidden || m.HitSlop.IsSet() {
+			meta.restyle |= rfHasHitShape
 		}
 	}
 	t.meta[slot] = meta

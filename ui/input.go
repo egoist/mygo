@@ -851,6 +851,7 @@ func (e *engine) track(p Point) {
 // rehover finds what is under the pointer after a frame moved things.
 func (e *engine) rehover() {
 	e.hoverMoved = e.moved
+	e.hitDirty = false
 	if e.pointerIn && e.pressed == 0 {
 		e.hoverAt(e.pointer)
 	}

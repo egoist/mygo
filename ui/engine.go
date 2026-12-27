@@ -141,6 +141,10 @@ type engine struct {
 	// tightDirty holds laid-out fixed-size boxes whose descendants became
 	// layout-dirty without needing their ancestors to re-run flex.
 	tightDirty []nodeID
+	// dirtyLists records up to maxDirtyKids distinct dirty children for
+	// containers whose dirtyKid == dirtyKidSome, so multi-dirty layout runs
+	// in O(K) instead of scanning all N children.
+	dirtyLists []dirtyKidList
 	// pass counts layout passes; kidsBuf is the stack of children being
 	// laid out.
 	pass uint32
@@ -273,6 +277,12 @@ type engine struct {
 	// hovered node went (retire), which the frame's end leaves.
 	hoverChain, hoverNext []movingRef
 	hoverLost             bool
+	// hitDirty says something hit-testing depends on (visibility, disabled,
+	// pointer handlers, hit slop, clip, tree structure, pose/lifted/inert)
+	// changed since the last rehover; hasCustomHit says at least one element
+	// installed a custom HitTest callback.
+	hitDirty     bool
+	hasCustomHit bool
 	// hoverMoved is moved as the hover was last found anew (rehover).
 	hoverMoved uint32
 	// pressChain is the hover's chain as the press going on first moved,
@@ -1248,13 +1258,13 @@ func (e *engine) frame(now time.Time) {
 	e.tidyAsked = false
 	e.recycle()
 	e.trimKidsBuf()
-	if !hovered || e.moved != e.hoverMoved || e.hoverLost || reactive.ReadStats().Effects != effects {
+	if e.moved != e.hoverMoved || e.hoverLost || e.hitDirty || e.hasCustomHit || e.refileHover != nil || len(e.inertRoots) > 0 || (hovered && reactive.ReadStats().Effects != effects) {
 		// What the frame changed may take the pointer anew where nothing
 		// moved, as an element turning invisible or taking clicks; or
 		// what ran after the hit test above, as the hover's handlers or
 		// afterPresent's, moved or changed something; or the hovered
-		// element went. A frame that found it before painting, with
-		// nothing since, does not look again (#3302).
+		// element went. A frame that changed nothing hit-testing reads
+		// skips rehover completely (#3302).
 		e.rehover()
 	}
 	if d, ok := e.gesture.(*dragger); ok {
@@ -1890,6 +1900,7 @@ func bindLabelAny(el Element, id nodeID, by uint32, v any) {
 func (el Element) setDisabled(id nodeID, on bool) {
 	e := el.c.e
 	n := e.n(id)
+	e.hitDirty = true
 	if on {
 		n.flags |= flagDisabled
 		if e.within(e.focused, id) {
@@ -2003,6 +2014,7 @@ func (el Element) setHidden(id nodeID, on bool) {
 		n.flags &^= flagHidden
 	}
 	e.moved++
+	e.hitDirty = true
 	e.mark(n.parent, dirtyLayout|dirtyPaint|dirtyAccess)
 	e.mark(id, dirtyLayout|dirtyPaint)
 	// The layers opened from inside it, with it.
@@ -2155,6 +2167,7 @@ func (el Element) OnClick(fn func()) Element {
 		e := el.c.e
 		e.x(id).onClick = fn
 		e.n(id).flags |= flagClickable
+		e.hitDirty = true
 	}
 	return el
 }
@@ -2168,6 +2181,7 @@ func (el Element) OnHover(fn func(in bool)) Element {
 		m := e.x(id).moreOf()
 		m.onHover = chainBool(m.onHover, fn)
 		e.n(id).flags |= flagHovers
+		e.hitDirty = true
 	}
 	return el
 }
@@ -2184,6 +2198,7 @@ func (el Element) OnPress(fn func(down bool)) Element {
 		m := el.c.e.x(id).moreOf()
 		m.onPress = chainBool(m.onPress, fn)
 		el.c.e.n(id).flags |= flagClickable
+		el.c.e.hitDirty = true
 	}
 	return el
 }
@@ -2200,6 +2215,7 @@ func (el Element) OnPointer(fn func(PointerEvent)) Element {
 		x := el.c.e.x(id)
 		x.moreOf().onPointer, x.fingerPans = beforePointer(fn, x.more.onPointer), false
 		el.c.e.n(id).flags |= flagClickable
+		el.c.e.hitDirty = true
 	}
 	return el
 }
@@ -2268,6 +2284,7 @@ func (el Element) OnPointerMove(fn func(x, y float32)) Element {
 		m := el.c.e.x(id).moreOf()
 		m.onMove = chainMove(m.onMove, fn)
 		el.c.e.n(id).flags |= flagHovers
+		el.c.e.hitDirty = true
 	}
 	return el
 }
@@ -2356,6 +2373,7 @@ func (el Element) KeepFocus() Element {
 func (el Element) Focusable() Element {
 	if id := el.node(); id != 0 {
 		el.c.e.n(id).flags |= flagFocusable
+		el.c.e.hitDirty = true
 	}
 	return el
 }
