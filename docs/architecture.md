@@ -4684,8 +4684,10 @@ closed window is retained.
   on Linux, GTK's `gtk-enable-animations` and the settings portal (or GNOME's
   settings). Pointing-device capabilities (`Pointer`, `AnyPointer`, `NoHover`,
   `NoAnyHover`) come from media queries in browsers, `gdk_seat_get_slaves` on
-  Linux, and `SM_MOUSEPRESENT`/`SM_DIGITIZER`/`SM_CONVERTIBLESLATEMODE` on
-  Windows. Changes arrive through `Handler.ThemeChanged`; `ui` forwards
+  Linux, `SM_MOUSEPRESENT`/`SM_DIGITIZER`/`SM_CONVERTIBLESLATEMODE` on
+  Windows, and `InputDevice` on Android; iOS has a touch screen, and a mouse,
+  a trackpad or a pen once one hovers over native UI, as UIKit does not tell
+  before. Changes arrive through `Handler.ThemeChanged`; `ui` forwards
   `ReduceMotion`, `ReduceTransparency`, and `HighContrast` into
   `Context.Preferences` and `motion`, while `mygo` exposes
   `Theme.Preferences()` and injects `--mygo-accent` / `--mygo-text-scale` and

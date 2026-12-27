@@ -118,6 +118,7 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
     }
 
     @objc private func hovered(_ g: UIHoverGestureRecognizer) {
+        Host.shared.sawPointer()
         let p = g.location(in: self)
         let phase: String
         switch g.state {

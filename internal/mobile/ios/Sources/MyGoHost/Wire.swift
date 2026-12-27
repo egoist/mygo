@@ -132,6 +132,8 @@ public struct ThemeReply {
     public var longPressTimeout: Int = 0
     public var minimumFling: Double = 0
     public var maximumFling: Double = 0
+    public var touchscreen: Bool = false
+    public var mouse: Bool = false
     public init() {}
     func encode(_ w: inout WireWriter) {
         w.bool(dark)
@@ -145,6 +147,8 @@ public struct ThemeReply {
         w.int(longPressTimeout)
         w.float(minimumFling)
         w.float(maximumFling)
+        w.bool(touchscreen)
+        w.bool(mouse)
     }
 }
 
@@ -1560,7 +1564,7 @@ public protocol HostCalls: AnyObject {
     func appInfo() -> AppInfoReply
     /// the name of the system's time zone; any thread
     func timeZone() -> TimeZoneReply
-    /// the appearance, the accessibility preferences, and the thresholds of touch gestures where the system has its own (Android's ViewConfiguration), in DIPs, DIPs a second and milliseconds, 0 for MyGo's
+    /// the appearance, the accessibility preferences, and the thresholds of touch gestures where the system has its own (Android's ViewConfiguration), in DIPs, DIPs a second and milliseconds, 0 for MyGo's; and what points: Touchscreen, and Mouse, a mouse, a touchpad or a pen
     func theme() -> ThemeReply
     /// the appearance the app asks for: "light", "dark" or "system"
     func setAppearance(_ c: SetAppearanceCall)
