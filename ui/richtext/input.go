@@ -711,6 +711,9 @@ func (ed *editor) keyDown(key ui.Key, mods ui.Modifiers) bool {
 		case st.Row != NoRow:
 			return ed.tableTab(shift)
 		case st.List != NoList:
+			if ed.opts.TabIndents != nil && ed.opts.TabIndents() && !ed.onlyListsSelected() {
+				return false
+			}
 			if shift {
 				return ed.run("outdent")
 			}
@@ -738,7 +741,18 @@ func (ed *editor) canTabIndent() bool {
 	all := true
 	seqEach(ed.text.seq(), first, func(i int, p *richPara) bool {
 		st := p.style
-		all = st.List == NoList && st.Row == NoRow && st.Heading == 0 && !st.Quote && !st.CodeBlock
+		all = st.List == NoList && st.Row == NoRow && !st.CodeBlock
+		return all && i < last
+	})
+	return all
+}
+
+func (ed *editor) onlyListsSelected() bool {
+	a, z := ed.selection()
+	first, last := ed.text.paragraphSpan(a, z)
+	all := true
+	seqEach(ed.text.seq(), first, func(i int, p *richPara) bool {
+		all = p.style.List != NoList && p.style.Row == NoRow
 		return all && i < last
 	})
 	return all

@@ -94,6 +94,58 @@ func TestTabIndentHasUndoRedo(t *testing.T) {
 	}
 }
 
+func TestTabIndentHeadingAndQuotation(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		style ParagraphStyle
+		want  string
+	}{
+		{"heading", ParagraphStyle{Heading: 2}, "Heading level 2"},
+		{"quotation", ParagraphStyle{Quote: true, QuoteDepth: 2}, "Quotation"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			doc := NewDocument(TextOf(Paragraph{
+				Style: test.style,
+				Runs:  []Run{{Text: "text"}},
+			}))
+			tt, _ := editorTester(t, doc, 500, 300, EditorOptions{TabIndents: func() bool { return true }})
+			defer tt.Close()
+			focusEditor(t, tt)
+			tt.UseScreenReader()
+			tt.Frame()
+			tt.Announcements()
+			tt.Key(0, ui.KeyTab)
+			tt.Frame()
+			st := doc.Text().ParagraphStyleAt(0)
+			if st.Indent != 1 {
+				t.Fatalf("Tab indent = %d", st.Indent)
+			}
+			if got := tt.Announcements(); !slices.Equal(got, []string{"Indented to level 2"}) {
+				t.Fatalf("Tab announcements = %q", got)
+			}
+			tt.Key(ui.Cmd, ui.KeyZ)
+			tt.Frame()
+			if st := doc.Text().ParagraphStyleAt(0); st.Indent != 0 {
+				t.Fatalf("undo indent = %d", st.Indent)
+			}
+			tt.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+			tt.Frame()
+			if st := doc.Text().ParagraphStyleAt(0); st.Indent != 1 {
+				t.Fatalf("redo indent = %d", st.Indent)
+			}
+			tt.Key(ui.Shift, ui.KeyTab)
+			tt.Frame()
+			st = doc.Text().ParagraphStyleAt(0)
+			if st.Indent != 0 {
+				t.Fatalf("Shift+Tab indent = %d", st.Indent)
+			}
+			if st.Heading != test.style.Heading || st.Quote != test.style.Quote || st.QuoteDepth != test.style.QuoteDepth {
+				t.Fatalf("structure changed: %+v", st)
+			}
+		})
+	}
+}
+
 func TestTabIndentSelectedOrdinaryParagraphs(t *testing.T) {
 	doc := NewDocument(TextOf(para("one"), para("two")))
 	tt, _ := editorTester(t, doc, 500, 300, EditorOptions{TabIndents: func() bool { return true }})
@@ -118,7 +170,7 @@ func TestTabIndentSelectedOrdinaryParagraphs(t *testing.T) {
 func TestTabIndentMixedSelectionKeepsFocusNavigation(t *testing.T) {
 	doc := NewDocument(TextOf(
 		para("one"),
-		Paragraph{Style: ParagraphStyle{Heading: 1}, Runs: []Run{{Text: "heading"}}},
+		Paragraph{Style: ParagraphStyle{List: Bullets}, Runs: []Run{{Text: "item"}}},
 	))
 	tt := ui.NewTester(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
@@ -138,6 +190,31 @@ func TestTabIndentMixedSelectionKeepsFocusNavigation(t *testing.T) {
 		if got := doc.Text().ParagraphStyleAt(at).Indent; got != 0 {
 			t.Fatalf("paragraph at %d indent = %d", at, got)
 		}
+	}
+}
+
+func TestTabIndentBodyHeadingQuotationSelection(t *testing.T) {
+	doc := NewDocument(TextOf(
+		para("body"),
+		Paragraph{Style: ParagraphStyle{Heading: 2}, Runs: []Run{{Text: "heading"}}},
+		Paragraph{Style: ParagraphStyle{Quote: true, QuoteDepth: 2}, Runs: []Run{{Text: "quoted"}}},
+	))
+	tt, _ := editorTester(t, doc, 500, 300, EditorOptions{TabIndents: func() bool { return true }})
+	defer tt.Close()
+	focusEditor(t, tt)
+	tt.UseScreenReader()
+	doc.SetSelection(0, doc.Text().Len())
+	tt.Frame()
+	tt.Announcements()
+	tt.Key(0, ui.KeyTab)
+	tt.Frame()
+	for i := range doc.Text().ParagraphCount() {
+		if got := doc.Text().ParagraphStyleAt(doc.Text().paraStart(i)).Indent; got != 1 {
+			t.Fatalf("paragraph %d indent = %d", i, got)
+		}
+	}
+	if got := tt.Announcements(); !slices.Equal(got, []string{"Indented 3 paragraphs"}) {
+		t.Fatalf("announcements = %q", got)
 	}
 }
 
@@ -276,16 +353,36 @@ func TestTabIndentDefaultAndSpecialParagraphsKeepBehavior(t *testing.T) {
 }
 
 func TestTopLevelTabIndentIsNotMarkdownPersistence(t *testing.T) {
-	doc := NewDocument(NewText("paragraph"))
-	tt, _ := editorTester(t, doc, 500, 300, EditorOptions{TabIndents: func() bool { return true }})
-	defer tt.Close()
-	focusEditor(t, tt)
-	tt.Key(0, ui.KeyTab)
-	tt.Frame()
-	if got := doc.Text().Markdown(); got != "paragraph" {
-		t.Fatalf("Markdown = %q", got)
-	}
-	if got := ParseMarkdown(doc.Text().Markdown()).ParagraphStyleAt(0).Indent; got != 0 {
-		t.Fatalf("reopened Markdown indent = %d", got)
+	for _, test := range []struct {
+		name, markdown string
+		style          ParagraphStyle
+	}{
+		{"body", "paragraph", ParagraphStyle{}},
+		{"heading", "## paragraph", ParagraphStyle{Heading: 2}},
+		{"quotation", "> paragraph", ParagraphStyle{Quote: true}},
+		{"nested quotation", "> > paragraph", ParagraphStyle{Quote: true, QuoteDepth: 2}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			doc := NewDocument(TextOf(Paragraph{
+				Style: test.style,
+				Runs:  []Run{{Text: "paragraph"}},
+			}))
+			tt, _ := editorTester(t, doc, 500, 300, EditorOptions{TabIndents: func() bool { return true }})
+			defer tt.Close()
+			focusEditor(t, tt)
+			tt.Key(0, ui.KeyTab)
+			tt.Frame()
+			if got := doc.Text().Markdown(); got != test.markdown {
+				t.Fatalf("Markdown = %q; want %q", got, test.markdown)
+			}
+			back := ParseMarkdown(doc.Text().Markdown())
+			st := back.ParagraphStyleAt(0)
+			if st.Indent != 0 {
+				t.Fatalf("reopened Markdown indent = %d", st.Indent)
+			}
+			if st.Heading != test.style.Heading || st.quoteDepth() != test.style.quoteDepth() {
+				t.Fatalf("reopened structure = %+v", st)
+			}
+		})
 	}
 }
