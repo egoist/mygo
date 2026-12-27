@@ -508,8 +508,9 @@ func (sc *selScope) dragTo(p Point) {
 type edgeScroll struct {
 	// at is where the pointer drags, in the window; timer the step to
 	// come, nil for none.
-	at    Point
-	timer func()
+	at      Point
+	timer   func()
+	waiting bool
 }
 
 // drag notes that the pointer drags at at, in the window, selecting in
@@ -536,7 +537,23 @@ func (s *edgeScroll) drag(e *engine, from nodeID, at Point, on func() bool, foll
 		if dx == 0 && dy == 0 || !e.edgeStep(id, dx, dy) {
 			return
 		}
-		follow(s.at)
+		if e.x(id).scroll.virt == nil {
+			follow(s.at)
+		} else if !s.waiting {
+			// Virtual containers position scrolled-in rows on the next layout.
+			s.waiting = true
+			gen := e.n(from).gen
+			e.beforeLayout = append(e.beforeLayout, func() {
+				if !s.waiting {
+					return
+				}
+				s.waiting = false
+				if e.alive(from, gen) && on() {
+					follow(s.at)
+				}
+			})
+			e.wake()
+		}
 		s.timer = e.schedule(16*time.Millisecond, func() {
 			s.timer = nil
 			if e.n(from).flags&flagRemoved == 0 {
