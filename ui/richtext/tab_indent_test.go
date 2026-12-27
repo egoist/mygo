@@ -115,6 +115,32 @@ func TestTabIndentSelectedOrdinaryParagraphs(t *testing.T) {
 	}
 }
 
+func TestTabIndentMixedSelectionKeepsFocusNavigation(t *testing.T) {
+	doc := NewDocument(TextOf(
+		para("one"),
+		Paragraph{Style: ParagraphStyle{Heading: 1}, Runs: []Run{{Text: "heading"}}},
+	))
+	tt := ui.NewTester(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			Editor(doc, EditorOptions{TabIndents: func() bool { return true }})
+			ui.Button("Next")
+		})
+	}, 500, 300)
+	defer tt.Close()
+	focusEditor(t, tt)
+	doc.SetSelection(0, doc.Text().Len())
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Next") {
+		t.Fatal("mixed selection did not move focus")
+	}
+	for _, at := range []int{0, doc.Text().paraStart(1)} {
+		if got := doc.Text().ParagraphStyleAt(at).Indent; got != 0 {
+			t.Fatalf("paragraph at %d indent = %d", at, got)
+		}
+	}
+}
+
 func TestTabIndentDefaultAndSpecialParagraphsKeepBehavior(t *testing.T) {
 	t.Run("default body paragraph lets focus move", func(t *testing.T) {
 		doc := NewDocument(NewText("one"))
