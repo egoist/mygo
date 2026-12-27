@@ -713,6 +713,8 @@ The terminal's methods are safe from any goroutine:
   as when a server keeps a session's screen for the windows that attach to
   it.
 - `Close` hangs up the program, which gets SIGHUP, and frees the terminal.
+  `WaitClosed(timeout)` waits until the programs of closed terminals have
+  ended (up to `timeout`), for an app quitting right after `Close`.
 
 ## Selection overlays
 

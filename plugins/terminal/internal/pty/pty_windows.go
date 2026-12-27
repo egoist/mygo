@@ -40,6 +40,8 @@ type sys struct {
 	out     *os.File
 	process syscall.Handle
 	pid     int
+	// family is what the process had started when its console was closed.
+	family map[uint32]bool
 }
 
 func (p *PTY) start(o Options) error {
@@ -126,6 +128,13 @@ func (p *PTY) wait() (int, error) {
 	}
 	var code uint32
 	err := syscall.GetExitCodeProcess(p.process, &code)
+	p.mu.Lock()
+	parents := p.family
+	p.mu.Unlock()
+	if parents == nil {
+		parents = map[uint32]bool{uint32(p.pid): true}
+	}
+	endUnstarted(parents)
 	syscall.CloseHandle(p.process)
 	return int(code), err
 }
@@ -214,10 +223,15 @@ func (p *PTY) Close() error {
 	p.mu.Lock()
 	console := p.console
 	p.console = 0
-	p.mu.Unlock()
 	if console == 0 {
+		p.mu.Unlock()
 		return nil
 	}
+	if p.pid != 0 {
+		p.family = family(uint32(p.pid))
+	}
+	p.mu.Unlock()
+	go endConsole(consoleProcess(syscall.Handle(console)))
 	p.in.Close()
 	// ClosePseudoConsole waits for the output to be read on Windows
 	// before 11 24H2: Read keeps reading meanwhile, until the end of the

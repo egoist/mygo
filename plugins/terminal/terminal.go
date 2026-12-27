@@ -792,8 +792,7 @@ func New(opts Options) (*Terminal, error) {
 	t.mu.Lock()
 	t.timer = time.AfterFunc(500*time.Millisecond, func() {
 		t.mu.Lock()
-		o := t.launch
-		t.launch = nil
+		o := t.claimLaunch()
 		t.mu.Unlock()
 		t.start(o)
 	})
@@ -921,18 +920,38 @@ func (t *Terminal) run() {
 // startPTY is a seam for tests.
 var startPTY = pty.Start
 
-// start starts the program of launch, which the caller took, in a
-// pseudo-terminal of the screen's size.
+// claimLaunch takes t.launch with t.mu held and records the starting program
+// in ending before t.mu is released, so Close and WaitClosed cannot miss it.
+func (t *Terminal) claimLaunch() *pty.Options {
+	o := t.launch
+	if o == nil {
+		return nil
+	}
+	t.launch = nil
+	endingAdd()
+	return o
+}
+
+// start starts the program of launch, which the caller took with claimLaunch,
+// in a pseudo-terminal of the screen's size.
 func (t *Terminal) start(o *pty.Options) {
 	if o == nil {
 		return
 	}
 	t.mu.Lock()
+	if t.closed {
+		t.mu.Unlock()
+		t.code.Store(-1)
+		t.finish()
+		endingDone()
+		return
+	}
 	s := t.size
 	t.mu.Unlock()
 	o.Cols, o.Rows, o.Width, o.Height = s.cols, s.rows, s.cols*s.cellW, s.rows*s.cellH
 	proc, err := startPTY(*o)
 	if err != nil {
+		endingDone()
 		t.write([]byte("\x1b[31m" + err.Error() + "\x1b[0m"))
 		t.code.Store(-1)
 		t.finish()
@@ -945,7 +964,10 @@ func (t *Terminal) start(o *pty.Options) {
 		// before 11 24H2, and no reader of ours runs yet.
 		go io.Copy(io.Discard, proc)
 		proc.Close()
-		go killLater(proc)
+		go func() {
+			defer endingDone()
+			killLater(proc)
+		}()
 		t.finish()
 		return
 	}
@@ -955,6 +977,7 @@ func (t *Terminal) start(o *pty.Options) {
 		proc.Resize(t.size.cols, t.size.rows, t.size.cols*t.size.cellW, t.size.rows*t.size.cellH)
 	}
 	t.mu.Unlock()
+	endingDone()
 	go func() {
 		code, _ := proc.Wait()
 		t.code.Store(int64(code))
@@ -1493,6 +1516,9 @@ func (t *Terminal) Close() error {
 	if t.timer != nil {
 		t.timer.Stop()
 	}
+	if proc != nil {
+		endingAdd()
+	}
 	t.mu.Unlock()
 	var err error
 	switch {
@@ -1504,7 +1530,10 @@ func (t *Terminal) Close() error {
 		t.finish()
 	}
 	if proc != nil {
-		go killLater(proc)
+		go func() {
+			defer endingDone()
+			killLater(proc)
+		}()
 	}
 	t.in.close()
 	// The reader may be writing to the emulator, and a frame drawing it:
@@ -1529,6 +1558,62 @@ func killLater(proc *pty.PTY) {
 	case <-proc.Exited():
 	case <-time.After(2 * time.Second):
 		proc.Kill()
+		select {
+		case <-proc.Exited():
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+// ending counts the programs being started or, after a Close, ended.
+var ending struct {
+	sync.Mutex
+	count int
+	none  chan struct{} // closed when count returns to 0
+}
+
+func endingAdd() {
+	ending.Lock()
+	defer ending.Unlock()
+	if ending.count == 0 {
+		ending.none = make(chan struct{})
+	}
+	ending.count++
+}
+
+func endingDone() {
+	ending.Lock()
+	defer ending.Unlock()
+	if ending.count--; ending.count == 0 {
+		close(ending.none)
+	}
+}
+
+// WaitClosed waits until the programs of the terminals closed so far have
+// ended, for timeout at most, and reports whether they have. Close does not
+// wait for them, and ends by force, two seconds later, one that goes on
+// without its terminal: an app that quits right after closing a terminal
+// calls this first, or it may leave the program behind.
+func WaitClosed(timeout time.Duration) bool {
+	ending.Lock()
+	count, none := ending.count, ending.none
+	ending.Unlock()
+	if count == 0 {
+		return true
+	}
+	if timeout <= 0 {
+		select {
+		case <-none:
+			return true
+		default:
+			return false
+		}
+	}
+	select {
+	case <-none:
+		return true
+	case <-time.After(timeout):
+		return false
 	}
 }
 
@@ -1617,8 +1702,7 @@ func (t *Terminal) resize(s gridSize) func(int, int) {
 	if t.term == nil {
 		return nil
 	}
-	if o := t.launch; o != nil {
-		t.launch = nil
+	if o := t.claimLaunch(); o != nil {
 		t.timer.Stop()
 		defer func() { go t.start(o) }() // at this size
 	}
