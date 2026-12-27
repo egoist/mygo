@@ -462,9 +462,12 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   the window's map handler adds the states again before any call that
   waits on the server, so that the window manager reads them with the
   map, and sends them as messages too (`x11Mapped`); the layout and
-  GDK's property notifies of `WM_HINTS` and `WM_NORMAL_HINTS` bring back
-  the input hint of a window that never takes the keyboard and the
-  maximum size and aspect ratio (`keepX11Input`, `keepX11SizeHints`).
+  GDK's property notifies of `WM_HINTS`, `WM_PROTOCOLS` and `WM_NORMAL_HINTS`
+  bring back the no-input model (`WM_HINTS.input = False` without
+  `WM_TAKE_FOCUS`) of a window that never takes the keyboard and the
+  maximum size and aspect ratio (`keepX11Input`, `keepX11Protocols`,
+  `keepX11SizeHints`), and `xevent` drops `WM_TAKE_FOCUS` client messages
+  for it.
   A window shown without the keyboard (`ShowInactive`) maps with a
   `_NET_WM_USER_TIME` of 0 (`mapsInactive`), which GDK keeps, as the
   input hint can't say it then. The frame's extents are known once the window manager
