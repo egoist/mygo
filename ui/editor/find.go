@@ -1,12 +1,16 @@
 package editor
 
 import (
-	"github.com/egoist/mygo/internal/l10n"
+	"math"
 	"regexp"
+	"regexp/syntax"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
+
+	"github.com/egoist/mygo/internal/l10n"
 )
 
 // finder is an editor's find bar and its matches, as Zed's buffer
@@ -316,17 +320,20 @@ func (f *finder) narrowASCIIQuery() bool {
 func (f *finder) scan(ed *editor, text, lower string, base int, found func(m diffRange, sub []int) bool) {
 	// The query's matcher, made once for the shown ranges of one search.
 	var re *regexp.Regexp
+	var needsLeftContext bool
 	switch {
 	case f.regex:
 		pat := f.query
 		if !f.caseSens {
 			pat = "(?i)" + pat
 		}
+		pat = "(?m)" + pat
 		var err error
-		if re, err = regexp.Compile("(?m)" + pat); err != nil {
+		if re, err = regexp.Compile(pat); err != nil {
 			f.err = err
 			return
 		}
+		needsLeftContext = regexNeedsLeftContext(pat)
 	case !(f.caseSens || isASCII(f.query)):
 		re = regexp.MustCompile("(?i)" + regexp.QuoteMeta(f.query))
 	case !f.caseSens && isASCII(f.query) && lower == "":
@@ -363,12 +370,95 @@ func (f *finder) scan(ed *editor, text, lower string, base int, found func(m dif
 		if from >= to {
 			break
 		}
-		if !f.scanShown(ed, text, lower, re, base, from, start, found) {
+		if !f.scanShown(ed, text, lower, re, needsLeftContext, base, from, start, found) {
 			return
 		}
 		from = end
 	}
-	f.scanShown(ed, text, lower, re, base, min(from, to), to, found)
+	f.scanShown(ed, text, lower, re, needsLeftContext, base, min(from, to), to, found)
+}
+
+// regexNeedsLeftContext reports whether pat contains a zero-width assertion
+// whose result depends on text before a search's starting offset.
+func regexNeedsLeftContext(pat string) bool {
+	re, err := syntax.Parse(pat, syntax.Perl)
+	if err != nil {
+		return true
+	}
+	var walk func(*syntax.Regexp) bool
+	walk = func(r *syntax.Regexp) bool {
+		switch r.Op {
+		case syntax.OpBeginLine, syntax.OpBeginText, syntax.OpWordBoundary, syntax.OpNoWordBoundary:
+			return true
+		}
+		return slices.ContainsFunc(r.Sub, walk)
+	}
+	return walk(re)
+}
+
+// scanRegexMatches yields each non-empty submatch index slice for re in seg
+// in document order, stopping early when yield returns false.
+func scanRegexMatches(re *regexp.Regexp, seg string, needsLeftContext bool, batch int, yield func(m []int) bool) bool {
+	if batch <= 0 {
+		batch = maxMatches
+	}
+	if needsLeftContext {
+		seen := 0
+		for limit := batch; ; {
+			ms := re.FindAllStringSubmatchIndex(seg, limit)
+			for _, m := range ms[seen:] {
+				if m[1] == m[0] {
+					continue
+				}
+				if !yield(m) {
+					return false
+				}
+			}
+			if limit < 0 || len(ms) < limit {
+				return true
+			}
+			seen = len(ms)
+			if limit > math.MaxInt/2 {
+				limit = -1
+			} else {
+				limit *= 2
+			}
+		}
+	}
+	for at := 0; at < len(seg); {
+		ms := re.FindAllStringSubmatchIndex(seg[at:], batch)
+		if len(ms) == 0 {
+			return true
+		}
+		lastStart, lastEnd := ms[len(ms)-1][0], ms[len(ms)-1][1]
+		for _, m := range ms {
+			if m[1] == m[0] {
+				continue
+			}
+			if at > 0 {
+				for j := range m {
+					if m[j] >= 0 {
+						m[j] += at
+					}
+				}
+			}
+			if !yield(m) {
+				return false
+			}
+		}
+		if len(ms) < batch {
+			return true
+		}
+		at += lastEnd
+		if lastStart == lastEnd {
+			if at >= len(seg) {
+				return true
+			}
+			_, width := utf8.DecodeRuneInString(seg[at:])
+			at += width
+		}
+	}
+	return true
 }
 
 // scanShown finds the query in the shown range [from, to) of the editor's
@@ -377,7 +467,7 @@ func (f *finder) scan(ed *editor, text, lower string, base int, found func(m dif
 // mean in it what they mean in the whole text ($ and \z match empty at a
 // gap's edge, and empty matches hold nothing), and the cap counts the
 // matches kept, of the lines the diff shows (scan).
-func (f *finder) scanShown(ed *editor, text, lower string, re *regexp.Regexp, base, from, to int, found func(m diffRange, sub []int) bool) bool {
+func (f *finder) scanShown(ed *editor, text, lower string, re *regexp.Regexp, needsLeftContext bool, base, from, to int, found func(m diffRange, sub []int) bool) bool {
 	if to <= from {
 		return true
 	}
@@ -417,19 +507,17 @@ func (f *finder) scanShown(ed *editor, text, lower string, re *regexp.Regexp, ba
 	}
 	switch {
 	case f.regex:
-		for _, m := range re.FindAllStringSubmatchIndex(seg, maxMatches) {
-			if m[1] == m[0] || !keep(m[0], m[1]) {
-				continue
+		return scanRegexMatches(re, seg, needsLeftContext, maxMatches, func(m []int) bool {
+			if !keep(m[0], m[1]) {
+				return true
 			}
 			for j := range m {
 				if m[j] >= 0 {
 					m[j] += from
 				}
 			}
-			if !found(diffRange{m[0], m[1]}, m) {
-				return false
-			}
-		}
+			return found(diffRange{m[0], m[1]}, m)
+		})
 	case f.caseSens || isASCII(f.query):
 		q, in := f.query, seg
 		if !f.caseSens {
@@ -447,10 +535,20 @@ func (f *finder) scanShown(ed *editor, text, lower string, re *regexp.Regexp, ba
 			at = b
 		}
 	default:
-		for _, m := range re.FindAllStringIndex(seg, maxMatches) {
-			if keep(m[0], m[1]) && !found(diffRange{from + m[0], from + m[1]}, nil) {
-				return false
+		for at := 0; at < len(seg); {
+			ms := re.FindAllStringIndex(seg[at:], maxMatches)
+			if len(ms) == 0 {
+				return true
 			}
+			for _, m := range ms {
+				if keep(at+m[0], at+m[1]) && !found(diffRange{from + at + m[0], from + at + m[1]}, nil) {
+					return false
+				}
+			}
+			if len(ms) < maxMatches {
+				return true
+			}
+			at += ms[len(ms)-1][1]
 		}
 	}
 	return true
