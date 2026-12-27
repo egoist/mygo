@@ -1,12 +1,18 @@
 package mobile
 
 import (
+	"math"
 	"time"
 
 	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
+
+// defaultSheetMaxWidth is Material's bottom sheet maximum width in DIPs,
+// keeping sheets centered in wide tablet, desktop and browser windows while
+// still spanning narrower phone screens edge to edge.
+const defaultSheetMaxWidth = 640
 
 // SheetOptions are how a Sheet rests.
 type SheetOptions struct {
@@ -18,6 +24,10 @@ type SheetOptions struct {
 	// follows while it shows, as one fitting a list that grows: a change
 	// moves it, in the same order, to the detent it rests at, or the last.
 	DetentsFunc func() []float32
+	// MaxWidth caps the panel's width in DIPs, centered in the window:
+	// 640 by default (Material's bottom sheet maximum), or negative for
+	// the window's full width.
+	MaxWidth float32
 	// NoGrabber hides the grabber at its top.
 	NoGrabber bool
 	// NoDismiss keeps it from going away by a drag, a tap outside or back.
@@ -69,6 +79,14 @@ func Sheet(open *ui.Signal[bool], o SheetOptions, content func()) {
 	var shadow style.Attr
 	if bg != style.Transparent {
 		shadow = style.Shadow(style.BoxShadow{Y: -2, Blur: 16, Color: style.RGBA(0, 0, 0, 0.18)})
+	}
+	maxW := o.MaxWidth
+	if maxW == 0 || math.IsNaN(float64(maxW)) {
+		maxW = defaultSheetMaxWidth
+	}
+	var widthCap style.Attr
+	if maxW > 0 && !math.IsInf(float64(maxW), 1) {
+		widthCap = style.MaxWidth(maxW)
 	}
 	// detent is the detent it rests at, closed for none; shown
 	// says it is in the window, which it stays in as it goes down.
@@ -123,18 +141,20 @@ func Sheet(open *ui.Signal[bool], o SheetOptions, content func()) {
 		})
 		ui.Overlay(func() {
 			var panel ui.Element
-			back := ui.Box().Style(style.Dynamic(func() style.Attr {
+			back := ui.Column().Style(style.Dynamic(func() style.Attr {
 				frac := 1 - rest(detent.Get())/100
 				if h := ui.Untrack(panel.Bounds).H; h > 0 {
 					frac -= d.at.Get() / h
 				}
 				return style.Of(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
+					style.Justify(style.End), style.Align(style.Center),
 					style.Background(scrim(frac)), ui.Animate(d.transition()))
 			})).Modal().OverlayShortcut(0, ui.KeyEscape, dismiss).OnClick(dismiss)
 			back.Children(func() {
+				r := overlayRadius()
 				panel = ui.Column().Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), style.Height(style.Percent(tall()*100)),
-						style.Background(bg), style.Radius(overlayRadius()), shadow,
+					return style.Of(style.Width(style.Fill), widthCap, style.Height(style.Percent(tall()*100)), style.NoShrink(true),
+						style.Background(bg), style.Radius(r, r, 0, 0), shadow,
 						style.Y(d.at.Get()), style.TranslatePercent(0, rest(detent.Get())), style.Scale(1), ui.Animate(d.transition()))
 				})).Role(ui.RoleDialog).Label(o.Label).OnClick(func() {}) // clicks in it stay in it
 				d.on(panel)
