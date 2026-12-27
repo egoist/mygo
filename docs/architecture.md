@@ -3862,10 +3862,11 @@ closed window is retained.
   (`Context.Announce`, toasts, routers): `AXAnnouncementRequested` posted
   on the application with a medium priority on macOS,
   `gtk_accessible_announce` (GTK 4.14), which AT-SPI carries as
-  `Object:Announcement`, on Linux, and on Windows a polite live region at
-  the end of the tree holding the text, raising `LiveRegionChanged`, as
-  Flutter's alerts: `UiaRaiseNotificationEvent` returned `S_OK` but its
-  events reached no client, unlike the provider's automation events.
+  `Object:Announcement`, on Linux, and on Windows UI Automation's native
+  `Notification` event (`NotificationKind_Other`): announcements use
+  `NotificationProcessing_All`; where the API is absent, Windows 10 before
+  1709 uses a polite live region at the end of the tree and raises
+  `LiveRegionChanged`. Alerts always use an assertive live region.
   Statuses, as toasts, are polite live regions too (`LiveSetting`).
   Widgets of an app's own set what the bases set with element methods
   (`Checked`, `Mixed`, `Expanded`, `Value`, `Range`, `Level`,

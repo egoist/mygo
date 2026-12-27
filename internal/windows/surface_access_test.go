@@ -106,6 +106,9 @@ func TestUIATreeSameShape(t *testing.T) {
 // The nodes with the announcer are let go of once the elements have them,
 // as the strings of a tree that shrank would be kept past its length.
 func TestUIATreeAnnouncer(t *testing.T) {
+	oldNotifications := uiaNotifications
+	uiaNotifications = func() bool { return false }
+	t.Cleanup(func() { uiaNotifications = oldNotifications })
 	tree := newTestTree(t, false)
 	frame := accessTree(2, 3, 4)
 	frame.Announcements = []string{"saved"}
@@ -140,6 +143,137 @@ func TestUIATreeAnnouncer(t *testing.T) {
 	}
 	if tree.announcerTree.Nodes != nil || tree.announcerTree.Announcements != nil || tree.announcerTree.Alerts != nil {
 		t.Fatal("the tree with the announcer is kept")
+	}
+}
+
+func TestUIANotificationAnnouncements(t *testing.T) {
+	oldNotifications, oldRaiseNotification, oldRaiseLive := uiaNotifications, raiseUIANotification, raiseUIALiveRegion
+	uiaNotifications = func() bool { return true }
+	type notification struct {
+		provider, kind, processing uintptr
+		display, activity          string
+	}
+	var notifications []notification
+	raiseUIANotification = func(provider, kind, processing, display, activity uintptr) {
+		notifications = append(notifications, notification{
+			provider, kind, processing, bstrString(display), bstrString(activity),
+		})
+	}
+	var live int
+	raiseUIALiveRegion = func(*uiaElement) { live++ }
+	t.Cleanup(func() {
+		uiaNotifications, raiseUIANotification, raiseUIALiveRegion = oldNotifications, oldRaiseNotification, oldRaiseLive
+	})
+
+	tree := newTestTree(t, false)
+	tree.update(accessTree(2))
+	listening = func() bool { return true }
+	frame := accessTree(2)
+	frame.Announcements = []string{"Saved"}
+	tree.update(frame)
+	tree.update(frame)
+	if len(notifications) != 2 {
+		t.Fatalf("notification calls = %d, want 2", len(notifications))
+	}
+	for i, n := range notifications {
+		if n.provider != tree.root.ptr(ifaceSimple) ||
+			n.kind != uiaNotificationKindOther || n.processing != uiaNotificationProcessingAll ||
+			n.display != "Saved" || n.activity != "mygo-announcement" {
+			t.Errorf("notification %d = %+v", i, n)
+		}
+	}
+	if live != 0 {
+		t.Fatalf("notification also raised %d live-region events", live)
+	}
+	if tree.nodes[announcerID] != nil {
+		t.Fatal("notification added the legacy announcer")
+	}
+}
+
+func TestUIANotificationKeepsAlertsAssertive(t *testing.T) {
+	oldNotifications, oldRaiseNotification, oldRaiseLive := uiaNotifications, raiseUIANotification, raiseUIALiveRegion
+	uiaNotifications = func() bool { return true }
+	type notification struct {
+		kind, processing  uintptr
+		display, activity string
+	}
+	var notifications []notification
+	raiseUIANotification = func(_, kind, processing, display, activity uintptr) {
+		notifications = append(notifications, notification{
+			kind, processing, bstrString(display), bstrString(activity),
+		})
+	}
+	var live int
+	raiseUIALiveRegion = func(e *uiaElement) {
+		if e.n.ID != alerterID {
+			t.Errorf("live region is %d, want the alerter", e.n.ID)
+		}
+		live++
+	}
+	t.Cleanup(func() {
+		uiaNotifications, raiseUIANotification, raiseUIALiveRegion = oldNotifications, oldRaiseNotification, oldRaiseLive
+	})
+
+	tree := newTestTree(t, false)
+	frame := accessTree(2)
+	frame.Announcements = []string{"Saved"}
+	frame.Alerts = []string{"Disk full"}
+	tree.update(frame)
+	listening = func() bool { return true }
+	tree.update(frame)
+	if len(notifications) != 1 {
+		t.Fatalf("notifications = %d, want 1", len(notifications))
+	}
+	for i, n := range notifications {
+		if n.kind != uiaNotificationKindOther {
+			t.Errorf("notification %d kind = %d", i, n.kind)
+		}
+		if n.processing != uiaNotificationProcessingAll || n.display != "Saved" || n.activity != "mygo-announcement" {
+			t.Errorf("announcement = %+v", n)
+		}
+	}
+	if live != 1 {
+		t.Fatalf("alert live-region events = %d, want 1", live)
+	}
+	if tree.nodes[announcerID] != nil {
+		t.Fatal("notification added the legacy announcer")
+	}
+	if e := tree.nodes[alerterID]; e == nil || e.n.Label != "Disk full" {
+		t.Fatal("the alert's assertive live region is missing")
+	}
+}
+
+func TestUIANotificationFallback(t *testing.T) {
+	oldNotifications, oldRaiseNotification, oldRaiseLive := uiaNotifications, raiseUIANotification, raiseUIALiveRegion
+	uiaNotifications = func() bool { return false }
+	var notifications int
+	var live []uint64
+	raiseUIANotification = func(_, _, _, _, _ uintptr) { notifications++ }
+	raiseUIALiveRegion = func(e *uiaElement) {
+		live = append(live, e.n.ID)
+	}
+	t.Cleanup(func() {
+		uiaNotifications, raiseUIANotification, raiseUIALiveRegion = oldNotifications, oldRaiseNotification, oldRaiseLive
+	})
+
+	tree := newTestTree(t, false)
+	tree.update(accessTree(2))
+	frame := accessTree(2)
+	frame.Announcements = []string{"Saved"}
+	frame.Alerts = []string{"Disk full"}
+	tree.update(frame)
+	tree.told(frame, true, false)
+	tree.update(frame)
+	tree.told(frame, true, false)
+	wantLive := []uint64{announcerID, alerterID, announcerID, alerterID}
+	if notifications != 0 || !slices.Equal(live, wantLive) {
+		t.Fatalf("notifications = %d, live regions = %v", notifications, live)
+	}
+	if e := tree.nodes[announcerID]; e == nil || e.n.Label != "Saved" {
+		t.Fatal("the fallback announcer is missing")
+	}
+	if e := tree.nodes[alerterID]; e == nil || e.n.Label != "Disk full" {
+		t.Fatal("the fallback alerter is missing")
 	}
 }
 

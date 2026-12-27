@@ -41,6 +41,7 @@ var (
 	procUiaRaiseAutomationEvent                = uiaCore.NewProc("UiaRaiseAutomationEvent")
 	procUiaRaiseAutomationPropertyChangedEvent = uiaCore.NewProc("UiaRaiseAutomationPropertyChangedEvent")
 	procUiaRaiseStructureChangedEvent          = uiaCore.NewProc("UiaRaiseStructureChangedEvent")
+	procUiaRaiseNotificationEvent              = uiaCore.NewProc("UiaRaiseNotificationEvent")
 	procUiaClientsAreListening                 = uiaCore.NewProc("UiaClientsAreListening")
 	procUiaDisconnectProvider                  = uiaCore.NewProc("UiaDisconnectProvider")
 	procSysAllocString                         = oleaut32.NewProc("SysAllocString")
@@ -161,6 +162,8 @@ const (
 	uiaLiveRegionChangedEvent           = 20024
 	uiaTextSelectionChangedEvent        = 20014
 	uiaTextChangedEvent                 = 20015
+	uiaNotificationKindOther            = 4
+	uiaNotificationProcessingAll        = 2
 
 	// announcerID identifies the live region holding announcements, and
 	// alerterID the assertive one holding alerts.
@@ -593,14 +596,31 @@ var raiseUIAFocus = func(t *uiaTree, e *uiaElement) {
 	procNotifyWinEvent.Call(eventObjectFocus, t.s.hwnd, uintptr(objidClient&0xffffffff), 0)
 }
 
+var uiaNotifications = func() bool { return has(procUiaRaiseNotificationEvent) }
+
+var raiseUIANotification = func(provider uintptr, kind, processing uintptr, display, activity uintptr) {
+	procUiaRaiseNotificationEvent.Call(provider, kind, processing, display, activity)
+}
+
+var raiseUIALiveRegion = func(e *uiaElement) {
+	procUiaRaiseAutomationEvent.Call(e.ptr(ifaceSimple), uiaLiveRegionChangedEvent)
+}
+
+func (t *uiaTree) notify(text, activity string, processing uintptr) {
+	display := t.bstr(text)
+	id := t.bstr(activity)
+	raiseUIANotification(t.root.ptr(ifaceSimple), uiaNotificationKindOther, processing, display, id)
+	procSysFreeString.Call(display)
+	procSysFreeString.Call(id)
+}
+
 func (t *uiaTree) update(tree *platform.AccessTree) {
-	// Announcements go into a polite live region at the end of the tree,
-	// whose LiveRegionChanged screen readers read, as Flutter's alerts:
-	// notification events (UiaRaiseNotificationEvent), which a provider of
-	// another process raises, reached no client in tests, unlike its other
-	// events.
-	// Alerts go into an assertive one beside it, which interrupts.
-	if len(tree.Announcements) > 0 {
+	// On Windows 10 1709 and later, announcements are UIA Notification
+	// events, whose text is the event's own. Older Windows uses a polite
+	// live region at the end of the tree. Alerts always use an assertive
+	// live region beside it, which interrupts.
+	notifications := uiaNotifications()
+	if len(tree.Announcements) > 0 && !notifications {
 		t.announced = strings.Join(tree.Announcements, " ")
 	}
 	if len(tree.Alerts) > 0 {
@@ -632,7 +652,7 @@ func (t *uiaTree) update(tree *platform.AccessTree) {
 				e.notifyChanges(prev)
 			}
 		}
-		t.told(tree, notify)
+		t.told(tree, notify, notifications)
 		return
 	}
 	n := len(tree.Nodes)
@@ -723,7 +743,7 @@ func (t *uiaTree) update(tree *platform.AccessTree) {
 	}
 	clear(old)
 	t.spareNodes = old
-	t.told(tree, notify)
+	t.told(tree, notify, notifications)
 }
 
 // sameShape reports whether tree has the elements of the last, in the
@@ -742,18 +762,22 @@ func (t *uiaTree) sameShape(tree *platform.AccessTree) bool {
 
 // told raises the events of the focus moving and of what the tree
 // announces, once the elements took its nodes.
-func (t *uiaTree) told(tree *platform.AccessTree, notify bool) {
+func (t *uiaTree) told(tree *platform.AccessTree, notify, notifications bool) {
 	if tree.Focus != t.focus {
 		t.focus = tree.Focus
 		if e := t.nodes[t.focus]; e != nil && notify {
 			raiseUIAFocus(t, e)
 		}
 	}
-	if e := t.nodes[announcerID]; e != nil && notify && len(tree.Announcements) > 0 {
-		procUiaRaiseAutomationEvent.Call(e.ptr(ifaceSimple), uiaLiveRegionChangedEvent)
+	if notify && len(tree.Announcements) > 0 {
+		if notifications {
+			t.notify(strings.Join(tree.Announcements, " "), "mygo-announcement", uiaNotificationProcessingAll)
+		} else if e := t.nodes[announcerID]; e != nil {
+			raiseUIALiveRegion(e)
+		}
 	}
 	if e := t.nodes[alerterID]; e != nil && notify && len(tree.Alerts) > 0 {
-		procUiaRaiseAutomationEvent.Call(e.ptr(ifaceSimple), uiaLiveRegionChangedEvent)
+		raiseUIALiveRegion(e)
 	}
 	// The elements hold copies of the nodes: let go of the content's
 	// strings and of its announcements, which it reuses.
