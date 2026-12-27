@@ -81,7 +81,9 @@ func ParsePatch(text string) ([]FilePatch, error) {
 		case cur != nil && (strings.HasPrefix(line, "Binary files ") || line == "GIT binary patch"):
 			cur.Binary = true
 		case strings.HasPrefix(line, "--- ") && i+1 < len(lines) && strings.HasPrefix(lines[i+1], "+++ "):
-			if cur == nil || len(cur.Hunks) > 0 {
+			// FormatPatch separates a header-only change from a traditional
+			// patch with a blank line, as git apply expects.
+			if cur == nil || len(cur.Hunks) > 0 || (i > 0 && strings.TrimSuffix(lines[i-1], "\r") == "") {
 				cur = start()
 			}
 			if a, ok := patchName(line[4:], "a/"); ok || cur.OldName == "" {
