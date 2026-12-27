@@ -427,6 +427,23 @@ func TestFormatPatch(t *testing.T) {
 	}
 }
 
+func TestFormatPatchAfterMetadata(t *testing.T) {
+	for _, first := range []FilePatch{
+		{OldName: "old", NewName: "dest", Copy: true},
+		{OldName: "old", NewName: "dest"},
+		{OldName: "old", NewName: "old", OldMode: "100644", NewMode: "100755"},
+		{OldName: "old", NewName: "old", Binary: true},
+		{NewName: "empty", NewMode: "100644"},
+	} {
+		want := []FilePatch{first, DiffPatch("", "new", "", "z\n")}
+		text := FormatPatch(want)
+		got, err := ParsePatch(text)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("ParsePatch(%q) = %+v, %v; want %+v", text, got, err, want)
+		}
+	}
+}
+
 func TestFormatPatchCopy(t *testing.T) {
 	const copied = "diff --git a/old b/new\ncopy from old\ncopy to new\n"
 	const renamed = "diff --git a/x b/y\nrename from x\nrename to y\n"

@@ -1,24 +1,48 @@
 package ui
 
 import (
+	"unsafe"
+
 	sa "github.com/egoist/mygo/internal/styleattr"
 	"github.com/egoist/mygo/style"
 )
 
-// layMeta is a compact, single-cache-line (64-byte) precomputed layout summary
-// for a style slot in styleTable. Computing it once on style creation lets hot
-// layout, absolute-positioning, and flow-indexing paths avoid touching the
-// ~640-byte cstyle and eliminates cache-line straddling.
+// layMeta is a compact, single-cache-line (64-byte) precomputed layout and
+// restyle summary for a style slot in styleTable. Computing it once on style
+// creation lets hot layout, restyle, absolute-positioning, and flow-indexing
+// paths avoid touching the ~850-byte cstyle and eliminates cache-line straddling.
 type layMeta struct {
 	flags                  uint32
 	padL, padT, padR, padB float32
 	gapX, gapY             float32
 	w, h, grow             float32
 	absL, absT             float32
+	restyle                uint16
 	align, justify         style.Alignment
 	extra                  uint8
-	_                      [9]byte
+	_                      [11]byte
 }
+
+// Compile-time check that layMeta stays exactly one 64-byte cache line.
+var _ [64]byte = [unsafe.Sizeof(layMeta{})]byte{}
+
+// Restyle summary flags (in layMeta.restyle), letting engine.restyle and
+// styleTable.resolve skip scattered cstyle reads on common updates.
+const (
+	rfHasHover uint16 = 1 << iota
+	rfHasCursor
+	rfHasTransition
+	rfHasExit
+	rfHasZIndex
+	rfHasPosition
+	rfHasShadow
+	rfHasBlur
+	rfHasPosed
+	rfHasInvisible
+	rfHasOpacity
+	rfHasStates
+	rfHasLogical
+)
 
 // Extra metadata flags (in layMeta.extra).
 const (
@@ -204,6 +228,46 @@ func (t *styleTable) updateMeta(slot uint32) {
 	if s.AlignContent != 0 {
 		f |= lmHasAlignContent
 	}
+	var rf uint16
+	if s.Hover != nil {
+		rf |= rfHasHover
+	}
+	if s.Cursor != 0 {
+		rf |= rfHasCursor
+	}
+	if s.Transition != nil {
+		rf |= rfHasTransition
+	}
+	if s.Exit != nil {
+		rf |= rfHasExit
+	}
+	if s.ZIndex != 0 {
+		rf |= rfHasZIndex
+	}
+	if s.Position != 0 {
+		rf |= rfHasPosition
+	}
+	if s.Shadow != (style.BoxShadow{}) || s.Shadows != nil {
+		rf |= rfHasShadow
+	}
+	if s.Blur != 0 {
+		rf |= rfHasBlur
+	}
+	if s.posed() {
+		rf |= rfHasPosed
+	}
+	if s.Invisible {
+		rf |= rfHasInvisible
+	}
+	if s.Opacity != (style.Fraction{}) {
+		rf |= rfHasOpacity
+	}
+	if sa.HasStates(s.p()) {
+		rf |= rfHasStates
+	}
+	if s.anyLogical() {
+		rf |= rfHasLogical
+	}
 	gx, gy := s.gaps()
 	t.meta[slot] = layMeta{
 		flags: f,
@@ -211,7 +275,8 @@ func (t *styleTable) updateMeta(slot uint32) {
 		gapX: gx, gapY: gy,
 		w: w, h: h, grow: s.Grow,
 		absL: absL, absT: absT,
-		align: s.Align, justify: s.Justify,
+		restyle: rf,
+		align:   s.Align, justify: s.Justify,
 		extra: ex,
 	}
 }
@@ -237,6 +302,7 @@ func (e *engine) markPaintFast(id nodeID) {
 	if !e.access && !e.painting {
 		n := &e.nodes[id]
 		n.dirty |= dirtyPaint
+		e.notePaintDirty(id)
 		if p := n.parent; p != 0 && e.nodes[p].dirty&(dirtyPaint|dirtyPaint<<16) != 0 && e.nodes[p].kind != kindGroup {
 			return
 		}

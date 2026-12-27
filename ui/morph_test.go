@@ -87,8 +87,9 @@ func TestMorphMovesCharacters(t *testing.T) {
 	if cm := tt.e.ext[tt.find("abd")].more.content.(*contentMotion); cm.morphing || morphOf(cm).cur != nil || len(morphOf(cm).from) != 0 {
 		t.Error("at rest, the text keeps what it morphed from")
 	}
-	for _, g := range tt.scene().Glyphs {
-		if g.Transform.Set {
+	sc := tt.scene()
+	for _, g := range sc.Glyphs {
+		if sc.GlyphTransform(&g).Set {
 			t.Fatal("at rest, a glyph is transformed")
 		}
 	}
@@ -114,7 +115,7 @@ func shown(tt *Tester) []shownGlyph {
 				continue // all but unseen, coming or going
 			}
 			x, y, w := g.X+g.W/2, g.Y+g.H/2, g.W
-			if m := g.Transform; m.Set {
+			if m := s.GlyphTransform(&g); m.Set {
 				x, y, w = m.A*x+m.X, m.D*y+m.Y, m.A*w
 			}
 			if m := op.Transform; m.Set {

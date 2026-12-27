@@ -55,6 +55,39 @@ func TestSelectableScrollsListInside(t *testing.T) {
 	}
 }
 
+func TestSelectableScrollsListInsideUp(t *testing.T) {
+	var list *ListElement[int, int]
+	tt := NewTester(func() {
+		Column().Selectable().Style(style.PaddingTop(50)).Children(func() {
+			list = scrollList(100)
+		})
+	}, 300, 200)
+	tt.Scroll(Point{X: 50, Y: 100}, 0, 10000)
+	tt.Advance(time.Second)
+	r, ok := tt.Find(scrollRow(28))
+	start := Point{X: r.X + 1, Y: r.Y + 10}
+	if !ok || !list.Bounds().Contains(start) {
+		t.Fatalf("%s not in view: %v", scrollRow(28), r)
+	}
+	tt.PressButton(start, 0, 1)
+	above := Point{X: 0, Y: 10}
+	tt.MoveTo(above)
+	for range 60 {
+		tt.Advance(16 * time.Millisecond)
+	}
+	if off, _, _ := list.v.bar(); off != 0 {
+		t.Fatalf("held above the list, it stopped at %v", off)
+	}
+	tt.ReleaseButton(above, 0)
+	var want strings.Builder
+	for i := range 28 {
+		fmt.Fprintf(&want, "%s\n", scrollRow(i))
+	}
+	if got := copied(tt); got != want.String() {
+		t.Errorf("copied %q, want %q", got, want.String())
+	}
+}
+
 func TestSelectableScrollsScrollViewInside(t *testing.T) {
 	scroll := NewScrollState()
 	tt := NewTester(func() {

@@ -44,18 +44,18 @@ type selScope struct {
 	texts  []nodeID
 	listed int
 	// anchor and caret are the ends of the selection; start what a press
-	// selected, unit its unit (a place, a word, a paragraph), dragging
-	// says the pointer is selecting.
+	// selected, unit its unit (a place, a word, a paragraph).
 	anchor, caret textPoint
 	start         [2]textPoint
 	unit          int
-	dragging      bool
 	// finger says a finger made the selection: it has handles that drag
 	// its ends (touch_text.go), which the mouse's has not.
 	finger bool
-	// edge scrolls the container around while the pointer drags near its
-	// edges.
-	edge edgeScroll
+	// edge is set while the pointer selects. Each press has its own
+	// scroller so a pending step cannot follow a later drag.
+	edge *edgeScroll
+	// pending says the selection waits for layout to place the rows.
+	pending bool
 	// goalX is the x Up and Down keep, in the window, while goal says.
 	goalX float32
 	goal  bool
@@ -323,7 +323,7 @@ func (sc *selScope) check() {
 		id := p.Element.node()
 		if id == 0 || e.n(id).flags&(flagHidden|flagExiting|flagDisabled) != 0 ||
 			e.texts[id] != p.Text && !strings.HasPrefix(e.texts[id], p.Text) {
-			sc.anchor, sc.caret, sc.dragging = textPoint{}, textPoint{}, false
+			sc.anchor, sc.caret, sc.edge = textPoint{}, textPoint{}, nil
 			sc.listed = -1
 			sc.sync()
 			return
@@ -457,23 +457,25 @@ func (sc *selScope) pointer(ev PointerEvent) {
 		if ev.Mods&Shift == 0 || sc.index(sc.anchor.id) < 0 {
 			sc.anchor = at
 		}
-		sc.caret, sc.unit, sc.dragging, sc.goal = at, max(1, min(ev.Clicks, 3)), true, false
+		sc.caret, sc.unit, sc.goal = at, max(1, min(ev.Clicks, 3)), false
 		sc.finger = ev.Pointer == PointerTouch
 		if sc.unit > 1 {
 			a, b := sc.unitAt(at, sc.unit)
 			sc.anchor, sc.caret = textPoint{at.id, a}, textPoint{at.id, b}
 		}
 		sc.start = [2]textPoint{sc.anchor, sc.caret}
+		sc.edge, sc.pending = &edgeScroll{}, false
 		sc.sync()
 	case PointerMove:
-		if !sc.dragging {
+		edge := sc.edge
+		if edge == nil {
 			return
 		}
 		sc.dragTo(p)
-		sc.edge.drag(e, sc.around, sc.id, p, func() bool { return sc.dragging }, sc.dragTo)
+		edge.drag(e, sc.around, sc.id, p, func() bool { return sc.edge == edge }, sc.dragTo)
 	case PointerRelease, PointerCancel:
-		if sc.dragging {
-			sc.dragging = false
+		if sc.edge != nil {
+			sc.edge = nil
 			sc.sync()
 		}
 	}
@@ -539,8 +541,9 @@ func (s *edgeScroll) drag(e *engine, from func() nodeID, scope nodeID, at Point,
 	if s.timer != nil || !on() {
 		return
 	}
+	gen := e.n(scope).gen
 	var took [2]bool
-	outer := false
+	outer, virtUp := false, false
 	for id := from(); id != 0; id = e.n(id).parent {
 		if id == scope {
 			outer = true // from scope up, the first scroll container alone
@@ -558,6 +561,7 @@ func (s *edgeScroll) drag(e *engine, from func() nodeID, scope nodeID, at Point,
 		if sy && !took[1] {
 			if dy := dragScrollSpeed(p.Y-b.Y, b.H); dy != 0 && e.edgeStep(id, 0, dy) {
 				took[1] = true
+				virtUp = dy < 0 && virtualList(e.ext[id]) != nil
 			}
 		}
 		if outer || took[0] && took[1] {
@@ -567,10 +571,24 @@ func (s *edgeScroll) drag(e *engine, from func() nodeID, scope nodeID, at Point,
 	if !took[0] && !took[1] {
 		return
 	}
-	follow(s.at)
+	if sc := e.ext[scope].scoped(); virtUp && sc != nil {
+		// Scrolling up moves the list's anchor. Only layout puts
+		// the rows above it in place, even on the last step.
+		if !sc.pending {
+			sc.pending = true
+			e.beforeLayout = append(e.beforeLayout, func() {
+				if e.alive(scope, gen) && on() {
+					sc.pending = false
+					follow(s.at)
+				}
+			})
+		}
+	} else {
+		follow(s.at)
+	}
 	s.timer = e.schedule(16*time.Millisecond, func() {
 		s.timer = nil
-		if e.n(scope).flags&flagRemoved == 0 {
+		if e.alive(scope, gen) {
 			s.drag(e, from, scope, s.at, on, follow)
 		}
 	})
@@ -912,7 +930,7 @@ func (el Element) Selecting() bool {
 			return false
 		}
 		sc.read()
-		return sc.dragging
+		return sc.edge != nil
 	}
 	switch w := el.c.e.ext[id].widgetOf().(type) {
 	case *textNode:
