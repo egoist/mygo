@@ -73,8 +73,19 @@ func (p FilePatch) Format() string {
 // ParsePatch reads back as them.
 func FormatPatch(files []FilePatch) string {
 	var b strings.Builder
+	var headerOnly bool
 	for _, p := range files {
-		b.WriteString(p.Format())
+		text := p.Format()
+		if text == "" {
+			continue
+		}
+		// Git would read a traditional ---/+++ pair as part of the
+		// preceding Git header if no hunk or blank line ended it.
+		if headerOnly && strings.HasPrefix(text, "--- ") {
+			b.WriteByte('\n')
+		}
+		b.WriteString(text)
+		headerOnly = len(p.Hunks) == 0
 	}
 	return b.String()
 }

@@ -641,6 +641,7 @@ func (d *dragger) beforePaint() {
 // taint marks id and what is inside it to paint anew, without asking for
 // a frame.
 func (e *engine) taint(id nodeID) {
+	e.paintDirty = paintDirtyMany
 	var walk func(nodeID)
 	walk = func(id nodeID) {
 		n := e.n(id)

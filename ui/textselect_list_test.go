@@ -152,24 +152,86 @@ func dragFromBottom(t *testing.T, tt *Tester) Point {
 
 func stepWithoutFrame(t *testing.T, tt *Tester, sc *selScope, list nodeID) {
 	t.Helper()
-	if sc.edge.timer != nil {
-		sc.edge.timer()
-		sc.edge.timer = nil
+	edge := sc.edge
+	if edge == nil {
+		t.Fatal("expected an active edge scroll")
 	}
-	sc.edge.drag(tt.e, list, sc.edge.at, func() bool { return sc.dragging }, sc.dragTo)
+	if edge.timer != nil {
+		edge.timer()
+		edge.timer = nil
+	}
+	edge.drag(tt.e, list, edge.at, func() bool { return sc.edge == edge }, sc.dragTo)
 }
 
-func TestSelectableListDragScrollsUpToFirstRow(t *testing.T) {
+// dragListUp presses at the start of Row 28 and holds the pointer above the list.
+func dragListUp(t *testing.T) (*Tester, *ListElement[int, int], Point) {
+	t.Helper()
+	var list *ListElement[int, int]
 	tt := NewTester(func() {
-		Column().Style(style.PaddingTop(50)).Children(func() { scrollList() })
+		Column().Style(style.PaddingTop(50)).Children(func() {
+			list = List(ints(30), self, func(i int, r ListRow) {
+				Textf("Row %02d", i)
+			}).RowHeight(20).Style(style.Height(100), style.Shrink(0))
+			list.Selectable()
+		})
 	}, 300, 200)
-	above := dragFromBottom(t, tt)
+	tt.Scroll(Point{50, 100}, 0, 10000)
+	tt.Advance(time.Second)
+	row, ok := tt.Find("Row 28")
+	start := Point{row.X + 1, row.Y + 10}
+	if !ok || !list.Bounds().Contains(start) {
+		t.Fatalf("Row 28 not in view: %v", row)
+	}
+	tt.PressButton(start, 0, 1)
+	past := Point{0, 10}
+	tt.MoveTo(past)
+	return tt, list, past
+}
+
+// Held above a list, the pointer selects the first row as it scrolls
+// into view, without another move (#4363).
+func TestSelectableListDragScrollsUp(t *testing.T) {
+	tt, list, past := dragListUp(t)
 	for range 60 {
 		tt.Advance(16 * time.Millisecond)
 	}
-	tt.ReleaseButton(above, 0)
-	if got := copied(tt); !strings.HasPrefix(got, "Row 00") {
-		t.Errorf("copied %.20q..., want it from Row 00", got)
+	if off, _, _ := list.v.bar(); off != 0 {
+		t.Fatalf("held above the list, it stopped at %v", off)
+	}
+	if first, ok := tt.Find("Row 00"); !ok || first.Intersect(list.Bounds()).Empty() {
+		t.Fatalf("Row 00 not in view: %v", first)
+	}
+	if !list.Selecting() {
+		t.Error("not selecting while the button is down")
+	}
+	if parts := list.SelectedTexts(); len(parts) == 0 || parts[0].Text != "Row 00" || parts[0].Start != 0 || parts[0].End != len("Row 00") {
+		t.Errorf("first selected part: %+v, want all of Row 00", parts[:min(1, len(parts))])
+	}
+	tt.ReleaseButton(past, 0)
+	var want strings.Builder
+	for i := range 28 {
+		fmt.Fprintf(&want, "Row %02d\n", i)
+	}
+	if got := copied(tt); got != want.String() {
+		t.Errorf("copied %q, want %q", got, want.String())
+	}
+}
+
+func TestSelectableListDragScrollsUpRelease(t *testing.T) {
+	tt, list, past := dragListUp(t)
+	tt.Advance(16 * time.Millisecond)
+	off, content, view := list.v.bar()
+	parts := list.SelectedTexts()
+	if off <= 0 || off >= content-view || !list.Selecting() || len(parts) < 2 {
+		t.Fatalf("want a drag partway up the list, offset %v of %v, selected %+v", off, content-view, parts)
+	}
+	tt.ReleaseButton(past, 0)
+	tt.Advance(time.Second)
+	if got, _, _ := list.v.bar(); got != off {
+		t.Errorf("after release the list scrolled from %v to %v", off, got)
+	}
+	if got := list.SelectedTexts(); list.Selecting() || !slices.Equal(got, parts) {
+		t.Errorf("after release selecting %v, selected %+v, want %+v", list.Selecting(), got, parts)
 	}
 }
 

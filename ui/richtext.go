@@ -611,6 +611,7 @@ func (tn *textNode) pointer(ev PointerEvent) {
 		}
 		k, unit := tn.press, tn.unit
 		tn.press, tn.unit = -1, 0
+		tn.edge.waiting = false
 		if unit != 0 && k < 0 {
 			tn.selectingChanged()
 		}
