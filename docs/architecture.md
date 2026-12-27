@@ -616,14 +616,19 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
 - `gpu.go` sets GTK's renderer before GTK starts, unless the user set
   `GSK_RENDERER`, `GDK_DISABLE` or `GDK_DEBUG`: where there is a GPU, GSK's
   Vulkan renderer, with GDK's OpenGL off (`GDK_DISABLE=gl` from GTK 4.16,
-  `GDK_DEBUG=gl-disable` before), so that an app loads one GPU API, the
-  one MyGo's renderer draws with, and neither libEGL's Mesa nor its
-  gallium driver; without a GPU, or with `MYGO_GPU=0`, GSK's Cairo
-  renderer with GL and Vulkan both off, so that Mesa does not draw them
-  on the CPU (lavapipe, llvmpipe), loading LLVM. Where there is a GPU it
-  also hides lavapipe from the Vulkan loader (`VK_LOADER_DRIVERS_DISABLE`,
-  unless the user picked drivers or set `MYGO_GPU=1`), which would
-  otherwise load as a second driver.
+  `GDK_DEBUG=gl-disable` before) whenever WebKitGTK's DMA-BUF renderer is
+  off (`WEBKIT_DISABLE_DMABUF_RENDERER` set and not `"0"`, the default),
+  so that an app loads one GPU API, the one MyGo's renderer draws with,
+  and neither libEGL's Mesa nor its gallium driver; when WebKitGTK's
+  DMA-BUF renderer is enabled (`App.SetDMABUFRenderer` or
+  `WEBKIT_DISABLE_DMABUF_RENDERER=0`), GDK's OpenGL stays enabled because
+  WebKitGTK's `AcceleratedBackingStore` checks `gdk_display_prepare_gl`
+  and drops to CPU rendering without it; without a GPU, or with
+  `MYGO_GPU=0`, GSK's Cairo renderer with GL and Vulkan both off, so that
+  Mesa does not draw them on the CPU (lavapipe, llvmpipe), loading LLVM.
+  Where there is a GPU it also hides lavapipe from the Vulkan loader
+  (`VK_LOADER_DRIVERS_DISABLE`, unless the user picked drivers or set
+  `MYGO_GPU=1`), which would otherwise load as a second driver.
 - The app's GTK style sheet (`Theme.SetGTKCSS`, `style.go`) is a
   `GtkCssProvider` of its own for the default display, at
   `GTK_STYLE_PROVIDER_PRIORITY_USER`, above the theme, MyGo's own sheets
