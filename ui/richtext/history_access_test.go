@@ -2,6 +2,7 @@ package richtext
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -73,5 +74,23 @@ func TestHistoryAnnouncedForTyping(t *testing.T) {
 		if got := tt.Announcements(); len(got) != 1 || got[0] != test.want {
 			t.Fatalf("announcement = %q; want %s", got, fmt.Sprintf("%q", test.want))
 		}
+	}
+}
+
+func TestUnavailableHistoryAnnounced(t *testing.T) {
+	doc := NewDocument(NewText(""))
+	tt, _ := editorTester(t, doc, 500, 300)
+	defer tt.Close()
+	focusEditor(t, tt)
+	tt.UseScreenReader()
+	tt.Command("undo")
+	tt.Frame()
+	if got := tt.Announcements(); !slices.Equal(got, []string{"Nothing to undo"}) {
+		t.Fatalf("undo announcements = %q", got)
+	}
+	tt.Command("redo")
+	tt.Frame()
+	if got := tt.Announcements(); !slices.Equal(got, []string{"Nothing to redo"}) {
+		t.Fatalf("redo announcements = %q", got)
 	}
 }

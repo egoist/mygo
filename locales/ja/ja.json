@@ -1,5 +1,6 @@
 {
   "@@locale": "ja",
+  "historyUnavailable": "{direction, select, undo {元に戻す操作はありません} other {やり直す操作はありません}}",
   "historyChange": "{direction, select, undo {取り消し} other {やり直し}}: {change, select, inserted {{content}を挿入} restored {{content}を復元} removed {{content}を削除} checked {タスクをチェック} unchecked {タスクのチェックを解除} complex {複雑な変更} named {{content}} other {{content}}}",
   "historyReplace": "{direction, select, undo {取り消し} other {やり直し}}: {before}を{after}に置換",
   "historyIndent": "{direction, select, undo {取り消し} other {やり直し}}: {change, select, indent {インデント} other {インデント解除}}、{n, plural, =1 {レベル{level}} other {#項目}}",

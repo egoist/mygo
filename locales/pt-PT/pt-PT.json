@@ -1,5 +1,6 @@
 {
   "@@locale": "pt-PT",
+  "historyUnavailable": "{direction, select, undo {Nada para anular} other {Nada para refazer}}",
   "historyChange": "{direction, select, undo {Anular} other {Refazer}}: {change, select, inserted {{content} inserido} restored {{content} reposto} removed {{content} removido} checked {tarefa marcada} unchecked {tarefa desmarcada} complex {alteração complexa} named {{content}} other {{content}}}",
   "historyReplace": "{direction, select, undo {Anular} other {Refazer}}: {before} substituído por {after}",
   "historyIndent": "{direction, select, undo {Anular} other {Refazer}}: {change, select, indent {avanço} other {recuo}} {n, plural, =1 {para o nível {level}} one {de # item da lista} many {de # itens da lista} other {de # itens da lista}}",
