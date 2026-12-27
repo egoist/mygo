@@ -293,7 +293,7 @@ func appURLs(text string) string {
 		if scheme, h, ok := schemehost.AppHost(host, isAppScheme); ok && !strings.ContainsAny(host, ":@") {
 			b.WriteString(scheme + "://" + h)
 		} else {
-			b.WriteString("http://" + host)
+			b.WriteString(prefix + host)
 		}
 		text = rest[end:]
 	}

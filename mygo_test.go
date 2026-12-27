@@ -1691,8 +1691,8 @@ func TestProtocolCORS(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer protocol.Unhandle("assets")
-	defer func(v bool) { schemeHosts = v }(schemeHosts)
-	schemeHosts = true // as on Windows
+	defer func(v bool, s string) { schemeHosts, schemeHostScheme = v, s }(schemeHosts, schemeHostScheme)
+	schemeHosts, schemeHostScheme = true, "http" // as on Windows
 	_, fw := testWindow(t, WindowOptions{Page: PageOptions{TrustedOrigins: []string{"https://app.example.com"}}})
 
 	send := func(method, path, origin string, extra http.Header) *recorder {
@@ -1744,7 +1744,6 @@ func TestProtocolCORS(t *testing.T) {
 	}
 
 	// On Android, custom schemes are served at https://<scheme>.localhost.
-	defer func(s string) { schemeHostScheme = s }(schemeHostScheme)
 	schemeHostScheme = "https"
 	for _, origin := range []string{
 		"https://mygo.localhost",
@@ -1758,6 +1757,15 @@ func TestProtocolCORS(t *testing.T) {
 	}
 	if got := send("GET", "/data", "http://mygo.localhost", nil).header.Get("Access-Control-Allow-Origin"); got != "" {
 		t.Errorf("http://mygo.localhost on android got Access-Control-Allow-Origin %q", got)
+	}
+	if rec := send("OPTIONS", "/data", "https://mygo.localhost", http.Header{
+		"Access-Control-Request-Method":  {"POST"},
+		"Access-Control-Request-Headers": {"content-type"},
+	}); rec.status != http.StatusNoContent ||
+		rec.header.Get("Access-Control-Allow-Origin") != "https://mygo.localhost" ||
+		rec.header.Get("Access-Control-Allow-Methods") != "POST" ||
+		rec.header.Get("Access-Control-Allow-Headers") != "content-type" {
+		t.Errorf("android preflight: %d %q %v", rec.status, rec.body.String(), rec.header)
 	}
 	schemeHostScheme = "http"
 
