@@ -1,5 +1,49 @@
 {
   "@@locale": "en",
+  "historyChange": "{direction, select, undo {Undo} other {Redo}}: {change, select, inserted {inserted {content}} restored {restored {content}} removed {removed {content}} checked {checked task} unchecked {unchecked task} complex {complex change} named {{content}} other {{content}}}",
+  "@historyChange": {
+    "description": "Announces the effect of an undo or redo in the rich text editor.",
+    "placeholders": {
+      "direction": {"type": "String"},
+      "change": {"type": "String"},
+      "content": {"type": "String"}
+    }
+  },
+  "historyReplace": "{direction, select, undo {Undo} other {Redo}}: replaced {before} with {after}",
+  "@historyReplace": {
+    "description": "Announces text replaced by undo or redo.",
+    "placeholders": {
+      "direction": {"type": "String"},
+      "before": {"type": "String"},
+      "after": {"type": "String"}
+    }
+  },
+  "historyIndent": "{direction, select, undo {Undo} other {Redo}}: {change, select, indent {indented} other {outdented}} {n, plural, =1 {to level {level}} one {# list item} other {# list items}}",
+  "@historyIndent": {
+    "description": "Announces how undo or redo changed the indentation of list items.",
+    "placeholders": {
+      "direction": {"type": "String"},
+      "change": {"type": "String"},
+      "n": {"type": "int"},
+      "level": {"type": "int"}
+    }
+  },
+  "historyCharacters": "{n, plural, one {# character} other {# characters}}",
+  "@historyCharacters": {
+    "description": "Describes a long text change without reading the whole text.",
+    "placeholders": {"n": {"type": "int"}}
+  },
+  "historyWhitespace": "{n, plural, one {# whitespace character} other {# whitespace characters}}",
+  "@historyWhitespace": {
+    "description": "Describes a text change containing only whitespace.",
+    "placeholders": {"n": {"type": "int"}}
+  },
+  "historyLineBreak": "a line break",
+  "@historyLineBreak": {"description": "Describes a line break changed by undo or redo."},
+  "historyTab": "a tab",
+  "@historyTab": {"description": "Describes a tab changed by undo or redo."},
+  "historySpace": "a space",
+  "@historySpace": {"description": "Describes a space changed by undo or redo."},
   "previousMonth": "Previous month",
   "@previousMonth": {
     "description": "Labels the button of a calendar that shows the previous month."

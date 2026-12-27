@@ -1,5 +1,13 @@
 {
   "@@locale": "zh-Hans",
+  "historyChange": "{direction, select, undo {撤销} other {重做}}：{change, select, inserted {插入{content}} restored {恢复{content}} removed {删除{content}} checked {选中任务} unchecked {取消选中任务} complex {复杂更改} named {{content}} other {{content}}}",
+  "historyReplace": "{direction, select, undo {撤销} other {重做}}：将{before}替换为{after}",
+  "historyIndent": "{direction, select, undo {撤销} other {重做}}：{change, select, indent {增加缩进} other {减少缩进}}，{n, plural, =1 {级别{level}} other {#个列表项}}",
+  "historyCharacters": "{n, plural, other {#个字符}}",
+  "historyWhitespace": "{n, plural, other {#个空白字符}}",
+  "historyLineBreak": "一个换行符",
+  "historyTab": "一个制表符",
+  "historySpace": "一个空格",
   "previousMonth": "上个月",
   "nextMonth": "下个月",
   "selectedRange": "已选范围：{range}",
