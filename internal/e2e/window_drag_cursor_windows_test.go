@@ -22,6 +22,22 @@ type winCursorInfo struct {
 	ptY     int32
 }
 
+type winPoint struct {
+	x, y int32
+}
+
+type winGUIThreadInfo struct {
+	cbSize        uint32
+	flags         uint32
+	hwndActive    uintptr
+	hwndFocus     uintptr
+	hwndCapture   uintptr
+	hwndMenuOwner uintptr
+	hwndMoveSize  uintptr
+	hwndCaret     uintptr
+	rcCaret       [4]int32
+}
+
 func currentWinCursor() uintptr {
 	var ci winCursorInfo
 	ci.cbSize = uint32(unsafe.Sizeof(ci))
@@ -34,17 +50,35 @@ func loadWinCursor(id uintptr) uintptr {
 	return h
 }
 
+func guiThreadInfoFor(hwnd uintptr) winGUIThreadInfo {
+	user32 := syscall.NewLazyDLL("user32.dll")
+	tid, _, _ := user32.NewProc("GetWindowThreadProcessId").Call(hwnd, 0)
+	var info winGUIThreadInfo
+	info.cbSize = uint32(unsafe.Sizeof(info))
+	user32.NewProc("GetGUIThreadInfo").Call(tid, uintptr(unsafe.Pointer(&info)))
+	return info
+}
+
+func dragFullWindowsEnabled() bool {
+	const spiGetDragFullWindows = 0x0026
+	var on int32
+	syscall.NewLazyDLL("user32.dll").NewProc("SystemParametersInfoW").Call(spiGetDragFullWindows, 0, uintptr(unsafe.Pointer(&on)), 0)
+	return on != 0
+}
+
 // TestDragWindowKeepsCursor verifies that dragging a frameless native UI
 // window by a DragWindow handle styled with CursorMove preserves the move
 // cursor throughout Windows's modal move loop, restores hover on release, and
 // returns to the default arrow when moving off the handle (issue #4790).
 func TestDragWindowKeepsCursor(t *testing.T) {
 	const (
-		idcArrow   = 32512
-		idcSizeAll = 32646
-		mouseMove  = 0x0001
-		leftDown   = 0x0002
-		leftUp     = 0x0004
+		idcArrow      = 32512
+		idcSizeAll    = 32646
+		guiInMoveSize = 0x0002
+		mouseMove     = 0x0001
+		leftDown      = 0x0002
+		leftUp        = 0x0004
+		mouseAbsolute = 0x8000
 	)
 	arrowCur := loadWinCursor(idcArrow)
 	moveCur := loadWinCursor(idcSizeAll)
@@ -94,32 +128,62 @@ func TestDragWindowKeepsCursor(t *testing.T) {
 		moves.Add(1)
 	})
 
+	hwnd := w.NativeHandle()
 	start := w.Bounds()
-	mouseEvent := syscall.NewLazyDLL("user32.dll").NewProc("mouse_event")
+	fullDrag := dragFullWindowsEnabled()
+
+	user32 := syscall.NewLazyDLL("user32.dll")
+	mouseEvent := user32.NewProc("mouse_event")
+	getCursorPos := user32.NewProc("GetCursorPos")
+	getSystemMetrics := user32.NewProc("GetSystemMetrics")
+
+	var base winPoint
+	getCursorPos.Call(uintptr(unsafe.Pointer(&base)))
+	moveAbs := func(x, y int32) {
+		sw, _, _ := getSystemMetrics.Call(0) // SM_CXSCREEN
+		sh, _, _ := getSystemMetrics.Call(1) // SM_CYSCREEN
+		if sw < 2 || sh < 2 {
+			return
+		}
+		nx := (int64(x)*65535 + int64(sw)/2) / int64(sw-1)
+		ny := (int64(y)*65535 + int64(sh)/2) / int64(sh-1)
+		mouseEvent.Call(mouseMove|mouseAbsolute, uintptr(nx), uintptr(ny), 0, 0)
+	}
+
 	released := false
 	defer func() {
+		if t.Failed() {
+			info := guiThreadInfoFor(hwnd)
+			t.Logf("dragFull=%v moves=%d hovered=%d cursor=%#x (move=%#x arrow=%#x) guiFlags=%#x capture=%#x moveSize=%#x hwnd=%#x start=%+v",
+				fullDrag, moves.Load(), hovered.Load(), currentWinCursor(), moveCur, arrowCur, info.flags, info.hwndCapture, info.hwndMoveSize, hwnd, start)
+		}
 		if !released {
 			mouseEvent.Call(leftUp, 0, 0, 0, 0)
 		}
 	}()
 
 	mouseEvent.Call(leftDown, 0, 0, 0, 0)
-	// Move right 36 px and then oscillate within a 12 px band so the pointer
-	// crosses the drag threshold and drives WM_MOVING without leaving the strip.
-	step, dx := 0, int32(12)
-	eventually(t, "window moved in native drag loop", func() bool {
-		if moves.Load() >= 3 && hovered.Load() == 0 {
+	// Move right by 36 px and then oscillate between +24 and +36 px using
+	// absolute coordinates so the pointer reliably crosses the drag threshold
+	// and drives Windows's modal move loop without leaving the handle.
+	offsets := [...]int32{12, 24, 36}
+	step := 0
+	eventually(t, "window entered native drag loop and processed leave", func() bool {
+		info := guiThreadInfoFor(hwnd)
+		inLoop := info.flags&guiInMoveSize != 0 || info.hwndMoveSize == hwnd
+		if inLoop && hovered.Load() == 0 && (!fullDrag || moves.Load() >= 2) {
 			return true
 		}
-		mouseEvent.Call(mouseMove, uintptr(uint32(dx)), 0, 0, 0)
-		step++
-		if step >= 3 {
-			if (step-3)%2 == 0 {
-				dx = -12
-			} else {
-				dx = 12
-			}
+		var off int32
+		if step < len(offsets) {
+			off = offsets[step]
+		} else if (step-len(offsets))%2 == 0 {
+			off = 24
+		} else {
+			off = 36
 		}
+		moveAbs(base.x+off, base.y)
+		step++
 		return false
 	})
 
