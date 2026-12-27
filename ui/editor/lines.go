@@ -618,7 +618,8 @@ func (ed *editor) convertCase(cmd Command) bool {
 }
 
 // convertCase converts s: to upper or lower case, title case, or the
-// naming conventions of identifiers.
+// naming conventions of identifiers, which name each line apart, keeping
+// the line and the white space around it.
 func convertCase(s string, cmd Command) string {
 	switch cmd {
 	case Uppercase:
@@ -635,6 +636,21 @@ func convertCase(s string, cmd Command) string {
 			return unicode.ToLower(r)
 		}, s)
 	}
+	lines := strings.Split(s, "\n")
+	for i, line := range lines {
+		name := strings.TrimSpace(line)
+		converted := nameCase(name, cmd)
+		if converted != "" {
+			lead := len(line) - len(strings.TrimLeftFunc(line, unicode.IsSpace))
+			converted = line[:lead] + converted + line[lead+len(name):]
+		}
+		lines[i] = converted
+	}
+	return strings.Join(lines, "\n")
+}
+
+// nameCase writes s as one identifier in the naming convention of cmd.
+func nameCase(s string, cmd Command) string {
 	// Split into words at underscores, hyphens, spaces and case changes.
 	var words []string
 	var cur []rune
