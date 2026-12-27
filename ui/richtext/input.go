@@ -718,8 +718,7 @@ func (ed *editor) keyDown(key ui.Key, mods ui.Modifiers) bool {
 		case st.CodeBlock && !shift:
 			ed.insert("\t")
 			return true
-		case ed.opts.TabIndents != nil && ed.opts.TabIndents() &&
-			st.Heading == 0 && !st.Quote && !st.CodeBlock:
+		case ed.canTabIndent():
 			if shift {
 				return ed.run("outdent")
 			}
@@ -728,6 +727,21 @@ func (ed *editor) keyDown(key ui.Key, mods ui.Modifiers) bool {
 		return false
 	}
 	return false
+}
+
+func (ed *editor) canTabIndent() bool {
+	if ed.opts.TabIndents == nil || !ed.opts.TabIndents() {
+		return false
+	}
+	a, z := ed.selection()
+	first, last := ed.text.paragraphSpan(a, z)
+	all := true
+	seqEach(ed.text.seq(), first, func(i int, p *richPara) bool {
+		st := p.style
+		all = st.List == NoList && st.Row == NoRow && st.Heading == 0 && !st.Quote && !st.CodeBlock
+		return all && i < last
+	})
+	return all
 }
 
 // focusBlock gives the focus to the element of the block the caret is
