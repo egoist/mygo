@@ -55,6 +55,7 @@ type Differ struct {
 	corners             ClipCorners
 	versions            []uint64
 	hasVersions         bool
+	imgKeys             [][2]uint64
 	mask, color         atlasMark
 	damage              []image.Rectangle
 	clips               []image.Rectangle
@@ -133,7 +134,7 @@ func (m *atlasMark) set(a *Atlas) {
 	}
 }
 
-const maxChangedOps = 32
+const maxChangedOps = 64
 
 func (d *Differ) imageOf(op *Op) *Image {
 	if op.ImageIdx <= 0 || int(op.ImageIdx) > len(d.images) {
@@ -325,10 +326,17 @@ func (d *Differ) Unchanged(j int) (int, bool) {
 		if j < 0 || j >= d.count {
 			return 0, false
 		}
-		for _, c := range d.changedOps {
-			if int(c) == j {
-				return j, false
+		lo, hi := 0, len(d.changedOps)
+		for lo < hi {
+			mid := int(uint(lo+hi) >> 1)
+			if int(d.changedOps[mid]) < j {
+				lo = mid + 1
+			} else {
+				hi = mid
 			}
+		}
+		if lo < len(d.changedOps) && int(d.changedOps[lo]) == j {
+			return j, false
 		}
 		return j, true
 	}
@@ -377,18 +385,19 @@ func (d *Differ) AddBackdrops(s *Scene, damage []image.Rectangle) []image.Rectan
 	if len(s.Effects) == 0 || len(damage) == 0 {
 		return damage
 	}
+	bounds := d.Bounds()
 	for changed := true; changed; {
 		changed = false
 		for i := range s.Ops {
 			op := &s.Ops[i]
-			if op.Kind != OpEffect || int(op.Start) >= len(s.Effects) || d.next[i].Empty() {
+			if op.Kind != OpEffect || int(op.Start) >= len(s.Effects) || i >= len(bounds) || bounds[i].Empty() {
 				continue
 			}
 			fx := &s.Effects[op.Start]
 			if fx.Effect == nil || !fx.Effect.Backdrop {
 				continue
 			}
-			need := s.BackdropOf(op.Transform.Bounds(op.Rect), fx.Blur, s.Width, s.Height).Area.Union(d.next[i])
+			need := s.BackdropOf(op.Transform.Bounds(op.Rect), fx.Blur, s.Width, s.Height).Area.Union(bounds[i])
 			for _, r := range damage {
 				if r.Overlaps(need) && !need.In(r) {
 					damage = addRect(damage, need)
@@ -741,9 +750,24 @@ func (d *Differ) tryDiffKeptInPlace(s *Scene, again bool, maskRects, colorRects 
 	m := len(s.Ops)
 	if m != d.count || d.reach != d.Reach ||
 		len(maskRects) > 0 || len(colorRects) > 0 ||
-		len(s.Images) > 0 || d.hasVersions || len(s.Effects) > 0 ||
+		len(s.Effects) > 0 ||
 		len(d.bounds) != m || len(d.clipAt) != m || len(d.opIsClip) != m {
 		return nil, false
+	}
+	hasImgs := len(s.Images) > 0 || d.hasVersions
+	if hasImgs {
+		if len(s.Images) != len(d.imgKeys) {
+			return nil, false
+		}
+		for i, img := range s.Images {
+			var k [2]uint64
+			if img != nil {
+				k = [2]uint64{img.ID(), img.Version()}
+			}
+			if k != d.imgKeys[i] {
+				return nil, false
+			}
+		}
 	}
 	if !again {
 		at := int32(0)
@@ -780,7 +804,7 @@ func (d *Differ) tryDiffKeptInPlace(s *Scene, again bool, maskRects, colorRects 
 			return nil, false
 		}
 		op := &s.Ops[k]
-		if op.Kind == OpPushClip || op.Kind == OpPopClip {
+		if op.Kind == OpPushClip || op.Kind == OpPopClip || (hasImgs && (op.Kind == OpImage || op.ImageIdx != 0)) {
 			d.changedOps = d.changedOps[:0]
 			return nil, false
 		}
@@ -1231,9 +1255,21 @@ func (d *Differ) rememberVersions(s *Scene) {
 	if len(s.Images) == 0 {
 		d.hasVersions = false
 		d.versions = d.versions[:0]
+		d.imgKeys = d.imgKeys[:0]
 		return
 	}
 	d.hasVersions = true
+	if cap(d.imgKeys) < len(s.Images) {
+		d.imgKeys = make([][2]uint64, len(s.Images))
+	}
+	d.imgKeys = d.imgKeys[:len(s.Images)]
+	for i, img := range s.Images {
+		if img != nil {
+			d.imgKeys[i] = [2]uint64{img.ID(), img.Version()}
+		} else {
+			d.imgKeys[i] = [2]uint64{}
+		}
+	}
 	n := len(s.Ops)
 	if cap(d.versions) < n {
 		d.versions = make([]uint64, n)

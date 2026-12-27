@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"slices"
+
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
 	sa "github.com/egoist/mygo/internal/styleattr"
@@ -115,11 +117,11 @@ const (
 	dirtyKidSome = ^nodeID(0) - 1
 	// dirtyKidMany marks a node whose children all lay out again, as one's
 	// place among them may have changed (reslot).
-	dirtyKidMany = ^nodeID(0)
-	// paintDirtyMany marks that multiple nodes or an unknown set became
-	// paint-dirty since the last paint, disqualifying single-node paint patch.
-	paintDirtyMany = ^nodeID(0)
-	maxDirtyKids   = 16
+	dirtyKidMany    = ^nodeID(0)
+	paintDirtyMulti = ^nodeID(0) - 1
+	paintDirtyMany  = ^nodeID(0)
+	maxPaintDirty   = 64
+	maxDirtyKids    = 16
 )
 
 // dirtyKidList records up to maxDirtyKids distinct layout-dirty direct
@@ -133,9 +135,44 @@ type dirtyKidList struct {
 func (e *engine) notePaintDirty(id nodeID) {
 	if e.paintDirty == 0 {
 		e.paintDirty = id
-	} else if e.paintDirty != id {
-		e.paintDirty = paintDirtyMany
+		return
 	}
+	if e.paintDirty == id || e.paintDirty == paintDirtyMany {
+		return
+	}
+	e.notePaintDirtySlow(id)
+}
+
+//go:noinline
+func (e *engine) notePaintDirtySlow(id nodeID) {
+	ps := e.patch
+	if ps == nil {
+		ps = &patchScratch{}
+		e.patch = ps
+	}
+	if e.paintDirty != paintDirtyMulti {
+		ps.dirty = append(ps.dirty[:0], e.paintDirty, id)
+		e.paintDirty = paintDirtyMulti
+		return
+	}
+	dirty := ps.dirty
+	if n := len(dirty); n > 0 && dirty[n-1] == id {
+		return
+	}
+	if slices.Contains(dirty, id) {
+		return
+	}
+	if len(dirty) >= maxPaintDirty {
+		e.paintDirty = paintDirtyMany
+		return
+	}
+	ps.dirty = append(dirty, id)
+}
+
+func (e *engine) resetPaintDirty() {
+	e.paintDirty = 0
+	e.paintMoved = e.moved
+	e.paintTreeGen = e.treeGen
 }
 
 // Flags of a node.
