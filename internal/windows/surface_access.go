@@ -5,6 +5,7 @@ package windows
 import (
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -368,8 +369,9 @@ func (e *uiaElement) supports(i int) bool {
 		}
 		return false
 	case ifaceSelection:
-		// A list, table or grid choosing its rows.
-		return (n.Role == platform.RoleList || n.Role == platform.RoleTree || n.Role.Tabular()) && n.States&platform.AccessSelectable != 0
+		// A tab list chooses its tab. Lists, trees and grids may choose rows.
+		return n.Role == platform.RoleTabList ||
+			(n.Role == platform.RoleList || n.Role == platform.RoleTree || n.Role.Tabular()) && n.States&platform.AccessSelectable != 0
 	case ifaceGrid, ifaceTable:
 		return n.Role.Tabular()
 	case ifaceGridItem, ifaceTableItem:
@@ -1240,7 +1242,7 @@ func initUIA() {
 		rangeOf(rangeValue),
 		cb(func(this, p uintptr) uintptr { // get_IsReadOnly
 			n := uiaOf(this).n
-			setBool(p, n.Actions&platform.ActionIncrement == 0 || n.States&platform.AccessReadOnly != 0)
+			setBool(p, !canSetValue(n))
 			return sOK
 		}),
 		rangeOf(func(n platform.AccessNode) float64 { return n.Max }),
@@ -1255,7 +1257,8 @@ func initUIA() {
 			if e == nil {
 				return hr
 			}
-			if e.n.Actions&platform.ActionSetValue == 0 {
+			// A range's text describes the number. Only RangeValue sets it.
+			if e.n.Role.Ranged() || !canSetValue(e.n) {
 				return uiaInvalidOperation
 			}
 			return e.act(platform.AccessSetValue, wstr(s))
@@ -1266,7 +1269,7 @@ func initUIA() {
 		}),
 		cb(func(this, p uintptr) uintptr { // get_IsReadOnly
 			n := uiaOf(this).n
-			setBool(p, n.Actions&platform.ActionSetValue == 0 || n.States&platform.AccessReadOnly != 0)
+			setBool(p, n.Role.Ranged() || !canSetValue(n))
 			return sOK
 		}),
 	)
@@ -1297,17 +1300,24 @@ func initUIA() {
 	)
 }
 
-// setRangeValue moves a slider toward a value, as the arrow keys do.
+func canSetValue(n platform.AccessNode) bool {
+	return n.Actions&platform.ActionSetValue != 0 && n.States&platform.AccessReadOnly == 0
+}
+
+// SetValue gives the control the requested number in one action. The
+// control snaps it to its steps as it does when dragged.
 func (e *uiaElement) setRangeValue(v float64) uintptr {
 	switch {
-	case e.n.Actions&platform.ActionIncrement == 0:
+	case e.n.States&platform.AccessDisabled != 0:
+		return uiaElementNotEnabled
+	case !canSetValue(e.n):
 		return uiaInvalidOperation
-	case v > e.n.Now:
-		return e.act(platform.AccessIncrement, "")
-	case v < e.n.Now:
-		return e.act(platform.AccessDecrement, "")
+	case math.IsNaN(v) || math.IsInf(v, 0) || v < e.n.Min || v > e.n.Max:
+		return eInvalidArg
+	case v == e.n.Now:
+		return sOK
 	}
-	return sOK
+	return e.act(platform.AccessSetValue, strconv.FormatFloat(v, 'g', -1, 64))
 }
 
 // property fills in a property of the element, leaving the ones it has

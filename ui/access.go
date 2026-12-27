@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/internal/l10n"
@@ -588,7 +590,7 @@ func (e *engine) accessActions(id nodeID, an *platform.AccessNode, scrolled bool
 		a |= platform.ActionExpand
 	}
 	if x := e.ext[id]; x != nil {
-		if _, ok := x.widget.(accessEditor); ok {
+		if _, ok := x.widget.(accessEditor); ok || x.acc.setRange != nil {
 			a |= platform.ActionSetValue
 		}
 	}
@@ -977,6 +979,17 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 			e.handle(func() { ed.accessEdit(ev) })
 		}
 	case platform.AccessSetValue, platform.AccessInsertText:
+		if x != nil && x.acc.setRange != nil {
+			if ev.Action != platform.AccessSetValue {
+				return
+			}
+			// The bounds may have changed since the platform read them.
+			v, err := strconv.ParseFloat(ev.Text, 64)
+			if err == nil && v >= x.acc.min && v <= x.acc.max && !math.IsInf(v, 0) {
+				e.handle(func() { x.acc.setRange(v) })
+			}
+			return
+		}
 		if ed == nil {
 			e.activate(id)
 			return

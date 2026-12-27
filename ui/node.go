@@ -345,6 +345,8 @@ type accessExt struct {
 
 	// checked and the range of a slider, for assistive technology.
 	min, max, now float64
+	// setRange sets an absolute value from assistive technology.
+	setRange func(float64)
 	// What assistive technology reads of a row of a collection: its
 	// place in its set and the set's size, its level in a tree.
 	posInSet, setSize, level int
