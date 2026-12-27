@@ -967,6 +967,9 @@ func (v *virtual[T, K]) drop(r *vrow[T, K]) {
 	if v.rows[r.key] == r {
 		delete(v.rows, r.key)
 	}
+	if v.byNode[r.node] == r {
+		delete(v.byNode, r.node)
+	}
 	if e.n(r.node).gen == 0 || e.n(r.node).flags&flagRemoved != 0 {
 		r.owner.Dispose()
 		return
@@ -974,7 +977,6 @@ func (v *virtual[T, K]) drop(r *vrow[T, K]) {
 	if v.dropped != nil {
 		v.dropped(r)
 	}
-	delete(v.byNode, r.node)
 	e.detach(r.node)
 	e.retire(r.node)
 	r.owner.Dispose()
@@ -2252,15 +2254,15 @@ func (ch *choice[K]) lead(i int, pivot bool) {
 	if ch.led != nil {
 		ch.led.Set(true)
 	}
-	if ch.onLead != nil {
-		ch.onLead()
-	}
 	if ch.sel != nil {
 		if ch.set == nil && ch.sel.Peek() != k {
 			// The choice, not only where the keys move from.
 			ch.dirty = true
 		}
 		ch.sel.Set(k)
+	}
+	if ch.onLead != nil {
+		ch.onLead()
 	}
 	if pivot {
 		ch.setPivot(i)
