@@ -1,5 +1,8 @@
 {
   "@@locale": "zh-Hant",
+  "paragraphStyle": "{kind, select, heading {第{level}級標題} bullets {項目符號清單} numbers {編號清單} tasks {{checked, select, checked {已勾選工作項目} other {工作項目}}} quote {引文} code {程式碼區塊} other {內文段落}}",
+  "inlineStyle": "{kind, select, bold {粗體} italic {斜體} code {行內程式碼} strikethrough {刪除線} other {格式化文字}}",
+  "listIndent": "{change, select, cannotindent {無法增加縮排} cannotoutdent {無法減少縮排} indent {{n, plural, =1 {增加縮排至第{level}層} other {增加#個段落的縮排}}} other {{n, plural, =1 {減少縮排至第{level}層} other {減少#個段落的縮排}}}}",
   "previousMonth": "上個月",
   "nextMonth": "下個月",
   "selectedRange": "已選範圍：{range}",

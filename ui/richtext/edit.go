@@ -5,6 +5,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
@@ -197,6 +198,7 @@ func (ed *editor) enter() {
 		probe := st
 		if exit(&probe) {
 			ed.command(func(d *Document) { d.FormatParagraphs(func(s *ParagraphStyle) { exit(s) }) })
+			ed.announceParagraph("")
 			return
 		}
 	}
@@ -212,6 +214,7 @@ func (ed *editor) enter() {
 				})
 				e.Select(ps, ps)
 			})
+			ed.c.Announce(l10n.In(ed.c.Locale()).ParagraphStyle("code", 0, "unchecked"))
 			return
 		}
 	}
@@ -277,6 +280,9 @@ func (ed *editor) enter() {
 	ed.hasDesired = false
 	ed.sync()
 	ed.changed()
+	if atEnd && st.Heading > 0 {
+		ed.announceParagraph("")
+	}
 }
 
 // typed runs the Markdown shortcuts after s was typed at the caret.
@@ -307,19 +313,26 @@ func (ed *editor) typed(s string) {
 // paragraph into its style: "# " a heading, "- " a list, "> " a quotation.
 func (ed *editor) blockShortcut(ps int, prefix string) {
 	var set func(s *ParagraphStyle)
+	kind, level, checked := "body", 0, "unchecked"
 	switch {
 	case prefix != "" && strings.Trim(prefix, "#") == "" && len(prefix) <= 6:
-		level := len(prefix)
+		level = len(prefix)
+		kind = "heading"
 		set = func(s *ParagraphStyle) { s.Heading, s.List, s.Checked = level, NoList, false }
 	case prefix == "-" || prefix == "*" || prefix == "+":
+		kind = "bullets"
 		set = func(s *ParagraphStyle) { s.List, s.Heading = Bullets, 0 }
 	case prefix == "[]" || prefix == "[ ]" || prefix == "- [ ]" || prefix == "-[ ]":
+		kind = "tasks"
 		set = func(s *ParagraphStyle) { s.List, s.Heading, s.Checked = Tasks, 0, false }
 	case prefix == "[x]" || prefix == "- [x]" || prefix == "[X]":
+		kind, checked = "tasks", "checked"
 		set = func(s *ParagraphStyle) { s.List, s.Heading, s.Checked = Tasks, 0, true }
 	case prefix == ">":
+		kind = "quote"
 		set = func(s *ParagraphStyle) { s.Quote = true }
 	case len(prefix) >= 2 && (prefix[len(prefix)-1] == '.' || prefix[len(prefix)-1] == ')') && strings.Trim(prefix[:len(prefix)-1], "0123456789") == "":
+		kind = "numbers"
 		set = func(s *ParagraphStyle) { s.List, s.Heading = Numbers, 0 }
 	}
 	if set == nil {
@@ -331,6 +344,7 @@ func (ed *editor) blockShortcut(ps int, prefix string) {
 		e.FormatParagraphs(ps, ps, set)
 		e.Select(ps, ps)
 	})
+	ed.c.Announce(l10n.In(ed.c.Locale()).ParagraphStyle(kind, level, checked))
 }
 
 // inlineShortcut formats what a pair of marks typed around words holds:
@@ -389,6 +403,16 @@ func (ed *editor) inlineShortcut(ps int, before []rune) {
 		e.ReplaceString(start, start+m, "", Attributes{})
 		e.Select(end-m, end-m)
 	})
+	kind := "italic"
+	switch mark {
+	case "**", "__":
+		kind = "bold"
+	case "`":
+		kind = "code"
+	case "~~":
+		kind = "strikethrough"
+	}
+	ed.c.Announce(l10n.In(ed.c.Locale()).InlineStyle(kind))
 	// What is typed next is outside the format, as after a closing mark.
 	d := ed.doc
 	d.lock()
@@ -474,8 +498,97 @@ func (ed *editor) run(cmd string) bool {
 		return true
 	}
 	ed.commitCompose()
+	paragraphCommand := cmd == "bullets" || cmd == "numbers" || cmd == "tasks" ||
+		cmd == "quote" || cmd == "codeBlock" || strings.HasPrefix(cmd, "heading")
+	var indents []int
+	if cmd == "indent" || cmd == "outdent" {
+		indents = ed.paragraphIndents()
+	}
 	ed.command(fn)
+	switch cmd {
+	case "indent", "outdent":
+		ed.announceIndent(cmd, indents)
+	default:
+		if paragraphCommand {
+			ed.announceParagraph(cmd)
+		}
+	}
 	return true
+}
+
+func (ed *editor) paragraphIndents() []int {
+	a, z := ed.selection()
+	first, last := ed.text.paragraphSpan(a, z)
+	var levels []int
+	seqEach(ed.text.seq(), first, func(i int, p *richPara) bool {
+		levels = append(levels, p.style.Indent)
+		return i < last
+	})
+	return levels
+}
+
+func (ed *editor) announceIndent(cmd string, before []int) {
+	after := ed.paragraphIndents()
+	changed, level := 0, 1
+	for i := range min(len(before), len(after)) {
+		if before[i] != after[i] {
+			changed++
+			level = after[i] + 1
+		}
+	}
+	msgs := l10n.In(ed.c.Locale())
+	if changed == 0 {
+		ed.c.Announce(msgs.ListIndent("cannot"+cmd, 0, 0))
+		return
+	}
+	ed.c.Announce(msgs.ListIndent(cmd, changed, level))
+}
+
+func (ed *editor) announceParagraph(command string) {
+	kind, level, checked := ed.paragraphStyle()
+	a, z := ed.selection()
+	first, _ := ed.text.paragraphSpan(a, z)
+	st := seqAt(ed.text.seq(), first).style
+	switch command {
+	case "quote":
+		if st.Quote {
+			kind = "quote"
+		}
+	case "codeBlock":
+		if st.CodeBlock {
+			kind = "code"
+		}
+	}
+	ed.c.Announce(l10n.In(ed.c.Locale()).ParagraphStyle(kind, level, checked))
+}
+
+func (ed *editor) paragraphStyle() (kind string, level int, checked string) {
+	a, z := ed.selection()
+	first, _ := ed.text.paragraphSpan(a, z)
+	st := seqAt(ed.text.seq(), first).style
+	checked = "unchecked"
+	switch {
+	case st.Heading > 0:
+		return "heading", st.Heading, checked
+	case st.List != NoList:
+		kind = "bullets"
+		switch st.List {
+		case Numbers:
+			kind = "numbers"
+		case Tasks:
+			kind = "tasks"
+			if st.Checked {
+				checked = "checked"
+			}
+		}
+		return kind, 0, checked
+	case st.CodeBlock:
+		return "code", 0, checked
+	case st.Quote:
+		return "quote", 0, checked
+	default:
+		return "body", 0, checked
+	}
 }
 
 // editCommand performs an edit command of a menu or a shortcut.
