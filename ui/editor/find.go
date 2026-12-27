@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"math"
 	"regexp"
 	"regexp/syntax"
 	"slices"
@@ -401,6 +402,13 @@ func compileRegexMatcher(query string, caseSens bool) (regexMatcher, error) {
 	}, nil
 }
 
+// regexNeedsLeftContext reports whether pat contains a zero-width assertion
+// whose result depends on text before a search's starting offset.
+func regexNeedsLeftContext(pat string) bool {
+	hasBegin, _, _ := parseRegexAnchors(pat)
+	return hasBegin
+}
+
 func parseRegexAnchors(expr string) (hasBegin, hasEnd, hasEndText bool) {
 	p, err := syntax.Parse(expr, syntax.Perl)
 	if err != nil {
@@ -424,6 +432,71 @@ func parseRegexAnchors(expr string) (hasBegin, hasEnd, hasEndText bool) {
 	}
 	walk(p)
 	return
+}
+
+// scanRegexMatches yields each non-empty submatch index slice for re in seg
+// in document order, stopping early when yield returns false.
+func scanRegexMatches(re *regexp.Regexp, seg string, needsLeftContext bool, batch int, yield func(m []int) bool) bool {
+	if batch <= 0 {
+		batch = maxMatches
+	}
+	if needsLeftContext {
+		seen := 0
+		for limit := batch; ; {
+			ms := re.FindAllStringSubmatchIndex(seg, limit)
+			for _, m := range ms[seen:] {
+				if m[1] == m[0] {
+					continue
+				}
+				if !yield(m) {
+					return false
+				}
+			}
+			if limit < 0 || len(ms) < limit {
+				return true
+			}
+			seen = len(ms)
+			if limit > math.MaxInt/2 {
+				limit = -1
+			} else {
+				limit *= 2
+			}
+		}
+	}
+	for at := 0; at < len(seg); {
+		ms := re.FindAllStringSubmatchIndex(seg[at:], batch)
+		if len(ms) == 0 {
+			return true
+		}
+		lastStart, lastEnd := ms[len(ms)-1][0], ms[len(ms)-1][1]
+		for _, m := range ms {
+			if m[1] == m[0] {
+				continue
+			}
+			if at > 0 {
+				for j := range m {
+					if m[j] >= 0 {
+						m[j] += at
+					}
+				}
+			}
+			if !yield(m) {
+				return false
+			}
+		}
+		if len(ms) < batch {
+			return true
+		}
+		at += lastEnd
+		if lastStart == lastEnd {
+			if at >= len(seg) {
+				return true
+			}
+			_, width := utf8.DecodeRuneInString(seg[at:])
+			at += width
+		}
+	}
+	return true
 }
 
 // findNext returns the leftmost submatch of rm in seg[:end] starting at or
@@ -520,20 +593,14 @@ func (f *finder) scanShown(ed *editor, text, lower string, re *regexp.Regexp, rm
 	switch {
 	case f.regex:
 		if !f.wholeWord && !(f.inSelection && len(f.scope) > 0) {
-			for _, m := range re.FindAllStringSubmatchIndex(seg, maxMatches) {
-				if m[1] == m[0] {
-					continue
-				}
+			return scanRegexMatches(re, seg, rm.hasBegin, maxMatches, func(m []int) bool {
 				for j := range m {
 					if m[j] >= 0 {
 						m[j] += from
 					}
 				}
-				if !found(diffRange{m[0], m[1]}, m) {
-					return false
-				}
-			}
-			return true
+				return found(diffRange{m[0], m[1]}, m)
+			})
 		}
 		return eachRange(func(lo, hi int) bool {
 			end := hi

@@ -639,7 +639,7 @@ func TestNoSuchDevice(t *testing.T) {
 		t.Skip("no Vulkan:", err)
 	}
 	t.Setenv("MYGO_GPU_DEVICE", "no such device")
-	if d, err := newDevice(true); err == nil {
+	if d, err := newDevice(true, "", nil); err == nil {
 		d.destroy()
 		t.Fatal("made a device MYGO_GPU_DEVICE names none of")
 	}

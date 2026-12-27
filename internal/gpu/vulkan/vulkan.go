@@ -54,6 +54,7 @@ import (
 	"weak"
 
 	"github.com/egoist/mygo/internal/gpu"
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/scene"
 )
 
@@ -248,7 +249,11 @@ type scratch struct {
 // newRenderer makes a renderer on the shared device; with software, one
 // drawing on the CPU will do.
 func newRenderer(software bool) (*Renderer, error) {
-	d, err := acquireDevice(software)
+	return newRendererFor(software, "", nil)
+}
+
+func newRendererFor(software bool, backend string, formats []platform.DMABUFFormat) (*Renderer, error) {
+	d, err := acquireDeviceFor(software, backend, formats)
 	if err != nil {
 		return nil, err
 	}
@@ -855,7 +860,7 @@ func frameScissor(sc gpu.Scissor, s *scene.Scene) gpu.Scissor {
 // with, or 0 for none.
 func (r *Renderer) batchPipe(b gpu.Batch, inst []gpu.Instance) (uintptr, error) {
 	if b.Effect != nil {
-		return r.effectPipeline(b.Effect, effectVariantOf(inst[b.Start : b.Start+b.Count]))
+		return r.effectPipeline(b.Effect, effectVariantOf(inst[b.Start:b.Start+b.Count]))
 	}
 	mode := blendOver
 	switch {

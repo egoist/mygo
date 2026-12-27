@@ -5963,11 +5963,16 @@ closed window is retained.
     `internal/raster` and costs as much memory as a driver.
     `MYGO_GPU_DEVICE` picks a device by index or by part of its name;
     otherwise the renderer takes the first GPU in Vulkan's order, as GTK's
-    Vulkan renderer does, so that GTK composites frames drawn on its own
-    GPU: on a laptop with two, a frame drawn on the other GPU crosses
-    between them in the linear format, which NVIDIA's driver fails to
-    import from an Intel GPU. Mesa's device-select layer puts the
-    compositor's GPU first in both processes' lists. A window's
+    Vulkan renderer does, preferring one that shares a non-linear DMA-BUF
+    modifier with GTK when more than one GPU is present, so that GTK
+    composites frames drawn on its own GPU: on a laptop with two, a frame
+    drawn on the other GPU crosses between them in the linear format,
+    which NVIDIA's driver fails to import from an Intel GPU and Hyprland
+    rejects for offload on NVIDIA. `createInstance` enables the same
+    window-system surface extension as GTK (`VK_KHR_surface` plus
+    `VK_KHR_wayland_surface` on Wayland or `VK_KHR_xlib_surface` on X11,
+    when available) so Mesa's device-select layer puts the compositor's
+    GPU first in both instances' lists. A window's
     frames are DMA-BUFs (`dmabuf.go`): the renderer exports a few images
     once, of a DRM format and modifier both GDK and the device take, draws
     a frame into one the toolkit released, only where it changed since

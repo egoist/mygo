@@ -73,11 +73,12 @@ func New(p platform.DMABUFPresenter) (*Renderer, error) {
 	if prepErr != nil {
 		return nil, prepErr
 	}
-	r, err := newRenderer(false)
+	formats := p.DMABUFFormats()
+	r, err := newRendererFor(false, surfaceBackend(p, os.Getenv), formats)
 	if err != nil {
 		return nil, err
 	}
-	if out := newDMABUFOutput(r, p); out != nil {
+	if out := newDMABUFOutput(r, p, formats); out != nil {
 		r.out = out
 		return r, nil
 	}
@@ -198,14 +199,14 @@ type dmabufSlot struct {
 
 // newDMABUFOutput returns the DMA-BUFs of r's frames, nil where the
 // toolkit takes no format and modifier of a DMA-BUF the device makes.
-func newDMABUFOutput(r *Renderer, p platform.DMABUFPresenter) *dmabufOutput {
+func newDMABUFOutput(r *Renderer, p platform.DMABUFPresenter, formats []platform.DMABUFFormat) *dmabufOutput {
 	d := r.d
 	if !d.dmabuf || d.inst.getPhysicalDeviceFormatProperties2 == 0 || d.inst.getPhysicalDeviceImageFormatProperties2 == 0 {
 		return nil
 	}
 	o := &dmabufOutput{r: r, p: p, mods: map[uint32][]modifier{}, usage: imageUsageColor | imageUsageSampled}
 	offered := map[platform.DMABUFFormat]bool{}
-	for _, f := range p.DMABUFFormats() {
+	for _, f := range formats {
 		offered[f] = true
 	}
 	for _, fourcc := range []uint32{fourccARGB8888, fourccXRGB8888, fourccABGR16161616F} {
@@ -232,22 +233,28 @@ func vkFormat(fourcc uint32) uint32 {
 // deviceModifiers returns the modifiers of the device's images of format
 // that it draws into, blending, and exports as DMA-BUFs.
 func (o *dmabufOutput) deviceModifiers(format uint32) []modifier {
-	d := o.r.d
+	return physModifiers(&o.r.d.inst, o.r.d.phys, format, o.usage)
+}
+
+// physModifiers returns the DRM format modifiers that physical device
+// phys supports for drawing into, blending, sampling, and exporting as
+// DMA-BUFs with the given usage.
+func physModifiers(inst *instanceFuncs, phys uintptr, format, usage uint32) []modifier {
 	list := drmFormatModifierPropertiesList{sType: stDrmFormatModifierPropertiesList}
 	fp := formatProperties2{sType: stFormatProperties2, next: unsafe.Pointer(&list)}
-	call(d.inst.getPhysicalDeviceFormatProperties2, d.phys, uintptr(format), uintptr(unsafe.Pointer(&fp)))
+	call(inst.getPhysicalDeviceFormatProperties2, phys, uintptr(format), uintptr(unsafe.Pointer(&fp)))
 	if list.count == 0 {
 		return nil
 	}
 	props := make([]drmFormatModifierProperties, list.count)
 	list.properties = unsafe.Pointer(&props[0])
-	call(d.inst.getPhysicalDeviceFormatProperties2, d.phys, uintptr(format), uintptr(unsafe.Pointer(&fp)))
+	call(inst.getPhysicalDeviceFormatProperties2, phys, uintptr(format), uintptr(unsafe.Pointer(&fp)))
 	props = props[:list.count]
 	var mods []modifier
 	for _, p := range props {
 		// Frames with effects read their backdrops from the target.
 		need := uint32(formatFeatureColor | formatFeatureColorBlend | formatFeatureSampledImage)
-		if o.usage&imageUsageTransferSrc != 0 {
+		if usage&imageUsageTransferSrc != 0 {
 			need |= formatFeatureTransferSrc
 		}
 		if p.features&need != need || p.modifier == modifierInvalid {
@@ -256,10 +263,10 @@ func (o *dmabufOutput) deviceModifiers(format uint32) []modifier {
 		mi := physicalDeviceImageDrmFormatModifierInfo{sType: stImageDrmFormatModifierInfo, modifier: p.modifier}
 		ei := physicalDeviceExternalImageFormatInfo{sType: stPhysicalDeviceExternalImageFormat, next: unsafe.Pointer(&mi), handleType: externalMemoryDmaBuf}
 		fi := physicalDeviceImageFormatInfo2{sType: stPhysicalDeviceImageFormatInfo2, next: unsafe.Pointer(&ei), format: format,
-			imageType: imageType2D, tiling: imageTilingDrmFormat, use: o.usage}
+			imageType: imageType2D, tiling: imageTilingDrmFormat, use: usage}
 		ep := externalImageFormatProperties{sType: stExternalImageFormatProperties}
 		ip := imageFormatProperties2{sType: stImageFormatProperties2, next: unsafe.Pointer(&ep)}
-		res := call(d.inst.getPhysicalDeviceImageFormatProperties2, d.phys, uintptr(unsafe.Pointer(&fi)), uintptr(unsafe.Pointer(&ip)))
+		res := call(inst.getPhysicalDeviceImageFormatProperties2, phys, uintptr(unsafe.Pointer(&fi)), uintptr(unsafe.Pointer(&ip)))
 		if res != 0 || ep.features&externalMemoryExportable == 0 {
 			continue
 		}
@@ -696,15 +703,20 @@ func Prepare(p platform.DMABUFPresenter, ready func()) bool {
 		prepared.ready = append(prepared.ready, ready)
 	}
 	prepared.busy = true
+	var (
+		backend string
+		formats []platform.DMABUFFormat
+	)
 	if os.Getenv("MYGO_GPU") == "1" || hasGPU() {
 		if p != nil {
-			p.DMABUFFormats()
+			formats = p.DMABUFFormats()
 		}
-		makeInstance() // its error is the device's, below
+		backend = surfaceBackend(p, os.Getenv)
+		makeInstance(backend) // its error is the device's, below
 	}
 	go func() {
 		var prepErr error
-		if d, err := acquireDevice(false); err == nil {
+		if d, err := acquireDeviceFor(false, backend, formats); err == nil {
 			if err := preparePipelines(d); err == nil {
 				d.keep()
 			} else {
