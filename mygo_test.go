@@ -1743,6 +1743,24 @@ func TestProtocolCORS(t *testing.T) {
 		}
 	}
 
+	// On Android, custom schemes are served at https://<scheme>.localhost.
+	defer func(s string) { schemeHostScheme = s }(schemeHostScheme)
+	schemeHostScheme = "https"
+	for _, origin := range []string{
+		"https://mygo.localhost",
+		"https://assets.localhost",
+		"https://abc.assets.localhost",
+	} {
+		rec := send("GET", "/data", origin, nil)
+		if got := rec.header.Get("Access-Control-Allow-Origin"); got != origin {
+			t.Errorf("android %s: Access-Control-Allow-Origin = %q, want %q", origin, got, origin)
+		}
+	}
+	if got := send("GET", "/data", "http://mygo.localhost", nil).header.Get("Access-Control-Allow-Origin"); got != "" {
+		t.Errorf("http://mygo.localhost on android got Access-Control-Allow-Origin %q", got)
+	}
+	schemeHostScheme = "http"
+
 	// Elsewhere, http://<scheme>.localhost is a server on the loopback
 	// interface, not the app.
 	schemeHosts = false
