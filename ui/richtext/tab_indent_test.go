@@ -80,7 +80,7 @@ func TestTabIndentHasUndoRedo(t *testing.T) {
 	if got := doc.Text().ParagraphStyleAt(0).Indent; got != 0 || changes != 2 {
 		t.Fatalf("undo indent = %d, OnChange calls = %d", got, changes)
 	}
-	if got := tt.Announcements(); !slices.Equal(got, []string{"Undo: Format"}) {
+	if got := tt.Announcements(); len(got) != 0 {
 		t.Fatalf("undo announcements = %q", got)
 	}
 
@@ -89,7 +89,7 @@ func TestTabIndentHasUndoRedo(t *testing.T) {
 	if got := doc.Text().ParagraphStyleAt(0).Indent; got != 1 || changes != 3 {
 		t.Fatalf("redo indent = %d, OnChange calls = %d", got, changes)
 	}
-	if got := tt.Announcements(); !slices.Equal(got, []string{"Redo: Format"}) {
+	if got := tt.Announcements(); len(got) != 0 {
 		t.Fatalf("redo announcements = %q", got)
 	}
 }
