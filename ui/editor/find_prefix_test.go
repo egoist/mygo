@@ -65,6 +65,35 @@ func TestFindDensePrefixFallsBack(t *testing.T) {
 	}
 }
 
+func TestFindUnicodeFoldSymmetry(t *testing.T) {
+	for _, tc := range []struct {
+		text  string
+		query string
+		want  int
+	}{
+		{"K \u212a", "K", 2},
+		{"K \u212a", "\u212a", 2},
+		{"K \u212a", "k", 2},
+		{"s \u017f", "s", 2},
+		{"s \u017f", "\u017f", 2},
+	} {
+		st := &State{Buffer: NewBuffer(tc.text)}
+		st.Find(tc.query)
+		if got, _ := st.FindMatches(); got != tc.want {
+			t.Errorf("literal %q in %q: got %d, want %d", tc.query, tc.text, got, tc.want)
+		}
+		st.SetFindQuery(FindQuery{Text: tc.query, Regexp: true})
+		if got, _ := st.FindMatches(); got != tc.want {
+			t.Errorf("regexp %q in %q: got %d, want %d", tc.query, tc.text, got, tc.want)
+		}
+	}
+	st := &State{Buffer: NewBuffer("K \u212a")}
+	st.SetFindQuery(FindQuery{Text: "K", CaseSensitive: true})
+	if got, _ := st.FindMatches(); got != 1 {
+		t.Errorf("case-sensitive K: got %d, want 1", got)
+	}
+}
+
 func TestFindPrefixDifferential(t *testing.T) {
 	// Enumerate texts and queries with case changes, overlaps and newlines.
 	const alphabet = "aB\n"

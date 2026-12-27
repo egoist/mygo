@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/internal/l10n"
@@ -249,7 +250,7 @@ func (f *finder) search(ed *editor) {
 			}
 		}
 	}
-	foldASCII := !f.regex && !f.caseSens && isASCII(f.query)
+	foldASCII := !f.regex && !f.caseSens && asciiFoldOnly(f.query)
 	hasLower := f.lowerVer == ed.view.version && f.lower != ""
 	var text string
 	if foldASCII && hasLower && !f.wholeWord {
@@ -282,7 +283,7 @@ func (f *finder) narrowASCIIQuery() bool {
 	// Keep the overlap check bounded for queries pasted from large selections.
 	const maxPrefixLength = 64
 	if len(f.searched) == 0 || len(f.searched) >= len(f.query) || len(f.query) > maxPrefixLength ||
-		len(f.matches) >= maxMatches || !isASCII(f.searched) || !isASCII(f.query) {
+		len(f.matches) >= maxMatches || !asciiFoldOnly(f.searched) || !asciiFoldOnly(f.query) {
 		return false
 	}
 	// When candidates are dense, a full strings.Index scan can be faster
@@ -329,9 +330,9 @@ func (f *finder) scan(ed *editor, text, lower string, base int, found func(m dif
 			return
 		}
 		re = rm.re
-	case !(f.caseSens || isASCII(f.query)):
+	case !(f.caseSens || asciiFoldOnly(f.query)):
 		re = regexp.MustCompile("(?i)" + regexp.QuoteMeta(f.query))
-	case !f.caseSens && isASCII(f.query) && lower == "":
+	case !f.caseSens && asciiFoldOnly(f.query) && lower == "":
 		// The shown ranges slice the lowered text.
 		lower = asciiLower(text)
 	}
@@ -637,7 +638,7 @@ func (f *finder) scanShown(ed *editor, text, lower string, re *regexp.Regexp, rm
 			}
 			return true
 		})
-	case f.caseSens || isASCII(f.query):
+	case f.caseSens || asciiFoldOnly(f.query):
 		q, in := f.query, seg
 		if !f.caseSens {
 			q, in = asciiLower(f.query), lower[from-base:to-base]
@@ -765,6 +766,23 @@ func (f *finder) searchLines(ed *editor) {
 		f.matches = f.matches[:maxMatches]
 	}
 	f.current = min(f.current, max(0, len(f.matches)-1))
+}
+
+// asciiFoldOnly reports whether every rune of s is ASCII and has no non-ASCII
+// Unicode simple case-fold equivalent (unlike K/k with U+212A or S/s with U+017F).
+func asciiFoldOnly(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= utf8.RuneSelf {
+			return false
+		}
+		for r := unicode.SimpleFold(rune(c)); r != rune(c); r = unicode.SimpleFold(r) {
+			if r >= utf8.RuneSelf {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // asciiLower lowers the ASCII letters of s, keeping its length.
