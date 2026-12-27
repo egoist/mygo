@@ -240,7 +240,10 @@ func (el Element) Busy[V BoolValue](v V) Element {
 			el.state(platform.AccessBusy, on)
 			if on {
 				// The pointer finds it, to show its cursor.
-				e.n(id).flags |= flagHovers
+				if e.n(id).flags&flagHovers == 0 {
+					e.n(id).flags |= flagHovers
+					e.hitDirty = true
+				}
 			}
 			if e.within(e.hovered, id) {
 				e.updateCursor()

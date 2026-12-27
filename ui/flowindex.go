@@ -370,6 +370,9 @@ func (e *engine) reuseForSlotAt(id nodeID, fi *flowIndex, newGroup nodeID, at in
 // its clean tight scroll parent and any clean single-dirty-child ancestors.
 func (e *engine) clearForLayoutDirty(id, parentID nodeID) {
 	g := e.n(id)
+	if g.dirtyKid == dirtyKidSome {
+		e.dropDirtyKids(id)
+	}
 	g.dirty &^= dirtyLayout | dirtyLayout<<16
 	g.dirtyKid = 0
 	p := e.n(parentID)
@@ -530,6 +533,9 @@ func (e *engine) appendForSlots(id nodeID, fi *flowIndex, added []nodeID) {
 			}
 		}
 		gn := e.n(g)
+		if gn.dirtyKid == dirtyKidSome {
+			e.dropDirtyKids(g)
+		}
 		gn.dirty &^= dirtyLayout | dirtyLayout<<16
 		gn.dirtyKid = 0
 		fi.spans = append(fi.spans, flowSpan{id: g, start: y, end: y + ch})

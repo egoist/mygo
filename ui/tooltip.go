@@ -98,6 +98,7 @@ func (el Element) Tooltip[V StringValue](v V) Element {
 		t = newTips(el.c)
 	}
 	e.n(id).flags |= flagTip | flagHovers
+	e.hitDirty = true
 	if _, ok := any((*V)(nil)).(*string); ok {
 		s := *(*string)(unsafe.Pointer(&v))
 		if sayAgain != nil {
@@ -141,6 +142,7 @@ func (el Element) TooltipTruncated() Element {
 		newTips(el.c)
 	}
 	e.n(id).flags |= flagTip | flagHovers
+	e.hitDirty = true
 	e.x(id).tipCut = true
 	return el
 }

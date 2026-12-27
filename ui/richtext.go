@@ -332,6 +332,9 @@ func (tn *textNode) apply(s []Span, runs []nodeID, looks []cstyle) bool {
 	}
 	tn.links = links
 	if links {
+		if e.n(tn.id).flags&(flagClickable|flagHovers) != flagClickable|flagHovers {
+			e.hitDirty = true
+		}
 		e.n(tn.id).flags |= flagClickable | flagHovers
 		tn.takeLinks()
 	}

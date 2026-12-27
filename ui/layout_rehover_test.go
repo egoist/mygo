@@ -167,6 +167,9 @@ func TestForBoxRowsIncrementalSlots(t *testing.T) {
 	if d := tt.Stats().Arranged - before; d > 10 {
 		t.Fatalf("appending 2 box rows arranged %d nodes, want <= 10", d)
 	}
+	if n := len(tt.e.dirtyLists); n != 0 {
+		t.Fatalf("dirtyLists leaked %d entries after appendForSlots", n)
+	}
 	ref, _ = makeView(data)
 	if !slices.Equal(tt.Image().Pix, ref.Image().Pix) {
 		t.Fatalf("pixels differ after appending box rows")
@@ -242,5 +245,46 @@ func TestRehoverSkippedWhenNothingHitRelevantChanged(t *testing.T) {
 	tt.Frame()
 	if d := tt.Stats().Hovers - before; d == 0 {
 		t.Error("Disabled(true) did not trigger rehover")
+	}
+}
+
+func TestRehoverOnDynamicBusyAndPainterHovered(t *testing.T) {
+	// 1) Turning Busy(true) on a previously non-hoverable box under the pointer
+	// during a frame with a repaint must trigger rehover and show CursorProgress.
+	busy := NewSignal(false)
+	bg := NewSignal(style.RGB(20, 40, 60))
+	tt := NewTester(func() {
+		Box().Style(style.Width(120), style.Height(40), style.Background(bg)).Busy(busy)
+	}, 200, 100)
+	tt.MoveTo(Point{50, 20})
+	if tt.e.cursor == style.CursorProgress {
+		t.Fatalf("initial cursor = %v, want non-progress", tt.e.cursor)
+	}
+	busy.Set(true)
+	bg.Set(style.RGB(30, 50, 70))
+	tt.Frame()
+	if tt.e.cursor != style.CursorProgress {
+		t.Errorf("cursor after Busy(true) = %v, want CursorProgress", tt.e.cursor)
+	}
+
+	// 2) A Draw callback that begins calling p.Hovered() on a repaint must
+	// trigger rehover so the element becomes hovered under the stationary pointer.
+	readHover := false
+	bg2 := NewSignal(style.RGB(20, 40, 60))
+	var sawHovered bool
+	tt2 := NewTester(func() {
+		Box().Style(style.Width(120), style.Height(40), style.Background(bg2)).Draw(func(p *Painter, r Rect) {
+			if readHover {
+				sawHovered = p.Hovered()
+			}
+		})
+	}, 200, 100)
+	tt2.MoveTo(Point{50, 20})
+	readHover = true
+	bg2.Set(style.RGB(30, 50, 70))
+	tt2.Frame()
+	tt2.Frame()
+	if !sawHovered {
+		t.Error("Draw calling p.Hovered() on repaint did not trigger rehover")
 	}
 }
