@@ -97,10 +97,8 @@ type engine struct {
 	// byFinger says a finger pressed last, not the mouse, and no key was
 	// typed since: what it focuses shows an on-screen keyboard.
 	byFinger bool
-	// liftFocus is where a finger's press moves the focus from a text
-	// input once it lifts in a tap (pointerUp), as a mobile browser moves
-	// it after touchend: the keyboard does not hide, moving what it held
-	// up from under the finger, before the tap clicks what it pressed.
+	// liftFocus defers moving focus out of a text input until pointerUp
+	// (before click) so the keyboard stays put while the finger is down.
 	liftFocus struct {
 		on           bool
 		id, from     nodeID
