@@ -477,6 +477,7 @@ func (w *window) cleanup() {
 		return
 	}
 	w.closeWebViews()
+	w.endLayerMove()
 	w.closed = true
 	w.schemeRequests.close()
 	delete(w.b.windows, w.id)
@@ -1518,8 +1519,9 @@ func (w *window) checkDragStart(x, y float64, state uint32) bool {
 	if w.layer {
 		// The compositor moves toplevels only: a layer surface follows the
 		// pointer itself.
-		w.startLayerMove(-1)
-		return w.moveLayer(x, y, state)
+		w.startLayerMove(-1, x, y)
+		w.applyLayerMove(int(math.Round(x-w.press.x)), int(math.Round(y-w.press.y)))
+		return true
 	}
 	w.beginMove()
 	return false
@@ -1774,7 +1776,10 @@ func (w *window) pressed(event ptr, x, y float64) {
 	w.press.device = gdkEventGetDevice(event)
 	w.press.x, w.press.y = x, y
 	w.press.hasPressed = true
-	w.layerMove = nil
+	w.endLayerMove()
+	if w.layer && w.b != nil {
+		w.b.ensureRelPointer(w.press.device)
+	}
 	w.forgetPress()
 	w.press.event = gdkEventRef(event)
 }
@@ -1850,8 +1855,30 @@ func (w *window) webEvent(event ptr) bool {
 		return false
 	case gdkButtonPress, gdkMotionNotify:
 		return w.edgeEvent(event, typ)
+	case gdkButtonRelease:
+		return w.edgeRelease(event)
+	case gdkGrabBroken:
+		w.dragPending = false
+		w.endLayerMove()
+		return false
 	}
 	return false
+}
+
+// edgeRelease finishes an active layer move or resize when button 1 goes up,
+// reporting whether the release belongs to an edge resize whose press
+// edgeEvent took from the content.
+func (w *window) edgeRelease(event ptr) bool {
+	if w.host != nil || gdkButtonEventGetButton(event) != 1 {
+		return false
+	}
+	w.dragPending = false
+	if w.layerMove == nil {
+		return false
+	}
+	resizing := w.layerMove.edge >= 0
+	w.endLayerMove()
+	return resizing
 }
 
 // edgeEvent sees a press or the pointer's motion over the window's content
@@ -1891,7 +1918,7 @@ func (w *window) edgeEvent(event ptr, typ int32) bool {
 		case w.press.button != 1:
 		case w.layer:
 			// As a move: the compositor resizes toplevels only.
-			w.startLayerMove(edge)
+			w.startLayerMove(edge, sx, sy)
 		default:
 			if s := w.gdkSurface(); s != 0 {
 				gdkToplevelBeginResize(s, edge, w.press.device, int32(w.press.button), sx, sy, w.press.time)

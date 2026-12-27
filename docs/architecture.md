@@ -3066,7 +3066,13 @@ as in Tauri:
   resizes toplevels only, so a layer surface follows the pointer itself
   (`moveLayer`), through its margins and size, as `StartDrag` or a press
   on the page's edges starts, and reports each move (`Moved`), which
-  Wayland reports for no other window. A resize stops the edges it moves
+  Wayland reports for no other window. It binds `zwp_relative_pointer_v1`
+  lazily through `libwayland-client` so drags and west/north resizes follow
+  unshifted logical deltas (clamped to the outputs' geometries at screen
+  edges), avoiding both Sway's initial-origin implicit grab coordinates and
+  asynchronous commit lag on compositors that rebase `wl_pointer.motion`,
+  falling back to surface-local coordinates when no relative motion arrives.
+  A resize stops the edges it moves
   at the work area of the surface's output (`layerResize`), as window
   managers stop a toplevel's, which under Wayland, whose compositors keep
   the work area to themselves, is the whole output. GTK draws no shadow around it

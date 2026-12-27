@@ -924,8 +924,10 @@ func (s *surface) event(event ptr) bool {
 		if typ == gdkButtonPress {
 			// A press stops the coasting, as it does in GTK's views.
 			s.kinetic.stop()
-		}
-		if typ == gdkButtonPress && s.w.edgeEvent(event, typ) {
+			if s.w.edgeEvent(event, typ) {
+				return true
+			}
+		} else if s.w.edgeRelease(event) {
 			return true
 		}
 		return s.buttonEvent(typ, event)
@@ -954,6 +956,8 @@ func (s *surface) event(event ptr) bool {
 		s.pinchEvent(event)
 		return true
 	case gdkGrabBroken:
+		s.w.dragPending = false
+		s.w.endLayerMove()
 		s.grabBroken()
 	}
 	return false
