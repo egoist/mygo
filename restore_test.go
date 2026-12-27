@@ -264,4 +264,40 @@ func TestStateBackend(t *testing.T) {
 	if !bytes.Equal(sb.data, []byte("keep")) {
 		t.Fatalf("save after OnSaveState(nil) changed storage to %q", sb.data)
 	}
+
+	// KeepState encodes v when WatchState's save fires and decodes it back
+	// into a fresh struct when KeepState runs on the next launch.
+	type kept struct {
+		N    int
+		Text string
+	}
+	v := &kept{N: 1, Text: "initial"}
+	onMain(func() {
+		sb.data = nil
+		sb.save, sb.forget = nil, nil
+		App.mu.Lock()
+		App.saveState = nil
+		App.watchingState = false
+		App.mu.Unlock()
+		KeepState(v)
+	})
+	// Drain KeepState(v)'s own WhenReady (RestoredState) before saving.
+	onMain(func() {
+		v.N = 7
+		v.Text = "hello"
+		sb.save()
+	})
+	if len(onMainValue(func() []byte { return sb.data })) == 0 {
+		t.Fatal("KeepState wrote nothing to stateBackend")
+	}
+	back := &kept{}
+	onMain(func() {
+		KeepState(back)
+	})
+	waitFor(t, "KeepState to restore from stateBackend", func() bool {
+		return onMainValue(func() bool { return *back == kept{N: 7, Text: "hello"} })
+	})
+	if got := onMainValue(func() []byte { return sb.data }); got != nil {
+		t.Fatalf("KeepState left %q in stateBackend after restoring", got)
+	}
 }
