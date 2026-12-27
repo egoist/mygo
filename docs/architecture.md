@@ -1211,6 +1211,16 @@ gained one field, `SurfaceNative.Canvas`.
 - **Themes**: `IsDark` and `Preferences` read `matchMedia`, whose changes
   call `ThemeChanged`; the root's `data-mygo-theme` (watched by a
   `MutationObserver`) chooses the appearance over the media's. `ShowMessageBox` uses `alert` and `confirm`.
+- **State restoration** (`state.go`): `Backend` implements `restore.go`'s
+  optional `stateBackend` interface (`ReadState`, `WriteState`,
+  `WatchState`) and `StartedHidden`. `App.OnSaveState` registers
+  `visibilitychange`, `pagehide` and `pageshow` listeners once ready: hiding
+  or unloading saves base64-encoded bytes to `sessionStorage` under
+  `"mygo:state"`, and returning to sight forgets them so a crash while
+  visible does not revive stale state. `App.RestoredState` reads and clears
+  the entry on start (leaving it until shown when the tab opened hidden).
+  Storage errors (blocked storage, quota exceeded) are ignored; apps that do
+  not call `KeepState`, `OnSaveState` or `RestoredState` link none of it.
 - **History** (`ui/router_js.go`): the first `ui.Router` a window (not a
   `Tester`) shows that allows it (`HistoryMode` other than `HistoryMemory`)
   claims the tab's history through `getBrowserHistory` (nil elsewhere). Its

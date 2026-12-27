@@ -92,6 +92,13 @@ the title of the window opened last is the page's.
   `prefers-color-scheme` follows the browser, not the page around it).
 - `Dialog.Message` asks with the browser's `alert` and `confirm`, and
   `Shell.OpenExternal` opens a tab.
+- **State restoration:** `mygo.KeepState`, `App.OnSaveState` and
+  `App.RestoredState` keep state in the tab's `sessionStorage`, written as
+  the page hides (`visibilitychange`) or unloads (`pagehide`) and read as
+  the app starts. Each tab has its own and closing the tab clears it; a
+  reload the user asks for restores it too (as well as reloads of
+  `mygo dev -web`). Any script of the same origin can read
+  `sessionStorage`, so do not keep secrets in restored state.
 
 ## What does not
 
