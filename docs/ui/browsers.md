@@ -41,7 +41,7 @@ and load it from a page:
 <html>
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
     <style>html, body { margin: 0; height: 100%; }</style>
     <script src="wasm_exec.js"></script>
     <script>
@@ -57,7 +57,9 @@ Serve the directory over HTTP, with WebAssembly as `application/wasm`, as
 most servers do. A window fills the element with the ID `mygo`, or else
 the page; a window opened later covers the earlier ones. The page sets the
 window's size: the size, position and title bar options do nothing, and
-the title of the window opened last is the page's.
+the title of the window opened last is the page's. With
+`interactive-widget=resizes-content`, a phone's keyboard shrinks the page,
+in Chrome, rather than cover the field typed in.
 
 ## What works
 
