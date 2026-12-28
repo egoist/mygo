@@ -2,6 +2,7 @@ package editor
 
 import (
 	"slices"
+	"sort"
 	"strings"
 	"unicode/utf8"
 )
@@ -30,11 +31,16 @@ func (ed *editor) selectNext(prev bool) bool {
 	}
 	query := r.Slice(p.start(), p.end())
 	text := r.String()
+	// Keep the linear scan for the usual small selection sets.
+	ok := func(i int) bool { return !ed.selected(i, i+len(query)) }
+	if len(ed.sels) > 32 {
+		ok = func(i int) bool { return !ed.selectedMany(i, i+len(query)) }
+	}
 	var at int
 	if prev {
-		at = searchBack(text, query, p.start(), ed.wholeWord, ed.wordChars(), func(i int) bool { return !ed.selected(i, i+len(query)) })
+		at = searchBack(text, query, p.start(), ed.wholeWord, ed.wordChars(), ok)
 	} else {
-		at = searchFwd(text, query, p.end(), ed.wholeWord, ed.wordChars(), func(i int) bool { return !ed.selected(i, i+len(query)) })
+		at = searchFwd(text, query, p.end(), ed.wholeWord, ed.wordChars(), ok)
 	}
 	if at < 0 {
 		return false
@@ -52,6 +58,25 @@ func (ed *editor) selected(a, b int) bool {
 		}
 	}
 	return false
+}
+
+// selectedMany uses the ordering maintained by mergeSels to skip
+// selections that end at or before a. A caret strictly inside the
+// candidate still counts as an overlap.
+func (ed *editor) selectedMany(a, b int) bool {
+	sels := ed.sels
+	if a >= sels[len(sels)-1].end() || b <= sels[0].start() {
+		return false
+	}
+	// Preserve cheap hits near the beginning.
+	for _, s := range sels[:4] {
+		if s.start() < b && s.end() > a {
+			return true
+		}
+	}
+	sels = sels[4:]
+	i := sort.Search(len(sels), func(i int) bool { return sels[i].end() > a })
+	return i < len(sels) && sels[i].start() < b
 }
 
 // selectAllMatches selects every occurrence of the newest selection's
