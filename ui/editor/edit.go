@@ -663,24 +663,40 @@ func (ed *editor) backspace() bool {
 	r := &ed.view.text
 	tab := ed.tabSize()
 	var edits []Edit
+	spaceLine, spaceEnd, spaceDone := -1, 0, false
 	for _, s := range ed.sels {
 		if !s.empty() {
 			edits = append(edits, Edit{Start: s.start(), End: s.end()})
 			continue
 		}
 		head, _ := ed.view.passHidden(s.head, false)
-		line := r.LineOf(head)
-		a := r.LineStart(line)
-		before := r.Slice(a, head)
-		// In the indentation, back to the previous tab stop.
-		if before != "" && strings.TrimLeft(before, " ") == "" && !ed.hardTabs() {
-			col := len(before)
-			to := (col - 1) / tab * tab
-			edits = append(edits, Edit{Start: ed.overReplacements(head, a+to), End: head})
-			continue
+		prev, size := r.RuneBefore(head)
+		// In the indentation, back to the previous tab stop. A non-space
+		// immediately before the caret rules it out; otherwise share the
+		// scan of the leading spaces among carets of the same line.
+		if prev == ' ' {
+			line := r.LineOf(head)
+			a := r.LineStart(line)
+			if line != spaceLine {
+				spaceLine, spaceEnd, spaceDone = line, a, r.ByteAt(a) != ' '
+			}
+			if head > spaceEnd && !spaceDone {
+				r.Chunks(spaceEnd, head, func(s string) bool {
+					n := len(s) - len(strings.TrimLeft(s, " "))
+					spaceEnd += n
+					spaceDone = n < len(s)
+					return !spaceDone
+				})
+			}
+			if head > a && head <= spaceEnd && !ed.hardTabs() {
+				col := head - a
+				to := (col - 1) / tab * tab
+				edits = append(edits, Edit{Start: ed.overReplacements(head, a+to), End: head})
+				continue
+			}
 		}
 		left := graphemeLeft(*r, head)
-		if c, size := r.RuneBefore(head); text.IsCombiningMark(c) {
+		if text.IsCombiningMark(prev) {
 			left = head - size
 		}
 		start := ed.overReplacements(head, left)
