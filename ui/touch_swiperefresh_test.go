@@ -138,6 +138,55 @@ func TestSwipeRefreshPulls(t *testing.T) {
 	}
 }
 
+// A finger scrolling back to the top can't pull the indicator down until
+// it lifts and starts a new pull there.
+func TestSwipeRefreshStartsAtTop(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		start func(*Tester, Element)
+	}{
+		{"below the top", func(tt *Tester, sv Element) {
+			sv.ScrollTo(0, 300)
+			tt.FingerDown(Point{100, 20})
+			tt.FingerMove(Point{100, 40}) // past the slop
+		}},
+		{"back at the top before panning", func(tt *Tester, sv Element) {
+			sv.ScrollTo(0, 300)
+			tt.FingerDown(Point{100, 20})
+			sv.ScrollTo(0, 0)
+			tt.FingerMove(Point{100, 40})
+		}},
+		{"scroll away and back", func(tt *Tester, _ Element) {
+			tt.FingerDown(Point{100, 360})
+			tt.FingerMove(Point{100, 340})
+			tt.FingerMove(Point{100, 40})
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tt, sv, refreshing, fired := refreshTester(t)
+			tt.Resize(200, 600)
+			tc.start(tt, sv)
+			tt.FingerMove(Point{100, 500}) // at least 160 DIPs past the top
+			tt.FingerMove(Point{100, 520}) // keep going from the top
+			if y, _ := scrollOf(tt, sv); y != 0 || pulledOf(tt, sv) != 0 {
+				t.Errorf("scrolled to %v, pulled %v", y, pulledOf(tt, sv))
+			}
+			tt.FingerUp(Point{100, 520})
+			if *fired != 0 || refreshing.Peek() {
+				t.Fatalf("scrolling to the top refreshed: fired %d, refreshing %v", *fired, refreshing.Peek())
+			}
+
+			tt.FingerDown(Point{100, 20})
+			tt.FingerMove(Point{100, 40})
+			tt.FingerMove(Point{100, 190})
+			tt.FingerUp(Point{100, 190})
+			if *fired != 1 || !refreshing.Peek() {
+				t.Errorf("pulling from the top: fired %d, refreshing %v", *fired, refreshing.Peek())
+			}
+		})
+	}
+}
+
 // A pull short of SwipeRefreshLayout's 64 DIPs doesn't refresh, though
 // iOS's 60 would, and its disc goes back up empty, decelerating, in
 // 200ms.

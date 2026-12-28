@@ -355,6 +355,9 @@ type touchPan struct {
 	// target is what the finger pans, and axes the way it locked to.
 	target nodeID
 	axes   panAxes
+	// swipeTarget is the Android pull to refresh at its top when the
+	// finger landed, until the finger scrolls the content.
+	swipeTarget nodeID
 	// holds is the element waiting for a long press.
 	holds nodeID
 	// grabs says it landed where what it pressed follows it whichever way
@@ -522,6 +525,11 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			// the edit menu goes while it drags.
 			f.holdHandle(h)
 			return true
+		}
+		if overscrollKind == overscrollStretch {
+			if id, _ := f.panTarget(x, y, panY); id != 0 && f.pulls(id) && f.atStart(id, panY) {
+				t.swipeTarget = id
+			}
 		}
 		f.textDown()
 		f.catchBounces()
@@ -1451,6 +1459,9 @@ func (f *fingers) panAxis(id nodeID, axis int, d float32, momentum bool) bool {
 			went = xe.scroll.scrollY - y0
 		}
 	}
+	if axis == 1 && went != 0 {
+		f.t.swipeTarget = 0
+	}
 	if went != 0 && e.snap != nil {
 		// It rests at the nearest place once the finger and its fling
 		// settle.
@@ -1458,6 +1469,10 @@ func (f *fingers) panAxis(id nodeID, axis int, d float32, momentum bool) bool {
 	}
 	left := d - went
 	if abs32(left) < 1e-3 || momentum || !f.canOverscroll(id, axis) {
+		return went != 0
+	}
+	if axis == 1 && left < 0 && f.t.swipeTarget != id && f.swipes(id) {
+		// Scrolling back to the top stops there, as a fling does.
 		return went != 0
 	}
 	o.raw[axis] = left
