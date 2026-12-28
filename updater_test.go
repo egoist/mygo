@@ -795,7 +795,12 @@ func TestRelaunchArguments(t *testing.T) {
 	if err := exited.Run(); err != nil {
 		t.Fatal(err)
 	}
-	script := strings.Replace(installAfterExit, "exec /usr/bin/open", `printf '%s\0'`, 1)
+	script := strings.NewReplacer(
+		"exec /usr/bin/open", `printf '%s\0'`,
+		"/usr/bin/open", `printf '%s\0'`,
+		// The app runs as soon as it was opened.
+		"/bin/ps -xww -o comm=", `printf '%s\n' "$target/Contents/MacOS/A"`,
+	).Replace(installAfterExit)
 	out, err := exec.Command("/bin/sh", "-c", script, "mygo-update", strconv.Itoa(exited.Process.Pid), target, bundle, work).Output()
 	if err != nil {
 		t.Fatal(err)
@@ -806,6 +811,91 @@ func TestRelaunchArguments(t *testing.T) {
 	}
 	if _, err := os.Stat(work); !os.IsNotExist(err) {
 		t.Error("the update left its work")
+	}
+}
+
+// TestRelaunchedApp is no test: it is the app that the open of
+// TestUpdaterOpensTheAppAgain starts, which runs until it is killed.
+func TestRelaunchedApp(t *testing.T) {
+	if os.Getenv("MYGO_TEST_RELAUNCHED_APP") == "" {
+		t.Skip("run by TestUpdaterOpensTheAppAgain")
+	}
+	time.Sleep(time.Minute)
+}
+
+// Launch Services sometimes reports that it opened an app that has just
+// exited and starts nothing: the helper of a staged update opens the app
+// once more when it does not run, and only then.
+func TestUpdaterOpensTheAppAgain(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("only macOS opens the app through Launch Services")
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name   string
+		starts int // the open that starts the app
+		delay  string
+		opens  int
+	}{
+		{"starts at once", 1, "0", 1},
+		{"starts late", 1, "0.5", 1},
+		{"starts nothing", 2, "0", 2},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			// A name that a pattern, or a locale, would read otherwise.
+			target, bundle, work := filepath.Join(dir, "Ứng dụng [b].app"), filepath.Join(dir, "new", "A.app"), filepath.Join(dir, "work")
+			for _, d := range []string{target, filepath.Join(bundle, "Contents", "MacOS"), work} {
+				if err := os.MkdirAll(d, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Symlink(exe, filepath.Join(bundle, "Contents", "MacOS", "main")); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(work, "relaunch"), []byte(setArgs(openArgs(target, nil))), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			// It notes each call, and starts the app in the background
+			// on the one that is to.
+			open, opened, pid := filepath.Join(dir, "open"), filepath.Join(dir, "opened"), filepath.Join(dir, "pid")
+			if err := os.WriteFile(open, []byte(`#!/bin/sh
+echo "$1" >>"$OPENED"
+if [ $(($(wc -l <"$OPENED"))) = "$STARTS" ]; then
+	(sleep "$DELAY"; exec "$1/Contents/MacOS/main" -test.run='^TestRelaunchedApp$') >/dev/null 2>&1 &
+	echo $! >"$PIDFILE"
+fi
+`), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				b, _ := os.ReadFile(pid)
+				if n, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil {
+					if p, err := os.FindProcess(n); err == nil {
+						_ = p.Kill()
+					}
+				}
+			})
+			exited := exec.Command("/bin/sh", "-c", "exit 0")
+			if err := exited.Run(); err != nil {
+				t.Fatal(err)
+			}
+			script := strings.ReplaceAll(installAfterExit, "/usr/bin/open", "'"+open+"'")
+			helper := exec.Command("/bin/sh", "-c", script, "mygo-update", strconv.Itoa(exited.Process.Pid), target, bundle, work, filepath.Join(dir, "previous"), "1.2.0")
+			// As an app that the Dock started: without a locale.
+			helper.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + dir, "MYGO_TEST_RUNTIME_DIR=" + dir, "MYGO_TEST_RELAUNCHED_APP=1", "OPENED=" + opened, "PIDFILE=" + pid, "STARTS=" + strconv.Itoa(tt.starts), "DELAY=" + tt.delay}
+			if out, err := helper.CombinedOutput(); err != nil {
+				t.Fatalf("%v: %s", err, out)
+			}
+			b, _ := os.ReadFile(opened)
+			if want := strings.Repeat(target+"\n", tt.opens); string(b) != want {
+				t.Errorf("opened %q, want %q", b, want)
+			}
+		})
 	}
 }
 

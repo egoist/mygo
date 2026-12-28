@@ -218,7 +218,7 @@ func xevent(display, ev, data ptr) bool {
 	case xPropertyNotify:
 		// XPropertyEvent: window 32, atom 40.
 		atom := field[uint64](ev, 40)
-		if atom != xatom("_NET_FRAME_EXTENTS") && atom != xatom("WM_NORMAL_HINTS") && atom != xatom("WM_HINTS") {
+		if atom != xatom("_NET_FRAME_EXTENTS") && atom != xatom("WM_NORMAL_HINTS") && atom != xatom("WM_HINTS") && atom != xatom("WM_PROTOCOLS") && atom != xatom("_MOTIF_WM_HINTS") {
 			break
 		}
 		w := b.windowOfXID(field[uint64](ev, xeWindow))
@@ -228,8 +228,23 @@ func xevent(display, ev, data ptr) bool {
 			w.xConfigured(true, 0)
 		case atom == xatom("WM_NORMAL_HINTS"):
 			w.keepX11SizeHints() // GDK set them anew
-		default:
+		case atom == xatom("WM_HINTS"):
 			w.keepX11Input()
+		case atom == xatom("WM_PROTOCOLS"):
+			w.keepX11Protocols()
+		case atom == xatom("_MOTIF_WM_HINTS"):
+			w.keepX11MotifFunctions()
+		}
+	case xClientMessageEvent:
+		// XClientMessageEvent: window 32, message_type 40, format 48,
+		// data.l[0] 56. Drop WM_TAKE_FOCUS for windows that never take
+		// keyboard focus so GDK never answers it with XSetInputFocus.
+		if field[uint64](ev, 40) == xatom("WM_PROTOCOLS") &&
+			field[int32](ev, 48) == 32 &&
+			field[uint64](ev, 56) == xatom("WM_TAKE_FOCUS") {
+			if w := b.windowOfXID(field[uint64](ev, xeWindow)); w != nil && !w.takesKeyboard() {
+				return true
+			}
 		}
 	}
 	return false
@@ -466,6 +481,43 @@ func xSetInput(id uint64, input bool) {
 	hints.flags |= xInputHint
 	hints.input = v
 	xlib.setWMHints(xlib.dpy, id, ptr(unsafe.Pointer(&hints)))
+}
+
+// xDropProtocol removes protocol from WM_PROTOCOLS when present, keeping
+// the remaining protocols intact. Under ICCCM §4.1.7, a window with
+// WM_HINTS.input=False and WM_TAKE_FOCUS present advertises the Globally
+// Active model rather than No Input, so window managers such as Openbox
+// send WM_TAKE_FOCUS on click and GDK answers with XSetInputFocus.
+func xDropProtocol(id uint64, protocol string) {
+	filtered, changed := withoutAtom(xCardinals(id, "WM_PROTOCOLS"), xatom(protocol))
+	if !changed {
+		return
+	}
+	xSetAtoms(id, "WM_PROTOCOLS", "ATOM", filtered)
+}
+
+func withoutAtom(atoms []uint64, drop uint64) ([]uint64, bool) {
+	if drop == 0 {
+		return atoms, false
+	}
+	var out []uint64
+	changed := false
+	for i, a := range atoms {
+		if a == drop {
+			if !changed {
+				out = append(out, atoms[:i]...)
+				changed = true
+			}
+			continue
+		}
+		if changed {
+			out = append(out, a)
+		}
+	}
+	if !changed {
+		return atoms, false
+	}
+	return out, true
 }
 
 // xSizeHints is XSizeHints.

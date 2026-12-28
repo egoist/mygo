@@ -1444,19 +1444,29 @@ func (w *Window) SetResizable(v bool) { w.do(func(n platform.Window) { n.SetResi
 // IsResizable reports whether the user can resize the window.
 func (w *Window) IsResizable() bool { return get(w, platform.Window.IsResizable) }
 
-// SetMovable sets whether the user can move the window.
+// SetMovable sets whether the user can move the window. On Linux it
+// controls drag regions (DragWindow, --app-region: drag) and the X11
+// _MOTIF_WM_HINTS move hint; window managers and Wayland compositors may
+// still let the user move a window themselves.
 func (w *Window) SetMovable(v bool) { w.do(func(n platform.Window) { n.SetMovable(v) }) }
 
 // IsMovable reports whether the user can move the window.
 func (w *Window) IsMovable() bool { return get(w, platform.Window.IsMovable) }
 
-// SetMinimizable sets whether the window can be minimized.
+// SetMinimizable sets whether the window can be minimized. On Linux it
+// controls the minimize button of a hidden title bar and the X11
+// _MOTIF_WM_HINTS minimize hint; window managers and Wayland compositors
+// may ignore the hint.
 func (w *Window) SetMinimizable(v bool) { w.do(func(n platform.Window) { n.SetMinimizable(v) }) }
 
 // IsMinimizable reports whether the window can be minimized.
 func (w *Window) IsMinimizable() bool { return get(w, platform.Window.IsMinimizable) }
 
-// SetMaximizable sets whether the window can be maximized.
+// SetMaximizable sets whether the window can be maximized. On Linux it
+// controls title-bar double-clicks, the maximize button of a hidden title
+// bar, and the X11 _MOTIF_WM_HINTS maximize hint; window managers and
+// Wayland compositors may ignore the hint, and a non-resizable window is
+// never maximizable.
 func (w *Window) SetMaximizable(v bool) { w.do(func(n platform.Window) { n.SetMaximizable(v) }) }
 
 // IsMaximizable reports whether the window can be maximized.
