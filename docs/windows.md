@@ -279,7 +279,12 @@ Other properties:
   `SetMaximizable`, `SetClosable`, `SetMinimumSize`, `SetMaximumSize`,
   `SetAspectRatio`, `SetAlwaysOnTop`, `SetOpacity`, `SetHasShadow`,
   `SetBackgroundColor` and
-  `SetVibrancy` change what the options set. On Windows, `SetVibrancy`
+  `SetVibrancy` change what the options set. On Linux, `SetMovable`,
+  `SetMinimizable` and `SetMaximizable` control MyGo's own drag regions,
+  title-bar double-clicks, hidden title-bar buttons and X11's
+  `_MOTIF_WM_HINTS` function hints; window managers and Wayland compositors
+  may still allow those actions on their own chrome, and a non-resizable
+  window is never maximizable. On Windows, `SetVibrancy`
   changes the material of a window created with one, and shows none in
   other windows. On Linux, a window keeps the shadow it was created with
   (`DisableShadow`). A window outside the limits `SetMinimumSize` or

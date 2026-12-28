@@ -2,9 +2,13 @@ package terminal
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // scrolled returns a terminal with 100 lines of history in a Tester, at
@@ -103,6 +107,117 @@ func TestNotchGlides(t *testing.T) {
 	tt.Advance(notchGlide)
 	if off, pull := at(); off != bottom-3 || pull != 0 {
 		t.Errorf("after the glide: offset %d, pull %v; want %d, 0", off, pull, bottom-3)
+	}
+}
+
+// TestNotchWhileAFrameWaits: a notch that comes while a frame waits for the
+// display is later than the frame's time, which must not take the content the
+// other way: at an end that would drop the notch.
+func TestNotchWhileAFrameWaits(t *testing.T) {
+	term, _, at, ch := scrolled(t)
+	bottom, _ := at()
+	step := func(dy float32, frame, notch time.Time) {
+		term.mu.Lock()
+		defer term.mu.Unlock()
+		v := term.v
+		v.smooth.notch(notch, float64(dy), false)
+		v.stepScroll(term.term, frame)
+		if !v.smooth.moving() {
+			t.Fatal("the frame before the notch ended its glide")
+		}
+		v.stepScroll(term.term, frame.Add(notchGlide))
+	}
+	now := time.Now()
+	step(-3*ch, now, now.Add(8*time.Millisecond))
+	if off, _ := at(); off != bottom-3 {
+		t.Errorf("up from the bottom: offset %d, want %d", off, bottom-3)
+	}
+	term.ScrollToRow(0)
+	now = now.Add(time.Second)
+	step(3*ch, now, now.Add(8*time.Millisecond))
+	if off, _ := at(); off != 3 {
+		t.Errorf("down from the top: offset %d, want 3", off)
+	}
+}
+
+// TestFastNotchesKeepTheirWay: notches that come as fast as the frames, or
+// faster, take the content as far as they say, and never back, whether the
+// frames are stamped as they draw or before the notches they show.
+func TestFastNotchesKeepTheirWay(t *testing.T) {
+	const ms = time.Millisecond
+	for _, late := range []time.Duration{0, 4 * ms, 12 * ms} {
+		for _, every := range []time.Duration{8 * ms, 16 * ms, 30 * ms} {
+			var s smoothScroll
+			start := time.Now()
+			var sent, moved, during float64
+			var next time.Duration
+			for at := time.Duration(0); at < 1500*ms; at += 16 * ms {
+				for ; next <= at && next < 1000*ms; next += every {
+					s.notch(start.Add(next), 60, false)
+					sent += 60
+				}
+				d := s.advance(start.Add(at - late))
+				if d < 0 {
+					t.Fatalf("a notch every %v, frames %v late: a frame moves back by %v", every, late, -d)
+				}
+				moved += d
+				if at < 1000*ms {
+					during = moved
+				}
+			}
+			if math.Abs(moved-sent) > 0.1 || during < sent/2 {
+				t.Errorf("a notch every %v, frames %v late: moved %v, %v of it meanwhile; want %v", every, late, moved, during, sent)
+			}
+		}
+	}
+}
+
+// TestPulledPaintStaysInside: rows pulled down part of the way show in the
+// view only, not over what is above and below it: the row above the first,
+// the backgrounds that extend into the padding, and a painter's cursor.
+func TestPulledPaintStaysInside(t *testing.T) {
+	loadLib(t)
+	term, err := New(Options{
+		Conn: newPipe(), PaddingColor: PaddingExtendAlways,
+		CursorPainter: func(p *ui.Painter, c CursorPaint) {
+			if c.Layer == CursorUnder {
+				p.Fill(c.Cell, style.Hex("#ff0000"), 0)
+			}
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { term.Close() })
+	const w, h, edge = 400, 200, 50
+	tt := newTester(func() {
+		ui.Column().Style(fill).Children(func() {
+			ui.Box().Style(style.Height(edge), style.Background(style.Hex("#00ff00")))
+			View(term).Style(style.Grow(1), style.MinHeight(0)).Focus()
+			ui.Box().Style(style.Height(edge), style.Background(style.Hex("#00ff00")))
+		})
+	}, w, h)
+	term.Feed([]byte("\x1b[44m" + strings.Repeat(strings.Repeat("M", 200)+"\r\n", 20)))
+	tt.Frame()
+	ch := float32(term.v.cellH) / term.v.scale
+	tt.Scroll(100, 100, 0, -ch/2)
+	tt.Advance(100 * time.Millisecond)
+	term.mu.Lock()
+	pull, above := term.v.pull, term.v.aboveOK
+	term.mu.Unlock()
+	if pull <= 0 || !above {
+		t.Fatalf("pull %v, row above %v: nothing is pulled", pull, above)
+	}
+	img, s := tt.Image(), term.v.scale
+	for y := range int(h * s) {
+		if y >= int(edge*s) && y < int((h-edge)*s) {
+			continue
+		}
+		for x := range int(w * s) {
+			if c := img.RGBAAt(x, y); c.R != 0 || c.G != 255 || c.B != 0 {
+				t.Fatalf("the terminal paints outside its view, at %d, %d: %v", x, y, c)
+			}
+		}
 	}
 }
 
