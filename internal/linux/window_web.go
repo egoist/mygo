@@ -592,7 +592,7 @@ func (w *window) PrintToPDF(o platform.PDFOptions, cb func([]byte, error)) {
 
 func (w *window) Print() {
 	op := webkitPrintOperationNew(w.web)
-	webkitPrintOperationRunDialog(op, w.gtkWindow())
+	webkitPrintOperationRunDialog(op, w.exportableWindow())
 	gObjectUnref(op)
 }
 

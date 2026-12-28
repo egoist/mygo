@@ -188,6 +188,7 @@ type window struct {
 	// the keyboard is in the menu bar.
 	autoHideMenu, revealed bool
 	inMenu                 bool    // in a menu loop, of the bar or a popup
+	menuDirty              bool    // UpdateMenuItem deferred a menu bar rebuild while inMenu
 	menusHaveKeyboard      bool    // a menu loop keeps the keyboard from the page (takeKeyboardForMenus, or a page that came during it)
 	menuKey                menuKey // the letter that opened popupMenuBar
 
@@ -203,7 +204,8 @@ type window struct {
 	calls        map[int]func(string, error)
 	nextCall     int
 
-	active bool
+	active   bool
+	dragging bool // StartDrag is running Windows's modal move loop (WM_NCLBUTTONDOWN HTCAPTION)
 	// atePageUp is the mouse button release of an activation press
 	// WM_MOUSEACTIVATE ate on a WebView2 page window, held until the
 	// release arrives so it does not land in the page as an orphan mouseup.
@@ -1022,6 +1024,10 @@ func (w *window) message(m uint32, wp, lp uintptr) (uintptr, bool) {
 	case wmExitMenuLoop:
 		w.inMenu = false
 		w.giveKeyboardBack()
+		if w.menuDirty && !w.closed {
+			w.menuDirty = false
+			w.installMenu(w.menu)
+		}
 	case wmMenuChar:
 		if r, ok := w.menuChar(wp, lp); ok {
 			return r, true
@@ -2071,6 +2077,8 @@ func (w *window) SetAutoHideMenu(v bool) {
 }
 
 func (w *window) StartDrag() {
+	w.dragging = true
+	defer func() { w.dragging = false }()
 	procReleaseCapture.Call()
 	procSendMessageW.Call(w.hwnd, wmNCLButtonDown, htCaption, 0)
 }

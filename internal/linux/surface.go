@@ -627,6 +627,21 @@ func (s *surface) PresentDamage(pix []byte, stride, width, height int, damage []
 	s.show(gdkMemoryBuilderBuild(b), width, height)
 }
 
+// DisplayBackend reports the windowing system GTK opened ("wayland" or
+// "x11"), so the Vulkan renderer enables the same surface instance
+// extension as GTK and Mesa's device-select layer orders the GPUs
+// identically for both.
+func (s *surface) DisplayBackend() string {
+	switch {
+	case s.w.b.onWayland:
+		return "wayland"
+	case s.w.b.onX11:
+		return "x11"
+	default:
+		return ""
+	}
+}
+
 // DMABUFFormats returns the formats and modifiers of DMA-BUFs GTK shows:
 // those its renderer imports, and the linear ones it maps.
 func (s *surface) DMABUFFormats() []platform.DMABUFFormat {
@@ -924,8 +939,10 @@ func (s *surface) event(event ptr) bool {
 		if typ == gdkButtonPress {
 			// A press stops the coasting, as it does in GTK's views.
 			s.kinetic.stop()
-		}
-		if typ == gdkButtonPress && s.w.edgeEvent(event, typ) {
+			if s.w.edgeEvent(event, typ) {
+				return true
+			}
+		} else if s.w.edgeRelease(event) {
 			return true
 		}
 		return s.buttonEvent(typ, event)
@@ -954,6 +971,8 @@ func (s *surface) event(event ptr) bool {
 		s.pinchEvent(event)
 		return true
 	case gdkGrabBroken:
+		s.w.dragPending = false
+		s.w.endLayerMove()
 		s.grabBroken()
 	}
 	return false
@@ -991,14 +1010,14 @@ func (s *surface) buttonEvent(typ int32, event ptr) bool {
 		s.setLastPointer(event)
 	}
 	x, y := s.point(event)
-	pointer, pressure := eventDevice(event)
+	pointer, pressure, pressureKnown := eventDevice(event)
 	time, tiltX, tiltY, twist := pointerAxes(event, pointer)
 	clicks := 0
 	if kind == platform.PointerDown {
 		clicks = s.clicks.Press(button, x, y, gdkEventGetTime(event), doubleClick())
 	}
 	s.send(platform.SurfaceEvent{Kind: kind, X: x, Y: y, Button: button, Clicks: clicks, Mods: mods, Pointer: pointer, Pressure: pressure,
-		Time: time, TiltX: tiltX, TiltY: tiltY, Twist: twist})
+		PressureKnown: pressureKnown, Time: time, TiltX: tiltX, TiltY: tiltY, Twist: twist})
 	if kind == platform.PointerUp && button == 0 && s.dragRequest == nil {
 		s.setLastPointer(0)
 	}
@@ -1015,10 +1034,10 @@ func (s *surface) motionEvent(event ptr) {
 		s.setLastPointer(event)
 	}
 	x, y := s.point(event)
-	pointer, pressure := eventDevice(event)
+	pointer, pressure, pressureKnown := eventDevice(event)
 	time, tiltX, tiltY, twist := pointerAxes(event, pointer)
 	s.send(platform.SurfaceEvent{Kind: platform.PointerMove, X: x, Y: y, Mods: gdkMods(state), Pointer: pointer, Pressure: pressure,
-		Time: time, TiltX: tiltX, TiltY: tiltY, Twist: twist})
+		PressureKnown: pressureKnown, Time: time, TiltX: tiltX, TiltY: tiltY, Twist: twist})
 }
 
 // grabBroken handles the pointer's grab of a press, implicit or not, gone
@@ -1063,7 +1082,8 @@ func (s *surface) touchEvent(typ int32, event ptr) {
 	s.touched = true
 	seq, t := gdkEventGetEventSequence(event), gdkEventGetTime(event)
 	x, y := s.point(event)
-	mods, pressure, time := gdkMods(gdkEventGetModifierState(event)), eventPressure(event), float64(t)
+	mods, time := gdkMods(gdkEventGetModifierState(event)), float64(t)
+	pressure, pressureKnown := eventPressure(event)
 	first := typ == gdkTouchBegin && gdkTouchEventGetEmulating(event)
 	// Each finger, for the views that follow each, besides what the
 	// gesture makes of them. GDK tells no size of their contact: Width
@@ -1076,7 +1096,7 @@ func (s *surface) touchEvent(typ int32, event ptr) {
 	}
 	if kind, id, ok := s.points.event(typ, seq); ok {
 		finger.Kind, finger.ID, finger.X, finger.Y = kind, id, x, y
-		finger.Mods, finger.Pressure, finger.Time = mods, pressure, time
+		finger.Mods, finger.Pressure, finger.PressureKnown, finger.Time = mods, pressure, pressureKnown, time
 		s.send(finger)
 	}
 	var evs []platform.SurfaceEvent
@@ -1095,7 +1115,7 @@ func (s *surface) touchEvent(typ int32, event ptr) {
 	}
 	for _, ev := range evs {
 		ev.Mods = mods
-		ev.Pointer, ev.Pressure, ev.Time = platform.PointerTouch, pressure, time
+		ev.Pointer, ev.Pressure, ev.PressureKnown, ev.Time = platform.PointerTouch, pressure, pressureKnown, time
 		if ev.Kind == platform.PointerDown {
 			if !gtkWidgetHasFocus(s.area) {
 				gtkWidgetGrabFocus(s.area)
@@ -1131,7 +1151,7 @@ const (
 // pressure of its axes: a tablet's pen or eraser, or a touchscreen's
 // finger GDK makes a mouse of, else a mouse or a touchpad, whose pressure
 // the content leaves to Pointer Events' default.
-func eventDevice(event ptr) (platform.PointerKind, float64) {
+func eventDevice(event ptr) (platform.PointerKind, float64, bool) {
 	k := platform.PointerMouse
 	if tool := gdkEventGetDeviceTool(event); tool != 0 {
 		if t := gdkDeviceToolGetToolType(tool); t == gdkToolPen || t == gdkToolEraser {
@@ -1147,9 +1167,10 @@ func eventDevice(event ptr) (platform.PointerKind, float64) {
 		}
 	}
 	if k == platform.PointerMouse {
-		return k, 0
+		return k, 0, false
 	}
-	return k, eventPressure(event)
+	p, ok := eventPressure(event)
+	return k, p, ok
 }
 
 // pointerAxes returns the time of an event in milliseconds and, of a
@@ -1186,13 +1207,13 @@ func axisRotationDegrees(value float64) int {
 }
 
 // eventPressure returns the pressure of an event's axes, which GDK
-// scales from 0 to 1 (GDK_AXIS_PRESSURE), or 0 for none.
-func eventPressure(event ptr) float64 {
+// scales from 0 to 1 (GDK_AXIS_PRESSURE), and whether the event carried it.
+func eventPressure(event ptr) (float64, bool) {
 	var v float64
 	if !gdkEventGetAxis(event, gdkAxisPressure, &v) {
-		return 0
+		return 0, false
 	}
-	return v
+	return v, true
 }
 
 // emulated tells that a button or motion event is the mouse GDK makes of
