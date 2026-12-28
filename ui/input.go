@@ -1423,9 +1423,20 @@ func (e *engine) key(k KeyEvent) bool {
 		return true
 	}
 	// The arrows that move the focus by where the elements are
-	// (SetSpatialFocus) or among a focus group's (FocusGroup), and the
-	// keys of overlays (OverlayShortcut).
-	if e.spatial != nil && e.spatial.key(k, false) || e.groupKeys != nil && e.groupKeys(k) || e.overlayKeys != nil && e.overlayKeys(k) {
+	// (SetSpatialFocus) or among a focus group's (FocusGroup).
+	if e.spatial != nil && e.spatial.key(k, false) || e.groupKeys != nil && e.groupKeys(k) {
+		return true
+	}
+	// A focused button takes Space and Enter before the shortcuts of
+	// overlays and the window's, as a dialog's default button's Enter; a
+	// toggle takes Space before them and Enter after, as a form's Enter
+	// submits.
+	if (k.Key == KeySpace || k.Key == KeyEnter) && k.Mods == 0 && e.focused != 0 && !(k.Key == KeyEnter && e.isToggle(e.focused)) &&
+		e.activateKey(k) {
+		return true
+	}
+	// The keys of overlays (OverlayShortcut).
+	if e.overlayKeys != nil && e.overlayKeys(k) {
 		return true
 	}
 	// Escape closes the layer on top, the menu key or Shift+F10 opens the
@@ -1450,13 +1461,6 @@ func (e *engine) key(k KeyEvent) bool {
 		if e.contextMenu(e.focused, Point{x, r.Y + min(r.H, 32)}, true) {
 			return true
 		}
-	}
-	// A focused button takes Space and Enter before the window's
-	// shortcuts, as a dialog's default button's Enter; a toggle takes
-	// Space before them and Enter after, as a form's Enter submits.
-	if (k.Key == KeySpace || k.Key == KeyEnter) && k.Mods == 0 && e.focused != 0 && !(k.Key == KeyEnter && e.isToggle(e.focused)) &&
-		e.activateKey(k) {
-		return true
 	}
 	if s := e.shortcutFor(k.Mods, k.Key); s != nil && !e.leavesToText(k) {
 		e.repeat = k.Repeat
