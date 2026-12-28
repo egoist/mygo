@@ -1,7 +1,10 @@
 package ui
 
 import (
+	"math"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/internal/platform"
@@ -147,9 +150,9 @@ func (e *engine) accessTreeIn(t *platform.AccessTree, tell bool) {
 	if x := e.ext[e.focused]; x != nil {
 		// The child it has assistive technology focus, as a calendar's
 		// day, or the row of a list the keys move from.
-		h, ok := x.rel.(activeHolder)
+		h, ok := x.acc.rel.(activeHolder)
 		if !ok {
-			h, ok = x.virt.(activeHolder)
+			h, ok = x.scroll.virt.(activeHolder)
 		}
 		if !ok {
 			// A widget's, as a sidebar's item chosen.
@@ -236,7 +239,7 @@ func (e *engine) accessTreeIn(t *platform.AccessTree, tell bool) {
 		if x != nil {
 			_, isClient = x.widget.(*clientEditor)
 		}
-		volatile = x != nil && (x.access != nil || x.rel != nil || len(x.controls) > 0 || x.accessIn != nil || x.accessFold || isClient)
+		volatile = x != nil && (x.acc.access != nil || x.acc.rel != nil || len(x.acc.controls) > 0 || x.acc.accessIn != nil || x.accessFold || isClient)
 		childRoles := rolesSame
 		at := parent
 		leaf := false
@@ -248,10 +251,17 @@ func (e *engine) accessTreeIn(t *platform.AccessTree, tell bool) {
 			e.accessDerivedNew = append(e.accessDerivedNew, false)
 			an := &t.Nodes[len(t.Nodes)-1]
 			if x != nil {
-				an.Role, an.Label, an.Value = x.role, x.label, x.value
-				an.Min, an.Max, an.Now = x.min, x.max, x.now
-				an.Description = x.desc
-				an.PosInSet, an.SetSize, an.Level = x.posInSet, x.setSize, x.level
+				an.Role, an.Label, an.Value = x.role, x.label, x.acc.value
+				an.Min, an.Max, an.Now = x.acc.min, x.acc.max, x.acc.now
+				an.Description = x.acc.desc
+				an.PosInSet, an.SetSize, an.Level = x.acc.posInSet, x.acc.setSize, x.acc.level
+				if an.PosInSet == 0 && an.SetSize == 0 && n.parent != 0 && e.n(n.parent).flags&flagVirtual != 0 {
+					if px := e.ext[n.parent]; px != nil {
+						if rp, ok := px.scroll.virt.(virtualRowHost); ok {
+							an.PosInSet, an.SetSize = rp.rowPosition(id)
+						}
+					}
+				}
 				an.States |= x.states
 				if (x.role == platform.RoleTab || x.role == platform.RoleTreeItem) && !e.focusesAsRow(id) {
 					// A tab or an item of a tree told it is selected
@@ -260,7 +270,7 @@ func (e *engine) accessTreeIn(t *platform.AccessTree, tell bool) {
 					// of a tree choosing them.
 					an.States &^= platform.AccessSelectable
 				}
-				for _, c := range x.controls {
+				for _, c := range x.acc.controls {
 					if cid := c.node(); cid != 0 {
 						an.Controls = append(an.Controls, uint64(cid))
 					}
@@ -304,16 +314,16 @@ func (e *engine) accessTreeIn(t *platform.AccessTree, tell bool) {
 				if d, ok := x.widget.(accessDescriber); ok {
 					d.describe(an)
 				}
-				if x.rel != nil {
+				if x.acc.rel != nil {
 					// What names, describes and invalidates it (form.go).
-					x.rel.describe(an)
+					x.acc.rel.describe(an)
 				}
-				if x.props != nil {
+				if x.acc.props != nil {
 					// What the app told of it (access_props.go), keeping read-only,
 					// multiline and placeholder only on roles that have them.
 					before := an.States
 					beforePlaceholder := an.Placeholder
-					x.props.describe(an)
+					x.acc.props.describe(an)
 					const own = platform.AccessReadOnly | platform.AccessMultiline
 					keep := platform.AccessStates(0)
 					if !e.toldReadOnly(t, x, an) || isClient && before&platform.AccessReadOnly != 0 {
@@ -336,8 +346,8 @@ func (e *engine) accessTreeIn(t *platform.AccessTree, tell bool) {
 			if !gone {
 				an.Actions |= e.accessActions(id, an, scrolled)
 			}
-			if x != nil && x.access != nil {
-				e.handle(func() { x.access(an) })
+			if x != nil && x.acc.access != nil {
+				e.handle(func() { x.acc.access(an) })
 			}
 			if an.Role == platform.RoleSeparator && an.States&(platform.AccessVertical|platform.AccessHorizontal) == 0 && n.h > n.w {
 				// A rule taller than wide runs up and down, unless told,
@@ -367,6 +377,11 @@ func (e *engine) accessTreeIn(t *platform.AccessTree, tell bool) {
 				// them, as a toast's button or a header's sort button.
 				an.Label = e.innerText(id)
 			}
+			if n.flags&flagTip != 0 && x != nil && x.acc.desc != "" && x.acc.desc == an.Label {
+				// A tip repeating the name would be read twice (as HTML-AAM
+				// has it of title).
+				an.Description = dropLines(an.Description, x.acc.desc)
+			}
 			if (an.Role == platform.RoleRegion || an.Role == platform.RoleForm) && an.Label == "" {
 				// Only a region or a form with a name is a landmark.
 				an.Role = platform.RoleGroup
@@ -394,10 +409,10 @@ func (e *engine) accessTreeIn(t *platform.AccessTree, tell bool) {
 		if st := e.style(id); n.kind != kindGroup && st.clips() {
 			clip = clip.Intersect(st.clipTo(e.innerBox(id)))
 		}
-		if x != nil && x.accessIn != nil {
+		if x != nil && x.acc.accessIn != nil {
 			// The nodes it adds show inside it.
 			from := len(t.Nodes)
-			x.accessIn(t, at)
+			x.acc.accessIn(t, at)
 			for len(e.accessDerivedNew) < len(t.Nodes) {
 				e.accessDerivedNew = append(e.accessDerivedNew, false)
 			}
@@ -414,7 +429,7 @@ func (e *engine) accessTreeIn(t *platform.AccessTree, tell bool) {
 			}
 			return volatile
 		}
-		if x != nil && (x.virt != nil || x.contentH != 0 || x.contentW != 0) {
+		if x != nil && (x.scroll.virt != nil || x.scroll.contentH != 0 || x.scroll.contentW != 0) {
 			scrolled = true
 		}
 		inText = inText || n.kind == kindText
@@ -457,7 +472,7 @@ func (e *engine) innerBox(id nodeID) Rect {
 // visiblePart says shows.
 func (e *engine) paintedPart(id nodeID) (Rect, bool) {
 	st := e.paintStyle(id)
-	collapsing := e.n(id).flags&flagMoving != 0 && e.ext[id].motion.collapse < 1
+	collapsing := e.n(id).flags&flagMoving != 0 && e.ext[id].more.motion.collapse < 1
 	if !collapsing && !st.Collapse && !st.BackfaceHidden && !st.ClipInset.IsSet() {
 		return Rect{}, false
 	}
@@ -573,7 +588,7 @@ func (e *engine) accessActions(id nodeID, an *platform.AccessNode, scrolled bool
 		a |= platform.ActionExpand
 	}
 	if x := e.ext[id]; x != nil {
-		if _, ok := x.widget.(accessEditor); ok {
+		if _, ok := x.widget.(accessEditor); ok || x.acc.setRange != nil {
 			a |= platform.ActionSetValue
 		}
 	}
@@ -750,11 +765,11 @@ func (e *engine) says(id nodeID) bool {
 	if n.flags&(flagFocusable|flagClickable) != 0 {
 		return true
 	}
-	if x != nil && x.role == RoleImage && x.label == "" && !propsSay(x.props) {
+	if x != nil && x.role == RoleImage && x.label == "" && !propsSay(x.acc.props) {
 		// An image or an icon without a name only decorates.
 		return false
 	}
-	return x != nil && (x.role != 0 || x.label != "" || propsSay(x.props))
+	return x != nil && (x.role != 0 || x.label != "" || propsSay(x.acc.props))
 }
 
 // propsSay reports whether p tells assistive technology something: not
@@ -780,7 +795,7 @@ func (e *engine) readText(id nodeID) string {
 func (e *engine) plainText(id nodeID) bool {
 	n := e.n(id)
 	x := e.ext[id]
-	return n.kind == kindText && n.flags&(flagFocusable|flagClickable) == 0 && (x == nil || x.role == 0 && x.props == nil)
+	return n.kind == kindText && n.flags&(flagFocusable|flagClickable) == 0 && (x == nil || x.role == 0 && x.acc.props == nil)
 }
 
 func rectF(r Rect) platform.RectF {
@@ -853,7 +868,7 @@ func (e *engine) focusesAsRow(id nodeID) bool {
 		// A list whose rows another control chooses (KeepFocus).
 		return false
 	}
-	f, ok := px.virt.(rowFocuser)
+	f, ok := px.scroll.virt.(rowFocuser)
 	return ok && f.choosesRows()
 }
 
@@ -899,7 +914,7 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 			}
 		}
 		if px := e.ext[n.parent]; px != nil {
-			if f, ok := px.virt.(rowFocuser); ok && f.focusRow(id) {
+			if f, ok := px.scroll.virt.(rowFocuser); ok && f.focusRow(id) {
 				return
 			}
 		}
@@ -932,11 +947,11 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 		if d, ok := x.widget.(accessDescriber); ok {
 			d.describe(&an)
 		}
-		if x.props != nil {
-			x.props.describe(&an)
+		if x.acc.props != nil {
+			x.acc.props.describe(&an)
 		}
-		if x.access != nil {
-			e.handle(func() { x.access(&an) })
+		if x.acc.access != nil {
+			e.handle(func() { x.acc.access(&an) })
 		}
 		open := ev.Action == platform.AccessExpand
 		if (an.States&platform.AccessExpanded != 0) == open {
@@ -962,6 +977,17 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 			e.handle(func() { ed.accessEdit(ev) })
 		}
 	case platform.AccessSetValue, platform.AccessInsertText:
+		if x != nil && x.acc.setRange != nil {
+			if ev.Action != platform.AccessSetValue {
+				return
+			}
+			// The bounds may have changed since the platform read them.
+			v, err := strconv.ParseFloat(ev.Text, 64)
+			if err == nil && v >= x.acc.min && v <= x.acc.max && !math.IsInf(v, 0) {
+				e.handle(func() { x.acc.setRange(v) })
+			}
+			return
+		}
 		if ed == nil {
 			e.activate(id)
 			return
@@ -969,18 +995,32 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 		e.setFocus(id, true)
 		e.handle(func() { ed.accessEdit(ev) })
 	default:
-		if x != nil && x.onClick == nil && x.onPointer != nil && !e.disabledIn(id, 0) {
-			// What takes clicks only as pointer events, as a row of a
-			// collection, is clicked in its middle, as platforms press a
-			// control of their own.
-			r := e.absRect(id)
-			ev := PointerEvent{Kind: PointerPress, X: n.w / 2, Y: n.h / 2, Window: Point{r.X + r.W/2, r.Y + r.H/2}, Clicks: 1, Pressure: 0.5}
-			e.handle(func() {
-				x.onPointer(ev)
-				ev.Kind, ev.Pressure = PointerRelease, 0
-				x.onPointer(ev)
-			})
-			return
+		if x != nil && x.onClick == nil && !e.disabledIn(id, 0) {
+			fn := x.more.onPointer
+			rp := e.virtualRowPointer(id)
+			if fn != nil || rp != nil {
+				// What takes clicks only as pointer events, as a row of a
+				// collection, is clicked in its middle, as platforms press a
+				// control of their own.
+				r := e.absRect(id)
+				ev := PointerEvent{Kind: PointerPress, X: n.w / 2, Y: n.h / 2, Window: Point{r.X + r.W/2, r.Y + r.H/2}, Clicks: 1, Pressure: 0.5}
+				e.handle(func() {
+					if fn != nil {
+						fn(ev)
+					}
+					if rp != nil {
+						rp.rowPointer(id, ev)
+					}
+					ev.Kind, ev.Pressure = PointerRelease, 0
+					if fn != nil {
+						fn(ev)
+					}
+					if rp != nil {
+						rp.rowPointer(id, ev)
+					}
+				})
+				return
+			}
 		}
 		if !e.activate(id) && n.flags&(flagFocusable|flagTextInput) != 0 {
 			e.setFocus(id, true)
@@ -992,11 +1032,11 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 // element runs up and down (Element.Orientation), as a vertical
 // SliderBase.
 func (e *engine) toldVertical(x *nodeExt) bool {
-	if x.props == nil {
+	if x.acc.props == nil {
 		return false
 	}
 	var an platform.AccessNode
-	x.props.describe(&an)
+	x.acc.props.describe(&an)
 	return an.States&platform.AccessVertical != 0
 }
 
@@ -1038,4 +1078,14 @@ func sameAccessNode(a, b *platform.AccessNode) bool {
 		a.Actions == b.Actions && a.RoleDescription == b.RoleDescription && a.HasPopup == b.HasPopup && a.WebView == b.WebView &&
 		slices.Equal(a.Controls, b.Controls) && slices.Equal(a.DescribedBy, b.DescribedBy) && slices.Equal(a.ErrorMessage, b.ErrorMessage) &&
 		slices.Equal(a.TextRuns, b.TextRuns) && slices.Equal(a.LineBoxes, b.LineBoxes)
+}
+
+// dropLines returns s without the first whole lines of it that read drop.
+func dropLines(s, drop string) string {
+	all := "\n" + s + "\n"
+	before, after, ok := strings.Cut(all, "\n"+drop+"\n")
+	if !ok {
+		return s
+	}
+	return strings.Trim(before+"\n"+after, "\n")
 }

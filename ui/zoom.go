@@ -114,6 +114,7 @@ func (e *engine) setZoom(z float32) {
 	}
 	zs := e.zoom
 	zs.z = z
+	e.hitDirty = true
 	e.changed(e.zoomSig)
 	e.setSize(zs.w, zs.h, zs.scale)
 	e.setInsets(zs.insets)

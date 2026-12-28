@@ -258,7 +258,7 @@ func (m *TimeZoneReply) Decode(r *Reader) {
 	m.ID = r.String()
 }
 
-// Theme is the appearance, the accessibility preferences, and the thresholds of touch gestures where the system has its own (Android's ViewConfiguration), in DIPs, DIPs a second and milliseconds, 0 for MyGo's.
+// Theme is the appearance, the accessibility preferences, and the thresholds of touch gestures where the system has its own (Android's ViewConfiguration), in DIPs, DIPs a second and milliseconds, 0 for MyGo's; and what points: Touchscreen, and Mouse, a mouse, a touchpad or a pen.
 type Theme struct {
 }
 
@@ -281,6 +281,8 @@ type ThemeReply struct {
 	LongPressTimeout   int
 	MinimumFling       float64
 	MaximumFling       float64
+	Touchscreen        bool
+	Mouse              bool
 }
 
 func (m *ThemeReply) Decode(r *Reader) {
@@ -295,6 +297,8 @@ func (m *ThemeReply) Decode(r *Reader) {
 	m.LongPressTimeout = r.Int()
 	m.MinimumFling = r.Float()
 	m.MaximumFling = r.Float()
+	m.Touchscreen = r.Bool()
+	m.Mouse = r.Bool()
 }
 
 // SetAppearance is the appearance the app asks for: "light", "dark" or "system".
@@ -956,6 +960,7 @@ type OpenFiles struct {
 	Multiple    bool
 	Directories bool
 	Extensions  []string
+	MIMETypes   []string
 }
 
 func (m *OpenFiles) Encode(w *Writer) {
@@ -964,6 +969,7 @@ func (m *OpenFiles) Encode(w *Writer) {
 	w.Bool(m.Multiple)
 	w.Bool(m.Directories)
 	w.Strings(m.Extensions)
+	w.Strings(m.MIMETypes)
 }
 
 // Wait reports whether the caller waits for the host to run it.
@@ -1593,28 +1599,33 @@ func (m *SetCursor) Encode(w *Writer) {
 // Wait reports whether the caller waits for the host to run it.
 func (*SetCursor) Wait() bool { return false }
 
-// AccessibilityChanged is the tree of accessible elements changed; Focus names the one with the focus.
+// AccessibilityChanged is the tree of accessible elements changed; Focus names the one with the focus, and Layout is whether elements came, went or moved, or the focus did, rather than only what they say.
 type AccessibilityChanged struct {
-	ID    int
-	Focus int
+	ID     int
+	Focus  int
+	Layout bool
 }
 
 func (m *AccessibilityChanged) Encode(w *Writer) {
 	w.Uvarint(CallAccessibilityChanged)
 	w.Int(m.ID)
 	w.Int(m.Focus)
+	w.Bool(m.Layout)
 }
 
 // Wait reports whether the caller waits for the host to run it.
 func (*AccessibilityChanged) Wait() bool { return false }
 
+// Announce is a text for the screen reader to read out: after what it is reading, or at once with Interrupt, as an alert's.
 type Announce struct {
-	Text string
+	Text      string
+	Interrupt bool
 }
 
 func (m *Announce) Encode(w *Writer) {
 	w.Uvarint(CallAnnounce)
 	w.String(m.Text)
+	w.Bool(m.Interrupt)
 }
 
 // Wait reports whether the caller waits for the host to run it.
@@ -2820,7 +2831,7 @@ type SurfaceDestroyedReply struct {
 func (m *SurfaceDestroyedReply) Encode(w *Writer) {
 }
 
-// TouchEvent is a finger, a pen or a mouse: Phase is "down", "move", "up" or "cancel", Kind "touch", "pen" or "mouse"; Time is seconds of the host's monotonic clock, and pen angles are degrees.
+// TouchEvent is a finger, a pen or a mouse: Phase is "down", "move", "up" or "cancel", Kind "touch", "pen" or "mouse"; Buttons has bits for the primary, the secondary and the middle one, Time is seconds of the host's monotonic clock, pen angles are degrees, and Mods is the modifier keys held.
 type TouchEvent struct {
 	ID       int
 	Pointer  int
@@ -2834,6 +2845,7 @@ type TouchEvent struct {
 	TiltX    int
 	TiltY    int
 	Twist    int
+	Mods     int
 }
 
 func (m *TouchEvent) Decode(r *Reader) {
@@ -2849,9 +2861,10 @@ func (m *TouchEvent) Decode(r *Reader) {
 	m.TiltX = r.Int()
 	m.TiltY = r.Int()
 	m.Twist = r.Int()
+	m.Mods = r.Int()
 }
 
-// ScrollEvent is a mouse's or a trackpad's scrolling, in DIPs.
+// ScrollEvent is a mouse's or a trackpad's scrolling, in DIPs, with the modifier keys held.
 type ScrollEvent struct {
 	ID      int
 	X       float64
@@ -2860,6 +2873,7 @@ type ScrollEvent struct {
 	DY      float64
 	Precise bool
 	Phase   string
+	Mods    int
 }
 
 func (m *ScrollEvent) Decode(r *Reader) {
@@ -2870,6 +2884,7 @@ func (m *ScrollEvent) Decode(r *Reader) {
 	m.DY = r.Float()
 	m.Precise = r.Bool()
 	m.Phase = r.String()
+	m.Mods = r.Int()
 }
 
 // KeyEvent is a hardware keyboard's key: Down, its name (as ui names keys), the text it types, and Code, its place on the keyboard: a USB HID usage on iOS, Linux's evdev code on Android, 0 for none.
@@ -3163,7 +3178,7 @@ func (m *AccessibilityTreeReply) Encode(w *Writer) {
 	w.Bytes(m.Nodes)
 }
 
-// AccessibilityActionEvent is an assistive technology's action on an element: "press", "increment", "decrement", "focus", "scrollForward", ….
+// AccessibilityActionEvent is an assistive technology's action on an element: "press", "increment", "decrement", "focus", "scrollIntoView", "scrollDown", ….
 type AccessibilityActionEvent struct {
 	ID     int
 	Node   int

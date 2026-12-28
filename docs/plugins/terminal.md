@@ -131,8 +131,10 @@ The terminal does what terminal apps do:
 - **Scrolling**: the wheel and the touchpad scroll the scrollback, as do
   Shift+Page Up and Shift+Page Down. Full-screen programs get the wheel as
   arrow keys, or as mouse reports when they take the mouse. On a
-  touchscreen a finger going up or down scrolls as a touchpad, and one
-  going across selects. Typing scrolls back to the bottom.
+  touchscreen a finger going up or down scrolls as a touchpad, one
+  going across selects, and one held still chooses a word, or keeps the
+  selection it is held on, with the system's menu to copy it. Typing
+  scrolls back to the bottom.
 - **Zooming**: the wheel with Control held (Command on macOS), and
   Control (Command) with =, - and 0 make the text larger, smaller, and its
   size again, a DIP a step, as in Ghostty; `OnZoom` takes zooms instead.
@@ -197,7 +199,10 @@ term, err := terminal.New(terminal.Options{
   animated cursor that glides from cell to cell, leaves a trail or glows
   does ([Painting the cursor](#painting-the-cursor)).
 - `Scrollback` is about how many bytes of output to keep above the
-  screen: 10 MB by default, none when negative.
+  screen: 10 MB by default, none when negative. When a view goes away
+  (as on switching tabs), the terminal can compress idle scrollback to
+  save memory. The limit stays the same and reading the rows restores
+  them automatically.
 - `ScrollMultiplier` scales scrolling, as Ghostty's
   `mouse-scroll-multiplier`: `Discrete` is the rows a notch of a mouse
   wheel scrolls (3 by default; on Windows it scales the "lines to scroll"
@@ -353,7 +358,8 @@ term, err := terminal.New(terminal.Options{
   are silent. With `ResizeByConn` the view's request is silent too, until
   the app applies a new size with `Resize` or `ResizePixels`.
   The callback runs synchronously on the main thread for a view or in
-  the caller of either method. Keep it brief. It can call the terminal's
+  the caller of either method (with `ShellIntegration`, a delayed `Resize`
+  or `ResizePixels` reports from a goroutine of its own). Keep it brief. It can call the terminal's
   methods, including `Close`. Calls can nest, overlap or arrive out of
   order, so `Size()` may already differ from the arguments. `Close` does
   not wait for callbacks from earlier changes.
@@ -708,6 +714,8 @@ The terminal's methods are safe from any goroutine:
   as when a server keeps a session's screen for the windows that attach to
   it.
 - `Close` hangs up the program, which gets SIGHUP, and frees the terminal.
+  `WaitClosed(timeout)` waits until the programs of closed terminals have
+  ended (up to `timeout`), for an app quitting right after `Close`.
 
 ## Selection overlays
 

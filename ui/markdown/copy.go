@@ -310,6 +310,12 @@ func (st *viewState) srcAt(inf elemInfo, r int, end bool) int {
 			r -= c + 1
 		}
 		return b.Start
+	case parser.Quote:
+		// An alert's title: the line of its marker.
+		if end {
+			return lineEndOf(d.Source(), b.Start)
+		}
+		return b.Start
 	}
 	if inf.row != nil && inf.row.built {
 		return inf.row.para.sourceAt(d.Source(), r, end)
@@ -487,7 +493,7 @@ func (st *viewState) ownMarkdown(parts []ui.SelectedText) string {
 		if lb.Next == d.Block(lb.Parent).Next && li.block != fi.block {
 			b = lineEndOf(d.Source(), lb.End)
 		}
-	case lb.Kind == parser.Frontmatter:
+	case lb.Kind == parser.Frontmatter, lb.Kind == parser.Quote:
 	case lb.Kind == parser.CodeBlock, lb.Kind == parser.MathBlock:
 		if fenced(lb) && !lb.Open && (across || atStart) {
 			b = lb.End

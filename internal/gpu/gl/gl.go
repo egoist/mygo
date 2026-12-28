@@ -521,7 +521,8 @@ func compile(kind uint32, src string) (uint32, error) {
 	return s, nil
 }
 
-func newTexture(internal int32, format uint32, w, h int, pix []byte, stride int) uint32 {
+// newTextureObject creates and binds a texture without defining its image.
+func newTextureObject() uint32 {
 	var tex uint32
 	glGenTextures(1, &tex)
 	glBindTexture(glTexture2D, tex)
@@ -529,6 +530,11 @@ func newTexture(internal int32, format uint32, w, h int, pix []byte, stride int)
 	glTexParameteri(glTexture2D, glTextureMagFilter, glLinear)
 	glTexParameteri(glTexture2D, glTextureWrapS, glClampToEdge)
 	glTexParameteri(glTexture2D, glTextureWrapT, glClampToEdge)
+	return tex
+}
+
+func newTexture(internal int32, format uint32, w, h int, pix []byte, stride int) uint32 {
+	tex := newTextureObject()
 	var data unsafe.Pointer
 	if len(pix) > 0 {
 		data = unsafe.Pointer(&pix[0])
@@ -682,23 +688,24 @@ func (r *Renderer) planesTexture(img *scene.Image, s *scene.Surface) uintptr {
 // (the surface's Native) into the texture it returns, GPU to GPU.
 func (r *Renderer) elementTexture(img *scene.Image, s *scene.Surface) uintptr {
 	t := r.images[img.ID()]
-	if t != nil && (t.chroma != 0 || t.w != img.W || t.h != img.H) {
+	if t != nil && t.chroma != 0 {
 		glDeleteTextures(1, &t.tex)
-		if t.chroma != 0 {
-			glDeleteTextures(1, &t.chroma)
-		}
+		glDeleteTextures(1, &t.chroma)
 		delete(r.images, img.ID())
 		t = nil
 	}
-	if t == nil {
-		t = &texture{tex: newTexture(glRGBA8, glRGBA, img.W, img.H, nil, 0), w: img.W, h: img.H}
-		r.images[img.ID()] = t
-	}
-	if t.ver != img.Version() {
-		glBindTexture(glTexture2D, t.tex)
+	if t == nil || t.ver != img.Version() {
+		if t == nil {
+			t = &texture{tex: newTextureObject()}
+			r.images[img.ID()] = t
+		} else {
+			glBindTexture(glTexture2D, t.tex)
+		}
 		if !uploadElement(s.Native) {
 			return 0
 		}
+		// WebGL chose the size. Don't reuse it for an upload of pixels.
+		t.w, t.h = 0, 0
 		t.ver = img.Version()
 	}
 	t.lastFrame = r.frame

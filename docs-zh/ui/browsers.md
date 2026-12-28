@@ -34,7 +34,7 @@ cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" .
 <html>
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
     <style>html, body { margin: 0; height: 100%; }</style>
     <script src="wasm_exec.js"></script>
     <script>

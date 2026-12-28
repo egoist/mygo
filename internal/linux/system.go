@@ -31,6 +31,7 @@ func initSystemCallbacks() {
 	cbThemeChanged = purego.NewCallback(func(a, b, data ptr) {
 		if data == themeNameChanged {
 			keepThemeColors()
+			controlsThemeChanged()
 		}
 		theBackend.h.ThemeChanged()
 	})
@@ -354,6 +355,26 @@ func primaryMonitor() ptr {
 		return 0
 	}
 	return monitors[0] // the display's list keeps it
+}
+
+// monitorRects returns the geometry of every monitor on the default display.
+func monitorRects() []platform.Rect {
+	d := gdkDisplayGetDefault()
+	if d == 0 {
+		return nil
+	}
+	monitors, release := listModel(gdkDisplayGetMonitors(d))
+	defer release()
+	if len(monitors) == 0 {
+		return nil
+	}
+	rects := make([]platform.Rect, 0, len(monitors))
+	for _, m := range monitors {
+		var g gdkRectangle
+		gdkMonitorGetGeometry(m, &g)
+		rects = append(rects, platform.Rect{X: int(g.X), Y: int(g.Y), Width: int(g.Width), Height: int(g.Height)})
+	}
+	return rects
 }
 
 // monitorAt returns the monitor at a point of the screen, or the primary
@@ -931,16 +952,15 @@ func (b *Backend) updateLauncherEntry() {
 }
 
 // desktopEntryID is the file name of the app's desktop entry: the one it
-// was launched from, else the one `mygo build` writes, named after the
-// executable.
+// was launched from, else the one named after the program (Init), as `mygo
+// build` names its own.
 func desktopEntryID() string {
 	for _, env := range []string{"GIO_LAUNCHED_DESKTOP_FILE", "BAMF_DESKTOP_FILE_HINT"} {
 		if p := os.Getenv(env); p != "" {
 			return filepath.Base(p)
 		}
 	}
-	exe, _ := os.Executable()
-	return filepath.Base(exe) + ".desktop"
+	return goStr(gGetPrgname()) + ".desktop"
 }
 
 // Notifications (org.freedesktop.Notifications).
@@ -1070,16 +1090,12 @@ func (b *Backend) showNotification(n *platform.Notification) error {
 		}
 	}
 	hintArray := vardict(hints...)
-	body := n.Body
-	if n.Subtitle != "" {
-		body = n.Subtitle + "\n" + body
-	}
 	params := tuple(
 		gVariantNewString(cs(appName())),
 		gVariantNewUint32(notifyDBusIDs[n.ID]),
 		gVariantNewString(cs("")),
 		gVariantNewString(cs(n.Title)),
-		gVariantNewString(cs(body)),
+		gVariantNewString(cs(notificationBody(n))),
 		gVariantNewArray(0, unsafe.Pointer(&actions[0]), uintptr(len(actions))),
 		hintArray,
 		gVariantNewInt32(-1),
@@ -1100,6 +1116,33 @@ func (b *Backend) showNotification(n *platform.Notification) error {
 		delete(notificationActions, dbusID)
 	}
 	return nil
+}
+
+// bodyEscaper escapes the characters that have a meaning in markup.
+var bodyEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
+
+// notificationBody returns Notify's body: the notification's subtitle and
+// text, shown as they are. A server with the capability "body-markup" reads
+// the body as markup, and may drop what is none, so it gets them escaped;
+// one without it would show the escapes. It is asked each time there is
+// something to escape, as another may have taken its place.
+func notificationBody(n *platform.Notification) string {
+	body := n.Body
+	if n.Subtitle != "" {
+		body = n.Subtitle + "\n" + body
+	}
+	if !strings.ContainsAny(body, "&<>") {
+		return body
+	}
+	res, err := dbusCall("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "GetCapabilities", 0, "(as)")
+	if err != nil {
+		return body
+	}
+	defer gVariantUnref(res)
+	if slices.Contains(childStrings(res, 0), "body-markup") {
+		body = bodyEscaper.Replace(body)
+	}
+	return body
 }
 
 func (b *Backend) RemoveNotification(id string) {

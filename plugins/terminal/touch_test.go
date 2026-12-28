@@ -1,6 +1,7 @@
 package terminal
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -101,5 +102,58 @@ func TestFingerTellsProgram(t *testing.T) {
 	tt.Frame()
 	if got, want := conn.take(term), "\x1b[<64;1;1M\x1b[<64;1;1M"; got != want {
 		t.Errorf("a finger going down two rows sent %q, want %q", got, want)
+	}
+}
+
+// TestFingerCopies: a finger held on a word chooses it, and held on what is
+// selected keeps it, for the system's menu to copy.
+func TestFingerCopies(t *testing.T) {
+	loadLib(t)
+	term, err := New(Options{Conn: newPipe()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	tt := newTester(func() { View(term).Style(fill) }, 400, 200)
+	term.Feed([]byte("one two three four"))
+	tt.Frame()
+	cw, ch := float32(term.v.cellW)/term.v.scale, float32(term.v.cellH)/term.v.scale
+	at := func(col float32) float32 { return float32(term.v.ox)/term.v.scale + (col+0.5)*cw }
+	y := float32(term.v.oy)/term.v.scale + ch/2
+	hold := func(col float32) string {
+		tt.FingerDown(pt(at(col), y))
+		tt.Advance(time.Second)
+		tt.FingerUp(pt(at(col), y))
+		tt.Frame()
+		if menu, _ := tt.EditMenu(); !slices.Contains(menu, "copy") {
+			t.Errorf("held on column %v, the menu has %q, want copy", col, menu)
+		}
+		tt.c.Clipboard().SetText("")
+		term.v.Command("copy", true)
+		return tt.Clipboard()
+	}
+	if got := hold(5); got != "two" {
+		t.Errorf("a finger held on a word copies %q, want %q", got, "two")
+	}
+	if got := hold(10); got != "three" {
+		t.Errorf("a finger held on another word copies %q, want %q", got, "three")
+	}
+	swipe(tt, at(4), y, 9*cw, 0)
+	if got := hold(6); got != "two three" {
+		t.Errorf("a finger held on what one selected copies %q, want %q", got, "two three")
+	}
+	// Hold on a word and drag across to extend the selection before lifting.
+	tt.FingerDown(pt(at(5), y))
+	tt.Advance(time.Second)
+	tt.FingerMove(pt(at(10), y))
+	tt.FingerUp(pt(at(10), y))
+	tt.Frame()
+	if menu, _ := tt.EditMenu(); !slices.Contains(menu, "copy") {
+		t.Errorf("held and dragged, the menu has %q, want copy", menu)
+	}
+	tt.c.Clipboard().SetText("")
+	term.v.Command("copy", true)
+	if got := tt.Clipboard(); got != "two three" {
+		t.Errorf("a finger held and dragged copies %q, want %q", got, "two three")
 	}
 }

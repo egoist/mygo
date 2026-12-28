@@ -584,6 +584,23 @@ Outside a view, `Window.Update` of package mygo does the same for a
 window. A goroutine that streams many values posts each; what the posts
 change runs before the next frame, so a burst of them paints once.
 
+Reading is no safer than writing: `Get` in a goroutine makes what the main
+thread runs at that moment follow the signal, and the app panics later, in
+code that did nothing wrong. Take the value before the goroutine starts, or
+read it in the `Post`:
+
+```go
+q := query.Get() // in the handler that starts it
+go func() {
+	got := search(q)
+	c.Post(func() { results.Set(got) })
+}()
+```
+
+Development builds log the line of a goroutine that reads or writes a
+signal, and the [inspector](inspector.md)'s Issues list it; `mygo vet`
+finds the ones it can see in the code.
+
 ## Development
 
 `mygo dev` rebuilds and restarts the app as its files change, keeping the
