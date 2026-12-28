@@ -318,7 +318,11 @@ var pointerFuncs = set(
 // stylesElsewhere are 0.x's style methods that some elements of 1.0 have
 // methods of their own named as, with the functions making those elements:
 // ui.Split(…).Gap(4) is SplitElement's Gap, ui.Row().Gap(4) a style.
-var stylesElsewhere = map[string]map[string]bool[redacted-unscanned]
+var stylesElsewhere = map[string]map[string]bool{
+	"Columns":        set("Table"),
+	"Gap":            set("Split", "SplitPercent", "SplitVertical", "SplitVerticalPercent"),
+	"SelectionColor": set("List", "Tree", "TreeBase"),
+}
 
 // paletteColors are the fields of style.Colors, the theme's colors.
 var paletteColors = set(
