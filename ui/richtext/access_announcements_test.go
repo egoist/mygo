@@ -88,6 +88,94 @@ func TestParagraphCommandsAnnounceStructure(t *testing.T) {
 	}
 }
 
+func TestInlineCommandsAnnounceResultingState(t *testing.T) {
+	for _, command := range []struct {
+		name, on, off string
+	}{
+		{"bold", "Bold on", "Bold off"},
+		{"italic", "Italic on", "Italic off"},
+		{"underline", "Underline on", "Underline off"},
+		{"strikethrough", "Strikethrough on", "Strikethrough off"},
+		{"code", "Inline code on", "Inline code off"},
+	} {
+		t.Run(command.name+" at caret", func(t *testing.T) {
+			doc := NewDocument(NewText(""))
+			tt, _ := editorTester(t, doc, 500, 300)
+			defer tt.Close()
+			focusEditor(t, tt)
+			tt.UseScreenReader()
+			tt.Announcements()
+			tt.Command(command.name)
+			tt.Frame()
+			if got := tt.Announcements(); !slices.Equal(got, []string{command.on}) {
+				t.Fatalf("on announcements = %q", got)
+			}
+			tt.Command(command.name)
+			tt.Frame()
+			if got := tt.Announcements(); !slices.Equal(got, []string{command.off}) {
+				t.Fatalf("off announcements = %q", got)
+			}
+		})
+	}
+}
+
+func TestInlineCommandsAnnounceMixedSelectionResult(t *testing.T) {
+	doc := NewDocument(TextOf(Paragraph{Runs: []Run{
+		{Text: "bold", Attributes: Attributes{Weight: 700}},
+		{Text: " plain"},
+	}}))
+	tt, _ := editorTester(t, doc, 500, 300)
+	defer tt.Close()
+	focusEditor(t, tt)
+	tt.UseScreenReader()
+	doc.SetSelection(0, doc.Text().Len())
+	tt.Frame()
+	tt.Announcements()
+	tt.Command("bold")
+	tt.Frame()
+	if got := tt.Announcements(); !slices.Equal(got, []string{"Bold on"}) {
+		t.Fatalf("mixed announcement = %q", got)
+	}
+}
+
+func TestInlineCommandsAnnounceFromKeyboard(t *testing.T) {
+	doc := NewDocument(NewText("text"))
+	tt, _ := editorTester(t, doc, 500, 300)
+	defer tt.Close()
+	focusEditor(t, tt)
+	tt.UseScreenReader()
+	doc.SetSelection(0, doc.Text().Len())
+	tt.Frame()
+	tt.Announcements()
+	tt.Key(ui.Cmd, ui.KeyB)
+	tt.Frame()
+	if got := tt.Announcements(); !slices.Equal(got, []string{"Bold on"}) {
+		t.Fatalf("keyboard announcement = %q", got)
+	}
+}
+
+func TestAlignmentCommandsAnnounceResult(t *testing.T) {
+	doc := NewDocument(NewText("text"))
+	tt, _ := editorTester(t, doc, 500, 300)
+	defer tt.Close()
+	focusEditor(t, tt)
+	tt.UseScreenReader()
+	for _, test := range []struct {
+		command, want string
+	}{
+		{"alignLeft", "Align left"},
+		{"alignCenter", "Align center"},
+		{"alignRight", "Align right"},
+	} {
+		tt.Announcements()
+		tt.Command(test.command)
+		tt.Frame()
+		if got := tt.Announcements(); !slices.Equal(got, []string{test.want}) {
+			t.Fatalf("%s announcement = %q", test.command, got)
+		}
+	}
+}
+
 func TestParagraphCommandAnnouncesAffectedBoundaryParagraph(t *testing.T) {
 	doc := NewDocument(TextOf(para("one"), para("two")))
 	tt, _ := editorTester(t, doc, 500, 300)

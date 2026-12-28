@@ -2,6 +2,8 @@
   "@@locale": "zh-Hans",
   "paragraphStyle": "{kind, select, heading {{level}级标题} bullets {项目符号列表} numbers {编号列表} tasks {{checked, select, checked {已选中任务项} other {任务项}}} quote {引用} code {代码块} other {正文段落}}",
   "inlineStyle": "{kind, select, bold {粗体} italic {斜体} code {行内代码} strikethrough {删除线} other {格式化文本}}",
+  "formatState": "{format, select, bold {粗体} italic {斜体} underline {下划线} strikethrough {删除线} code {行内代码} other {格式}}{state, select, on {已开启} off {已关闭} other {混合}}",
+  "paragraphAlign": "{alignment, select, left {左对齐} center {居中对齐} right {右对齐} other {起始位置对齐}}",
   "listIndent": "{change, select, cannotindent {无法增加缩进} cannotoutdent {无法减少缩进} indent {{n, plural, =1 {增加缩进至第{level}级} other {增加#个段落的缩进}}} other {{n, plural, =1 {减少缩进至第{level}级} other {减少#个段落的缩进}}}}",
   "previousMonth": "上个月",
   "nextMonth": "下个月",
