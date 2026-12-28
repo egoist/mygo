@@ -431,10 +431,11 @@ type view struct {
 	pullBottom bool
 	above      rowCache
 	aboveOK    bool
-	scrolledX  float32 // horizontal, while a program takes the mouse
-	zoomed     float32 // wheel with the zoom modifier not yet a notch
-	scrollZoom bool    // a touchpad scroll gesture zooms, from how it began
-	ticking    bool    // an autoscroll tick is due
+	scrolledX  float32   // horizontal, while a program takes the mouse
+	zoomed     float32   // wheel with the zoom modifier not yet a notch
+	scrollZoom bool      // a touchpad scroll gesture zooms, from how it began
+	ticking    bool      // an autoscroll tick is due
+	tickAt     time.Time // when the next autoscroll tick runs
 	// middlePaste asks input to paste once pointerEvent releases t.mu.
 	middlePaste bool
 	// touched is a finger's press while it may yet scroll (finger).
@@ -481,6 +482,7 @@ func (v *view) invalidate() { v.t.redraw() }
 // reports what is hovered then.
 func (v *view) resetPointer() {
 	v.selecting, v.extending, v.ticking, v.barHeld, v.linkPress = false, false, false, false, false
+	v.tickAt = time.Time{}
 	v.reporting, v.touched = false, nil
 	v.inView, v.overBar, v.barHover = false, false, false
 	v.shownHover = nil
@@ -586,6 +588,15 @@ func (v *view) paintUnder(p *ui.Painter, r ui.Rect) {
 	v.paintCursor(p, CursorUnder, r)
 }
 
+// pullPx returns how far the content is pulled down past the top row, in
+// whole device pixels, matching grid.
+func (v *view) pullPx() float32 {
+	if v.pull == 0 || v.scale == 0 {
+		return 0
+	}
+	return float32(math.Round(float64(v.pull * v.scale)))
+}
+
 // grid returns where the grid starts in the window, the size of a cell
 // and the baseline in a cell, in DIPs, for the view's box r.
 func (v *view) grid(r ui.Rect) (ox, oy, cw, ch, base float32) {
@@ -595,7 +606,7 @@ func (v *view) grid(r ui.Rect) (ox, oy, cw, ch, base float32) {
 	ox = (float32(math.Round(float64(r.X*s))) + float32(v.ox)) / s
 	oy = (float32(math.Round(float64(r.Y*s))) + float32(v.oy)) / s
 	// Pulled down past the top row, in whole device pixels.
-	oy += float32(math.Round(float64(v.pull*s))) / s
+	oy += v.pullPx() / s
 	return ox, oy, cw, ch, float32(v.baseline) / s
 }
 
@@ -679,8 +690,13 @@ func (v *view) refresh() {
 		v.painterChanged = false
 	}
 	if v.ticking {
-		v.after(&v.tickTimer, 40*time.Millisecond)
+		wait := autoscrollPeriod
+		if !v.tickAt.IsZero() {
+			wait = max(v.tickAt.Sub(now), time.Millisecond)
+		}
+		v.after(&v.tickTimer, wait)
 	} else {
+		v.tickAt = time.Time{}
 		v.cancel(&v.tickTimer)
 	}
 }
@@ -731,7 +747,6 @@ func (v *view) update(now time.Time, all bool) {
 	}
 	size := gridSize{v.cols, v.rows, v.cellW, v.cellH}
 	onResize := t.viewResize(size)
-	t.selectionGrid = v.selectionLayout()
 	v.cancelSelectionDrag()
 	if t.rebuilt {
 		// PrependHistory swapped in another emulator: no row of the last
@@ -739,8 +754,19 @@ func (v *view) update(now time.Time, all bool) {
 		t.rebuilt = false
 		all = true
 	}
-	if v.ticking && v.gesture != nil {
-		v.autoscroll()
+	if v.ticking && (v.extending || v.gesture != nil) {
+		if v.tickAt.IsZero() {
+			v.tickAt = now.Add(autoscrollPeriod)
+		} else if !now.Before(v.tickAt) {
+			v.autoscroll()
+			if v.ticking {
+				v.tickAt = now.Add(autoscrollPeriod)
+			} else {
+				v.tickAt = time.Time{}
+			}
+		}
+	} else {
+		v.tickAt = time.Time{}
 	}
 	// Output can change the target without moving its cells. Use the
 	// new grid for both the hit test and the preview's rectangle.
@@ -776,6 +802,7 @@ func (v *view) update(now time.Time, all bool) {
 		// viewport went to the bottom from above it (stepScroll).
 		v.stepScroll(t.term, now)
 	}
+	t.selectionGrid = v.selectionLayout()
 	held := t.held
 	if !held {
 		t.stateForUpdate().BeginUpdate(t.term)
@@ -1003,7 +1030,10 @@ type pendingKey struct {
 	command bool
 }
 
-const blinkPeriod = 600 * time.Millisecond
+const (
+	blinkPeriod      = 600 * time.Millisecond
+	autoscrollPeriod = 40 * time.Millisecond
+)
 
 // answerReads answers the program's reads of the clipboard as the frame
 // builds, in order, since an OSC 52 reply doesn't tell which read it
@@ -1208,7 +1238,7 @@ func (v *view) caret() ui.Rect {
 	}
 	cw, ch := float32(v.cellW)/v.scale, float32(v.cellH)/v.scale
 	x := float32(v.ox)/v.scale + float32(v.caretCell[0])*cw
-	y := float32(v.oy)/v.scale + float32(v.caretCell[1])*ch
+	y := (float32(v.oy)+v.pullPx())/v.scale + float32(v.caretCell[1])*ch
 	return ui.Rect{X: x, Y: y, W: cw, H: ch}
 }
 
@@ -1942,7 +1972,7 @@ func (v *view) cellAt(x, y float32) (col, row int) {
 		return 0, 0
 	}
 	col = int(math.Floor(float64((x*v.scale - float32(v.ox)) / float32(v.cellW))))
-	row = int(math.Floor(float64((y*v.scale - float32(v.oy) - v.pull*v.scale) / float32(v.cellH))))
+	row = int(math.Floor(float64((y*v.scale - float32(v.oy) - v.pullPx()) / float32(v.cellH))))
 	return max(0, min(col, v.cols-1)), max(0, min(row, v.rows-1))
 }
 
@@ -1962,11 +1992,11 @@ func (v *view) pointerEvent(ev ptrEvent) bool {
 	v.pointer = [2]float32{ev.x, ev.y}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if ev.kind == ui.PointerPress && (v.pull != 0 || v.smooth.moving()) {
-		// A press stops the scrollback on the rows it shows, once the press
-		// is mapped to the cell drawn under it (cellAt counts the pull):
-		// what it selects, or drags, goes on at whole rows.
-		defer v.settleScroll()
+	if ev.kind == ui.PointerPress && v.smooth.moving() {
+		// A press stops an in-flight scroll right where the rows are drawn,
+		// keeping any sub-row pull so clicking or starting a drag does not
+		// jump the content under the pointer.
+		v.smooth.stop()
 	}
 	if t.term == nil || v.cellW == 0 {
 		return false
@@ -1978,6 +2008,7 @@ func (v *view) pointerEvent(ev ptrEvent) bool {
 			v.gesture.Reset(t.term)
 		}
 		v.selecting, v.extending, v.ticking, v.barHeld, v.linkPress = false, false, false, false, false
+		v.tickAt = time.Time{}
 		v.reporting, v.middleHeld = false, false
 		if t.selectionDrag {
 			t.selectionPointer, t.selectionDrag = false, false
@@ -2087,6 +2118,7 @@ func (v *view) pointerEvent(ev ptrEvent) bool {
 			return false
 		}
 		v.selecting, v.ticking = false, false
+		v.tickAt = time.Time{}
 		t.selectionDrag = false
 		ref, ok := t.term.CellAt(col, row)
 		if v.extending {
@@ -2209,7 +2241,7 @@ func (v *view) linkRect(h linkSpans) ui.Rect {
 	cw, ch := float32(v.cellW)/v.scale, float32(v.cellH)/v.scale
 	return ui.Rect{
 		X: float32(v.ox)/v.scale + float32(minCol)*cw,
-		Y: float32(v.oy)/v.scale + float32(minRow)*ch,
+		Y: (float32(v.oy)+v.pullPx())/v.scale + float32(minRow)*ch,
 		W: float32(maxCol-minCol) * cw,
 		H: float32(maxRow-minRow+1) * ch,
 	}
@@ -2384,9 +2416,18 @@ func (v *view) hyperlinkAt(col, row int) string {
 	return ""
 }
 
-// geometry is the grid in pixels, for selection gestures.
+// viewHeightPx is the view's height in device pixels, falling back to the
+// grid's bottom edge before the first layout.
+func (v *view) viewHeightPx() int {
+	if h := int(math.Round(float64(v.size[1] * v.scale))); h > 0 {
+		return h
+	}
+	return v.oy + v.rows*v.cellH
+}
+
+// geometry is the grid and view height in pixels, for selection gestures.
 func (v *view) geometry() vt.Geometry {
-	return vt.Geometry{Columns: v.cols, CellWidth: v.cellW, PadLeft: v.ox, Height: v.oy + v.rows*v.cellH}
+	return vt.Geometry{Columns: v.cols, CellWidth: v.cellW, PadLeft: v.ox, Height: v.viewHeightPx()}
 }
 
 // autoscroll scrolls a selection dragged past the top or the bottom; t.mu
@@ -2403,16 +2444,26 @@ func (v *view) autoscroll() {
 		v.ticking = false
 		return
 	}
-	t.term.ScrollBy(dir)
-	col, row := v.cellAt(v.pointer[0], v.pointer[1])
+	if dir > 0 {
+		v.pullBottom = false
+	}
 	if v.extending {
+		t.term.ScrollBy(dir)
+		if v.pull != 0 && (t.term.AltScreen() || t.term.AtBottom() && !v.pullBottom || t.term.Scrollbar().Offset == 0) {
+			v.pull = 0
+		}
+		col, row := v.cellAt(v.pointer[0], v.pointer[1])
 		if ref, ok := t.term.CellAt(col, row); ok {
 			t.term.ExtendSelection(ref)
 		}
 		return
 	}
+	col, row := v.cellAt(v.pointer[0], v.pointer[1])
 	if s, ok := v.gesture.Tick(t.term, col, row, float64(v.pointer[0]*v.scale), float64(v.pointer[1]*v.scale), v.geometry(), false); ok {
 		t.term.SetSelection(&s)
+	}
+	if v.pull != 0 && (t.term.AltScreen() || t.term.AtBottom() && !v.pullBottom || t.term.Scrollbar().Offset == 0) {
+		v.pull = 0
 	}
 }
 
@@ -2436,10 +2487,10 @@ func (t *Terminal) selectionTextLocked() (string, bool) {
 // selectionScrollDirection follows a Shift-click drag past either edge.
 func (v *view) selectionScrollDirection() int {
 	y := v.pointer[1] * v.scale
-	if y < float32(v.oy) {
+	if y < 0 {
 		return -1
 	}
-	if y >= float32(v.oy+v.rows*v.cellH) {
+	if y >= float32(v.viewHeightPx()) {
 		return 1
 	}
 	return 0
@@ -2473,7 +2524,7 @@ func (v *view) report(ev ptrEvent) bool {
 	}
 	pressed := v.reporting
 	v.mouse.Sync(t.term, v.ox*2+v.cols*v.cellW, v.oy*2+v.rows*v.cellH, v.cellW, v.cellH, v.ox, v.oy, pressed)
-	out := v.mouse.Encode(action, b, vtMods(ev.mods), ev.x*v.scale, ev.y*v.scale)
+	out := v.mouse.Encode(action, b, vtMods(ev.mods), ev.x*v.scale, ev.y*v.scale-v.pullPx())
 	if len(out) > 0 {
 		t.in.push(append([]byte(nil), out...))
 	}
