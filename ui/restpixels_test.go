@@ -15,11 +15,19 @@ func movedText(left, top float32, pose func() style.Transform) Element {
 		style.FontSize(14), style.TextColor(style.RGB(0, 0, 0)), style.Pose(pose))
 }
 
-// settled is newScaleTester once it asks for no more frames: the window's
-// scale, set after it first painted, moved what its poses move.
+// settled makes view on a transparent window w×h DIPs at scale pixels a
+// DIP, once it asks for no more frames: the window's scale, set after it
+// first painted, moved what its poses move. On an opaque background, text
+// laid out has subpixel glyphs where the system draws them, as Windows
+// does, and text under a transform gray ones (Painter.lcd): here both are
+// gray, and only their places tell them apart.
 func settled(t *testing.T, view func(), w, h, scale float32) *Tester {
 	t.Helper()
-	tt := newScaleTester(view, w, h, scale)
+	tt := NewTester(func() {
+		cur().Root().Style(style.Background(style.Transparent))
+		view()
+	}, w, h)
+	tt.SetScale(scale)
 	for n := 0; step(tt); n++ {
 		if n > 60 {
 			t.Fatal("the window does not stop asking for frames")
