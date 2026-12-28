@@ -257,12 +257,13 @@ var uiMethods = set(
 	"ScrollbarAxes", "ScrollbarInsets", "ScrollbarStyle", "Scrollbars", "Scrub", "Search",
 	"Second", "Select", "SelectColumns", "SelectMany", "Selectable", "Selected",
 	"SelectedColumns", "SelectedTexts", "Selecting", "SelectionColor", "SelectionTextColor",
-	"SetChanged", "SetTextSelection", "Shown", "Size", "Sort", "SortBy", "Step", "Style",
-	"TabStop", "TextClient", "TextInputClient", "TextRanges", "TextSelection", "ToggleAt",
-	"Toggles", "Tooltip", "TooltipAtPointer", "TooltipFollowsPointer", "TooltipPlacement",
-	"TooltipTruncated", "TrackLines", "TrackScroll", "Transitioning", "TruncateMiddle",
-	"TruncateStart", "Truncated", "TypeToEdit", "Unselectable", "Valid", "Validate", "Value",
-	"VirtualColumns", "Visible", "WindowToLocal",
+	"SetAttachedPlacement", "SetChanged", "SetTextSelection", "Shown", "Size", "Sort",
+	"SortBy", "Step", "Style", "TabStop", "TextClient", "TextInputClient", "TextRanges",
+	"TextSelection", "ToggleAt", "Toggles", "Tooltip", "TooltipAtPointer",
+	"TooltipFollowsPointer", "TooltipPlacement", "TooltipTruncated", "TrackLines",
+	"TrackScroll", "Transitioning", "TruncateMiddle", "TruncateStart", "Truncated",
+	"TypeToEdit", "Unselectable", "Valid", "Validate", "Value", "VirtualColumns", "Visible",
+	"WindowToLocal",
 )
 
 // elementReaders are Element's methods taking nothing and returning a value that is not an element.

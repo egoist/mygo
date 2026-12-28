@@ -36,7 +36,7 @@ ui.Popover(more, menuOpen, func(panel ui.Element) {
 }, ui.Placement{Side: ui.SideRight, Align: s.Start, Offset: 6})
 ```
 
-请求的一侧空间不足时，浮层会翻到对侧，并沿锚点平移以留在窗口内；窗口布局或滚动时，它跟随锚点。`EdgeMargin` 是它与窗口边缘保持的距离：为 0 时为 4 DIP，为负数时为零，如同 CSS 锚点定位的 inset；可滚动的面板不会高于它在那里拥有的空间。
+请求的一侧空间不足时，浮层会翻到对侧，并沿锚点平移以留在窗口内；窗口布局或滚动时，它跟随锚点。`EdgeMargin` 是它与窗口边缘保持的距离：为 0 时为 4 DIP，为负数时为零，如同 CSS 锚点定位的 inset；可滚动的面板不会高于它在那里拥有的空间。`Room` 是面板在所选一侧要求的空间，与它当前的尺寸无关：内容在打开之后才到的面板给出它最终的尺寸，就会留在打开时的那一侧。`panel.SetAttachedPlacement(p)` 用来放置由别处打开的面板，例如编辑器的悬停卡片。
 
 `panel.AttachedPlacement()` 说明附着在元素上的面板在窗口布局后去了哪里：它的 `Placement`，包括它翻到的 `Side`，如同 Floating UI 的 placement，用于指向锚点的箭头或从锚点出发的动效。读取它的绑定会跟随它，在布局面板的那一帧之后更新；`Draw` 读取的是那一帧的值。缩放或旋转的面板（其样式的 `Pose`）以它朝向锚点那条边的中点为原点，除非它的样式设置了 `OriginX` 或 `OriginY`，这样它就像是从所附着的元素中长出来的。
 

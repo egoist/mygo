@@ -157,6 +157,7 @@ func (ed *editor) mountParts(c *ui.Context) {
 			})
 		})
 	}, ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 2})
+	hoverPlace := ui.Placement{Side: ui.SideTop, Align: style.Start, Offset: 2}
 	ui.Popover(p.hoverAnchor, p.hoverOpen, func(panel ui.Element) {
 		panel.Role(ui.RoleTooltip).OnHover(func(in bool) {
 			ed.hover.over = in
@@ -168,6 +169,8 @@ func (ed *editor) mountParts(c *ui.Context) {
 		})
 		ui.Dynamic(func() {
 			p.hoverGen.Get()
+			// Where RenderHover put the hover before is not where this goes.
+			panel.SetAttachedPlacement(hoverPlace)
 			render := ed.o.renderHover
 			if render == nil {
 				render = DefaultHover
@@ -177,7 +180,7 @@ func (ed *editor) mountParts(c *ui.Context) {
 				return struct{}{}
 			})
 		})
-	}, ui.Placement{Side: ui.SideTop, Align: style.Start, Offset: 2})
+	}, hoverPlace)
 	ui.Popover(p.popupAnchor, p.popupOpen, func(panel ui.Element) {
 		p.popupPanel = panel
 		panel.Focusable().Style(style.Cursor(style.CursorDefault))

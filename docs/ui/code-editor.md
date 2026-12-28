@@ -519,7 +519,9 @@ st.SetDiagnostics(buf.Version(), lsp.Diagnostics())
   continues; Enter or Tab inserts the selection.
 - `OnHover` / `ShowHover(start, end, text, build)` — triggers after
   `HoverDelay` (600 ms default) or Cmd+K Cmd+I (`NoPointerHover` disables
-  pointer hover).
+  pointer hover). The hover opens above the text; `RenderHover` moves it with
+  `panel.SetAttachedPlacement`, and `Placement.Room` keeps one whose content
+  comes later on the side it opened on.
 - `SetDiagnostics(version, ds)` — draws wavy underlines, adds messages to
   hovers, and marks the vertical scroll bar; diagnostics track edits made
   since `version`.
