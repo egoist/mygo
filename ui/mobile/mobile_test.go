@@ -354,6 +354,15 @@ func TestWheelScroll(t *testing.T) {
 	step("a notch past the last item", 3, true, notch(10))
 	step("a notch back", 2, false, notch(-40))
 	step("the page's momentum", 2, true, pad(ui.ScrollEvent{Phase: ui.ScrollBegan}, ui.ScrollEvent{DY: 10, Momentum: true}))
+	// After hovering off the wheel, momentum from a scroll started on the
+	// page never spins the wheel even without ScrollBegan over it.
+	tt.MoveTo(at)
+	step("spin on wheel before leaving", 1, false, pad(ui.ScrollEvent{DY: -36, Phase: ui.ScrollBegan}, ui.ScrollEvent{Phase: ui.ScrollEnded}))
+	tt.MoveTo(ui.Point{X: 100, Y: 10}) // leave the wheel onto the page
+	step("momentum from the page after leaving", 1, true, pad(ui.ScrollEvent{DY: 36, Momentum: true}))
+	// Reaching an end clears leftover past-end travel so reversing moves at once.
+	step("past the last item by 2.5 rows", 3, false, pad(ui.ScrollEvent{DY: 90, Phase: ui.ScrollBegan}))
+	step("one row back from the last item", 2, false, pad(ui.ScrollEvent{DY: -36, Phase: ui.ScrollMoved}))
 }
 
 // Swiped, a row shows its actions, whose tap runs and closes it; a finger

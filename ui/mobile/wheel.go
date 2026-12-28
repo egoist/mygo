@@ -65,11 +65,17 @@ func Wheel(value *ui.Signal[int], items []string) ui.Element {
 	// the momentum after it: that of a page scrolled under the pointer
 	// chooses nothing.
 	turned, spun := float32(0), false
+	box.OnHover(func(over bool) {
+		if !over {
+			turned, spun = 0, false
+		}
+	})
 	box.OnScroll(func(ev ui.ScrollEvent) bool {
 		switch {
 		case d.dragging.Peek():
+			turned, spun = 0, false
 			return true // the pointer holds it
-		case ev.Phase == ui.ScrollBegan:
+		case ev.Phase == ui.ScrollBegan || ev.Phase == ui.ScrollCanceled:
 			turned, spun = 0, false
 		}
 		if ev.DY == 0 || abs(ev.DX) > abs(ev.DY) || ev.Mods != 0 || ev.Momentum && !spun {
@@ -80,9 +86,8 @@ func Wheel(value *ui.Signal[int], items []string) ui.Element {
 			turned, spun = 0, false
 			return false
 		}
-		spun = true
 		if !ev.Precise {
-			turned = 0
+			turned, spun = 0, false
 			if ev.DY > 0 {
 				set(at + 1)
 			} else {
@@ -90,10 +95,15 @@ func Wheel(value *ui.Signal[int], items []string) ui.Element {
 			}
 			return true
 		}
+		spun = true
 		turned += ev.DY / wheelRow
 		items := int(turned)
 		turned -= float32(items)
-		set(at + items)
+		next := max(0, min(at+items, n-1))
+		if next == 0 && turned < 0 || next == n-1 && turned > 0 {
+			turned = 0
+		}
+		set(next)
 		return true
 	})
 	box.Children(func() {
