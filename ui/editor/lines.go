@@ -610,9 +610,10 @@ func (ed *editor) convertCase(cmd Command) bool {
 			sels[i].anchor, sels[i].head = a, z
 		}
 	}
-	// Carets in one word, or in a word with a selection, convert it once.
-	ed.sels = mergeSels(sels)
-	return ed.replaceEach(editOther, true, func(_ int, s sel) string {
+	// Carets in one word, or in a word with a selection, convert it once;
+	// leave ed.sels alone until apply so read-only calls keep it and Undo
+	// restores it.
+	return ed.replaceSels(mergeSels(sels), editOther, true, func(_ int, s sel) string {
 		return convertCase(r.Slice(s.start(), s.end()), cmd)
 	})
 }

@@ -1534,6 +1534,40 @@ func TestCodeEditorWords(t *testing.T) {
 	ct.want("[FooBarBaz]")
 }
 
+func TestCodeEditorConvertCaseCaret(t *testing.T) {
+	// Read-only: leaves the caret where it is.
+	ct := newEditorTest(t, "", "he|llo")
+	ct.st.ReadOnly = true
+	ct.tt.Frame()
+	if ct.st.Run(Uppercase) {
+		t.Fatal("Uppercase changed a read-only editor")
+	}
+	ct.tt.Frame()
+	ct.want("he|llo")
+
+	// Undo restores the original caret rather than the expanded word.
+	ct = newEditorTest(t, "", "he|llo")
+	if !ct.st.Run(Uppercase) {
+		t.Fatal("Uppercase did nothing")
+	}
+	ct.tt.Frame()
+	ct.want("[HELLO]")
+	ct.run(Undo)
+	ct.want("he|llo")
+	ct.run(Redo)
+	ct.want("[HELLO]")
+
+	// Multiple carets, including two in the same word, convert once and undo back.
+	ct = newEditorTest(t, "", "h|el|lo w|orld")
+	if !ct.st.Run(Uppercase) {
+		t.Fatal("Uppercase did nothing")
+	}
+	ct.tt.Frame()
+	ct.want("[HELLO] [WORLD]")
+	ct.run(Undo)
+	ct.want("h|el|lo w|orld")
+}
+
 func TestCodeEditorBracketsFar(t *testing.T) {
 	// 70 KB in 71 lines: past the 64 KB bound, within the 1000 lines.
 	far := strings.Repeat(strings.Repeat("x", 1000)+"\n", 70)
