@@ -372,7 +372,7 @@ func (e *engine) accessTreeIn(t *platform.AccessTree, tell bool) {
 			if leaf = n.kind != kindText && presentational(an.Role); leaf && an.Label == "" {
 				an.Label = e.innerText(id)
 			} else if an.Label == "" && n.kind != kindText && namedByContent(an.Role) {
-				// Rows, items, headers, headings, links and statuses are
+				// Rows, items, table cells, headers, headings, links and statuses are
 				// named by their content too, and show what is inside
 				// them, as a toast's button or a header's sort button.
 				an.Label = e.innerText(id)
@@ -741,7 +741,7 @@ func platformChoice(t *platform.AccessTree) {
 // shows what is inside it too.
 func namedByContent(r platform.AccessRole) bool {
 	switch r {
-	case platform.RoleListItem, platform.RoleRow, platform.RoleTreeItem,
+	case platform.RoleListItem, platform.RoleRow, platform.RoleCell, platform.RoleTreeItem,
 		platform.RoleColumnHeader, platform.RoleRowHeader, platform.RoleHeading, platform.RoleLink, platform.RoleStatus, platform.RoleTooltip:
 		return true
 	}
