@@ -80,6 +80,9 @@ func relaunchArguments() []string {
 	if App.relaunchArgs != nil {
 		return App.relaunchArgs
 	}
+	if startedByToast {
+		return nil
+	}
 	return os.Args[1:]
 }
 

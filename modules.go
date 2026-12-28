@@ -1454,14 +1454,14 @@ type NotificationOptions struct {
 	// mode. See NotificationLevel for what each platform does.
 	Level NotificationLevel
 	// Group gathers the notifications that share it in one stack of
-	// Notification Center (macOS), such as the messages of a conversation.
+	// Notification Center (macOS) or one Toast group (Windows).
 	// Empty leaves them in the app's.
 	Group string
 	// Image is an encoded image, PNG or JPEG, that the notification shows
 	// with its text, such as the cover of the track that started playing:
 	// an attachment on macOS, whose thumbnail grows as the notification
-	// expands, the notification's image on Linux, and the balloon's large
-	// icon on Windows. An image the system cannot decode leaves the
+	// expands, the notification's image on Linux, and the Toast image
+	// or balloon icon on Windows. An image the system cannot decode leaves the
 	// notification without one. MyGo does not fetch remote images.
 	// NewNotification copies it.
 	Image []byte
@@ -1481,8 +1481,7 @@ type NotificationOptions struct {
 	// notification service, which shows them as buttons where it can.
 	// iOS shows them as macOS does, with categories of the same names.
 	// Android adds them to the notification as its action buttons.
-	// Windows, whose notification-area balloons have no buttons, and
-	// browsers ignore them.
+	// Windows Toast shows buttons. Fallback balloons and browsers ignore them.
 	//
 	// NewNotification copies them, leaves out an action whose ID or Title
 	// is empty or whose ID an earlier one has, and keeps the first 3 of
@@ -1517,7 +1516,7 @@ type NotificationAction struct {
 	Foreground bool
 	// Destructive marks an action that deletes or cannot be undone, for
 	// the systems that show such buttons apart: macOS and iOS show its
-	// title in red. Linux and Android ignore it.
+	// title in red. Linux, Windows and Android ignore it.
 	Destructive bool
 }
 
@@ -1528,10 +1527,9 @@ type NotificationAction struct {
 // interruptionLevel, and older versions ignore it. Android posts a passive
 // notification to a channel of minimum importance, in the notification
 // shade only, with no icon in the status bar, no sound and no pop-up, and
-// a time-sensitive one as an active one. Windows has no history-only mode
-// for its notification-area balloons, which it shows as toasts: a passive
-// notification is shown as an ordinary one without sound (as Silent), its
-// toast still pops up, and a time-sensitive one is shown as an active one.
+// a time-sensitive one as an active one. Windows puts passive toasts
+// in history without a popup or sound. Fallback balloons only suppress
+// the sound. Windows treats time-sensitive notifications as active.
 // Linux ignores the level.
 type NotificationLevel int
 
@@ -1741,6 +1739,7 @@ func (n *Notification) ShowContext(ctx context.Context) error {
 		for _, a := range n.opts.Actions {
 			note.Actions = append(note.Actions, platform.NotificationAction(a))
 		}
+		enableToasts()
 		backend().ShowNotification(note, func(err error) {
 			complete(err, false)
 			if canceled {
@@ -1799,22 +1798,26 @@ func (n *Notification) Close() {
 		replaced := notifications.byID[n.id] != nil
 		notifications.Unlock()
 		if !replaced {
+			enableToasts()
 			backend().RemoveNotification(n.id)
 		}
 	})
 }
 
-// ClearNotifications removes the app's notifications, on macOS those of
-// earlier runs left in Notification Center too. An app calls it as it
-// comes to the front, so that what the user has seen in the app does not
-// wait there:
+// ClearNotifications removes the app's notifications. On macOS and Windows
+// this includes notifications left in history by earlier runs. An app
+// can call it when it comes to the front so notifications the user has
+// seen in the app no longer wait there.
 //
 //	mygo.App.OnDidBecomeActive(func() { mygo.ClearNotifications() })
 func ClearNotifications() {
 	notifications.Lock()
 	clear(notifications.byID)
 	notifications.Unlock()
-	onMain(func() { backend().RemoveAllNotifications() })
+	onMain(func() {
+		enableToasts()
+		backend().RemoveAllNotifications()
+	})
 }
 
 // OnClick is called when the user clicks the notification.

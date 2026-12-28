@@ -437,6 +437,10 @@ func (b *Backend) Exiting() {
 	b.postedMu.Lock()
 	b.posted = nil
 	b.postedMu.Unlock()
+	if linkedToasts != nil {
+		linkedToasts.stopToasts()
+		linkedToasts = nil
+	}
 	for _, t := range b.trays {
 		t.Destroy()
 	}
