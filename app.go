@@ -157,6 +157,9 @@ func (a *Application) Run() error {
 	}); err != nil {
 		return err
 	}
+	if forwardToastLaunch() {
+		return nil
+	}
 	a.initialized = true
 	// Settings made before Run, which the backend could not take yet.
 	Theme.apply()
@@ -716,11 +719,13 @@ func (a *Application) OnOpenFiles(fn func(paths []string)) (off func()) {
 // OnNotificationClick is called on the main thread with the ID of every
 // notification of the app that the user clicks, after its OnClick
 // listeners: also one of an earlier run, which no Notification of this run
-// holds, such as the one whose click launched the app (macOS). Register it
-// before Run to receive that one. Give notifications IDs of the app's own,
+// holds, such as a click that launched the app on macOS or Windows.
+// Register before Run to receive it. Give notifications IDs of the app's own,
 // such as the conversation they are about, to know what to open.
 func (a *Application) OnNotificationClick(fn func(id string)) (off func()) {
-	return a.onNotificationClick.add(fn, false)
+	off = a.onNotificationClick.add(fn, false)
+	listenForToasts()
+	return off
 }
 
 // OnNotificationAction is called on the main thread with the ID of every
@@ -731,7 +736,9 @@ func (a *Application) OnNotificationClick(fn func(id string)) (off func()) {
 // that started the app. The notification is gone then.
 func (a *Application) OnNotificationAction(fn func(id, action string)) (off func()) {
 	notificationActionsOnce.Do(linkNotificationActions)
-	return a.onNotificationAction.add(fn, false)
+	off = a.onNotificationAction.add(fn, false)
+	listenForToasts()
+	return off
 }
 
 // OnWindowCreated is called for every new window.

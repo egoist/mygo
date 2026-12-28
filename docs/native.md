@@ -87,7 +87,9 @@ if err := n.Show(); err != nil {
 `Close` removes a notification. macOS shows notifications of packaged apps
 only, which `mygo dev` and `mygo build` make; `mygo.NotificationsSupported()`
 reports whether the app can show them. Linux shows them through the
-desktop's notification service, Windows as notification-area balloons.
+desktop's notification service. On Windows 10 version 1903 and later MyGo
+uses Windows Toast notifications. Older systems and systems where Toast
+registration or delivery fails fall back to notification-area balloons.
 `Show` returns once the system has the notification. On macOS the first
 one asks the user whether to allow notifications, and `Show` waits for the
 answer; it returns `mygo.ErrNotificationsDenied` when they are not allowed,
@@ -111,15 +113,16 @@ mygo.App.OnDidBecomeActive(func() { mygo.ClearNotifications() })
 ```
 
 Linux asks the desktop's notification service to close them, which may
-have closed them already, and Windows hides its balloon.
+have closed them already. Windows removes toasts from the app's history,
+including earlier runs, and hides active balloons.
 
 A notification can outlive the run that showed it, in Notification Center
-on macOS, where a click launches the app again. Give it an `ID` of the
+on macOS or Windows. A click can launch the app again. Give it an `ID` of the
 app's own, which `App.OnNotificationClick` receives for every click, that
 one included when it is registered before `Run`; showing a notification
 with the `ID` of one still shown replaces it. `Group` gathers notifications
 in one stack of Notification Center, such as the messages of a
-conversation (macOS):
+conversation (macOS), and sets the Toast group on Windows:
 
 ```go
 // IDs are "<conversation>/<message>".
@@ -176,8 +179,26 @@ one in red; it activates the app for a `Foreground` action, and launches an
 app that is not running for any action. Linux gives them to the desktop's
 notification service, which shows them as buttons where it can; the
 listener of a `Foreground` action gets the activation token, with which it
-can bring a window to the front, as for a click. Windows, whose
-notification-area balloons have no buttons, and browsers ignore actions.
+can bring a window to the front, as for a click.
+
+Windows shows Toast buttons. Register `App.OnNotificationClick` or
+`App.OnNotificationAction` before `Run` to handle notifications after exit.
+MyGo registers a per-user URI scheme for the app's identifier (or its
+name if unset). Use a stable identifier and executable path. The scheme
+persists after exit. A click or button press starts the executable, even
+for a background action. A running instance receives the event and the
+second launch returns before opening windows. Otherwise, the app controls
+which windows it opens at startup. The URI contains a single-use reference
+to notification and action IDs in the user's local cache. Clearing that
+cache invalidates outstanding references. References expire after seven
+days. MyGo consumes the internal URI before ordinary second-instance,
+file and deep-link callbacks. A default `Relaunch` omits it. The Windows
+uninstaller removes the registration if it still belongs to this install.
+
+With only per-notification listeners, Windows sends the event directly
+to the running app. Windows ignores `Destructive`. Fallback balloons have
+no actions or groups and cannot restart the app. Browsers ignore actions.
+
 iOS shows them as macOS does, and Android as the notification's action
 buttons, where a `Destructive` one looks like the others. On phones a
 `Foreground` action opens the app; another one starts an app that is not
@@ -192,7 +213,7 @@ is empty or whose `ID` an earlier one has, and keeps the first three.
 such as the cover of the track that started playing. macOS attaches it,
 as a thumbnail that grows as the notification expands; Linux gives the
 desktop's notification service its pixels, scaled down to fit 256 pixels;
-Windows shows it as the balloon's large icon, in place of the app's. An
+Windows uses a cached local image for Toast or the balloon's large icon. An
 image the system cannot decode leaves the notification without one.
 `NewNotification` copies it, so the app can reuse its buffer; MyGo does
 not fetch remote images:
@@ -229,8 +250,8 @@ mygo.NewNotification(mygo.NotificationOptions{
 
 | Level | macOS 12+, iOS 15+ | Android | Windows | Linux |
 | --- | --- | --- | --- | --- |
-| `NotificationActive` | `interruptionLevel` active: a banner and the sound | the default channel | a balloon, shown as a toast | the notification |
-| `NotificationPassive` | `interruptionLevel` passive: Notification Center only | a channel of minimum importance: the shade only, no status bar icon, sound or pop-up | a balloon without sound: its toast still pops up, as balloons have no history-only mode | ignored: the notification |
+| `NotificationActive` | `interruptionLevel` active: a banner and the sound | the default channel | a Toast banner with sound | the notification |
+| `NotificationPassive` | `interruptionLevel` passive: Notification Center only | a channel of minimum importance: the shade only, no status bar icon, sound or pop-up | history only (fallback balloons still pop up without sound) | ignored: the notification |
 | `NotificationTimeSensitive` | `interruptionLevel` time-sensitive: through a Focus that allows it, with the `com.apple.developer.usernotifications.time-sensitive` entitlement | as active | as active | ignored: the notification |
 
 Older macOS and iOS versions ignore the level.

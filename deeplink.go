@@ -220,7 +220,9 @@ func (a *Application) IsURLSchemeRegistered(scheme string) bool {
 // launchArgs delivers the URLs and files the app was started with, once it
 // is ready, then runs the functions waiting for that (main thread).
 func launchArgs() {
-	deliverArgs(os.Args[1:], startDir)
+	if !startedByToast {
+		deliverArgs(os.Args[1:], startDir)
+	}
 	launch.Lock()
 	launch.done = true
 	fns := launch.fns

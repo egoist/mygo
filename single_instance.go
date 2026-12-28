@@ -292,6 +292,9 @@ func acceptSecondInstances(ln net.Listener) {
 				return
 			}
 			App.WhenReady(func() {
+				if handleToastInstance(msg.Args) {
+					return
+				}
 				backend().App().WithActivationToken(msg.ActivationToken, func() {
 					for _, fn := range singleInstance.handlers.snapshot() {
 						fn(msg.Args, msg.WorkingDir)

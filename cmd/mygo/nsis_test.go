@@ -655,7 +655,7 @@ Var RemoveDataBox
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{"!ifmacrodef", "customInit", "customInstall", "customUn", ".onInit", "installer.nsh", "mygo", "UninstPage", "MUI_PAGE_CUSTOMFUNCTION"} {
+	for _, s := range []string{"!ifmacrodef", "customInit", "customInstall", "customUn", ".onInit", "installer.nsh", "Function mygo", "un.mygo", "UninstPage", "MUI_PAGE_CUSTOMFUNCTION"} {
 		if strings.Contains(plain, s) {
 			t.Errorf("without windows.installerInclude, %q in:\n%s", s, plain)
 		}

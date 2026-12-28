@@ -593,7 +593,7 @@ func iconFromPNG(data []byte, size int) (uintptr, error) {
 	return icon, nil
 }
 
-// Notifications are notification area balloons, which Windows 10 and later
+// Fallback notifications are notification area balloons, which Windows 10 and later
 // show as toasts. They need an icon: the first tray icon, else a temporary
 // one with the application's icon. Balloons have no buttons: a
 // notification's Actions are not shown, and only clicks are reported.
@@ -603,7 +603,12 @@ type notification struct{ tray *tray }
 func (b *Backend) NotificationsSupported() bool { return true }
 
 func (b *Backend) ShowNotification(n *platform.Notification, done func(error)) {
-	done(b.showNotification(n))
+	// StartToasts links both the modern and legacy paths on first use.
+	if linkedToasts == nil {
+		done(errors.ErrUnsupported)
+		return
+	}
+	done(linkedToasts.deliverNotification(n))
 }
 
 func (b *Backend) showNotification(n *platform.Notification) error {
@@ -696,12 +701,18 @@ func (b *Backend) reclaimNotifications() {
 }
 
 func (b *Backend) RemoveNotification(id string) {
+	if linkedToasts != nil {
+		linkedToasts.removeToast(id)
+	}
 	if n := b.notifications[id]; n != nil {
 		b.finishNotification(n.tray)
 	}
 }
 
 func (b *Backend) RemoveAllNotifications() {
+	if linkedToasts != nil {
+		linkedToasts.clearToasts()
+	}
 	for _, n := range b.notifications {
 		b.finishNotification(n.tray)
 	}

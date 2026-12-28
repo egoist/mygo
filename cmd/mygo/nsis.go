@@ -186,6 +186,7 @@ func installerScript(c *Config, out, exe, files, icon, signing string) (string, 
 	uninstallKey := `Software\Microsoft\Windows\CurrentVersion\Uninstall\` + c.Identifier
 	shortcut := nsisEscape(c.shortcutName()) + ".lnk"
 	register, unregister, notify := nsisAssociations(c, exe)
+	unregister += nsisUnregisterToasts(c, exe)
 	langs, err := c.languages()
 	if err != nil {
 		return "", err
