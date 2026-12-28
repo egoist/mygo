@@ -4205,7 +4205,9 @@ closed window is retained.
     `readWindowValue` in `ui/tracked.go`) there; package ui's own reads,
     as it makes its widgets, are not reported.
     Development builds' inspector and `Tester` (`Untracked`,
-    `OwnedWrites`) report both with the caller's file and line, and a
+    `OwnedWrites`) report both with the caller's file and line (the
+    app's, too, when it calls a package made of `ui`, as a hook reading
+    through what `ui/markdown` gave it: `appPlace`), and a
     `ui.Watch` or `ui.Effect` whose first run read nothing tracked
     (`Watch.Static`, `Effect.Static`), which nothing will run again
     (`StaticEffects`); bindings of properties are not reported, as a
