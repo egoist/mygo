@@ -629,16 +629,22 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   methods, so the linker keeps every exported method of the types stored
   in interfaces, which put 78 KB of the bridge in `examples/hello`.
 - `gpu.go` sets GTK's renderer before GTK starts, unless the user set
-  `GSK_RENDERER`, `GDK_DISABLE` or `GDK_DEBUG`: where there is a GPU, GSK's
-  Vulkan renderer, with GDK's OpenGL off (`GDK_DISABLE=gl` from GTK 4.16,
-  `GDK_DEBUG=gl-disable` before) whenever WebKitGTK's DMA-BUF renderer is
-  off (`WEBKIT_DISABLE_DMABUF_RENDERER` set and not `"0"`, the default),
-  so that an app loads one GPU API, the one MyGo's renderer draws with,
-  and neither libEGL's Mesa nor its gallium driver; when WebKitGTK's
-  DMA-BUF renderer is enabled (`App.SetDMABUFRenderer` or
+  `GSK_RENDERER`, `GDK_DISABLE` or `GDK_DEBUG`: where there is a GPU on
+  Wayland, GSK's Vulkan renderer, with GDK's OpenGL off (`GDK_DISABLE=gl`
+  from GTK 4.16, `GDK_DEBUG=gl-disable` before) whenever WebKitGTK's
+  DMA-BUF renderer is off (`WEBKIT_DISABLE_DMABUF_RENDERER` set and not
+  `"0"`, the default), so that an app loads one GPU API, the one MyGo's
+  renderer draws with, and neither libEGL's Mesa nor its gallium driver;
+  when WebKitGTK's DMA-BUF renderer is enabled (`App.SetDMABUFRenderer` or
   `WEBKIT_DISABLE_DMABUF_RENDERER=0`), GDK's OpenGL stays enabled because
   WebKitGTK's `AcceleratedBackingStore` checks `gdk_display_prepare_gl`
-  and drops to CPU rendering without it; without a GPU, or with
+  and drops to CPU rendering without it; on X11 and XWayland with a GPU,
+  `GSK_RENDERER` is left unset so GTK uses its default OpenGL renderer
+  (`GdkX11Display` prefers OpenGL, avoiding `GdkX11VulkanContext` swapchain
+  and frame-timing bugs such as `VK_SUBOPTIMAL_KHR` under scaling) with
+  GDK's Vulkan off (`GDK_DISABLE=vulkan` from GTK 4.16,
+  `GDK_DEBUG=vulkan-disable` before), while MyGo's Vulkan renderer still
+  presents zero-copy DMA-BUFs through EGL; without a GPU, or with
   `MYGO_GPU=0`, GSK's Cairo renderer with GL and Vulkan both off, so that
   Mesa does not draw them on the CPU (lavapipe, llvmpipe), loading LLVM.
   Where there is a GPU it also hides lavapipe from the Vulkan loader
