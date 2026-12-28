@@ -329,6 +329,26 @@ func TestReviewLineCommands(t *testing.T) {
 	ct.want("\n|é ")
 }
 
+// Blank lines join without a space of their own: none at the start of the
+// line, nor after an opening bracket, and one between words.
+func TestJoinBlankLines(t *testing.T) {
+	for in, want := range map[string]string{
+		"|\nfoo":            "foo",
+		"  |\n\tfoo":        "foo",
+		"[\n\nfoo\nbar]":    "foo bar",
+		"[f(\n\nx\n\n)]":    "f(x)",
+		"[a\n\n  \nb]":      "a b",
+		"[a\nb]":            "a b",
+		"[// a\n// b]\nend": "// a b\nend",
+	} {
+		ct := newEditorTest(t, "go", in)
+		ct.run(JoinLines)
+		if got := ct.st.Buffer.String(); got != want {
+			t.Errorf("joining %q: got %q, want %q", in, got, want)
+		}
+	}
+}
+
 // Carets in one word, or in a word with a selection, convert its case
 // once, as one selection.
 func TestReviewCaseOverlap(t *testing.T) {
