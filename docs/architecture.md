@@ -3347,7 +3347,12 @@ closes the device after five idle seconds. It opens the device at the rate
 of the voice that starts it, so that a sound of 44.1 kHz is not resampled
 to 48 kHz first, and opens it again when the rate changes, which drops
 what it held; `Player.SetPrimary` says which voice the output follows,
-and `audio.OutputRate` reports the rate it plays at. `audio.SetLatency`
+`audio.SetSampleRate` pins a rate from 8000 to 192000 instead (0 follows
+the voices again), and `audio.OutputRate` reports the rate it actually
+plays at. A device that refuses a rate is tried at half of it while that
+is 44.1 kHz or more, then at 48 and 44.1 kHz; browsers take at most
+96 kHz. Ramps of gain and seeks last 5 ms at the rate the output plays
+at. `audio.SetLatency`
 chooses how
 much the device holds ahead, 40 ms or 250 ms; the output opens it again
 when that changes. It yields once a buffer, or the runtime would keep

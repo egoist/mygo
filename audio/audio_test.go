@@ -26,6 +26,7 @@ func setup(t *testing.T) {
 	voices = nil
 	volume = 1
 	held, unheard = 0, 0
+	requestedRate, sampleRateGen = 0, 0
 	mu.Unlock()
 }
 
