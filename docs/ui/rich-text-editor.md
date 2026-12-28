@@ -386,5 +386,6 @@ Assistive technology sees a text field named by `Label`, multiline, with
 its text and selection, and the formats of its runs: fonts, weights,
 italics, underlines, colors, links and headings, which screen readers
 read as they move through the text. Markdown shortcuts announce the paragraph
-or inline format they create, and paragraph Format commands, indent, and
-outdent announce their result. A block's element is inside it.
+or inline format they create. Explicit inline Format commands announce their
+resulting on/off state, while paragraph Format commands, indent, and outdent
+announce their result. A block's element is inside it.

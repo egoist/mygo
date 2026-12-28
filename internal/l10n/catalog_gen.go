@@ -76,6 +76,40 @@ func (msgs Messages) InlineStyle(kind string) string {
 	return Catalog.Format(msgs.locale, "inlineStyle", map[string]any{"kind": kind})
 }
 
+// FormatState says "{format, select, bold {Bold} italic {Italic} underline {Underline} strikethrough {Strikethrough} code {Inline code} o…"
+// in the language the app shows.
+//
+// Announces the resulting state of an explicit inline formatting command.
+func FormatState(format string, state string) string {
+	return Catalog.Say("formatState", map[string]any{"format": format, "state": state})
+}
+
+// FormatState says "{format, select, bold {Bold} italic {Italic} underline {Underline} strikethrough {Strikethrough} code {Inline code} o…"
+// in the language of msgs.
+//
+// Announces the resulting state of an explicit inline formatting command.
+func (msgs Messages) FormatState(format string, state string) string {
+	return Catalog.Format(msgs.locale, "formatState", map[string]any{"format": format, "state": state})
+}
+
+// ParagraphAlign says "{alignment, select, left {Align left} center {Align center} right {Align right} other {Align start}}"
+// in the language the app shows.
+//
+// Announces the resulting alignment of an explicit paragraph formatting
+// command.
+func ParagraphAlign(alignment string) string {
+	return Catalog.Say("paragraphAlign", map[string]any{"alignment": alignment})
+}
+
+// ParagraphAlign says "{alignment, select, left {Align left} center {Align center} right {Align right} other {Align start}}"
+// in the language of msgs.
+//
+// Announces the resulting alignment of an explicit paragraph formatting
+// command.
+func (msgs Messages) ParagraphAlign(alignment string) string {
+	return Catalog.Format(msgs.locale, "paragraphAlign", map[string]any{"alignment": alignment})
+}
+
 // ListIndent says "{change, select, cannotindent {Cannot indent} cannotoutdent {Cannot outdent} indent {{n, plural, one {Indented to lev…"
 // in the language the app shows.
 //
