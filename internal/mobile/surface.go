@@ -283,19 +283,19 @@ func (s *surface) UpdateAccessibility(tree *platform.AccessTree) {
 	if !s.accessOn {
 		return
 	}
-	changed := old == nil || len(old.Nodes) != len(tree.Nodes) || old.Focus != tree.Focus
-	if !changed {
-		for i := range tree.Nodes {
-			a, b := &old.Nodes[i], &tree.Nodes[i]
-			if a.ID != b.ID || a.Label != b.Label || a.Value != b.Value || a.Bounds != b.Bounds || a.States != b.States ||
-				a.Now != b.Now || a.Min != b.Min || a.Max != b.Max || a.Actions != b.Actions || a.Description != b.Description {
-				changed = true
-				break
-			}
+	layout := old == nil || len(old.Nodes) != len(tree.Nodes) || old.Focus != tree.Focus
+	changed := layout
+	for i := range tree.Nodes {
+		if layout {
+			break
 		}
+		a, b := &old.Nodes[i], &tree.Nodes[i]
+		layout = a.ID != b.ID || a.Bounds != b.Bounds
+		changed = changed || layout || a.Label != b.Label || a.Value != b.Value || a.States != b.States ||
+			a.Now != b.Now || a.Min != b.Min || a.Max != b.Max || a.Actions != b.Actions || a.Description != b.Description
 	}
 	if changed {
-		s.w.b.call(&wire.AccessibilityChanged{ID: s.w.id, Focus: int(tree.Focus)}, nil)
+		s.w.b.call(&wire.AccessibilityChanged{ID: s.w.id, Focus: int(tree.Focus), Layout: layout}, nil)
 	}
 	for _, a := range tree.Announcements {
 		s.w.b.call(&wire.Announce{Text: a}, nil)
@@ -592,9 +592,9 @@ func (s *surface) mouse(e *wire.TouchEvent) {
 	}
 	// A pen (Apple Pencil) is a pointer of its own, with its pressure, as on
 	// the desktop: what draws can tell it from a finger and a mouse.
-	pointer, pressure, double := platform.PointerMouse, 0.0, platform.DefaultDoubleClick
+	pointer, pressure, pressureKnown, double := platform.PointerMouse, 0.0, false, platform.DefaultDoubleClick
 	if e.Kind == "pen" {
-		pointer, pressure = platform.PointerPen, e.Pressure
+		pointer, pressure, pressureKnown = platform.PointerPen, e.Pressure, true
 		// Taps land further apart than clicks.
 		double.DX, double.DY = platform.TouchSlop, platform.TouchSlop
 	}
@@ -602,7 +602,7 @@ func (s *surface) mouse(e *wire.TouchEvent) {
 	case "down":
 		s.mouseButton, s.mouseClicks = button, s.clicks.Press(button, e.X, e.Y, uint32(int64(e.Time*1000)), double)
 		s.send(platform.SurfaceEvent{Kind: platform.PointerDown, X: e.X, Y: e.Y, Button: button, Clicks: s.mouseClicks, Pointer: pointer, Pressure: pressure,
-			Time: e.Time * 1000, TiltX: e.TiltX, TiltY: e.TiltY, Twist: e.Twist})
+			PressureKnown: pressureKnown, Time: e.Time * 1000, TiltX: e.TiltX, TiltY: e.TiltY, Twist: e.Twist})
 	case "up":
 		// The one that went down: a release tells of none held any more.
 		s.send(platform.SurfaceEvent{Kind: platform.PointerUp, X: e.X, Y: e.Y, Button: s.mouseButton, Clicks: s.mouseClicks, Pointer: pointer,
@@ -611,7 +611,7 @@ func (s *surface) mouse(e *wire.TouchEvent) {
 		s.send(platform.SurfaceEvent{Kind: platform.PointerLeave})
 	default:
 		s.send(platform.SurfaceEvent{Kind: platform.PointerMove, X: e.X, Y: e.Y, Pointer: pointer, Pressure: pressure,
-			Time: e.Time * 1000, TiltX: e.TiltX, TiltY: e.TiltY, Twist: e.Twist})
+			PressureKnown: pressureKnown, Time: e.Time * 1000, TiltX: e.TiltX, TiltY: e.TiltY, Twist: e.Twist})
 	}
 }
 

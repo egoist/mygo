@@ -203,7 +203,8 @@ type window struct {
 	calls        map[int]func(string, error)
 	nextCall     int
 
-	active bool
+	active   bool
+	dragging bool // StartDrag is running Windows's modal move loop (WM_NCLBUTTONDOWN HTCAPTION)
 	// atePageUp is the mouse button release of an activation press
 	// WM_MOUSEACTIVATE ate on a WebView2 page window, held until the
 	// release arrives so it does not land in the page as an orphan mouseup.
@@ -2071,6 +2072,8 @@ func (w *window) SetAutoHideMenu(v bool) {
 }
 
 func (w *window) StartDrag() {
+	w.dragging = true
+	defer func() { w.dragging = false }()
 	procReleaseCapture.Call()
 	procSendMessageW.Call(w.hwnd, wmNCLButtonDown, htCaption, 0)
 }
