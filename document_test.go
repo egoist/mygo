@@ -529,6 +529,32 @@ func TestDocumentQuit(t *testing.T) {
 	}
 }
 
+// TestDocumentQuitWithoutCopy quits while the recovery copy of a document
+// cannot be written, as on a full disk: quitting without asking would lose
+// its changes.
+func TestDocumentQuitWithoutCopy(t *testing.T) {
+	quits := false
+	quitAgain = func() { docQuit.resolved, quits = false, true }
+	t.Cleanup(func() { quitAgain = func() { App.Quit() } })
+	ds := testDocs(t, DocumentsOptions[string]{Autosave: AutosaveOff})
+	App.SetPath(PathUserData, writeTemp(t, "user-data-is-a-file", "not a directory"))
+	d := ds.New()
+	d.Set("unsaved")
+	for _, tt := range []struct {
+		answer string
+		quits  bool
+	}{{"Cancel", false}, {"Don’t Save", true}} {
+		asked := answer(tt.answer)
+		if onMainValue(fb.QuitRequested) {
+			t.Fatal("quit before the document was taken care of")
+		}
+		waitFor(t, "the quit to go on or stop", func() bool { return onMainValue(func() bool { return !docQuit.running }) })
+		if got := onMainValue(func() bool { return quits }); len(asked.all()) != 1 || got != tt.quits {
+			t.Errorf("%s: asked %q, quits %v, want one question, %v", tt.answer, asked.all(), got, tt.quits)
+		}
+	}
+}
+
 func (b *docBase) backedUpAt() uint64 {
 	b.mu.Lock()
 	defer b.mu.Unlock()
