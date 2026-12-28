@@ -436,12 +436,17 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   and drops asynchronously: the calls of `platform` that return their
   answer run the main loop until it comes (`runModal`, `awaitDialog`,
   `await`), as GTK 3's `gtk_dialog_run` and wait functions did.
-- `Init` names the program after its executable (`g_set_prgname`) before
-  `gtk_init_check`, which would name it after `argv[0]`: GTK names the
-  class of the windows and the app id after the program, as the desktop
+- `Init` names the program after its slug, which the CLI links into its
+  builds (`packageSlug`), else after its executable (`g_set_prgname`),
+  before `gtk_init_check`, which would name it after `argv[0]`: GTK names
+  the class of the windows and the app id after the program, as the desktop
   entry does (`StartupWMClass`), and WebKitGTK the directories of the
   pages' data. Started through a link of another name, as `linux.command`
-  puts in `/usr/bin`, the app is then the same program. An app that named
+  puts in `/usr/bin`, the app is then the same program, and so it is where
+  a package renames the executable, as Nix's wrappers do to
+  `.my-app-wrapped`, or runs it through the dynamic loader. What names the
+  desktop entry to the desktop (`desktopEntryID`: portals, media controls,
+  launcher badges) reads the same name. An app that named
   the program itself before `Run` (`g_set_prgname`), as one does to give
   its windows the reverse-DNS ID of its desktop entry, keeps its name:
   GLib leaves the name unset until `gtk_init_check`, so `Init` names the
@@ -2686,10 +2691,10 @@ as in Tauri:
   is there, fails or closes): AppKit leaves the window on a Space that
   does not show where the Dock icon hides meanwhile (#2642).
 - Deep links (`deeplink.go`). `mygo build` and `mygo dev` link the name,
-  version, identifier and `urlSchemes` of the configuration into the binary
-  (`-X …packageName=…`), which is how Linux builds know them (`IsPackaged`,
-  `Name`, `Version`) and every platform knows which launch arguments are
-  deep links. URLs of those schemes, and of ones registered with
+  version, identifier and `urlSchemes` of the configuration into the binary,
+  and on Linux its slug (`-X …packageName=…`), which is how Linux builds
+  know them (`IsPackaged`, `Name`, `Version`) and every platform knows
+  which launch arguments are deep links. URLs of those schemes, and of ones registered with
   `RegisterURLScheme`, reach `OnOpenURL`: from Apple Events on macOS, from
   the launch arguments once the app is ready, and from the arguments a
   second instance forwards. `RegisterURLScheme` writes

@@ -246,6 +246,9 @@ type ExitBackend interface {
 // AppOptions configures Backend.Init.
 type AppOptions struct {
 	Name string
+	// Slug names the app's files, among them its desktop entry, "" for an
+	// app the CLI did not build. Only meaningful on Linux.
+	Slug string
 	// ActivationPolicy is "regular" (default), "accessory" or "prohibited".
 	// Only meaningful on macOS.
 	ActivationPolicy string
