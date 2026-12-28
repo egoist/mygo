@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strconv"
 	"testing"
 	"time"
 
@@ -217,5 +218,99 @@ func TestTooltipAfterContextMenuBaseRebuild(t *testing.T) {
 	tt.Advance(time.Second)
 	if !tt.HasText("BASE ROW TIP") {
 		t.Fatal("no tip once pointer moved")
+	}
+}
+
+// A click that puts another element under the pointer, as a button of the page
+// it opens, shows no tip there until the pointer moves past the slop.
+func TestTooltipStaysAwayAfterAClickRebuilds(t *testing.T) {
+	page := NewSignal(0)
+	tt := NewTester(func() {
+		Column().Style(st.Padding(40), st.Align(st.Start)).Children(func() {
+			Dynamic(func() {
+				if page.Get() == 0 {
+					Button("Open").Tooltip("Open the page").OnClick(func() { page.Set(1) })
+					return
+				}
+				Button("Back").Tooltip("Go back").OnClick(func() { page.Set(0) })
+			})
+		})
+	}, 400, 300)
+	if err := tt.Click("Open"); err != nil {
+		t.Fatal(err)
+	}
+	quiet := func(at string) {
+		t.Helper()
+		for range 5 {
+			tt.Advance(300 * time.Millisecond)
+			if tt.HasText("Go back") {
+				t.Fatalf("tip shown %s", at)
+			}
+		}
+	}
+	quiet("with the pointer unmoved since the click")
+	p := tt.e.pointer
+	tt.MoveTo(Point{X: p.X + 2, Y: p.Y})
+	quiet("after a tremor of the hand")
+	tt.MoveTo(Point{X: p.X + 6, Y: p.Y})
+	tt.Advance(time.Second)
+	if !tt.HasText("Go back") {
+		t.Fatal("no tip once the pointer moved")
+	}
+}
+
+// After a click, a row the wheel brings under the pointer shows its tip once
+// the pointer rests there, as without the click; the row clicked, scrolled a
+// little, does not.
+func TestTooltipAfterAClickAndTheWheel(t *testing.T) {
+	picked := NewSignal(false)
+	tt := NewTester(func() {
+		Column().Style(st.Height(200), st.Width(200), st.Overflow(st.Scroll)).Children(func() {
+			for i := range 40 {
+				name := "row " + strconv.Itoa(i)
+				DynamicOn(picked.Get, func(bool) {
+					Text(name).Style(st.Height(40), st.NoShrink(true)).Tooltip("tip of " + name).OnClick(func() { picked.Set(true) })
+				})
+			}
+		})
+	}, 200, 200)
+	at := Point{X: 50, Y: 45}
+	tt.MoveTo(at)
+	tt.ClickAt(at)
+	tt.Scroll(at, 0, 10)
+	tt.Advance(2 * time.Second)
+	if tt.HasText("tip of row 1") {
+		t.Fatal("the row clicked shows its tip, still under the pointer")
+	}
+	tt.Scroll(at, 0, 80)
+	tt.Advance(2 * time.Second)
+	if !tt.HasText("tip of row 3") {
+		t.Fatalf("no tip on the row scrolled to: %q", tt.Texts())
+	}
+}
+
+// A click on an element read as unavailable keeps the tip that says why, also
+// as it moves the focus, as to the field to fill in.
+func TestTooltipStaysAfterAClickOnUnavailable(t *testing.T) {
+	name := NewSignal("")
+	tt := NewTester(func() {
+		Column().Children(func() {
+			in := TextInput(name).Label("Name")
+			Button("Save").AccessDisabled(true).Tooltip("Needs a name").OnClick(func() { in.Focus() })
+		})
+	}, 400, 300)
+	if err := tt.Hover("Save"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if err := tt.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if !tt.Focused("Name") {
+		t.Fatal("the click did not focus the field")
+	}
+	if !tt.HasText("Needs a name") {
+		t.Fatal("no tip after the click")
 	}
 }
