@@ -870,8 +870,23 @@ func (s *surface) SetTextInput(t platform.TextInputState) {
 	// then takes the keyboard as text input, and delivers a held key's
 	// auto-repeat as a release and a press each, where it comes as presses
 	// with no release between otherwise (keysDown tells a repeat by that).
-	if want := active && !t.NoInputMethod; want {
-		if !s.imActive && gtkWidgetHasFocus(s.area) {
+	s.focusIM(active && !t.NoInputMethod, gtkWidgetHasFocus(s.area))
+	s.input = t
+	s.textInput, s.caret = active, caret
+	if active {
+		r := gdkRectangle{X: int32(caret.X), Y: int32(caret.Y), Width: max(int32(caret.W), 1), Height: int32(caret.H + 0.5)}
+		gtkIMContextSetCursorLoc(s.im, &r)
+	}
+}
+
+// focusIM gives the input context its focus when want and the widget has
+// it, or takes it away otherwise. It tracks the context's own focus state
+// (imActive) separately from imFocused, the focused element's wish, because
+// GTK reports a widget as unfocused inside its focus-in signal, where
+// SetTextInput may run before the widget's focus is set.
+func (s *surface) focusIM(want, widgetFocused bool) {
+	if want {
+		if !s.imActive && widgetFocused {
 			gtkIMContextFocusIn(s.im)
 			s.imActive = true
 		}
@@ -879,12 +894,26 @@ func (s *surface) SetTextInput(t platform.TextInputState) {
 		gtkIMContextFocusOut(s.im)
 		s.imActive = false
 	}
-	s.input = t
-	s.textInput, s.caret = active, caret
-	if active {
-		r := gdkRectangle{X: int32(caret.X), Y: int32(caret.Y), Width: max(int32(caret.W), 1), Height: int32(caret.H + 0.5)}
-		gtkIMContextSetCursorLoc(s.im, &r)
-	}
+}
+
+// surfaceFocusIn handles the area gaining the keyboard focus: the content
+// hears it, which may tell SetTextInput that a text input is active while
+// GTK still reports the widget as unfocused, then the input context gets
+// its focus if one wants it.
+func (s *surface) surfaceFocusIn() {
+	s.handleInput(func() {
+		s.send(platform.SurfaceEvent{Kind: platform.SurfaceFocus})
+		s.focusIM(s.imFocused(), true)
+	})
+}
+
+// surfaceFocusOut handles the area losing the keyboard focus.
+func (s *surface) surfaceFocusOut() {
+	s.handleInput(func() {
+		s.focusIM(false, true)
+		s.down.clear()
+		s.send(platform.SurfaceEvent{Kind: platform.SurfaceBlur})
+	})
 }
 
 // rawInput reports whether the focused element takes text with input
@@ -1765,30 +1794,12 @@ func initSurfaceCallbacks() {
 	})
 	cbSurfaceFocusIn = purego.NewCallback(func(controller, data ptr) {
 		if s := b().surfaceOf(data); s != nil {
-			s.handleInput(func() {
-				s.send(platform.SurfaceEvent{Kind: platform.SurfaceFocus})
-				// The engine's handler for the focus event may just
-				// have told SetTextInput active, while GTK reports the
-				// widget as not focused yet inside this signal; give
-				// the input context its focus now, after that state is
-				// in place.
-				if s.imFocused() && !s.imActive {
-					gtkIMContextFocusIn(s.im)
-					s.imActive = true
-				}
-			})
+			s.surfaceFocusIn()
 		}
 	})
 	cbSurfaceFocusOut = purego.NewCallback(func(controller, data ptr) {
 		if s := b().surfaceOf(data); s != nil {
-			s.handleInput(func() {
-				if s.imActive {
-					gtkIMContextFocusOut(s.im)
-					s.imActive = false
-				}
-				s.down.clear()
-				s.send(platform.SurfaceEvent{Kind: platform.SurfaceBlur})
-			})
+			s.surfaceFocusOut()
 		}
 	})
 	cbIMCommit = purego.NewCallback(func(im, str, data ptr) {

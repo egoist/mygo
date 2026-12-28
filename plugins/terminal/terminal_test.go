@@ -2698,6 +2698,30 @@ func TestOnTextTakesTextWithoutAKey(t *testing.T) {
 	}
 }
 
+// TestOnTextTakesKeyRelease: when OnText takes the text of a key whose
+// release a program asked for (Kitty keyboard protocol), the release is
+// dropped too, and the next key's release still comes.
+func TestOnTextTakesKeyRelease(t *testing.T) {
+	loadLib(t)
+	conn := newPipe()
+	term, err := New(Options{Conn: conn, OnText: func(text string) bool { return text == "x" }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	tt := newTester(func() { show(term) }, 400, 200)
+	tt.Frame()
+	term.Feed([]byte("\x1b[>11u")) // Kitty keyboard protocol, with releases
+	tt.Type("x")                   // text alone, as a Linux key typing text comes
+	tt.KeyRelease(0, ui.KeyX)
+	tt.Type("y")
+	tt.KeyRelease(0, ui.KeyY)
+	tt.Frame()
+	if got, want := conn.take(term), "\x1b[121u\x1b[121;1:3u"; got != want {
+		t.Errorf("sent %q, want %q (taken key's release dropped)", got, want)
+	}
+}
+
 // TestSetKeybinds: SetKeybinds changes the bindings in place, keeping
 // the defaults and unbinding keys with ActionNone.
 func TestSetKeybinds(t *testing.T) {
