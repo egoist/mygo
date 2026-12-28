@@ -107,6 +107,16 @@ func parentWindow(pw platform.Window) ptr {
 	return 0
 }
 
+// fileDialogParent returns a GtkWindow that GtkFileDialog can safely pass
+// to the desktop portal's xdg-foreign exporter (exportableWindow), omitting
+// layer-shell surfaces that would trigger a fatal Wayland protocol error.
+func fileDialogParent(pw platform.Window) ptr {
+	if w, ok := pw.(*window); ok {
+		return w.exportableWindow()
+	}
+	return 0
+}
+
 // await runs an asynchronous dialog: start begins it with a cancellable
 // and the async call's data, and finish takes its result. The main loop
 // runs until it is done; Quit cancels it.
@@ -230,7 +240,7 @@ func (d dialogs) ShowOpenDialog(parent platform.Window, o *platform.OpenDialogOp
 	}
 	var paths []string
 	d.b.awaitDialog(func(cancellable, data ptr) {
-		start(dlg, parentWindow(parent), cancellable, cbAsyncReady, data)
+		start(dlg, fileDialogParent(parent), cancellable, cbAsyncReady, data)
 	}, func(res ptr) {
 		var gerr ptr
 		r := finish(dlg, res, &gerr)
@@ -256,7 +266,7 @@ func (d dialogs) ShowSaveDialog(parent platform.Window, o *platform.SaveDialogOp
 	defer gObjectUnref(dlg)
 	path := ""
 	d.b.awaitDialog(func(cancellable, data ptr) {
-		gtkFileDialogSave(dlg, parentWindow(parent), cancellable, cbAsyncReady, data)
+		gtkFileDialogSave(dlg, fileDialogParent(parent), cancellable, cbAsyncReady, data)
 	}, func(res ptr) {
 		var gerr ptr
 		f := gtkFileDialogSaveFinish(dlg, res, &gerr)
