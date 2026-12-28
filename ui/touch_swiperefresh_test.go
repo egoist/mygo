@@ -187,6 +187,66 @@ func TestSwipeRefreshStartsAtTop(t *testing.T) {
 	}
 }
 
+// Starting a drag while the previous refresh shrinks away must not
+// turn that animation into a new pull below the top.
+func TestSwipeRefreshDuringShrink(t *testing.T) {
+	tt, sv, refreshing, fired := refreshTester(t)
+	tt.Resize(200, 600)
+	tt.e.enableTouch()
+	sv.ScrollTo(0, 300)
+	refreshing.Set(true)
+	tt.Frame()
+	tt.Advance(swipeGrow)
+	refreshing.Set(false)
+	tt.Frame()
+	if got := pulledOf(tt, sv); got != swipeRefreshPull {
+		t.Fatalf("shrinking, the indicator is %v down", got)
+	}
+	tt.FingerDown(Point{100, 20})
+	tt.FingerMove(Point{100, 40})
+	tt.FingerMove(Point{100, 500})
+	if y, _ := scrollOf(tt, sv); y != 0 {
+		t.Errorf("scrolled to %v, pulled %v", y, pulledOf(tt, sv))
+	}
+	tt.FingerUp(Point{100, 500})
+	if *fired != 0 || refreshing.Peek() {
+		t.Errorf("caught a shrinking indicator: fired %d, refreshing %v", *fired, refreshing.Peek())
+	}
+}
+
+// A child scrolling itself before yielding to its parent has already
+// taken the gesture, even when the parent was at the top.
+func TestSwipeRefreshAfterChildScroll(t *testing.T) {
+	withOverscroll(t, overscrollStretch)
+	refreshing := NewSignal(false)
+	fired := 0
+	offset := float32(100)
+	var sv Element
+	tt := NewTester(func() {
+		sv = ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).PullToRefresh(refreshing, func() { fired++ }).Children(func() {
+			Box().Style(style.Width(style.Fill), style.Height(1000), style.NoShrink(true)).OnScroll(func(ev ScrollEvent) bool {
+				was := offset
+				offset = max(0, offset+ev.DY)
+				return offset != was
+			})
+		})
+	}, 200, 400)
+	tt.FingerDown(Point{100, 20})
+	tt.FingerMove(Point{100, 40})
+	tt.FingerMove(Point{100, 140})
+	if offset != 0 {
+		t.Fatalf("child at %v", offset)
+	}
+	tt.FingerMove(Point{100, 320})
+	if got := pulledOf(tt, sv); got != 0 {
+		t.Errorf("after scrolling a child, pulled %v", got)
+	}
+	tt.FingerUp(Point{100, 320})
+	if fired != 0 || refreshing.Peek() {
+		t.Errorf("after scrolling a child: fired %d, refreshing %v", fired, refreshing.Peek())
+	}
+}
+
 // A pull short of SwipeRefreshLayout's 64 DIPs doesn't refresh, though
 // iOS's 60 would, and its disc goes back up empty, decelerating, in
 // 200ms.

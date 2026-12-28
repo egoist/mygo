@@ -769,6 +769,7 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 		}
 		if o := f.overOf(was.target); o != nil && o.raw != ([2]float32{}) {
 			if tx := e.ext[was.target]; tx != nil && tx.more.touch != nil && tx.more.touch.refreshing != nil &&
+				(overscrollKind != overscrollStretch || was.swipeTarget == was.target) &&
 				-o.over[1] >= refreshDistance() && !tx.more.touch.refreshing.Peek() {
 				o.fired = true
 				f.haptic("light")
@@ -1396,6 +1397,10 @@ func (f *fingers) pan(target nodeID, axes panAxes, x, y, dx, dy float32, momentu
 				return took
 			}
 			if takes(dx, dy) {
+				if dy != 0 {
+					// Scrolling a child also rules out a pull on its parent.
+					f.t.swipeTarget = 0
+				}
 				if sx != 0 || sy != 0 {
 					takes(sx, sy)
 				}
@@ -1692,8 +1697,14 @@ func (f *fingers) refreshHold(id nodeID) float32 {
 // catchBounces has a finger going down hold what springs back where it
 // shows.
 func (f *fingers) catchBounces() {
+	kept := f.bouncing[:0]
 	for _, id := range f.bouncing {
 		if o := f.overOf(id); o != nil {
+			if o.swipe.ease != swipeStill && f.t.swipeTarget != id {
+				// Let the indicator finish moving. This finger can't pull it.
+				kept = append(kept, id)
+				continue
+			}
 			for axis := range o.over {
 				o.raw[axis] = f.rawFor(id, axis, o.over[axis])
 			}
@@ -1703,7 +1714,7 @@ func (f *fingers) catchBounces() {
 			f.caught = append(f.caught, id)
 		}
 	}
-	f.bouncing = f.bouncing[:0]
+	f.bouncing = kept
 }
 
 // tick moves on what fingers left going to now, and reports whether
