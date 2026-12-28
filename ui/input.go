@@ -597,6 +597,10 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 			e.tellAccess()
 		}
 	case platform.AccessAction:
+		switch ev.Action {
+		case platform.AccessScrollUp, platform.AccessScrollDown, platform.AccessScrollLeft, platform.AccessScrollRight:
+			return e.accessScroll(ev)
+		}
 		e.accessAction(ev)
 	case platform.SurfaceCommand, platform.SurfaceCommandEnabled:
 		if fn := e.events[ev.Kind]; fn != nil {
@@ -1640,14 +1644,23 @@ func (e *engine) moveFocus(back bool) {
 	default:
 		at = (at + 1) % len(order)
 	}
-	target := order[at]
-	targetGen := e.n(target).gen
-	e.setFocus(target, true)
-	if e.focused != target || !e.alive(target, targetGen) {
+	e.focusTab(order[at], back)
+}
+
+// focusTab moves focus to id as a Tab / Shift+Tab navigation, reveals it,
+// and notifies its onTabIn hook if any.
+func (e *engine) focusTab(id nodeID, back bool) {
+	if id == 0 {
+		e.setFocus(0, true)
 		return
 	}
-	e.reveal(target)
-	if x := e.ext[target]; x != nil && x.more.onTabIn != nil {
+	idGen := e.n(id).gen
+	e.setFocus(id, true)
+	if e.focused != id || !e.alive(id, idGen) {
+		return
+	}
+	e.reveal(id)
+	if x := e.ext[id]; x != nil && x.more.onTabIn != nil {
 		x.more.onTabIn(back)
 	}
 }

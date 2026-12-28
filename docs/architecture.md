@@ -1456,7 +1456,9 @@ exclude `ios` and `android`, which their constraints otherwise include.
   after each frame. Selection handles draw in `ui` (`ui/touch_text.go`), the
   edit menu and the magnifier are the system's. VoiceOver and TalkBack ask for
   the accessibility tree when they read the window (`AccessibilityTree`), which
-  turns on the content's (`AccessibilityOn`).
+  turns on the content's (`AccessibilityOn`). VoiceOver's elements stay as the
+  tree changes, for it to keep its place, and it scrolls by a page with
+  `AccessScrollDown` and the like.
 - **Views in native UI.** A web view or a plugin's view is a window whose
   `Parent` is the surface's, under it in the host, in a view that clips it
   (`PlaceViews`), showing through the frames' holes (`scene.OpHole`) as on
@@ -5347,7 +5349,10 @@ closed window is retained.
   (`raster.inkCells`), and the pixels whose samples are empty. A layer composites what
   its paths would, within the rounding of its 8 bits, and ends with a
   part painted again by itself (`paintPart`), whose layers its next paint
-  reuses. The first spill is logged once, and so is a path that still
+  reuses. A layer draws into a bitmap of its scene's size (`spillSheet`)
+  only until the scene draws anything else after it, keeps what of it
+  shows, and leaves the bitmap to the next layer: a canvas of many runs of
+  paths, whose layers last, keeps none. The first spill is logged once, and so is a path that still
   cannot draw (`pathLost`: wider than `pathSpanMax`, or more than
   `pathTilesMax` tiles of it showing). On the
   pixel grid tiles show the pixels of one mask; under a transform off

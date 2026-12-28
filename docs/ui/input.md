@@ -70,7 +70,11 @@ ui.Column().Style(cardStyle).Focusable().OnPointer(func(ev ui.PointerEvent) {
   itself (a slider, a `Draggable`, a base), it runs before the widget's
   own handler, which still runs, as Base UI merges an app's handlers with
   its components': a slider given an `OnPointer` still drags. Of two
-  `OnPointer` on one element, the last given runs first.
+  `OnPointer` on one element, the last given runs first. On a touch
+  screen, a finger that goes on to swipe along an axis the element does
+  not claim (see [Touchscreens](#touchscreens)) scrolls what scrolls
+  around it, whatever the element's shape; with nothing scrolling around
+  it, the drag is the element's, as a mouse's is.
 - **`OnPointerMove(func(x, y float32))`** runs as the unpressed pointer
   moves over the element or its children (and again if modifier keys
   change while resting), with `(x, y)` in the element's box.
@@ -405,11 +409,13 @@ On touchscreens (Windows, Linux, browsers, iOS and Android):
 - `Element.OnLongPress(func())` runs when a finger holds still on the
   element.
 - `Element.DragAxis(axes...)` lets an `OnPointer` element claim touch
-  drags along `s.Horizontal`, `s.Vertical`, or both (with no axis or both
-  axes, as for an XY pad or a dedicated scrubber). Drags along an unclaimed
-  axis can still scroll an enclosing container, and drags starting outside
-  the control still scroll it. A mouse drags it too from an element inside
-  it that takes clicks, which then hears none.
+  drags along `s.Horizontal`, `s.Vertical`, or both (calling it with no
+  axis or with both claims both, as an XY pad or a dedicated scrubber
+  does). An element with `OnPointer` that does not call `DragAxis` (or
+  `DragWhere`) yields both axes to what scrolls around it, whatever its
+  shape; drags starting outside the control still scroll it. A mouse
+  drags it too from an element inside it that takes clicks, which then
+  hears none.
 - `Element.DragWhere(func(x, y float32) bool)` says where in an `OnPointer`
   element a finger drags it: landing at a point of its box, as
   `PointerEvent`'s `X` and `Y`, where the function returns `true`, the

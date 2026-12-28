@@ -1090,10 +1090,12 @@ class SetCursorCall(
 class AccessibilityChangedCall(
     @JvmField var id: Long = 0L,
     @JvmField var focus: Long = 0L,
+    @JvmField var layout: Boolean = false,
 ) {
     constructor(r: WireReader) : this() {
         id = r.int()
         focus = r.int()
+        layout = r.bool()
     }
 }
 
@@ -1693,7 +1695,7 @@ interface HostCalls {
     fun setTextInput(c: SetTextInputCall)
     /** the pointer's shape, for a mouse or a trackpad */
     fun setCursor(c: SetCursorCall)
-    /** the tree of accessible elements changed; Focus names the one with the focus */
+    /** the tree of accessible elements changed; Focus names the one with the focus, and Layout is whether elements came, went or moved, or the focus did, rather than only what they say */
     fun accessibilityChanged(c: AccessibilityChangedCall)
     fun announce(c: AnnounceCall)
     /** the system's edit menu at a point, with the actions given (cut, copy, paste, selectAll); TextCommand answers */
@@ -2399,7 +2401,7 @@ object Event {
         w.int(id)
         return w.toByteArray()
     }
-    /** an assistive technology's action on an element: "press", "increment", "decrement", "focus", "scrollForward", … */
+    /** an assistive technology's action on an element: "press", "increment", "decrement", "focus", "scrollIntoView", "scrollDown", … */
     @JvmStatic fun accessibilityAction(id: Long, node: Long, action: String): ByteArray {
         val w = WireWriter()
         w.uvarint(64)

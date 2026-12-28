@@ -191,7 +191,8 @@ func TestTouchTextZoom(t *testing.T) {
 // TestTouchPansSelectableText: a finger dragging over a text that can be
 // selected, alone or in a Selectable container, pans what scrolls around
 // it rather than selecting, also once it rested past the press delay, as
-// before 1.0 (#3450); what the app gave OnPointer still follows it.
+// before 1.0 (#3450); what the app gave OnPointer does too, unless it
+// claims the drag (DragAxis, #4416).
 func TestTouchPansSelectableText(t *testing.T) {
 	long := strings.Repeat("A line of text to drag a finger over. ", 200)
 	cases := []struct {
@@ -207,7 +208,10 @@ func TestTouchPansSelectableText(t *testing.T) {
 		{"rich text in a column", func() {
 			Column().Children(func() { RichText(func() { Text(long) }) }).Selectable()
 		}, false},
-		{"OnPointer", func() { Text(long).Selectable().OnPointer(func(PointerEvent) {}) }, true},
+		{"OnPointer", func() { Text(long).Selectable().OnPointer(func(PointerEvent) {}) }, false},
+		{"OnPointer with DragAxis", func() {
+			Text(long).Selectable().OnPointer(func(PointerEvent) {}).DragAxis()
+		}, true},
 	}
 	for _, c := range cases {
 		for _, rest := range []time.Duration{0, 150 * time.Millisecond} {

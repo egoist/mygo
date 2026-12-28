@@ -137,10 +137,12 @@ func (e *engine) touchOf(id nodeID) *touchExt {
 // s.Horizontal, s.Vertical, or, with both or no axis, along both axes.
 // On a touch screen a finger moving along a claimed axis on it, or on an
 // element inside it that takes presses, moves it rather than what scrolls
-// around it, and one moving across an unclaimed axis scrolls that. A mouse
-// pressing an element inside it moves it too, once it goes along a claimed
-// axis, unless that element follows the pointer itself, as a slider or text
-// to select: the element then hears no click.
+// around it, and one moving across an unclaimed axis scrolls that. An
+// OnPointer that claims no axis at all gives both to what scrolls around
+// it, whatever the element's shape (#4416). A mouse pressing an element
+// inside it moves it too, once it goes along a claimed axis, unless that
+// element follows the pointer itself, as a slider or text to select: the
+// element then hears no click.
 func (el Element) DragAxis(axes ...style.Axis) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
@@ -1127,33 +1129,31 @@ func lsqSlope(t, x []float64) (float64, bool) {
 	return b1 / d, true
 }
 
-// dragsPress reports whether the element pressed takes a finger moving
-// along axis itself rather than panning: what follows the pointer (a
-// slider, an element with OnPointer), unless it lies across that way and
-// something around it scrolls along it, for a slider not to stop a list.
+// dragsPress reports whether the pressed element takes a finger drag along axis.
 func (f *fingers) dragsPress(axis panAxes) bool {
-	e := f.e
-	p := e.pressed
+	p := f.e.pressed
 	if p == 0 {
 		return false
 	}
-	xe := e.ext[p]
-	if !f.follows(p) {
+	return f.drags(p, f.t.x0, f.t.y0, axis)
+}
+
+// drags reports whether id takes a finger drag along axis rather than panning:
+// claimed axes win; unclaimed ones yield when an ancestor scrolls along axis.
+func (f *fingers) drags(id nodeID, x, y float32, axis panAxes) bool {
+	e := f.e
+	if !f.follows(id) {
 		return false
 	}
-	if xe.more.touch != nil && xe.more.touch.drags != 0 {
+	if xe := e.ext[id]; xe.more.touch != nil && xe.more.touch.drags != 0 {
 		return xe.more.touch.drags&axis != 0
 	}
-	n := e.n(p)
-	crosswise := axis == panY && n.w > n.h || axis == panX && n.h > n.w
-	if crosswise {
-		if id, _ := f.panTarget(f.t.x0, f.t.y0, axis); id != 0 {
+	if target, _ := f.panTarget(x, y, axis); target != 0 {
+		return false
+	}
+	for a := e.n(id).parent; a != 0; a = e.n(a).parent {
+		if f.handlesScroll(a) && e.n(a).flags&flagDisabled == 0 {
 			return false
-		}
-		for id := e.n(p).parent; id != 0; id = e.n(id).parent {
-			if f.handlesScroll(id) && e.n(id).flags&flagDisabled == 0 {
-				return false
-			}
 		}
 	}
 	return true
@@ -1246,13 +1246,8 @@ func (f *fingers) takesVerticalDrag(x, y, dy float32) bool {
 		if f.scrollsItself(id) {
 			return true
 		}
-		n := e.n(id)
-		if xe := e.ext[id]; f.follows(id) {
-			if xe.more.touch != nil && xe.more.touch.drags != 0 {
-				if xe.more.touch.drags&panY != 0 {
-					return true
-				}
-			} else if n.h > n.w {
+		if f.follows(id) {
+			if f.drags(id, x, y, panY) {
 				return true
 			}
 		} else if f.handlesScroll(id) {

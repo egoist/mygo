@@ -765,6 +765,12 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 		}
 		h.requestFrame()
 		return false
+	case platform.SurfaceFocus, platform.SurfaceBlur:
+		// Showing a window can fire focus or blur synchronously before
+		// the first frame. Focus changes only update activity and input
+		// state, so handle them directly without forcing eager layout
+		// and paint.
+		return e.event(ev)
 	case platform.SurfaceHidden, platform.SurfaceShown:
 		if ev.Kind == platform.SurfaceHidden {
 			// Input that came before, as the click or key that hid the
@@ -838,8 +844,7 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 		e.frame(time.Now())
 	}
 	switch ev.Kind {
-	case platform.SurfaceHidden, platform.SurfaceShown, platform.SurfaceFocus, platform.SurfaceBlur,
-		platform.SurfaceCommandEnabled:
+	case platform.SurfaceHidden, platform.SurfaceShown, platform.SurfaceCommandEnabled:
 	default:
 		// Input, and assistive technology turning on, which reads what
 		// the window shows now: the frame after it draws, out of sight
