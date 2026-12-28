@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/internal/raster"
 	"github.com/egoist/mygo/internal/scene"
+	"github.com/egoist/mygo/style"
 )
 
 // Render draws a frame of view in a window of width×height DIPs at scale
@@ -40,6 +41,20 @@ func Render(view func(), width, height int, scale float32) *image.RGBA {
 //		drawScoreboard(p, r, score)
 //	})
 func RenderDraw(width, height int, scale float32, draw func(p *Painter, r Rect)) *image.RGBA {
+	return renderDraw(width, height, scale, false, draw)
+}
+
+// RenderDrawTransparent is RenderDraw without the window's background: its
+// pixels are transparent where draw draws nothing, and translucent, their
+// colors multiplied by their alpha as image.RGBA's are, where what it
+// draws is. It is for a picture that goes over others, as a sprite drawn
+// ahead of time: NewBitmap of it shows what a Canvas that draw painted
+// would, without a window and on any goroutine.
+func RenderDrawTransparent(width, height int, scale float32, draw func(p *Painter, r Rect)) *image.RGBA {
+	return renderDraw(width, height, scale, true, draw)
+}
+
+func renderDraw(width, height int, scale float32, transparent bool, draw func(p *Painter, r Rect)) *image.RGBA {
 	if width <= 0 || height <= 0 {
 		return image.NewRGBA(image.Rect(0, 0, 0, 0))
 	}
@@ -50,6 +65,9 @@ func RenderDraw(width, height int, scale float32, draw func(p *Painter, r Rect))
 	e.text = takeTesterText()
 	defer leaveTesterText(e.text)
 	e.width, e.height, e.scale = float32(width), float32(height), scale
+	if transparent {
+		e.setStyle(e.root, e.styles.styleID(style.Width(style.Fill), style.Height(style.Fill), style.TextColor(style.Palette.Text)))
+	}
 	e.x(e.root).moreOf().draw = draw
 	e.layout()
 	e.paint()
