@@ -657,6 +657,8 @@ type engine struct {
 	accessWalks                         uint32
 	accessKey                           accessKey
 	accessDerivedTold, accessDerivedNew []bool
+	accessPatches                       []accessPatch
+	accessRangePatches                  []accessRangePatch
 	asked                               bool
 	// inner is innerText's memory.
 	inner innerTexts
@@ -1346,6 +1348,10 @@ func (e *engine) tellAccess() {
 	e.saidNow, e.said = e.said, nil
 	if e.access {
 		e.accessToldAt = e.clock()
+		if e.tryPatchAccess() {
+			e.announcing = e.announcing[:0]
+			return
+		}
 		// Made in the memory of the tree told before the last, which the
 		// host let go of as it was told the last.
 		t := e.accessSpare

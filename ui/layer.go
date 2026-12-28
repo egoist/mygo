@@ -902,6 +902,32 @@ func (e *engine) schedule(d time.Duration, fn func()) (cancel func()) {
 	}
 }
 
+// armTimer schedules or reschedules a caller-owned timer t to run fn after d,
+// avoiding per-reschedule timer struct and cancel closure allocations.
+func (e *engine) armTimer(t *timer, d time.Duration, fn func()) bool {
+	if e.closed {
+		e.cancelTimer(t)
+		return false
+	}
+	t.halt()
+	t.at = e.clock().Add(d)
+	t.fn = fn
+	if !slices.Contains(e.timers, t) {
+		e.timers = append(e.timers, t)
+	}
+	t.stop = e.host.wakeAt(t.at)
+	return true
+}
+
+// cancelTimer removes a caller-owned timer t from e.timers and stops its host wake.
+func (e *engine) cancelTimer(t *timer) {
+	if i := slices.Index(e.timers, t); i >= 0 {
+		e.timers = slices.Delete(e.timers, i, i+1)
+	}
+	t.halt()
+	t.fn = nil
+}
+
 // halt stops the host's wake for t.
 func (t *timer) halt() {
 	if t.stop != nil {

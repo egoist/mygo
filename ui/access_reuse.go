@@ -24,6 +24,18 @@ import (
 // MYGO_CHECK_ACCESS=1 has each tree told made whole too, and compared:
 // a tree made so that differs panics (checkAccess).
 
+// accessPatch is one changed node staged for in-place patching of accessTold.
+type accessPatch struct {
+	index int32
+	node  platform.AccessNode
+}
+
+// accessRangePatch is an updated accessRange staged for in-place patching.
+type accessRangePatch struct {
+	id nodeID
+	r  accessRange
+}
+
 // accessRange is where a node's subtree was in the tree the walk made
 // last, and how the walk entered it.
 type accessRange struct {
@@ -96,14 +108,241 @@ func (e *engine) accessReuse(t *platform.AccessTree, id nodeID, n *node, parent 
 	delta := int32(at) - r.start
 	t.Nodes = append(t.Nodes, told.Nodes[r.start:r.end]...)
 	e.accessDerivedNew = append(e.accessDerivedNew, e.accessDerivedTold[r.start:r.end]...)
-	for k := at; k < len(t.Nodes); k++ {
-		if an := &t.Nodes[k]; an.Parent >= int(r.start) {
-			an.Parent += int(delta)
-		} else {
-			an.Parent = parent
+	if delta != 0 {
+		for k := at; k < len(t.Nodes); k++ {
+			if an := &t.Nodes[k]; an.Parent >= int(r.start) {
+				an.Parent += int(delta)
+			} else {
+				an.Parent = parent
+			}
+		}
+	} else if r.start < r.end && t.Nodes[at].Parent != parent {
+		for k := at; k < len(t.Nodes); k++ {
+			if an := &t.Nodes[k]; an.Parent < int(r.start) {
+				an.Parent = parent
+			}
 		}
 	}
 	e.shiftAccess(id, delta)
+	return true
+}
+
+type accessPatchState struct {
+	told    *platform.AccessTree
+	hasPrep bool
+	cursor  int
+}
+
+func (e *engine) patchAccessWalk(st *accessPatchState, id nodeID, parent int, off, gone, scrolled, inText bool, clip Rect) (volatile, ok bool) {
+	n := e.n(id)
+	if n.flags&(flagHidden|flagExiting) != 0 || e.style(id).Invisible || e.inertRoot(id) {
+		return false, true
+	}
+	if n.deferred {
+		e.realize(id)
+		n = e.n(id)
+	}
+	gone = gone || n.flags&flagDisabled != 0
+	off = off || gone
+	x := e.ext[id]
+	if x != nil {
+		if x.accessHidden {
+			return false, true
+		}
+		off = off || x.accessDisabled
+	}
+	if n.kind != kindGroup {
+		if n.lifted {
+			clip = Rect{0, 0, e.width, e.height}
+		}
+		if part, cut := e.paintedPart(id); cut {
+			clip = clip.Intersect(part)
+		}
+	}
+	entry, entered := accessEntry(off, gone, scrolled, inText), clip
+	told := st.told
+	if n.kind != kindGroup && n.dirty&(dirtyAccess|dirtyAccess<<16) == 0 && int(id) < len(e.accessRanges) {
+		r := &e.accessRanges[id]
+		if r.ok && r.walk == e.accessWalks && r.gen == n.gen && r.entry == entry && r.clip == clip &&
+			int(r.start) == st.cursor && int(r.end) <= len(told.Nodes) &&
+			r.box == e.shownBox(id) && (e.focused == 0 || !e.within(e.focused, id)) {
+			st.cursor = int(r.end)
+			return false, true
+		}
+	}
+	if x != nil && (x.acc.access != nil || x.acc.accessIn != nil || x.accessFold) {
+		return false, false
+	}
+	isClient := false
+	if x != nil {
+		_, isClient = x.widget.(*clientEditor)
+	}
+	volatile = x != nil && (x.acc.rel != nil || len(x.acc.controls) > 0 || isClient)
+	start := st.cursor
+	at := parent
+	leaf := false
+	if n.kind != kindGroup && e.says(id) && !(inText && e.plainText(id)) {
+		if st.cursor >= len(told.Nodes) {
+			return false, false
+		}
+		pidx := len(e.accessPatches)
+		e.accessPatches = append(e.accessPatches, accessPatch{
+			index: int32(st.cursor),
+			node:  platform.AccessNode{ID: uint64(id), Parent: parent, Bounds: rectF(e.shownBox(id))},
+		})
+		an := &e.accessPatches[pidx].node
+		leaf = e.fillAccessNode(told, an, id, n, x, off, gone, scrolled, isClient, clip, st.cursor)
+		old := &told.Nodes[st.cursor]
+		if old.ID != an.ID || old.Parent != an.Parent || old.Role != an.Role ||
+			an.Role == platform.RoleLog || an.Role == platform.RoleAlert || an.Role == platform.RoleStatus ||
+			e.accessDerivedTold[st.cursor] ||
+			(old.PosInSet != 0 && an.PosInSet == 0 && an.SetSize == 0) ||
+			an.Role == platform.RoleList && (old.States&platform.AccessSelectable) != (an.States&platform.AccessSelectable) ||
+			(cellRole(an.Role) || an.Role == platform.RoleRow) && (old.States&platform.AccessSelectable) != (an.States&platform.AccessSelectable) {
+			return false, false
+		}
+		if an.Role.Tabular() {
+			if n.dirty&dirtyAccess != 0 {
+				return false, false
+			}
+			if old.States&platform.AccessSelectable != 0 {
+				an.States |= platform.AccessSelectable
+			}
+		}
+		if st.hasPrep {
+			platformChoiceNode(an)
+		}
+		if sameAccessNode(old, an) {
+			e.accessPatches[pidx] = accessPatch{}
+			e.accessPatches = e.accessPatches[:pidx]
+		}
+		at = st.cursor
+		st.cursor++
+	}
+	if cs := e.style(id); n.kind != kindGroup && cs.clips() {
+		clip = clip.Intersect(cs.clipTo(e.innerBox(id)))
+	}
+	if !leaf {
+		if x != nil && (x.scroll.virt != nil || x.scroll.contentH != 0 || x.scroll.contentW != 0) {
+			scrolled = true
+		}
+		inText = inText || n.kind == kindText
+		for c := n.first; c != 0; c = e.n(c).next {
+			cv, cok := e.patchAccessWalk(st, c, at, off, gone, scrolled, inText, clip)
+			if !cok {
+				return false, false
+			}
+			if cv {
+				volatile = true
+			}
+		}
+	}
+	e.accessRangePatches = append(e.accessRangePatches, accessRangePatch{
+		id: id,
+		r: accessRange{
+			start: int32(start), end: int32(st.cursor), gen: n.gen, walk: e.accessWalks, entry: entry,
+			ok: n.kind != kindGroup && !volatile, box: e.shownBox(id), clip: entered,
+		},
+	})
+	return volatile, true
+}
+
+// tryPatchAccess updates e.accessTold in place when the tree topology and
+// node counts did not change, avoiding copying unchanged AccessNodes and
+// avoiding O(N) shiftAccess/liveRegions/setPositions/gridChoice scans.
+// Returns false without mutating e.accessTold if any node count, role,
+// live region, derived set position, or custom Access hook requires a full
+// reuse walk.
+func (e *engine) tryPatchAccess() bool {
+	told := e.accessTold
+	if told == nil || checkAccessWhole || e.accessShown != nil || e.live == nil || !e.live.spoke {
+		return false
+	}
+	key := accessKey{e.focused, e.topModal(), len(e.layers), e.width, e.height, e.zoomed()}
+	if key != e.accessKey || key.zoomed || len(e.accessDerivedTold) != len(told.Nodes) {
+		return false
+	}
+	_, hasPrep := e.host.(accessPreparer)
+	e.accessPatches = e.accessPatches[:0]
+	e.accessRangePatches = e.accessRangePatches[:0]
+	newFocus := e.accessFocus()
+	st := accessPatchState{told: told, hasPrep: hasPrep}
+
+	window := Rect{0, 0, e.width, e.height}
+	ok := true
+	start := 0
+	if m := e.topModal(); m >= 0 {
+		start = m
+	} else {
+		_, ok = e.patchAccessWalk(&st, e.root, -1, false, false, false, false, window)
+	}
+	for i := start; ok && i < len(e.layers); i++ {
+		_, ok = e.patchAccessWalk(&st, e.layers[i].root, -1, false, false, false, false, window)
+	}
+	if !ok || st.cursor != len(told.Nodes) {
+		clear(e.accessPatches)
+		e.accessPatches = e.accessPatches[:0]
+		e.accessRangePatches = e.accessRangePatches[:0]
+		return false
+	}
+
+	// Commit updated ranges and clear dirtyAccess bits on visited nodes.
+	if n := len(e.nodes); len(e.accessRanges) < n {
+		e.accessRanges = append(e.accessRanges, make([]accessRange, n-len(e.accessRanges))...)
+	}
+	for _, rp := range e.accessRangePatches {
+		e.accessRanges[rp.id] = rp.r
+		e.n(rp.id).dirty &^= dirtyAccess | dirtyAccess<<16
+	}
+	e.accessRangePatches = e.accessRangePatches[:0]
+
+	hasAnn := len(e.announcing) > 0 || len(e.saidNow) > 0
+	changed := len(e.accessPatches) > 0 || newFocus != told.Focus || hasAnn
+	for i := range e.accessPatches {
+		p := &e.accessPatches[i]
+		told.Nodes[p.index] = p.node
+	}
+	clear(e.accessPatches)
+	e.accessPatches = e.accessPatches[:0]
+
+	if !changed {
+		if checkAccess {
+			told.Announcements = nil
+			told.Alerts = nil
+			e.checkAccessTreePrepared(told, hasPrep)
+		}
+		return true
+	}
+
+	var anns []string
+	if hasAnn {
+		anns = append(slices.Clone(e.saidNow), e.announcing...)
+	}
+	nxt := e.accessSpare
+	if nxt == nil {
+		nxt = new(platform.AccessTree)
+	}
+	spareNodes := nxt.Nodes
+	*nxt = platform.AccessTree{
+		Nodes:         told.Nodes,
+		Focus:         newFocus,
+		Selected:      told.Selected,
+		Announcements: anns,
+	}
+	if checkAccess {
+		e.checkAccessTreePrepared(nxt, hasPrep)
+	}
+	if len(spareNodes) > 0 {
+		clear(spareNodes)
+		spareNodes = spareNodes[:0]
+	}
+	told.Nodes = spareNodes
+	told.Announcements = nil
+	told.Alerts = nil
+	e.accessSpare, e.accessTold = told, nxt
+	e.accessTelling = true
+	e.host.updateAccessibility(nxt)
+	e.accessTelling = false
 	return true
 }
 
@@ -148,8 +387,15 @@ var (
 // checkAccessTree panics unless t, made taking from the last tree, is the
 // tree made whole.
 func (e *engine) checkAccessTree(t *platform.AccessTree) {
+	e.checkAccessTreePrepared(t, false)
+}
+
+func (e *engine) checkAccessTreePrepared(t *platform.AccessTree, prepared bool) {
 	whole := new(platform.AccessTree)
 	e.accessTreeIn(whole, false)
+	if prepared {
+		platformChoice(whole)
+	}
 	if t.Focus == whole.Focus && t.Selected == whole.Selected && slices.Equal(t.Announcements, whole.Announcements) &&
 		slices.Equal(t.Alerts, whole.Alerts) && len(t.Nodes) == len(whole.Nodes) &&
 		slices.EqualFunc(t.Nodes, whole.Nodes, func(a, b platform.AccessNode) bool { return sameAccessNode(&a, &b) }) {

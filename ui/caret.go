@@ -11,15 +11,25 @@ const blinkInterval = 530 * time.Millisecond
 const blinkFor = 30 * time.Second
 
 // caretBlink is the blinking of the caret of the text input with the
-// focus: on says it shows, cancel stops the timer of its next turn. It
-// blinks on the window's clock (Context.After's, as a Tester advances
-// it), and only while the window has the keyboard: a window in the
-// background, or hidden, asks for no frames to blink it.
+// focus: on says it shows, cancel is non-nil while its reusable timer tm
+// is pending in engine.timers. It blinks on the window's clock
+// (Context.After's, as a Tester advances it), and only while the window
+// has the keyboard: a window in the background, or hidden, asks for no
+// frames to blink it.
 type caretBlink struct {
-	id     nodeID
-	on     bool
-	cancel func()
-	since  time.Time // when it started blinking, for blinkFor
+	id       nodeID
+	on       bool
+	cancel   func()
+	cancelFn func()
+	turnFn   func()
+	tm       timer
+	since    time.Time // when it started blinking, for blinkFor
+}
+
+func (e *engine) stopBlinkTimer() {
+	b := &e.blink
+	e.cancelTimer(&b.tm)
+	b.cancel = nil
 }
 
 // restartBlink shows the caret of id, the input with the focus, for a
@@ -29,17 +39,23 @@ func (e *engine) restartBlink(id nodeID) {
 	if id != e.focused {
 		return
 	}
-	if b.cancel != nil {
-		b.cancel()
-		b.cancel = nil
-	}
 	if b.id != id || !b.on {
 		b.id, b.on = id, true
 		e.mark(id, dirtyPaint)
 	}
 	b.since = e.clock()
 	if !e.unfocused {
-		b.cancel = e.schedule(blinkInterval, e.blinkTurn)
+		if b.turnFn == nil {
+			b.turnFn = e.blinkTurn
+			b.cancelFn = e.stopBlinkTimer
+		}
+		if e.armTimer(&b.tm, blinkInterval, b.turnFn) {
+			b.cancel = b.cancelFn
+		} else {
+			b.cancel = nil
+		}
+	} else {
+		e.stopBlinkTimer()
 	}
 }
 
@@ -49,10 +65,7 @@ func (e *engine) stopBlink(id nodeID) {
 	if b.id != id {
 		return
 	}
-	if b.cancel != nil {
-		b.cancel()
-		b.cancel = nil
-	}
+	e.stopBlinkTimer()
 	b.id, b.on = 0, false
 	e.mark(id, dirtyPaint)
 }
@@ -77,7 +90,13 @@ func (e *engine) blinkTurn() {
 	}
 	b.on = !b.on
 	e.mark(b.id, dirtyPaint)
-	b.cancel = e.schedule(blinkInterval, e.blinkTurn)
+	if b.turnFn == nil {
+		b.turnFn = e.blinkTurn
+		b.cancelFn = e.stopBlinkTimer
+	}
+	if e.armTimer(&b.tm, blinkInterval, b.turnFn) {
+		b.cancel = b.cancelFn
+	}
 }
 
 // caretShown reports whether the caret of the input id shows now.
@@ -115,8 +134,7 @@ func (e *engine) setKeyboard(on bool) {
 		if e.blink.id == e.focused {
 			e.restartBlink(e.focused)
 		}
-	} else if b := &e.blink; b.cancel != nil {
-		b.cancel()
-		b.cancel = nil
+	} else {
+		e.stopBlinkTimer()
 	}
 }

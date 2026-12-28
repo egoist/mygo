@@ -62,9 +62,13 @@ func (t Text) LineOf(off int) int {
 
 // Slice returns bytes a to b.
 func (t Text) Slice(a, b int) string {
-	a, b = max(0, min(a, t.Len())), max(0, min(b, t.Len()))
+	n := t.Len()
+	a, b = max(0, min(a, n)), max(0, min(b, n))
 	if a >= b {
 		return ""
+	}
+	if t.n.left == nil && a == 0 && b == n {
+		return t.n.text
 	}
 	var out strings.Builder
 	out.Grow(b - a)
@@ -105,7 +109,15 @@ func (t Text) LineRange(i int) (start, end int) {
 	return t.LineStart(i), t.LineEnd(i)
 }
 
-func (t Text) String() string { return t.Slice(0, t.Len()) }
+func (t Text) String() string {
+	if t.n == nil {
+		return ""
+	}
+	if t.n.left == nil {
+		return t.n.text
+	}
+	return t.Slice(0, t.Len())
+}
 
 // ByteAt returns the byte at off, or 0 past the end.
 func (t Text) ByteAt(off int) byte {

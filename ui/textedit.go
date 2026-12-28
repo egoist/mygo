@@ -430,13 +430,14 @@ func (ed *textEdit) splice(from, to, n int) {
 		}
 	}
 	same := to-from == n
-	fresh := make([]editPara, n)
 	if same {
-		for k := range fresh {
-			fresh[k].h = old[k].h
+		for k := from; k < to; k++ {
+			ed.paras[k] = editPara{h: ed.paras[k].h}
 		}
+	} else {
+		fresh := make([]editPara, n)
+		ed.paras = slices.Replace(ed.paras, from, to, fresh...)
 	}
-	ed.paras = slices.Replace(ed.paras, from, to, fresh...)
 	ed.geo++
 	if cap(ed.paras) > 2*len(ed.paras)+64 {
 		// A text that became much smaller lets go of the large one's.
@@ -824,6 +825,15 @@ func (ed *textEdit) bounds(k int) *text.Boundaries {
 	return pa.b
 }
 
+func isASCIIString(s string) bool {
+	for i := range len(s) {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
+
 func (ed *textEdit) prevGrapheme(i int) int {
 	k := ed.paraOf(i)
 	a, _ := ed.edges(k)
@@ -832,6 +842,15 @@ func (ed *textEdit) prevGrapheme(i int) int {
 			return i - 2 // a CR and its newline are one grapheme
 		}
 		return max(i-1, 0)
+	}
+	if ed.paras[k].b == nil {
+		if s := ed.paraText(k); len(s) <= 4096 && isASCIIString(s) {
+			j := i - a
+			if j >= 2 && s[j-1] == '\n' && s[j-2] == '\r' {
+				return a + j - 2
+			}
+			return a + j - 1
+		}
 	}
 	return a + ed.bounds(k).PrevGrapheme(i-a)
 }
@@ -842,7 +861,22 @@ func (ed *textEdit) nextGrapheme(i int) int {
 	if i >= b {
 		return min(i+1, ed.n())
 	}
-	j := a + ed.bounds(k).NextGrapheme(i-a)
+	var j int
+	if ed.paras[k].b == nil {
+		if s := ed.paraText(k); len(s) <= 4096 && isASCIIString(s) {
+			off := i - a
+			if off+1 < len(s) && s[off] == '\r' && s[off+1] == '\n' {
+				j = a + off + 2
+			} else {
+				j = a + off + 1
+			}
+			if j == b && j < ed.n() && ed.slice(j-1, j) == "\r" {
+				return j + 1 // a CR and its newline are one grapheme
+			}
+			return j
+		}
+	}
+	j = a + ed.bounds(k).NextGrapheme(i-a)
 	if j == b && j < ed.n() && ed.slice(j-1, j) == "\r" {
 		return j + 1 // a CR and its newline are one grapheme
 	}
