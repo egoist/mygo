@@ -51,6 +51,8 @@ type selScope struct {
 	// finger says a finger made the selection: it has handles that drag
 	// its ends (touch_text.go), which the mouse's has not.
 	finger bool
+	// handle says a finger holds one of them.
+	handle bool
 	// edge is set while the pointer selects. Each press has its own
 	// scroller so a pending step cannot follow a later drag.
 	edge *edgeScroll
@@ -321,7 +323,7 @@ func (sc *selScope) check() {
 		id := p.Element.node()
 		if id == 0 || e.n(id).flags&(flagHidden|flagExiting|flagDisabled) != 0 ||
 			e.texts[id] != p.Text && !strings.HasPrefix(e.texts[id], p.Text) {
-			sc.anchor, sc.caret, sc.edge = textPoint{}, textPoint{}, nil
+			sc.anchor, sc.caret, sc.edge, sc.handle = textPoint{}, textPoint{}, nil, false
 			sc.listed = -1
 			sc.sync()
 			return
@@ -912,9 +914,10 @@ func (el Element) SelectedTexts() []SelectedText {
 
 // Selecting reports whether the pointer is selecting text of a
 // Selectable container, or of a Selectable text alone: pressed on its
-// text and held down, until it lets go. It tracks it, in a binding or an effect: once it turns false, the
-// selection is the one the user made, as an app that offers what to do
-// with the selection shows it as the button goes up.
+// text and held down, until it lets go, or a finger dragging a handle of
+// the selection. It tracks it, in a binding or an effect: once it turns
+// false, the selection is the one the user made, as an app that offers
+// what to do with the selection shows it as the button goes up.
 //
 //	ui.Effect(func() {
 //		if len(doc.SelectedTexts()) > 0 && !doc.Selecting() {
@@ -931,7 +934,7 @@ func (el Element) Selecting() bool {
 			return false
 		}
 		sc.read()
-		return sc.edge != nil
+		return sc.edge != nil || sc.handle
 	}
 	switch w := el.c.e.ext[id].widgetOf().(type) {
 	case *textNode:
