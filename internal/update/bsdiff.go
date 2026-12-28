@@ -391,9 +391,23 @@ func Patch(w io.Writer, size int64, old io.ReaderAt, oldSize int64, patch io.Rea
 		return errDamagedPatch
 	}
 	extraStart := start + int64(ctrlLen) + int64(diffLen)
-	ctrl := bufio.NewReader(flate.NewReader(io.NewSectionReader(patch, start, int64(ctrlLen))))
-	diff := flate.NewReader(io.NewSectionReader(patch, start+int64(ctrlLen), int64(diffLen)))
-	extra := flate.NewReader(io.NewSectionReader(patch, extraStart, patchSize-extraStart))
+	streamReader := func(off, length int64) io.Reader {
+		sr := io.NewSectionReader(patch, off, length)
+		if length > 4096 {
+			return bufio.NewReaderSize(sr, int(min(length, 64<<10)))
+		}
+		return sr
+	}
+	ctrl := bufio.NewReader(flate.NewReader(streamReader(start, int64(ctrlLen))))
+	diff := flate.NewReader(streamReader(start+int64(ctrlLen), int64(diffLen)))
+	extra := flate.NewReader(streamReader(extraStart, patchSize-extraStart))
+
+	var bw *bufio.Writer
+	out := w
+	if size > 4096 {
+		bw = bufio.NewWriterSize(w, int(min(size, 256<<10)))
+		out = bw
+	}
 
 	buf := make([]byte, 32<<10)
 	oldBuf := make([]byte, len(buf))
@@ -422,13 +436,13 @@ func Patch(w io.Writer, size int64, old io.ReaderAt, oldSize int64, patch io.Rea
 			for i := range n {
 				buf[i] += oldBuf[i]
 			}
-			if _, err := w.Write(buf[:n]); err != nil {
+			if _, err := out.Write(buf[:n]); err != nil {
 				return err
 			}
 			oldPos += int64(n)
 			d -= uint64(n)
 		}
-		if n, err := io.CopyN(w, extra, int64(e)); n != int64(e) {
+		if n, err := io.CopyN(out, extra, int64(e)); n != int64(e) {
 			if err == io.EOF || err == io.ErrUnexpectedEOF {
 				return errDamagedPatch
 			}
@@ -444,6 +458,9 @@ func Patch(w io.Writer, size int64, old io.ReaderAt, oldSize int64, patch io.Rea
 	}
 	if left != 0 {
 		return errDamagedPatch
+	}
+	if bw != nil {
+		return bw.Flush()
 	}
 	return nil
 }
