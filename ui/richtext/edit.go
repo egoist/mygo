@@ -506,6 +506,11 @@ func (ed *editor) run(cmd string) bool {
 	}
 	ed.command(fn)
 	switch cmd {
+	case "bold", "italic", "underline", "strikethrough", "code":
+		ed.announceFormatState(cmd)
+	case "alignLeft", "alignCenter", "alignRight":
+		alignment := strings.TrimPrefix(cmd, "align")
+		ed.c.Announce(l10n.In(ed.c.Locale()).ParagraphAlign(strings.ToLower(alignment)))
 	case "indent", "outdent":
 		ed.announceIndent(cmd, indents)
 	default:
@@ -514,6 +519,31 @@ func (ed *editor) run(cmd string) bool {
 		}
 	}
 	return true
+}
+
+func (ed *editor) announceFormatState(format string) {
+	f := ed.doc.Formatting()
+	var state FormatState
+	switch format {
+	case "bold":
+		state = f.Bold
+	case "italic":
+		state = f.Italic
+	case "underline":
+		state = f.Underline
+	case "strikethrough":
+		state = f.Strikethrough
+	case "code":
+		state = f.Code
+	}
+	value := "mixed"
+	switch state {
+	case FormatOn:
+		value = "on"
+	case FormatOff:
+		value = "off"
+	}
+	ed.c.Announce(l10n.In(ed.c.Locale()).FormatState(format, value))
 }
 
 func (ed *editor) paragraphIndents() []int {
