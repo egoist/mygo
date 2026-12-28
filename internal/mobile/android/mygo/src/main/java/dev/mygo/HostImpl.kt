@@ -20,6 +20,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.hardware.input.InputManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -138,6 +139,21 @@ object HostImpl : HostCalls {
         }
         app.contentResolver.registerContentObserver(Settings.Secure.getUriFor("long_press_timeout"), false, settings)
         app.contentResolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, settings)
+        // The pointing devices it reads: a mouse comes and goes with no
+        // change of configuration.
+        var pointing = Pointing.now()
+        (app.getSystemService(Context.INPUT_SERVICE) as InputManager).registerInputDeviceListener(object : InputManager.InputDeviceListener {
+            override fun onInputDeviceAdded(id: Int) = changed()
+            override fun onInputDeviceRemoved(id: Int) = changed()
+            override fun onInputDeviceChanged(id: Int) = changed()
+
+            private fun changed() {
+                val p = Pointing.now()
+                if (p == pointing) return
+                pointing = p
+                Go.send(Event.themeChanged())
+            }
+        }, android.os.Handler(android.os.Looper.getMainLooper()))
         val files = a.filesDir.absolutePath
         val cache = a.cacheDir.absolutePath
         // Android sets none of these, which os.UserHomeDir, UserConfigDir,
@@ -391,6 +407,9 @@ object HostImpl : HostCalls {
         r.longPressTimeout = ViewConfiguration.getLongPressTimeout().toLong()
         r.minimumFling = vc.scaledMinimumFlingVelocity / density
         r.maximumFling = vc.scaledMaximumFlingVelocity / density
+        val pointing = Pointing.now()
+        r.touchscreen = pointing.touchscreen
+        r.mouse = pointing.mouse
         return r
     }
 

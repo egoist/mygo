@@ -249,8 +249,9 @@ func (e *engine) textNode(id nodeID) *textNode {
 	}
 	tn := &textNode{e: e, id: id, hover: -1, press: -1, fl: -1}
 	x.widget = tn
-	x.onPointer, x.fingerPans = tn.pointer, true
-	x.onHover = tn.hovered
+	m := x.moreOf()
+	m.onPointer, x.fingerPans = beforePointer(tn.pointer, m.onPointer), m.onPointer == nil || x.fingerPans
+	m.onHover = chainBool(tn.hovered, m.onHover)
 	return tn
 }
 
@@ -260,14 +261,14 @@ func (tn *textNode) setSpans(s []Span) {
 	if e.n(tn.id).flags&flagRemoved != 0 {
 		return
 	}
-	if x := e.ext[tn.id]; x != nil && x.content != nil && x.content.morphs() {
+	if x := e.ext[tn.id]; x != nil && x.more.content != nil && x.more.content.morphs() {
 		// Morphing from what it shows, in its runs' colors.
 		var b strings.Builder
 		for _, sp := range s {
 			b.WriteString(sp.Text)
 		}
 		if str := b.String(); str != e.texts[tn.id] {
-			x.content.changeText(e, tn.id, str)
+			x.more.content.changeText(e, tn.id, str)
 		}
 	}
 	if tn.apply(s, nil, nil) {
@@ -333,6 +334,9 @@ func (tn *textNode) apply(s []Span, runs []nodeID, looks []cstyle) bool {
 	}
 	tn.links = links
 	if links {
+		if e.n(tn.id).flags&(flagClickable|flagHovers) != flagClickable|flagHovers {
+			e.hitDirty = true
+		}
 		e.n(tn.id).flags |= flagClickable | flagHovers
 		tn.takeLinks()
 	}
@@ -600,7 +604,7 @@ func (tn *textNode) pointer(ev PointerEvent) {
 			return
 		}
 		tn.dragTo(ev.X, ev.Y)
-		tn.edge.drag(e, tn.id, ev.Window, func() bool { return tn.unit != 0 && tn.press < 0 }, func(p Point) {
+		tn.edge.drag(e, func() nodeID { return tn.id }, tn.id, ev.Window, func() bool { return tn.unit != 0 && tn.press < 0 }, func(p Point) {
 			r := e.absRect(tn.id)
 			tn.dragTo(p.X-r.X, p.Y-r.Y)
 		})
@@ -612,6 +616,7 @@ func (tn *textNode) pointer(ev PointerEvent) {
 		}
 		k, unit := tn.press, tn.unit
 		tn.press, tn.unit = -1, 0
+		tn.edge.waiting = false
 		if unit != 0 && k < 0 {
 			tn.selectingChanged()
 		}
@@ -815,8 +820,12 @@ func (tn *textNode) focus(in bool) {
 	if e := tn.e; !in && e.focused != 0 && e.layerIndex(e.focused) > e.layerIndex(tn.id) {
 		return
 	}
-	if !in && (tn.caret != tn.anchor || tn.finger) {
-		tn.caret, tn.anchor, tn.finger = 0, 0, false
+	if !in && (tn.caret != tn.anchor || tn.finger || tn.handle) {
+		was := tn.handle
+		tn.caret, tn.anchor, tn.finger, tn.handle = 0, 0, false, false
+		if was {
+			tn.selectingChanged()
+		}
 		tn.e.mark(tn.id, dirtyPaint)
 	}
 }
@@ -993,10 +1002,14 @@ func (el Element) Selectable() Element {
 		return el
 	}
 	tn := e.textNode(id)
+	if tn.selectable {
+		return el
+	}
 	tn.selectable = true
 	x := e.x(id)
-	x.onKey = tn.key
-	x.onFocus = tn.focus
+	m := x.moreOf()
+	m.onKey = beforeKey(tn.key, m.onKey)
+	m.onFocus = chainBool(tn.focus, m.onFocus)
 	e.watchActive()
 	e.takeCommands()
 	n := e.n(id)
@@ -1006,8 +1019,8 @@ func (el Element) Selectable() Element {
 	n.base = e.styles.under(cur, n.base)
 	e.setStyle(id, e.styles.under(cur, n.style))
 	el.ContextMenu(func(m *Menu) { m.EditItems() })
-	open := x.onMenu
-	x.onMenu = func(p Point, keys bool) {
+	open := x.more.onMenu
+	x.moreOf().onMenu = func(p Point, keys bool) {
 		tn.menuAt(p, keys)
 		open(p, keys)
 	}

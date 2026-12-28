@@ -88,6 +88,9 @@ type Backend struct {
 	// onKWin reports KWin under Wayland, which activates a layer surface
 	// that takes the keyboard on demand as it maps (layerMode).
 	onKWin bool
+	// layerMoving is the layer surface currently being moved or resized by
+	// the pointer, receiving zwp_relative_pointer_v1 deltas (layer.go).
+	layerMoving *window
 
 	// What the launcher entry shows (Window.SetProgressBar, badges).
 	launcher struct {

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"syscall/js"
 	"testing"
+	"time"
 )
 
 func TestRouterBrowserLocation(t *testing.T) {
@@ -985,4 +986,387 @@ func TestRouterBrowserBackPastReload(t *testing.T) {
 	if !tt.HasText("/home") || tt.Animating() {
 		t.Errorf("back two entries: %q, animating %v", tt.Texts(), tt.Animating())
 	}
+}
+
+// Browser Back with an open sheet, dialog, popover or menu closes the overlay
+// and returns the browser to the current entry instead of changing the page
+// under it.
+func TestRouterJSBackClosesOverlays(t *testing.T) {
+	t.Run("modal sheet with OverlayShortcut", func(t *testing.T) {
+		fb, r, h := routerInBrowser(t, "/one", "/two")
+		open := NewSignal(false)
+		var guardCalls int
+		r.BeforeNavigate = func(NavigationEvent) bool { guardCalls++; return true }
+		tt := NewTester(func() {
+			Show(open.Get, func() {
+				Overlay(func() {
+					Box().Modal().OverlayShortcut(0, KeyEscape, func() { open.Set(false) }).Children(func() { Text("sheet") })
+				})
+			})
+			r.View(func(rt *Route) { Text(rt.Path()) })
+		}, 400, 300)
+		defer tt.Close()
+		h.e = tt.e
+		tt.Frame()
+
+		open.Set(true)
+		tt.Frame()
+		fb.visit(h, -1)
+		tt.Frame()
+		inStep(t, fb, r, h)
+		if open.Get() {
+			t.Fatal("browser Back left the sheet open")
+		}
+		if r.Location() != "/two" {
+			t.Fatalf("browser Back changed page under sheet to %q, want /two", r.Location())
+		}
+		if guardCalls != 0 {
+			t.Fatalf("BeforeNavigate ran %d times while closing sheet", guardCalls)
+		}
+
+		// Once the sheet is gone, Back goes to the first page.
+		fb.visit(h, -1)
+		tt.Frame()
+		inStep(t, fb, r, h)
+		if r.Location() != "/one" {
+			t.Fatalf("second browser Back went to %q, want /one", r.Location())
+		}
+	})
+
+	t.Run("non-dismissible modal sheet stays open and keeps page", func(t *testing.T) {
+		fb, r, h := routerInBrowser(t, "/one", "/two")
+		open := NewSignal(true)
+		tt := NewTester(func() {
+			Show(open.Get, func() {
+				Overlay(func() {
+					// Matches mobile.Sheet with NoDismiss: true.
+					Box().Modal().OverlayShortcut(0, KeyEscape, func() {}).Children(func() { Text("locked") })
+				})
+			})
+			r.View(func(rt *Route) { Text(rt.Path()) })
+		}, 400, 300)
+		defer tt.Close()
+		h.e = tt.e
+		tt.Frame()
+
+		fb.visit(h, -1)
+		tt.Frame()
+		inStep(t, fb, r, h)
+		if !open.Get() || r.Location() != "/two" {
+			t.Fatalf("NoDismiss sheet: open=%v loc=%q, want true /two", open.Get(), r.Location())
+		}
+	})
+
+	t.Run("modal without Escape blocks Back and Forward", func(t *testing.T) {
+		fb, r, h := routerInBrowser(t, "/one", "/two", "/three")
+		fb.visit(h, -1) // now on /two with /one behind and /three ahead
+		open := NewSignal(true)
+		tt := NewTester(func() {
+			Show(open.Get, func() {
+				Overlay(func() {
+					Box().Modal().Children(func() { Text("busy") })
+				})
+			})
+			r.View(func(rt *Route) { Text(rt.Path()) })
+		}, 400, 300)
+		defer tt.Close()
+		h.e = tt.e
+		tt.Frame()
+
+		fb.visit(h, -1)
+		tt.Frame()
+		inStep(t, fb, r, h)
+		if !open.Get() || r.Location() != "/two" {
+			t.Fatalf("Back under bare modal: open=%v loc=%q, want true /two", open.Get(), r.Location())
+		}
+
+		fb.visit(h, 1)
+		tt.Frame()
+		inStep(t, fb, r, h)
+		if !open.Get() || r.Location() != "/two" {
+			t.Fatalf("Forward under bare modal: open=%v loc=%q, want true /two", open.Get(), r.Location())
+		}
+	})
+
+	t.Run("Forward under dismissible modal does not close it or change page", func(t *testing.T) {
+		fb, r, h := routerInBrowser(t, "/one", "/two")
+		fb.visit(h, -1) // at /one, /two is forward
+		open := NewSignal(true)
+		tt := NewTester(func() {
+			Dialog(open, func(Element) { Text("dialog") })
+			r.View(func(rt *Route) { Text(rt.Path()) })
+		}, 400, 300)
+		defer tt.Close()
+		h.e = tt.e
+		tt.Frame()
+
+		fb.visit(h, 1)
+		tt.Frame()
+		inStep(t, fb, r, h)
+		if !open.Get() || r.Location() != "/one" {
+			t.Fatalf("Forward under dialog: open=%v loc=%q, want true /one", open.Get(), r.Location())
+		}
+
+		// Typing a URL in the address bar still navigates.
+		fb.typed(h, "/typed")
+		fb.settle(h)
+		tt.Frame()
+		inStep(t, fb, r, h)
+		if r.Location() != "/typed" {
+			t.Fatalf("typed URL under dialog went to %q, want /typed", r.Location())
+		}
+	})
+
+	t.Run("Dialog and refused Dialog", func(t *testing.T) {
+		fb, r, h := routerInBrowser(t, "/one", "/two")
+		open := NewSignal(true)
+		busy := NewSignal(true)
+		tt := NewTester(func() {
+			Watch(open.Get, func(on, _ bool) {
+				if !on && busy.Peek() {
+					open.Set(true)
+				}
+			})
+			Dialog(open, func(Element) { Text("dialog") })
+			r.View(func(rt *Route) { Text(rt.Path()) })
+		}, 400, 300)
+		defer tt.Close()
+		h.e = tt.e
+		tt.Frame()
+
+		// While busy, Dialog refuses dismissal and page stays on /two.
+		fb.visit(h, -1)
+		tt.Frame()
+		inStep(t, fb, r, h)
+		if !open.Get() || r.Location() != "/two" {
+			t.Fatalf("refused dialog: open=%v loc=%q, want true /two", open.Get(), r.Location())
+		}
+
+		// Once not busy, Back closes Dialog and keeps /two.
+		busy.Set(false)
+		fb.visit(h, -1)
+		tt.Frame()
+		inStep(t, fb, r, h)
+		if open.Get() || r.Location() != "/two" {
+			t.Fatalf("dialog dismiss: open=%v loc=%q, want false /two", open.Get(), r.Location())
+		}
+
+		// Next Back leaves /two for /one.
+		fb.visit(h, -1)
+		tt.Frame()
+		inStep(t, fb, r, h)
+		if r.Location() != "/one" {
+			t.Fatalf("after dialog closed: loc=%q, want /one", r.Location())
+		}
+	})
+
+	t.Run("Popover closes on Back and allows Forward", func(t *testing.T) {
+		fb, r, h := routerInBrowser(t, "/one", "/two", "/three")
+		fb.visit(h, -1) // at /two, /three is forward
+		open := NewSignal(false)
+		tt := NewTester(func() {
+			anchor := Button("More")
+			Popover(anchor, open, func(Element) { Text("menu") })
+			r.View(func(rt *Route) { Text(rt.Path()) })
+		}, 400, 300)
+		defer tt.Close()
+		h.e = tt.e
+		tt.Frame()
+
+		open.Set(true)
+		tt.Frame()
+		fb.visit(h, -1)
+		tt.Frame()
+		inStep(t, fb, r, h)
+		if open.Get() || r.Location() != "/two" {
+			t.Fatalf("popover Back: open=%v loc=%q, want false /two", open.Get(), r.Location())
+		}
+		if !r.CanGoForward() {
+			t.Fatal("popover Back dropped forward history")
+		}
+
+		// Non-modal popover does not block Forward.
+		open.Set(true)
+		tt.Frame()
+		fb.visit(h, 1)
+		tt.Frame()
+		inStep(t, fb, r, h)
+		if r.Location() != "/three" {
+			t.Fatalf("popover Forward: loc=%q, want /three", r.Location())
+		}
+	})
+
+	t.Run("stacked overlays close topmost first", func(t *testing.T) {
+		fb, r, h := routerInBrowser(t, "/one", "/two")
+		sheet := NewSignal(true)
+		pop := NewSignal(false)
+		tt := NewTester(func() {
+			r.View(func(rt *Route) { Text(rt.Path()) })
+			Show(sheet.Get, func() {
+				Overlay(func() {
+					Box().Modal().OverlayShortcut(0, KeyEscape, func() { sheet.Set(false) }).Children(func() {
+						btn := Button("More")
+						Popover(btn, pop, func(Element) { Text("pop") })
+					})
+				})
+			})
+		}, 400, 300)
+		defer tt.Close()
+		h.e = tt.e
+		tt.Frame()
+
+		pop.Set(true)
+		tt.Frame()
+		// 1st Back closes the Popover above the sheet.
+		fb.visit(h, -1)
+		tt.Frame()
+		inStep(t, fb, r, h)
+		if pop.Get() || !sheet.Get() || r.Location() != "/two" {
+			t.Fatalf("1st Back: pop=%v sheet=%v loc=%q", pop.Get(), sheet.Get(), r.Location())
+		}
+		// 2nd Back closes the sheet.
+		fb.visit(h, -1)
+		tt.Frame()
+		inStep(t, fb, r, h)
+		if sheet.Get() || r.Location() != "/two" {
+			t.Fatalf("2nd Back: sheet=%v loc=%q", sheet.Get(), r.Location())
+		}
+		// 3rd Back navigates to /one.
+		fb.visit(h, -1)
+		tt.Frame()
+		inStep(t, fb, r, h)
+		if r.Location() != "/one" {
+			t.Fatalf("3rd Back: loc=%q, want /one", r.Location())
+		}
+	})
+
+	t.Run("passive overlay and Tooltip do not swallow Back", func(t *testing.T) {
+		fb, r, h := routerInBrowser(t, "/one", "/two")
+		tt := NewTester(func() {
+			Overlay(func() { Text("Offline") })
+			Button("Save").Tooltip("Save file")
+			r.View(func(rt *Route) { Text(rt.Path()) })
+		}, 400, 300)
+		defer tt.Close()
+		h.e = tt.e
+		tt.Frame()
+		tt.Hover("Save")
+		tt.Advance(time.Second)
+		if !tt.HasText("Save file") {
+			t.Fatal("tooltip did not open")
+		}
+
+		fb.visit(h, -1)
+		tt.Frame()
+		inStep(t, fb, r, h)
+		if r.Location() != "/one" {
+			t.Fatalf("Back with passive overlay and tooltip stayed at %q, want /one", r.Location())
+		}
+	})
+
+	t.Run("Tooltip over sheet still closes sheet on Back", func(t *testing.T) {
+		fb, r, h := routerInBrowser(t, "/one", "/two")
+		open := NewSignal(true)
+		tt := NewTester(func() {
+			Show(open.Get, func() {
+				Overlay(func() {
+					Box().Modal().OverlayShortcut(0, KeyEscape, func() { open.Set(false) }).Children(func() {
+						Button("Help").Tooltip("Sheet help")
+					})
+				})
+			})
+			r.View(func(rt *Route) { Text(rt.Path()) })
+		}, 400, 300)
+		defer tt.Close()
+		h.e = tt.e
+		tt.Frame()
+		tt.Hover("Help")
+		tt.Advance(time.Second)
+		if !tt.HasText("Sheet help") {
+			t.Fatal("tooltip inside sheet did not open")
+		}
+
+		fb.visit(h, -1)
+		tt.Frame()
+		inStep(t, fb, r, h)
+		if open.Get() || r.Location() != "/two" {
+			t.Fatalf("Tooltip over sheet: open=%v loc=%q, want false /two", open.Get(), r.Location())
+		}
+	})
+
+	t.Run("Back after reload closes open sheet", func(t *testing.T) {
+		fb, _, h := routerInBrowser(t, "/one", "/two")
+		r := fb.reload(h)
+		open := NewSignal(true)
+		tt := NewTester(func() {
+			Show(open.Get, func() {
+				Overlay(func() {
+					Box().Modal().OverlayShortcut(0, KeyEscape, func() { open.Set(false) }).Children(func() { Text("sheet") })
+				})
+			})
+			r.View(func(rt *Route) { Text(rt.Path()) })
+		}, 400, 300)
+		defer tt.Close()
+		h.e = tt.e
+		tt.Frame()
+
+		fb.visit(h, -1)
+		tt.Frame()
+		inStep(t, fb, r, h)
+		if open.Get() || r.Location() != "/two" {
+			t.Fatalf("after reload: open=%v loc=%q, want false /two", open.Get(), r.Location())
+		}
+		fb.visit(h, -1)
+		tt.Frame()
+		inStep(t, fb, r, h)
+		if r.Location() != "/one" {
+			t.Fatalf("second Back after reload: loc=%q, want /one", r.Location())
+		}
+	})
+
+	t.Run("Escape handler navigating router syncs cleanly", func(t *testing.T) {
+		fb, r, h := routerInBrowser(t, "/one", "/two")
+		open := NewSignal(true)
+		tt := NewTester(func() {
+			Show(open.Get, func() {
+				Overlay(func() {
+					Box().Modal().OverlayShortcut(0, KeyEscape, func() {
+						open.Set(false)
+						r.Push("/cancelled")
+					}).Children(func() { Text("sheet") })
+				})
+			})
+			r.View(func(rt *Route) { Text(rt.Path()) })
+		}, 400, 300)
+		defer tt.Close()
+		h.e = tt.e
+		tt.Frame()
+
+		fb.visit(h, -1)
+		tt.Frame()
+		inStep(t, fb, r, h)
+		if open.Get() || r.Location() != "/cancelled" {
+			t.Fatalf("Escape handler push: open=%v loc=%q, want false /cancelled", open.Get(), r.Location())
+		}
+	})
+
+	t.Run("Router inside Dialog still navigates on Back", func(t *testing.T) {
+		fb, r, h := routerInBrowser(t, "/step1", "/step2")
+		open := NewSignal(true)
+		tt := NewTester(func() {
+			Dialog(open, func(Element) {
+				r.View(func(rt *Route) { Text(rt.Path()) })
+			})
+		}, 400, 300)
+		defer tt.Close()
+		h.e = tt.e
+		tt.Frame()
+
+		fb.visit(h, -1)
+		tt.Frame()
+		inStep(t, fb, r, h)
+		if !open.Get() || r.Location() != "/step1" {
+			t.Fatalf("Router inside Dialog: open=%v loc=%q, want true /step1", open.Get(), r.Location())
+		}
+	})
 }

@@ -29,11 +29,12 @@ var calls = []msg{
 		f("System", "string"), f("SystemVersion", "string"), f("Model", "string"), f("Restoring", "bool"), f("Background", "bool"),
 	}},
 	{name: "TimeZone", doc: "the name of the system's time zone; any thread", wait: true, reply: []field{f("ID", "string")}},
-	{name: "Theme", doc: "the appearance, the accessibility preferences, and the thresholds of touch gestures where the system has its own (Android's ViewConfiguration), in DIPs, DIPs a second and milliseconds, 0 for MyGo's", wait: true, reply: []field{
+	{name: "Theme", doc: "the appearance, the accessibility preferences, and the thresholds of touch gestures where the system has its own (Android's ViewConfiguration), in DIPs, DIPs a second and milliseconds, 0 for MyGo's; and what points: Touchscreen, and Mouse, a mouse, a touchpad or a pen", wait: true, reply: []field{
 		f("Dark", "bool"), f("Accent", "int"), f("ReduceMotion", "bool"), f("ReduceTransparency", "bool"),
 		f("IncreaseContrast", "bool"), f("TextScale", "float"),
 		f("TouchSlop", "float"), f("PagingTouchSlop", "float"), f("LongPressTimeout", "int"),
 		f("MinimumFling", "float"), f("MaximumFling", "float"),
+		f("Touchscreen", "bool"), f("Mouse", "bool"),
 	}},
 	{name: "SetAppearance", doc: `the appearance the app asks for: "light", "dark" or "system"`, args: []field{f("Source", "string")}},
 	{name: "Screen", doc: "the screen's size in DIPs and scale", wait: true, reply: []field{
@@ -158,8 +159,8 @@ var calls = []msg{
 			f("Capitalize", "string"), f("Autocorrect", "string"), f("Autofill", "string"),
 			f("Text", "string"), f("Base", "int"), f("Length", "int"), f("SelStart", "int"), f("SelEnd", "int"), f("MarkStart", "int"), f("MarkEnd", "int")}},
 	{name: "SetCursor", doc: "the pointer's shape, for a mouse or a trackpad", args: []field{f("ID", "int"), f("Cursor", "string")}},
-	{name: "AccessibilityChanged", doc: "the tree of accessible elements changed; Focus names the one with the focus",
-		args: []field{f("ID", "int"), f("Focus", "int")}},
+	{name: "AccessibilityChanged", doc: "the tree of accessible elements changed; Focus names the one with the focus, and Layout is whether elements came, went or moved, or the focus did, rather than only what they say",
+		args: []field{f("ID", "int"), f("Focus", "int"), f("Layout", "bool")}},
 	{name: "Announce", args: []field{f("Text", "string")}},
 	{name: "ShowMenu", doc: "the system's edit menu at a point, with the actions given (cut, copy, paste, selectAll); TextCommand answers",
 		args: []field{f("ID", "int"), f("X", "float"), f("Y", "float"), f("Actions", "strings")}},

@@ -556,6 +556,45 @@ func TestTimePickerHourCycle(t *testing.T) {
 	}
 }
 
+// DatePicker and TimePicker return their own *Element types embedding
+// ui.Element, with chainable Style, Label and Disabled.
+func TestPickerElements(t *testing.T) {
+	initial := time.Date(2024, time.March, 15, 9, 30, 0, 0, time.UTC)
+	date := ui.NewSignal(initial)
+	clock := ui.NewSignal(initial)
+	locked := ui.NewSignal(true)
+	var dp *DatePickerElement
+	var tp *TimePickerElement
+	tt := ui.NewTester(func() {
+		ui.Column().Children(func() {
+			dp = DatePicker(date).Style(style.Width(style.Fill)).Label("Birthday").Disabled(locked)
+			tp = TimePicker(clock).Style(style.Width(style.Fill)).Label("Alarm").Disabled(locked)
+		})
+	}, 400, 400)
+	if dp == nil || tp == nil {
+		t.Fatalf("nil picker element: dp=%v tp=%v", dp, tp)
+	}
+	if _, ok := tt.AccessNamed("Birthday"); !ok {
+		t.Errorf("DatePicker Label not exposed in accessibility tree")
+	}
+	if _, ok := tt.AccessNamed("Alarm"); !ok {
+		t.Errorf("TimePicker Label not exposed in accessibility tree")
+	}
+	// Disabled propagates to the wheels inside the picker.
+	tt.Focus("Day")
+	tt.Key(0, ui.KeyDown)
+	if !date.Peek().Equal(initial) {
+		t.Errorf("disabled DatePicker changed to %v", date.Peek())
+	}
+	locked.Set(false)
+	tt.Frame()
+	tt.Focus("Day")
+	tt.Key(0, ui.KeyDown)
+	if date.Peek().Day() != 16 {
+		t.Errorf("re-enabled DatePicker: day = %d, want 16", date.Peek().Day())
+	}
+}
+
 // A sheet's content keeps clear of the home indicator, and a BottomBar
 // draws its background down under it, hiding as the keyboard comes up.
 func TestSafeAreaPadding(t *testing.T) {

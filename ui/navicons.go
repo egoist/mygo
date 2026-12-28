@@ -153,8 +153,8 @@ func (e *engine) skipsTab(id nodeID) bool {
 func (e *engine) tabStop(g nodeID) nodeID {
 	members := e.roving(g)
 	x := e.ext[g]
-	stop := x.stop
-	if x.rove == roveChosen {
+	stop := x.more.stop
+	if x.more.rove == roveChosen {
 		stop = 0
 		for _, m := range members {
 			if r, ok := e.ext[m].widget.(radioOn); ok && r.on.Peek() {
@@ -180,7 +180,7 @@ func (e *engine) tabStop(g nodeID) nodeID {
 // move to, which a button beside a choice must not be.
 func (e *engine) roving(id nodeID) []nodeID {
 	x := e.ext[id]
-	radios := x != nil && x.rove == roveChosen
+	radios := x != nil && x.more.rove == roveChosen
 	var items []nodeID
 	e.eachShown(id, func(n nodeID) {
 		if f := e.n(n).flags; n != id && f&(flagFocusable|flagTextInput) != 0 && f&flagDisabled == 0 && (!radios || e.isRadio(n)) {

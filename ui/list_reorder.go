@@ -188,7 +188,7 @@ func (d *rowDrag) dragMove(p Point) {
 	d.speed = 0
 	if dr := e.madeDrops(); dr != nil && dr.valueOver == d.list {
 		r := e.absRect(d.list)
-		if b := e.ext[d.list].bars; b != nil {
+		if b := e.ext[d.list].scroll.bars; b != nil {
 			// The edges are those of the part not under the bars the
 			// scroll bars keep clear of (ScrollbarInsets).
 			r.Y += b.inset.Top
