@@ -1133,7 +1133,10 @@ gained one field, `SurfaceNative.Canvas`.
   set before each frame to the frame's size, `ceil(width × scale)` as
   package ui computes it. `RequestFrame` asks `requestAnimationFrame`;
   `Occluded` is `document.hidden`, where browsers give no frames, and
-  `visibilitychange` brings `SurfaceShown`, or `SurfaceHidden`.
+  `visibilitychange` brings `SurfaceShown`, or `SurfaceHidden`. A window
+  is in full screen while the browser shows its element there, as
+  `fullscreenchange` says: nothing else on the page shows then, so the
+  menus go in the element.
 - **Drawing.** The canvas's WebGL 2 context (`gl.NewContext`: premultiplied
   alpha, no depth, stencil or antialiasing) is current while a frame is
   handled, as the GL renderer expects of a context, and
@@ -1245,7 +1248,9 @@ gained one field, `SurfaceNative.Canvas`.
   The router moves at once and `sync` has the tab follow: it writes the
   entries the tab lacks (`routeEntry.inTab`) and goes to the one shown,
   waiting for the `popstate` of each `history.go`, as browsers go through
-  their history later. In browsers `maxHistory` is 50, as many as they keep, and
+  their history later. WebKit throws at more than 100 changes of the history
+  in 10 seconds, so past 60 at once the tab follows every 750 ms, to where
+  the router is by then (`mayWrite`). In browsers `maxHistory` is 50, as many as they keep, and
   the router drops the entries they forgot (`forget`), counted with the
   Navigation API where there is one: Chrome keeps a page from before the app
   and forgets the app's own that the user did nothing at. So what `Router.BeforeNavigate` refuses or
@@ -3858,7 +3863,9 @@ closed window is retained.
   actions on them do nothing. A widget keeping its own text tells it
   with `Element.AccessText` (`ui.AccessText`: value, selection in
   runes, placeholder, runs, line boxes relative to the element), which
-  `ui/editor` and `ui/richtext` use too; both convert at the boundary to
+  `ui/editor` and `ui/richtext` use too, for a large text telling a part
+  of it and where that starts (`Start`), by which `clientEditor.accessEdit`
+  selects and replaces in that part; both convert at the boundary to
   `platform.AccessNode`, which stays internal (it is the backends' wire
   format: parent indices, IDs, actions, web views). Inside `ui`, widgets
   describe their node with the unexported `Element.access`; the module's
