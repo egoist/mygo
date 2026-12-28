@@ -94,7 +94,9 @@ a := &app{tab: 0}
 mygo.KeepState(a)
 ```
 
-It also brings the app back as the system ended it in the background. It keeps
+It also brings the app back as the system ended it in the background, and across
+reloads or discarded background tabs in browsers (in the tab's `sessionStorage`,
+which any script of the same origin can read). It keeps
 data: functions, channels, interfaces and pointers to other packages' types stay
 as the program makes them, and a field whose type the change altered stays as
 made. `App.OnSaveState` and `App.RestoredState` are there for more control. All

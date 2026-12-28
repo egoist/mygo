@@ -314,10 +314,88 @@ func (h *tabHistory) popped(state js.Value, loc string) {
 	}
 	if !numbered || !asked {
 		h.popping = true
-		h.follow(n, loc, numbered)
+		if !h.overlayBlocked(n, numbered) {
+			h.follow(n, loc, numbered)
+		}
 		h.popping = false
 	}
 	h.sync()
+}
+
+// overlayBlocked handles a browser Back or Forward while an overlay is open
+// above the router: going back closes the topmost overlay that Escape closes,
+// and a modal layer holds both Back and Forward from changing the page under
+// it, so sync takes the browser back to the current entry.
+func (h *tabHistory) overlayBlocked(n int, numbered bool) bool {
+	if !numbered || h.e == nil || h.e.closed {
+		return false
+	}
+	cur := h.r.base + h.r.at
+	if n == cur {
+		return false
+	}
+	below := h.e.routerLayer(h.r)
+	if n < cur {
+		if s, l := h.e.overlayForBack(below); s != nil {
+			h.e.handle(s.fn)
+			return true
+		} else if l != nil {
+			h.e.handle(l.dismiss)
+			return true
+		}
+	}
+	return h.e.topModal() > below
+}
+
+// routerLayer returns the index of the topmost layer holding r's view in e,
+// or -1 when r is in the window's main content.
+func (e *engine) routerLayer(r *Router) int {
+	top := -1
+	for _, v := range r.views {
+		if v.c.e == e && v.level == 0 {
+			if i := e.layerIndex(v.box.id); i > top {
+				top = i
+			}
+		}
+	}
+	return top
+}
+
+// overlayForBack returns the Escape overlay shortcut or dismissible layer
+// above below that a browser Back closes, or neither when none does.
+// Passive no-input layers such as tooltips are ignored.
+func (e *engine) overlayForBack(below int) (*overlayShortcut, *layer) {
+	floor := max(below+1, e.topModal())
+	var esc *layer
+	escAt := floor - 1
+	for i := len(e.layers) - 1; i >= floor; i-- {
+		l := e.layers[i]
+		if l.flags&layerEscape != 0 && l.flags&layerNoInput == 0 && l.dismiss != nil && !e.inertTree(l.root) {
+			esc, escAt = l, i
+			break
+		}
+	}
+	// An OverlayShortcut for Escape on or above esc takes precedence, as
+	// in engine.key (overlayKeys before escapeLayer).
+	if st, _ := e.inputs.(*inputState); st != nil && st.overlayList != nil {
+		minAt := max(floor, escAt)
+		best, bestAt := (*overlayShortcut)(nil), minAt-1
+		list := *st.overlayList
+		for i := len(list) - 1; i >= 0; i-- {
+			s := list[i]
+			id := s.el.node()
+			if id == 0 || s.key != KeyEscape || s.mods != 0 || !e.shown(id) || e.inertTree(id) {
+				continue
+			}
+			if at := e.layerIndex(id); at > bestAt && at >= minAt {
+				best, bestAt = s, at
+			}
+		}
+		if best != nil {
+			return best, nil
+		}
+	}
+	return nil, esc
 }
 
 // follow shows the router's entry n: one it has; next to its first or

@@ -89,6 +89,7 @@ ui.Box().Style(s.Grow(1)).OnPointer(func(ev ui.PointerEvent) {
 - `el.AutoFocus()` 在元素显示时把焦点交给它，与 HTML 的 `autofocus` 相同：表单的第一个字段、对话框的按钮。
 - `el.TabStop(false)` 让元素可以通过单击或 `Focus` 获得焦点，而 Tab 会跳过它，与 HTML 的 `tabindex="-1"` 相同。
 - `el.OnFocusLeave(func())` 在焦点离开元素及其内部（包括附着在它们上的浮层），或窗口失去键盘时运行：组合框关闭它的列表，行内编辑器提交。
+- 手指轻点时会在抬起后（touchend 之后、click 之前）把焦点移出文本输入框，而不是在按下时移走，与手机浏览器一致：软键盘在手指抬起时收起，绝不会在手指按住时把按钮顶跑；输入框失焦时的处理（例如提交输入法正在组合的词）仍在点击回调之前运行，与鼠标点击一致。手指拖动滚动或被系统接管时，焦点会留在输入框中。若希望点按按钮（例如聊天发送键）时保持软键盘不收起，给按钮加上 `KeepFocus`。
 - `c.Blur()` 清除键盘焦点并收起软键盘。
 - `c.FocusTakesText()` 报告具有焦点的元素是否接收输入的文本（文本字段、非只读的编辑器）。快捷键已经会把输入文字的键让给它；它用来保护接收字母的 `OnKey`，例如包含筛选字段的列表的按字母跳转。
 - `c.FocusInOverlay()` 报告焦点是否在打开的浮层（菜单、弹出框或对话框）中，`c.FocusSelectsText()` 报告焦点是否在用户可以选择但不能编辑的文本上（可选择的文本、只读的字段或编辑器）。在单击之后移动焦点（例如移到离它最近的控件）的应用，在两者之一为 true 时让焦点留在原处。
@@ -198,6 +199,7 @@ ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).
 - `Element.OnTouch(func(ui.Touch))` 接收落在元素或其子元素上的每根手指，带有 `ID`、`X`、`Y`、`StartX`、`StartY`、`Phase`（`TouchBegan`、`TouchMoved`、`TouchEnded`、`TouchCanceled`）、`Pressure` 以及接触面的 `Width`/`Height`（如有报告）。
 - `Element.OnLongPress(func())` 在手指静止按住元素时运行。
 - `Element.DragAxis(axes...)` 让带 `OnPointer` 的元素沿 `s.Horizontal`、`s.Vertical` 或两个轴（不传参数或同时传入两轴，如 XY 面板或专用调节条）认领触摸拖动；未认领的轴或从控件外部开始的拖动仍可滚动外围容器。鼠标从其内部可点击的元素上也能拖动它，该元素随后不会收到点击。
+- `Element.DragWhere(func(x, y float32) bool)` 说明手指在带 `OnPointer` 的元素的哪些位置拖动它：手指落在元素框内函数返回 `true` 的点上时（坐标与 `PointerEvent` 的 `X` 和 `Y` 相同），元素立即接管手指，无论它往哪个方向移动。在其他位置，手指滚动那里的内容，即带 `OnScroll` 的元素本身或它外围的内容，`DragAxis` 认领的轴除外。这样，自己绘制全部内容的控件可以让手指滚动内容，同时仍能拖动滚动条的滑块。鼠标可以拖动整个元素。
 - `Element.PullToRefresh(refreshing, fn)` 为滚动容器添加下拉刷新，拉过阈值时调用 `fn`，由 `refreshing`（`*ui.Signal[bool]`）跟踪完成。
 - `Element.KeyboardDismiss()` 在手指于元素内开始拖动时清除焦点并收起软键盘。
 

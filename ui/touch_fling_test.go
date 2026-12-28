@@ -20,7 +20,7 @@ func flingRecorder(t *testing.T, density float32) (*fingers, *[2]float64) {
 	tt.SetScale(density)
 	tt.e.enableTouch()
 	var went [2]float64
-	tt.e.x(el.id).onScroll = func(dx, dy float32) bool {
+	tt.e.x(el.id).scrollOf().onScroll = func(dx, dy float32) bool {
 		went[0] += float64(dx)
 		went[1] += float64(dy)
 		return true
@@ -334,7 +334,7 @@ func TestFlingDiagonalIntoPullRefreshTop(t *testing.T) {
 			tt.e.enableTouch()
 			tt.Advance(16 * time.Millisecond)
 			x := tt.e.x(sv.id)
-			x.scrollX, x.scrollY = 100, 100
+			x.scrollOf().scrollX, x.scrollOf().scrollY = 100, 100
 			f := tt.e.touch.(*fingers)
 			const v = -3000
 			f.fl = fling{on: true, target: sv.id, x: 100, y: 100, vx: v, vy: v, at: f.now()}
@@ -360,8 +360,8 @@ func TestFlingDiagonalIntoPullRefreshTop(t *testing.T) {
 			if c.kind == overscrollBounce && least > -30 {
 				t.Errorf("a diagonal fling bounced %v past the top, want it to bounce as UIKit's", -least)
 			}
-			if y, _ := scrollOf(tt, sv); y != 0 || tt.e.x(sv.id).scrollX != 0 || tt.FingersMoving() {
-				t.Errorf("a diagonal fling into the corner ended at %v, %v, moving %v", tt.e.x(sv.id).scrollX, y, tt.FingersMoving())
+			if y, _ := scrollOf(tt, sv); y != 0 || tt.e.x(sv.id).scroll.scrollX != 0 || tt.FingersMoving() {
+				t.Errorf("a diagonal fling into the corner ended at %v, %v, moving %v", tt.e.x(sv.id).scroll.scrollX, y, tt.FingersMoving())
 			}
 		})
 	}

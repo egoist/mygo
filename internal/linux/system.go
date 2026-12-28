@@ -357,6 +357,26 @@ func primaryMonitor() ptr {
 	return monitors[0] // the display's list keeps it
 }
 
+// monitorRects returns the geometry of every monitor on the default display.
+func monitorRects() []platform.Rect {
+	d := gdkDisplayGetDefault()
+	if d == 0 {
+		return nil
+	}
+	monitors, release := listModel(gdkDisplayGetMonitors(d))
+	defer release()
+	if len(monitors) == 0 {
+		return nil
+	}
+	rects := make([]platform.Rect, 0, len(monitors))
+	for _, m := range monitors {
+		var g gdkRectangle
+		gdkMonitorGetGeometry(m, &g)
+		rects = append(rects, platform.Rect{X: int(g.X), Y: int(g.Y), Width: int(g.Width), Height: int(g.Height)})
+	}
+	return rects
+}
+
 // monitorAt returns the monitor at a point of the screen, or the primary
 // one.
 func monitorAt(x, y int) ptr {
