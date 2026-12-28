@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"io"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1413,6 +1414,43 @@ func mapLine(line int, changes []change) int {
 		delta = c.newEndLine - c.oldEndLine
 	}
 	return line + delta
+}
+
+// mapLineMany maps a line through a large batch of changes. Search the
+// first old end line reaching it: several edits may touch the same line.
+func mapLineMany(line int, changes []change) int {
+	if line <= changes[7].oldEndLine {
+		return mapLine(line, changes[:8])
+	}
+	last := &changes[len(changes)-1]
+	if line > last.oldEndLine {
+		return line + last.newEndLine - last.oldEndLine
+	}
+	// Include the preceding change for its cumulative line delta.
+	i := 8 + sort.Search(len(changes)-8, func(i int) bool {
+		return changes[i+8].oldEndLine >= line
+	})
+	return mapLine(line, changes[i-1:i+1])
+}
+
+// mapLineSpans maps both ends of the spans through a large edit batch,
+// returning false when the original scan is likely cheaper.
+func mapLineSpans(spans []lineSpan, changes []change) bool {
+	// Dirty spans can be out of order; sample their ends only to decide
+	// whether to use a search, never to determine the mapping.
+	if len(spans) == 0 ||
+		max(spans[0].to, spans[len(spans)/2].to, spans[len(spans)-1].to) <= changes[15].oldEndLine {
+		return false
+	}
+	for i, span := range spans {
+		if span.from == span.to {
+			line := mapLineMany(span.from, changes)
+			spans[i] = lineSpan{line, line}
+		} else {
+			spans[i] = lineSpan{mapLineMany(span.from, changes), mapLineMany(span.to, changes)}
+		}
+	}
+	return true
 }
 
 // posOf returns the line and column, in bytes, of byte off of t.

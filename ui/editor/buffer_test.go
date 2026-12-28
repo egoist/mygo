@@ -276,3 +276,104 @@ func TestReloadChange(t *testing.T) {
 		}
 	}
 }
+
+// Compare the ordered lookup with the original scan on ordinary changes,
+// reloads, undo/redo, and line diffs after the buffer's log is unavailable.
+func TestMapLineOrderedChanges(t *testing.T) {
+	scan := func(line int, changes []change) int {
+		delta := 0
+		for _, c := range changes {
+			if line < c.oldLine {
+				break
+			}
+			if line <= c.oldEndLine {
+				if line == c.oldEndLine && c.keepsEndLine {
+					return c.newEndLine
+				}
+				if line == c.oldLine {
+					return c.newLine
+				}
+				return min(c.newLine+(line-c.oldLine), c.newEndLine)
+			}
+			delta = c.newEndLine - c.oldEndLine
+		}
+		return line + delta
+	}
+	check := func(changes []change, lines int) {
+		t.Helper()
+		var spans []lineSpan
+		for line := -1; line <= lines+1; line++ {
+			spans = append(spans, lineSpan{line, min(line+2, lines+1)})
+		}
+		slices.Reverse(spans)
+		original := slices.Clone(spans)
+		if len(changes) <= 32 || !mapLineSpans(spans, changes) {
+			for i, span := range spans {
+				spans[i] = lineSpan{mapLine(span.from, changes), mapLine(span.to, changes)}
+			}
+		}
+		for i, span := range original {
+			if got, want := spans[i], (lineSpan{scan(span.from, changes), scan(span.to, changes)}); got != want {
+				t.Fatalf("span %v across %d changes: got %v, want %v", span, len(changes), got, want)
+			}
+		}
+		if len(changes) <= 32 {
+			return
+		}
+		for line := -1; line <= lines+1; line++ {
+			if got, want := mapLineMany(line, changes), scan(line, changes); got != want {
+				t.Fatalf("line %d across %d changes: got %d, want %d", line, len(changes), got, want)
+			}
+		}
+	}
+	r := rand.New(rand.NewPCG(39, 53))
+	for range 300 {
+		src := strings.Repeat("abc def ghi\n", 20+r.IntN(80))
+		b := NewBuffer(src)
+		before, version := b.snapshot()
+		var edits []Edit
+		for i := r.IntN(12); i < len(src); {
+			end := min(len(src), i+r.IntN(10))
+			edits = append(edits, Edit{Start: i, End: end, Text: []string{"", "x", "\n", "abc\n\n", "é\nfoo"}[r.IntN(5)]})
+			i = end + 1 + r.IntN(12)
+		}
+		b.Edit(edits...)
+		after, _ := b.snapshot()
+		cs, _, ok := b.changesSince(version)
+		if !ok {
+			t.Fatal("missing edit log")
+		}
+		for _, changes := range cs {
+			check(changes, before.LineCount())
+		}
+		check(changesBetween(before, after), before.LineCount())
+		for _, step := range []func() bool{b.Undo, b.Redo} {
+			old, version := b.snapshot()
+			step()
+			cs, _, ok := b.changesSince(version)
+			if !ok {
+				t.Fatal("missing undo/redo log")
+			}
+			for _, changes := range cs {
+				check(changes, old.LineCount())
+			}
+		}
+		old, version := b.snapshot()
+		b.Reset("prefix\n" + old.String())
+		cs, _, ok = b.changesSince(version)
+		if !ok {
+			t.Fatal("missing reset log")
+		}
+		for _, changes := range cs {
+			check(changes, old.LineCount())
+		}
+	}
+	// Multiple changes ending at the same line must use the first.
+	changes := make([]change, 64)
+	for i := range changes {
+		changes[i] = change{oldLine: i / 3, oldEndLine: i / 3, newLine: i, newEndLine: i + 1, keepsEndLine: i%2 == 0}
+	}
+	for _, n := range []int{0, 1, 4, 16, 17, 32, 33, 64} {
+		check(changes[:n], 30)
+	}
+}
