@@ -603,6 +603,8 @@ submission are separate steps. Check any native code your app adds too.
   until WebKit returns the default `navigator.userAgent` asynchronously.
 - Navigation uses the navigation type to infer user actions. WebKit
   handles scroll restoration after back and forward navigation.
+- A page's context menu has none of WebKit's items that download, such as
+  Download Image: WebKit hands their downloads over with a private method.
 
 ## Windows
 
