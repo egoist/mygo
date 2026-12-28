@@ -2732,25 +2732,63 @@ func TestSetKeybinds(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
+
+	// The copy key and the presence of Control+C among the defaults
+	// differ by platform: Command+C on macOS, Control+Shift+C elsewhere,
+	// and Windows also binds Control+C. Test against the platform's
+	// defaults rather than assuming Linux's.
+	copyKey := Keybind{Mods: ui.Ctrl | ui.Shift, Key: ui.KeyC, Action: ActionCopy}
+	if runtime.GOOS == "darwin" {
+		copyKey.Mods = ui.Super
+	}
+	if !slices.Contains(DefaultKeybinds(), copyKey) {
+		t.Fatalf("the defaults have no %v", copyKey)
+	}
+	override := Keybind{Mods: ui.Ctrl | ui.Alt, Key: ui.KeyF12, Action: ActionCopy, Performable: true}
+	if slices.Contains(DefaultKeybinds(), override) {
+		t.Fatalf("the override %v is a default", override)
+	}
 	term.SetKeybinds([]Keybind{
-		{Mods: ui.Ctrl, Key: ui.KeyC, Action: ActionCopy, Performable: true},
-		{Mods: ui.Ctrl | ui.Shift, Key: ui.KeyC, Action: ActionNone},
+		override,
+		{Mods: copyKey.Mods, Key: copyKey.Key, Action: ActionNone},
 	})
-	if b, ok := term.binding(ui.Ctrl, ui.KeyC); !ok || b.Action != ActionCopy || !b.Performable {
-		t.Errorf("Control+C binding = %+v, %v", b, ok)
+	if b, ok := term.binding(override.Mods, override.Key); !ok || b.Action != ActionCopy || !b.Performable {
+		t.Errorf("override binding = %+v, %v", b, ok)
 	}
-	if _, ok := term.binding(ui.Ctrl|ui.Shift, ui.KeyC); ok {
-		t.Error("Control+Shift+C still bound")
+	if _, ok := term.binding(copyKey.Mods, copyKey.Key); ok {
+		t.Errorf("%v still bound after ActionNone", copyKey)
 	}
-	if _, ok := term.binding(ui.Shift, ui.KeyInsert); !ok {
-		t.Error("default Shift+Insert lost")
+	kept := Keybind{Mods: ui.Shift, Key: ui.KeyPageUp, Action: ActionScrollPageUp, Performable: true}
+	if _, ok := term.binding(kept.Mods, kept.Key); !ok {
+		t.Errorf("default %v lost", kept)
 	}
 	term.SetKeybinds(nil)
-	if _, ok := term.binding(ui.Ctrl, ui.KeyC); ok {
-		t.Error("Control+C still bound after reset")
+	if _, ok := term.binding(override.Mods, override.Key); ok {
+		t.Error("override still bound after reset")
 	}
-	if _, ok := term.binding(ui.Ctrl|ui.Shift, ui.KeyC); !ok {
-		t.Error("default Control+Shift+C not restored")
+	if _, ok := term.binding(copyKey.Mods, copyKey.Key); !ok {
+		t.Errorf("default %v not restored", copyKey)
+	}
+	term.mu.Lock()
+	got := slices.Clone(term.binds)
+	term.mu.Unlock()
+	if !slices.Equal(got, DefaultKeybinds()) {
+		t.Errorf("bindings after reset = %v, want defaults %v", got, DefaultKeybinds())
+	}
+
+	// SetKeybinds keeps NoDefaultKeybinds, so a reset leaves no bindings.
+	noDefaults, err := New(Options{Conn: newPipe(), NoDefaultKeybinds: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer noDefaults.Close()
+	noDefaults.SetKeybinds([]Keybind{override})
+	if _, ok := noDefaults.binding(override.Mods, override.Key); !ok {
+		t.Error("override not bound with NoDefaultKeybinds")
+	}
+	noDefaults.SetKeybinds(nil)
+	if len(noDefaults.binds) != 0 {
+		t.Errorf("NoDefaultKeybinds terminal has bindings after reset: %v", noDefaults.binds)
 	}
 }
 
