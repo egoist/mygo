@@ -150,6 +150,7 @@ func (a *Application) Run() error {
 	b := backend()
 	if err := b.Init(appHandler{}, platform.AppOptions{
 		Name:             a.Name(),
+		Slug:             packageSlug,
 		ActivationPolicy: string(a.ActivationPolicy()),
 		DMABUFRenderer:   string(a.dmabuf),
 		Background:       devBackground,

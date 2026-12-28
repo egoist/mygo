@@ -274,12 +274,13 @@ type surface struct {
 	// points numbers the fingers, for the views that follow each.
 	points touchPoints
 
+	focused   bool // the focus controller has entered the area
 	textInput bool
 	// imActive tells that the GtkIMContext has the focus (FocusIn was
-	// called and FocusOut not yet). It is separate from imFocused, which
-	// says whether the focused element wants input methods: SetTextInput
-	// can run inside the widget's focus-in signal before GTK reports the
-	// widget as focused, and the context must still get its focus.
+	// called and FocusOut not yet). It is separate from imFocused, the
+	// focused element's wish, and focused, the controller's enter/leave:
+	// GTK reports a widget as unfocused inside its focus-in signal, where
+	// SetTextInput may run before the widget's focus is set.
 	imActive bool
 	caret    platform.RectF
 	input    platform.TextInputState
@@ -856,6 +857,23 @@ func (s *surface) SetCursor(c platform.Cursor) {
 	gtkWidgetSetCursor(s.w.contentWidget(), cur)
 }
 
+func (s *surface) focusIn() {
+	// GTK can send enter before gtk_widget_has_focus becomes true.
+	// SurfaceFocus can call SetTextInput to reactivate an editor that
+	// lost the input method on blur, so the content hears the focus first
+	// and the input context follows the state it leaves.
+	s.focused = true
+	s.send(platform.SurfaceEvent{Kind: platform.SurfaceFocus})
+	s.focusIM(s.imFocused())
+}
+
+func (s *surface) focusOut() {
+	s.focused = false
+	s.focusIM(false)
+	s.down.clear()
+	s.send(platform.SurfaceEvent{Kind: platform.SurfaceBlur})
+}
+
 func (s *surface) SetTextInput(t platform.TextInputState) {
 	active, caret := t.Active, t.Caret
 	if s.textInput && (!active || s.input.Client != t.Client || t.NoInputMethod) {
@@ -870,23 +888,24 @@ func (s *surface) SetTextInput(t platform.TextInputState) {
 	// then takes the keyboard as text input, and delivers a held key's
 	// auto-repeat as a release and a press each, where it comes as presses
 	// with no release between otherwise (keysDown tells a repeat by that).
-	s.focusIM(active && !t.NoInputMethod, gtkWidgetHasFocus(s.area))
 	s.input = t
 	s.textInput, s.caret = active, caret
+	s.focusIM(s.imFocused())
 	if active {
 		r := gdkRectangle{X: int32(caret.X), Y: int32(caret.Y), Width: max(int32(caret.W), 1), Height: int32(caret.H + 0.5)}
 		gtkIMContextSetCursorLoc(s.im, &r)
 	}
 }
 
-// focusIM gives the input context its focus when want and the widget has
+// focusIM gives the input context its focus when want and the surface has
 // it, or takes it away otherwise. It tracks the context's own focus state
-// (imActive) separately from imFocused, the focused element's wish, because
-// GTK reports a widget as unfocused inside its focus-in signal, where
-// SetTextInput may run before the widget's focus is set.
-func (s *surface) focusIM(want, widgetFocused bool) {
-	if want {
-		if !s.imActive && widgetFocused {
+// (imActive) separately from imFocused, the focused element's wish, and
+// focused, the controller's enter/leave, because GTK reports a widget as
+// unfocused inside its focus-in signal, where SetTextInput may run before
+// the widget's focus is set.
+func (s *surface) focusIM(want bool) {
+	if want && s.focused {
+		if !s.imActive {
 			gtkIMContextFocusIn(s.im)
 			s.imActive = true
 		}
@@ -894,26 +913,6 @@ func (s *surface) focusIM(want, widgetFocused bool) {
 		gtkIMContextFocusOut(s.im)
 		s.imActive = false
 	}
-}
-
-// surfaceFocusIn handles the area gaining the keyboard focus: the content
-// hears it, which may tell SetTextInput that a text input is active while
-// GTK still reports the widget as unfocused, then the input context gets
-// its focus if one wants it.
-func (s *surface) surfaceFocusIn() {
-	s.handleInput(func() {
-		s.send(platform.SurfaceEvent{Kind: platform.SurfaceFocus})
-		s.focusIM(s.imFocused(), true)
-	})
-}
-
-// surfaceFocusOut handles the area losing the keyboard focus.
-func (s *surface) surfaceFocusOut() {
-	s.handleInput(func() {
-		s.focusIM(false, true)
-		s.down.clear()
-		s.send(platform.SurfaceEvent{Kind: platform.SurfaceBlur})
-	})
 }
 
 // rawInput reports whether the focused element takes text with input
@@ -1794,12 +1793,12 @@ func initSurfaceCallbacks() {
 	})
 	cbSurfaceFocusIn = purego.NewCallback(func(controller, data ptr) {
 		if s := b().surfaceOf(data); s != nil {
-			s.surfaceFocusIn()
+			s.handleInput(s.focusIn)
 		}
 	})
 	cbSurfaceFocusOut = purego.NewCallback(func(controller, data ptr) {
 		if s := b().surfaceOf(data); s != nil {
-			s.surfaceFocusOut()
+			s.handleInput(s.focusOut)
 		}
 	})
 	cbIMCommit = purego.NewCallback(func(im, str, data ptr) {

@@ -28,15 +28,25 @@ final class Host: NSObject, HostCalls, UNUserNotificationCenterDelegate, UIDocum
         return vc
     }
 
-    /// Presents over what shows, once what shows stops going away: UIKit only
-    /// logs a presentation it refuses, whose answer would never come.
-    func present(_ vc: UIViewController, tries: Int = 20, then done: (() -> Void)? = nil) {
+    /// Whether a presentation is on its way. A picker drawn by another process
+    /// is nobody's presentedViewController until that process is ready, which
+    /// may take seconds.
+    private(set) var presenting = false
+
+    /// Presents over what shows, once what shows stops coming or going (ten
+    /// seconds at most): UIKit only logs a presentation it refuses, whose
+    /// answer would never come.
+    func present(_ vc: UIViewController, tries: Int = 200, then done: (() -> Void)? = nil) {
         let top = presenter
-        if (top.isBeingDismissed || top.isBeingPresented) && tries > 0 {
+        if (presenting || top.isBeingDismissed || top.isBeingPresented) && tries > 0 {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.present(vc, tries: tries - 1, then: done) }
             return
         }
-        top.present(vc, animated: true, completion: done)
+        presenting = top.viewIfLoaded?.window != nil // or UIKit refuses it
+        top.present(vc, animated: true) {
+            self.presenting = false
+            done?()
+        }
     }
 
     func timeZone() -> TimeZoneReply {

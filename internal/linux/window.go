@@ -361,7 +361,7 @@ func (w *window) newToplevel() {
 	o := w.opts
 	w.win = gtkWindowNew()
 	gtkWindowSetChild(w.win, w.box)
-	gtkWindowSetTitle(w.win, cs(o.Title))
+	gtkWindowSetTitle(w.win, textCS(o.Title))
 	if o.Panel {
 		w.initLayer() // before anything realizes the window
 	} else if overlayWindow(o) {
@@ -544,7 +544,7 @@ func (w *window) SetTitle(title string) {
 		w.opts.Title = title
 		return
 	}
-	gtkWindowSetTitle(w.win, cs(title))
+	gtkWindowSetTitle(w.win, textCS(title))
 }
 
 func (w *window) Title() string {

@@ -26,23 +26,21 @@ func (s *imFocusSink) SurfaceEvent(ev platform.SurfaceEvent) bool {
 }
 
 // imFocusSurface returns a surface with the GTK input context calls
-// recorded instead of made, and whether GTK reports the widget as focused.
-func imFocusSurface(t *testing.T) (s *surface, sink *imFocusSink, calls *[]string, focused *bool) {
+// recorded instead of made.
+func imFocusSurface(t *testing.T) (s *surface, sink *imFocusSink, calls *[]string) {
 	t.Helper()
-	oldIn, oldOut, oldReset, oldLoc, oldHas := gtkIMContextFocusIn, gtkIMContextFocusOut, gtkIMContextReset, gtkIMContextSetCursorLoc, gtkWidgetHasFocus
+	oldIn, oldOut, oldReset, oldLoc := gtkIMContextFocusIn, gtkIMContextFocusOut, gtkIMContextReset, gtkIMContextSetCursorLoc
 	t.Cleanup(func() {
-		gtkIMContextFocusIn, gtkIMContextFocusOut, gtkIMContextReset, gtkIMContextSetCursorLoc, gtkWidgetHasFocus = oldIn, oldOut, oldReset, oldLoc, oldHas
+		gtkIMContextFocusIn, gtkIMContextFocusOut, gtkIMContextReset, gtkIMContextSetCursorLoc = oldIn, oldOut, oldReset, oldLoc
 	})
 	calls = new([]string)
 	gtkIMContextFocusIn = func(ptr) { *calls = append(*calls, "in") }
 	gtkIMContextFocusOut = func(ptr) { *calls = append(*calls, "out") }
 	gtkIMContextReset = func(ptr) {}
 	gtkIMContextSetCursorLoc = func(ptr, *gdkRectangle) {}
-	focused = new(bool)
-	gtkWidgetHasFocus = func(ptr) bool { return *focused }
 	sink = &imFocusSink{}
 	s = &surface{w: &window{h: sink}, im: 1}
-	return s, sink, calls, focused
+	return s, sink, calls
 }
 
 // TestIMFocusAfterTextInputDuringFocusIn: the engine's handler of the
@@ -51,13 +49,13 @@ func imFocusSurface(t *testing.T) (s *surface, sink *imFocusSink, calls *[]strin
 // context must still receive its focus after that state is in place, once,
 // and lose it on blur.
 func TestIMFocusAfterTextInputDuringFocusIn(t *testing.T) {
-	s, sink, calls, focused := imFocusSurface(t)
+	s, sink, calls := imFocusSurface(t)
 	sink.onEvent = func(ev platform.SurfaceEvent) {
 		if ev.Kind == platform.SurfaceFocus {
 			s.SetTextInput(platform.TextInputState{Active: true})
 		}
 	}
-	s.surfaceFocusIn()
+	s.focusIn()
 	if want := []string{"in"}; !slices.Equal(*calls, want) {
 		t.Fatalf("after focus-in the IM context calls are %v, want %v", *calls, want)
 	}
@@ -65,7 +63,7 @@ func TestIMFocusAfterTextInputDuringFocusIn(t *testing.T) {
 		t.Fatalf("after focus-in: imActive %v, textInput %v; want both true", s.imActive, s.textInput)
 	}
 	// Another focus-in while active does not focus the context twice.
-	s.surfaceFocusIn()
+	s.focusIn()
 	if want := []string{"in"}; !slices.Equal(*calls, want) {
 		t.Fatalf("after a second focus-in the IM context calls are %v, want %v", *calls, want)
 	}
@@ -76,8 +74,7 @@ func TestIMFocusAfterTextInputDuringFocusIn(t *testing.T) {
 			s.SetTextInput(platform.TextInputState{})
 		}
 	}
-	*focused = true
-	s.surfaceFocusOut()
+	s.focusOut()
 	if want := []string{"in", "out"}; !slices.Equal(*calls, want) {
 		t.Fatalf("after blur the IM context calls are %v, want %v", *calls, want)
 	}
@@ -86,12 +83,12 @@ func TestIMFocusAfterTextInputDuringFocusIn(t *testing.T) {
 	}
 }
 
-// TestIMFocusFollowsWidgetAndTextInputState: with the widget focused, a
+// TestIMFocusFollowsWidgetAndTextInputState: with the surface focused, a
 // text input takes the context's focus once, NoInputMethod or an inactive
 // state gives it up, and coming back focuses it again.
 func TestIMFocusFollowsWidgetAndTextInputState(t *testing.T) {
-	s, _, calls, focused := imFocusSurface(t)
-	*focused = true
+	s, _, calls := imFocusSurface(t)
+	s.focusIn()
 	s.SetTextInput(platform.TextInputState{Active: true})
 	s.SetTextInput(platform.TextInputState{Active: true})
 	s.SetTextInput(platform.TextInputState{Active: true, NoInputMethod: true})
@@ -105,16 +102,16 @@ func TestIMFocusFollowsWidgetAndTextInputState(t *testing.T) {
 	}
 }
 
-// TestIMFocusNeedsWidgetFocus: SetTextInput active while the widget is not
-// focused does not focus the IM context; a later focus-in with no text
-// input leaves it unfocused; a blur without it focused does not unfocus it.
+// TestIMFocusNeedsWidgetFocus: SetTextInput active before the surface has
+// focus does not focus the IM context; a later focus-in with no text input
+// leaves it unfocused; a blur without it focused does not unfocus it.
 func TestIMFocusNeedsWidgetFocus(t *testing.T) {
-	s, sink, calls, _ := imFocusSurface(t)
+	s, sink, calls := imFocusSurface(t)
 	s.SetTextInput(platform.TextInputState{Active: true})
 	if s.imActive || len(*calls) != 0 {
-		t.Fatalf("unfocused widget focused the IM context: imActive %v, calls %v", s.imActive, *calls)
+		t.Fatalf("unfocused surface focused the IM context: imActive %v, calls %v", s.imActive, *calls)
 	}
-	s.surfaceFocusOut()
+	s.focusOut()
 	if len(*calls) != 0 {
 		t.Fatalf("blur unfocused the IM context: calls %v", *calls)
 	}
@@ -122,8 +119,8 @@ func TestIMFocusNeedsWidgetFocus(t *testing.T) {
 		t.Fatalf("blur sent events %+v, want one SurfaceBlur", sink.events)
 	}
 
-	s, sink, calls, _ = imFocusSurface(t)
-	s.surfaceFocusIn()
+	s, sink, calls = imFocusSurface(t)
+	s.focusIn()
 	if len(*calls) != 0 || s.imActive {
 		t.Fatalf("focus-in with no text input focused the IM context: imActive %v, calls %v", s.imActive, *calls)
 	}

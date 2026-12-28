@@ -59,7 +59,11 @@ the page; a window opened later covers the earlier ones. The page sets the
 window's size: the size, position and title bar options do nothing, and
 the title of the window opened last is the page's. With
 `interactive-widget=resizes-content`, a phone's keyboard shrinks the page,
-in Chrome, rather than cover the field typed in.
+in Chrome, rather than cover the field typed in. `SetFullScreen` asks the
+browser, which allows it only while the user acts, as in a button's
+`OnClick`, and which the user leaves with Escape; Safari on iPhones has no
+full screen. `OnEnterFullScreen`, `OnLeaveFullScreen` and `IsFullScreen`
+tell what the browser did.
 
 ## What works
 

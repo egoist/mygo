@@ -650,13 +650,19 @@ func extraLDFlags() string {
 
 // packageFlags are the -ldflags that link what mygo.json says about the app
 // into it: Linux executables carry no metadata of their own, and the URL
-// schemes tell every platform which launch arguments are deep links.
+// schemes tell every platform which launch arguments are deep links. Linux
+// also learns the slug, which names the desktop entry.
 func packageFlags(c *Config, platform string) string {
+	var slug string
+	if platform == "linux" {
+		slug = c.slug()
+	}
 	var b strings.Builder
 	for _, v := range [][2]string{
 		{"packageName", c.Name},
 		{"packageVersion", c.Version},
 		{"packageIdentifier", c.Identifier},
+		{"packageSlug", slug},
 		{"packageURLSchemes", strings.Join(c.URLSchemes, ",")},
 		{"packageFileExtensions", strings.Join(c.fileExtensions(platform), ",")},
 	} {
