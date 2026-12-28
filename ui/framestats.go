@@ -106,7 +106,8 @@ func (f *frameStats) lap(phase int) {
 	f.last = now
 }
 
-// end logs the frame if it took longer than the threshold.
+// end logs the frame if it took longer than the threshold. A frame watched
+// by an app still measures its parts and logs nothing under the threshold.
 func (f *frameStats) end(e *engine) {
 	if f == nil {
 		return

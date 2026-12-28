@@ -55,7 +55,7 @@ var uiNames = set(
 	"EvenOdd", "Field", "FieldElement", "Fieldset", "FillBox", "FillRule", "FindBar", "Fit",
 	"FloatValue", "Flush", "FocusOptions", "Font", "FontFamilies", "FontFamily",
 	"FontMetrics", "FontRendering", "For", "ForStore", "ForStoreValue", "Form",
-	"ForwardButton", "Frame", "FrameLoop", "Glyph", "Gradient", "GradientFill",
+	"ForwardButton", "Frame", "FrameLoop", "FrameWatch", "Glyph", "Gradient", "GradientFill",
 	"GradientStop", "GridElement", "GridView", "HistoryHash", "HistoryMemory", "HistoryMode",
 	"HistoryPath", "Horizontal", "I420", "Icon", "Identity", "Image", "ImageElement",
 	"ImageOptions", "ImageSize", "ImageSource", "ImageValue", "InViewOptions",
