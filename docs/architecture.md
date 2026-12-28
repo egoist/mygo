@@ -462,9 +462,12 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   the window's map handler adds the states again before any call that
   waits on the server, so that the window manager reads them with the
   map, and sends them as messages too (`x11Mapped`); the layout and
-  GDK's property notifies of `WM_HINTS` and `WM_NORMAL_HINTS` bring back
-  the input hint of a window that never takes the keyboard and the
-  maximum size and aspect ratio (`keepX11Input`, `keepX11SizeHints`).
+  GDK's property notifies of `WM_HINTS`, `WM_PROTOCOLS` and `WM_NORMAL_HINTS`
+  bring back the no-input model (`WM_HINTS.input = False` without
+  `WM_TAKE_FOCUS`) of a window that never takes the keyboard and the
+  maximum size and aspect ratio (`keepX11Input`, `keepX11Protocols`,
+  `keepX11SizeHints`), and `xevent` drops `WM_TAKE_FOCUS` client messages
+  for it.
   A window shown without the keyboard (`ShowInactive`) maps with a
   `_NET_WM_USER_TIME` of 0 (`mapsInactive`), which GDK keeps, as the
   input hint can't say it then. The frame's extents are known once the window manager
@@ -616,14 +619,19 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
 - `gpu.go` sets GTK's renderer before GTK starts, unless the user set
   `GSK_RENDERER`, `GDK_DISABLE` or `GDK_DEBUG`: where there is a GPU, GSK's
   Vulkan renderer, with GDK's OpenGL off (`GDK_DISABLE=gl` from GTK 4.16,
-  `GDK_DEBUG=gl-disable` before), so that an app loads one GPU API, the
-  one MyGo's renderer draws with, and neither libEGL's Mesa nor its
-  gallium driver; without a GPU, or with `MYGO_GPU=0`, GSK's Cairo
-  renderer with GL and Vulkan both off, so that Mesa does not draw them
-  on the CPU (lavapipe, llvmpipe), loading LLVM. Where there is a GPU it
-  also hides lavapipe from the Vulkan loader (`VK_LOADER_DRIVERS_DISABLE`,
-  unless the user picked drivers or set `MYGO_GPU=1`), which would
-  otherwise load as a second driver.
+  `GDK_DEBUG=gl-disable` before) whenever WebKitGTK's DMA-BUF renderer is
+  off (`WEBKIT_DISABLE_DMABUF_RENDERER` set and not `"0"`, the default),
+  so that an app loads one GPU API, the one MyGo's renderer draws with,
+  and neither libEGL's Mesa nor its gallium driver; when WebKitGTK's
+  DMA-BUF renderer is enabled (`App.SetDMABUFRenderer` or
+  `WEBKIT_DISABLE_DMABUF_RENDERER=0`), GDK's OpenGL stays enabled because
+  WebKitGTK's `AcceleratedBackingStore` checks `gdk_display_prepare_gl`
+  and drops to CPU rendering without it; without a GPU, or with
+  `MYGO_GPU=0`, GSK's Cairo renderer with GL and Vulkan both off, so that
+  Mesa does not draw them on the CPU (lavapipe, llvmpipe), loading LLVM.
+  Where there is a GPU it also hides lavapipe from the Vulkan loader
+  (`VK_LOADER_DRIVERS_DISABLE`, unless the user picked drivers or set
+  `MYGO_GPU=1`), which would otherwise load as a second driver.
 - The app's GTK style sheet (`Theme.SetGTKCSS`, `style.go`) is a
   `GtkCssProvider` of its own for the default display, at
   `GTK_STYLE_PROVIDER_PRIORITY_USER`, above the theme, MyGo's own sheets
@@ -662,6 +670,16 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   avoids setting `JSC_SIGNAL_FOR_GC` in the environment, which
   `JSC::Options::initialize` rejects with `ERROR: invalid option:
   JSC_SIGNAL_FOR_GC=...` in both the UI process and `WebKitWebProcess`.
+- Inside a Flatpak (`flatpak_app.go`), `webKit` creates an unregistered
+  `GApplication` (`G_APPLICATION_DEFAULT_FLAGS`) with `$FLATPAK_ID` (or
+  the `[Application]` `name` in `/.flatpak-info`) when GLib has no default
+  application yet, before the first call into WebKitGTK. On Flatpak 1.16
+  and newer (portal v7+), WebKitGTK passes
+  `--sandbox-a11y-own-name=<WTF::applicationID()>.Sandboxed.WebProcess-<uuid>`
+  to the Flatpak portal, which aborts the web process unless the prefix
+  matches the Flatpak's application ID; keeping the `GApplication`
+  unregistered supplies that ID without changing `g_get_prgname`, window
+  classes, data directories or taking a D-Bus name.
 - XDG desktop portal calls go through `portalCall` (`portal.go`), which
   first registers the app's ID, the name of its desktop entry, with
   `org.freedesktop.host.portal.Registry`: the portal only accepts that
@@ -703,11 +721,12 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   `/StatusNotifierItem` and the menu as `com.canonical.dbusmenu` at
   `/MenuBar`, which KDE Plasma, GNOME's AppIndicator extension, waybar and
   quickshell read. Each icon opens a connection of its own to the bus,
-  which owns the name `org.kde.StatusNotifierItem-<pid>-<n>-<unique>`
+  which asks for the name `org.kde.StatusNotifierItem-<pid>-<n>-<unique>`
   (the connection's unique name, so that apps in containers, whose PIDs
   two of them can share, take names of their own), the name a panel finds
-  those paths under, and registers it with the
-  `org.kde.StatusNotifierWatcher` the shell owns; a `NameOwnerChanged`
+  those paths under. If the bus refuses the name, as in Flatpak, the
+  icon uses the connection's unique name instead. It registers its
+  name with the shell's `org.kde.StatusNotifierWatcher`. A `NameOwnerChanged`
   subscription registers every icon again when the watcher gets a new
   owner, as when the shell restarts. `Destroy` closes the connection: the
   bus releases the name and the watcher forgets the icon. The icon keeps
@@ -1192,6 +1211,16 @@ gained one field, `SurfaceNative.Canvas`.
 - **Themes**: `IsDark` and `Preferences` read `matchMedia`, whose changes
   call `ThemeChanged`; the root's `data-mygo-theme` (watched by a
   `MutationObserver`) chooses the appearance over the media's. `ShowMessageBox` uses `alert` and `confirm`.
+- **State restoration** (`state.go`): `Backend` implements `restore.go`'s
+  optional `stateBackend` interface (`ReadState`, `WriteState`,
+  `WatchState`) and `StartedHidden`. `App.OnSaveState` registers
+  `visibilitychange`, `pagehide` and `pageshow` listeners once ready: hiding
+  or unloading saves base64-encoded bytes to `sessionStorage` under
+  `"mygo:state"`, and returning to sight forgets them so a crash while
+  visible does not revive stale state. `App.RestoredState` reads and clears
+  the entry on start (leaving it until shown when the tab opened hidden).
+  Storage errors (blocked storage, quota exceeded) are ignored; apps that do
+  not call `KeepState`, `OnSaveState` or `RestoredState` link none of it.
 - **History** (`ui/router_js.go`): the first `ui.Router` a window (not a
   `Tester`) shows that allows it (`HistoryMode` other than `HistoryMemory`)
   claims the tab's history through `getBrowserHistory` (nil elsewhere). Its
@@ -1210,7 +1239,12 @@ gained one field, `SurfaceNative.Canvas`.
   browser's own buttons goes to the entry of its number; one just before
   the router's first or after its last, as after a reload (which takes
   the number of the browser's entry for the router's), becomes the
-  router's; a fragment typed in, without a state, is pushed.
+  router's; a fragment typed in, without a state, is pushed. While an
+  overlay that Escape closes (a sheet, dialog, popover or menu, not a
+  no-input tooltip) is open above the router, a browser Back closes it
+  and `sync` returns the browser to the current entry instead of
+  navigating the page under it, and a modal layer holds both Back and
+  Forward from changing the page.
 
 ### Phones (`internal/mobile`)
 
@@ -1404,7 +1438,9 @@ exclude `ios` and `android`, which their constraints otherwise include.
   `touch_mobile.go`, or a Tester touching). A finger on what scrolls
   presses only after `pressDelay` (Android's tap timeout, as UIKit's
   scroll views delay their content's touches) or as it lifts sooner, so a
-  drag that starts at once presses nothing. Android's back goes first to
+  drag that starts at once presses nothing; an editor that scrolls itself
+  only as it lifts, for a finger that rests first not to move its caret or
+  show the keyboard. Android's back goes first to
   the stack in front, then to the content as Escape and `KeyBack`, which
   `ui` reports taken when a shortcut claims it (a Router only while it
   can go back); untaken, the app goes to the background. `ui` tells the
@@ -1420,7 +1456,9 @@ exclude `ios` and `android`, which their constraints otherwise include.
   after each frame. Selection handles draw in `ui` (`ui/touch_text.go`), the
   edit menu and the magnifier are the system's. VoiceOver and TalkBack ask for
   the accessibility tree when they read the window (`AccessibilityTree`), which
-  turns on the content's (`AccessibilityOn`).
+  turns on the content's (`AccessibilityOn`). VoiceOver's elements stay as the
+  tree changes, for it to keep its place, and it scrolls by a page with
+  `AccessScrollDown` and the like.
 - **Views in native UI.** A web view or a plugin's view is a window whose
   `Parent` is the surface's, under it in the host, in a view that clips it
   (`PlaceViews`), showing through the frames' holes (`scene.OpHole`) as on
@@ -2188,7 +2226,11 @@ build` like mygo-runtime and released with the same version.
     reading drains the events waiting into key and axis arrays, with axes
     scaled by `EVIOCGABS`'s range. Xbox controllers (Microsoft's and Valve's
     vendor IDs, or the `xpad` driver) report X and Y under BTN_NORTH's and
-    BTN_WEST's codes, which are swapped back.
+    BTN_WEST's codes, which are swapped back, and so do the pads without a
+    driver of their own, which have BTN_C: those follow Android's HID layout,
+    with the right stick on `ABS_Z`/`RZ` and the triggers on
+    `ABS_BRAKE`/`GAS`. 8BitDo's among them, with Nintendo's letters, have X
+    on top, and are left as they come.
   - Windows: XInput's four slots, through `XInputGetStateEx` (ordinal 100)
     for the Guide button where it exists. Empty slots, slow to ask, are
     asked only by scans.
@@ -2712,7 +2754,9 @@ as in Tauri:
   through `open -n <bundle> --args …`, or, with an update staged, through
   the update's helper, which reads `open`'s arguments from the
   `relaunch` file of its work directory (a `set --` line of the shell,
-  quoted), written only then. A development build exits with code 75
+  quoted), written only then, and opens the app once more when no process
+  of it shows within some 3 s, as `open` sometimes starts nothing for an app
+  that has just exited. A development build exits with code 75
   instead, after writing `Relaunch`'s arguments, each ended with a NUL
   byte, in the file that `MYGO_DEV_RELAUNCH` names
   (`.mygo/dev/relaunch-args`), and `mygo dev` starts the same build again
@@ -3035,7 +3079,14 @@ as in Tauri:
   but on KWin, which activates such a surface as it maps, none until the
   first press on it (`layerPressed`, KWin then activating it), as an
   exclusive one would take the keyboard from the app the user types in
-  (`layerMode`). Neither Linux nor Windows shows the application menu in
+  (`layerMode`). `Blur` releases a focusable layer surface's keyboard
+  focus without hiding it (`layerBlurMode`): on KWin (and before
+  gtk-layer-shell 0.6) it drops to none and waits for the next press; on
+  other compositors an active surface drops to none until the compositor
+  sends keyboard leave (`layerBlurred`), then restores on-demand mode so
+  both exclusive and click-focused surfaces release focus and stay
+  single-click focusable, while an inactive surface moves to on-demand.
+  Neither Linux nor Windows shows the application menu in
   a panel. A frameless window that is `AlwaysOnTop` and
   `SkipTaskbar`, nobody's child (`overlayWindow`), is a surface of the
   overlay layer too where it can be (`initOverlay`), since Wayland ignores
@@ -3047,7 +3098,13 @@ as in Tauri:
   resizes toplevels only, so a layer surface follows the pointer itself
   (`moveLayer`), through its margins and size, as `StartDrag` or a press
   on the page's edges starts, and reports each move (`Moved`), which
-  Wayland reports for no other window. A resize stops the edges it moves
+  Wayland reports for no other window. It binds `zwp_relative_pointer_v1`
+  lazily through `libwayland-client` so drags and west/north resizes follow
+  unshifted logical deltas (clamped to the outputs' geometries at screen
+  edges), avoiding both Sway's initial-origin implicit grab coordinates and
+  asynchronous commit lag on compositors that rebase `wl_pointer.motion`,
+  falling back to surface-local coordinates when no relative motion arrives.
+  A resize stops the edges it moves
   at the work area of the surface's output (`layerResize`), as window
   managers stop a toplevel's, which under Wayland, whose compositors keep
   the work area to themselves, is the whole output. GTK draws no shadow around it
@@ -3132,7 +3189,10 @@ equivalents; Windows' skips the app's accelerators and gives
 `DefWindowProc` no key (Alt, F10, Alt+Space); Linux's capture-phase
 shortcut controller and Alt/F10 reveal let the key go on; the web backend
 prevents the browser's defaults and its clipboard shortcuts; phones' hosts
-already give hardware keys to the content first. The recorder refuses a
+already give hardware keys to the content first. The recorder stops
+capturing within the press it records, so Windows' and the web's surfaces
+remember that press: its repeats, and on Windows its release, go nowhere
+else either. The recorder refuses a
 shortcut of the window's or the app's menu, which it reads as snapshots
 through `surface.Conn.Menus` (a `surface.MenuShortcuts` held as an `any`,
 so other apps link no method of it).
@@ -3734,7 +3794,9 @@ closed window is retained.
   which GTK bridges to AT-SPI (the names below are GTK's, and AT-SPI's
   where GTK presents them otherwise); on Windows, UI Automation
   fragments, COM objects with control patterns, answering `WM_GETOBJECT`,
-  with UI Automation's events.
+  with UI Automation's events. When the surface takes keyboard focus or
+  accessibility first attaches, the backend reports the focused element
+  after the surface, provided the surface still has the keyboard.
     What assistive technology does comes back as `AccessAction` events,
   which the engine performs as the pointer or the keyboard would.
   On Linux, the elements are objects of three GObject types registered
@@ -3825,10 +3887,11 @@ closed window is retained.
   (`Context.Announce`, toasts, routers): `AXAnnouncementRequested` posted
   on the application with a medium priority on macOS,
   `gtk_accessible_announce` (GTK 4.14), which AT-SPI carries as
-  `Object:Announcement`, on Linux, and on Windows a polite live region at
-  the end of the tree holding the text, raising `LiveRegionChanged`, as
-  Flutter's alerts: `UiaRaiseNotificationEvent` returned `S_OK` but its
-  events reached no client, unlike the provider's automation events.
+  `Object:Announcement`, on Linux, and on Windows UI Automation's native
+  `Notification` event (`NotificationKind_Other`): announcements use
+  `NotificationProcessing_All`; where the API is absent, Windows 10 before
+  1709 uses a polite live region at the end of the tree and raises
+  `LiveRegionChanged`. Alerts always use an assertive live region.
   Statuses, as toasts, are polite live regions too (`LiveSetting`).
   Widgets of an app's own set what the bases set with element methods
   (`Checked`, `Mixed`, `Expanded`, `Value`, `Range`, `Level`,
@@ -4646,8 +4709,10 @@ closed window is retained.
   on Linux, GTK's `gtk-enable-animations` and the settings portal (or GNOME's
   settings). Pointing-device capabilities (`Pointer`, `AnyPointer`, `NoHover`,
   `NoAnyHover`) come from media queries in browsers, `gdk_seat_get_slaves` on
-  Linux, and `SM_MOUSEPRESENT`/`SM_DIGITIZER`/`SM_CONVERTIBLESLATEMODE` on
-  Windows. Changes arrive through `Handler.ThemeChanged`; `ui` forwards
+  Linux, `SM_MOUSEPRESENT`/`SM_DIGITIZER`/`SM_CONVERTIBLESLATEMODE` on
+  Windows, and `InputDevice` on Android; iOS has a touch screen, and a mouse,
+  a trackpad or a pen once one hovers over native UI, as UIKit does not tell
+  before. Changes arrive through `Handler.ThemeChanged`; `ui` forwards
   `ReduceMotion`, `ReduceTransparency`, and `HighContrast` into
   `Context.Preferences` and `motion`, while `mygo` exposes
   `Theme.Preferences()` and injects `--mygo-accent` / `--mygo-text-scale` and
@@ -5292,7 +5357,10 @@ closed window is retained.
   (`raster.inkCells`), and the pixels whose samples are empty. A layer composites what
   its paths would, within the rounding of its 8 bits, and ends with a
   part painted again by itself (`paintPart`), whose layers its next paint
-  reuses. The first spill is logged once, and so is a path that still
+  reuses. A layer draws into a bitmap of its scene's size (`spillSheet`)
+  only until the scene draws anything else after it, keeps what of it
+  shows, and leaves the bitmap to the next layer: a canvas of many runs of
+  paths, whose layers last, keeps none. The first spill is logged once, and so is a path that still
   cannot draw (`pathLost`: wider than `pathSpanMax`, or more than
   `pathTilesMax` tiles of it showing). On the
   pixel grid tiles show the pixels of one mask; under a transform off
@@ -5761,15 +5829,17 @@ closed window is retained.
     show, and the window kept the last frame stretched to its new size
     (#1044). So does one asked for after a pause, which would otherwise
     draw from the backend's queue (`drawSoon`) in a pass of its own, and
-    not show either. The main thread never
-    waits for the display: after each frame presented as soon as drawn, a
-    goroutine on a thread of its own (`present.go`) takes the next frame's
-    drawable, which `nextDrawable` holds back while the display holds the
-    others, most of a refresh at times. A frame that comes while it does
-    is built at once, its canvases and instances ready, and waits
-    (`pendingFrame`); once the goroutine has the drawable, it has the
-    main thread (`SetPost`, through `surface.Conn.Post`) draw the frame
-    into it and present it. Frames of the display link's ticks
+    not show either. A display link's tick after a frame presented with
+    the transaction commits it before drawing, as that frame keeps its
+    drawable until then, and the next could wait a second for one. The
+    main thread never waits for the display: after each frame presented
+    as soon as drawn, a goroutine on a thread of its own (`present.go`)
+    takes the next frame's drawable, which `nextDrawable` holds back while
+    the display holds the others, most of a refresh at times. A frame that
+    comes while it does is built at once, its canvases and instances
+    ready, and waits (`pendingFrame`); once the goroutine has the
+    drawable, it has the main thread (`SetPost`, through
+    `surface.Conn.Post`) draw the frame into it and present it. Frames of the display link's ticks
     (`platform.SurfaceEvent.Paced`) are not built while one waits
     (`Renderer.Ready`, `windowHost.waitDisplay`): the next draws once it
     was presented (`platform.PacedSurface.FrameNow`), at the time its tick
@@ -5924,11 +5994,16 @@ closed window is retained.
     `internal/raster` and costs as much memory as a driver.
     `MYGO_GPU_DEVICE` picks a device by index or by part of its name;
     otherwise the renderer takes the first GPU in Vulkan's order, as GTK's
-    Vulkan renderer does, so that GTK composites frames drawn on its own
-    GPU: on a laptop with two, a frame drawn on the other GPU crosses
-    between them in the linear format, which NVIDIA's driver fails to
-    import from an Intel GPU. Mesa's device-select layer puts the
-    compositor's GPU first in both processes' lists. A window's
+    Vulkan renderer does, preferring one that shares a non-linear DMA-BUF
+    modifier with GTK when more than one GPU is present, so that GTK
+    composites frames drawn on its own GPU: on a laptop with two, a frame
+    drawn on the other GPU crosses between them in the linear format,
+    which NVIDIA's driver fails to import from an Intel GPU and Hyprland
+    rejects for offload on NVIDIA. `createInstance` enables the same
+    window-system surface extension as GTK (`VK_KHR_surface` plus
+    `VK_KHR_wayland_surface` on Wayland or `VK_KHR_xlib_surface` on X11,
+    when available) so Mesa's device-select layer puts the compositor's
+    GPU first in both instances' lists. A window's
     frames are DMA-BUFs (`dmabuf.go`): the renderer exports a few images
     once, of a DRM format and modifier both GDK and the device take, draws
     a frame into one the toolkit released, only where it changed since
@@ -6060,7 +6135,13 @@ closed window is retained.
   out of sight removed since (`engine.tidy`), and the frame
   drawn in memory, as large as the window, which the next frame draws whole,
   and tells the surface it is idle (`platform.IdleSurface`): Linux's frees
-  the spare buffers of its frames and calls glibc's `malloc_trim`. Linux
+  the spare buffers of its frames and calls glibc's `malloc_trim`. Even while
+  small repaints keep presenting frames (such as a seek bar), the host still
+  rests the parts that need no quiet window — the style table (`restStyles`),
+  shaped text (`ReleaseShaping`) and oversized shared glyph atlases
+  (`TrimAtlases`, with one retry once `KeptGlyphFrames` elapse) — once their
+  own activity (node mounts/retirements, style creation or text shaping) has
+  been quiet for `frameIdle`. Linux
   shows a frame drawn in memory as a `GdkMemoryTexture` of a buffer the
   surface keeps (`framePool`), whose `GBytes` tells, as GTK lets go of it,
   that it can take another frame: only what changed since the frame it
