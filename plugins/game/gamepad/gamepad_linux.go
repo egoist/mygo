@@ -133,10 +133,7 @@ func openEvdev(path string) *evdevPad {
 	}
 	var id inputID
 	ioctl(fd, eviocgid(), unsafe.Pointer(&id))
-	// 8BitDo's pads have Nintendo's letters, X on top, and the older ones
-	// other makers' IDs.
-	nintendo := id.vendor == 0x2dc8 || strings.HasPrefix(strings.ToLower(d.title), "8bitdo")
-	d.xbox = id.vendor == 0x045e || id.vendor == 0x28de || driver(path) == "xpad" || bit(keys, btnC) && !nintendo
+	d.xbox = isXboxLayout(id.vendor, d.title, driver(path), keys)
 	abs := make([]byte, absMax/8+1)
 	ioctl(fd, eviocgbit(evAbs, uintptr(len(abs))), unsafe.Pointer(&abs[0]))
 	for a := range absMax + 1 {
@@ -153,6 +150,14 @@ func openEvdev(path string) *evdevPad {
 		}
 	}
 	return d
+}
+
+// isXboxLayout reports whether the pad reports X and Y under BTN_NORTH and
+// BTN_WEST. 8BitDo's pads have Nintendo's letters, X on top, and the older
+// ones other makers' IDs.
+func isXboxLayout(vendor uint16, title, drv string, keys []byte) bool {
+	nintendo := vendor == 0x2dc8 || strings.HasPrefix(strings.ToLower(title), "8bitdo")
+	return vendor == 0x045e || vendor == 0x28de || drv == "xpad" || bit(keys, btnC) && !nintendo
 }
 
 // driver returns the name of the kernel driver of an evdev device.
