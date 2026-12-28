@@ -573,7 +573,9 @@ type engine struct {
 	// in, which it skips elsewhere (lifter).
 	hitLift nodeID
 	// fstats measures frames for MYGO_FRAME_STATS, nil while it is unset.
-	fstats  *frameStats
+	fstats *frameStats
+	// watched is the app's frame observer (#4860), nil while none watches.
+	watched frameWatchFn
 	gesture pointerGesture
 	// looked is the source of the value dragged whose copy paints now
 	// with its DragLook, which look is, merged over its style
@@ -923,7 +925,7 @@ func newEngine(h host) *engine {
 	if !on {
 		threshold, on = frameStatsSetting(os.Getenv("MYGO_FRAME_STATS"))
 	}
-	if on {
+	if on || e.watched != nil {
 		e.fstats = newFrameStats(threshold)
 	}
 	if newTouch != nil {
@@ -1252,6 +1254,14 @@ func (e *engine) frame(now time.Time) {
 	}
 	e.host.present(e.prev)
 	e.fstats.lap(phasePresent)
+	if e.watched != nil {
+		path, software := "", true
+		if p, ok := e.host.(interface{ framePath() string }); ok {
+			path = p.framePath()
+			software = path == "" || path == "drawn on the CPU" || path == "drawn in memory"
+		}
+		e.watchFrame(e.watched, path, software)
+	}
 	if len(e.framed) > 0 || e.tracks != nil {
 		// What the frame showed, as sizes (Element.Size) and scroll
 		// places (ScrollState), is written in one batch: what reads
