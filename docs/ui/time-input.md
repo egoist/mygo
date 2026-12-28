@@ -26,6 +26,25 @@ date picker has it. In a
 [field](form.md), the field's label names the whole input. With a
 [date input](date-input.md), the two edit one `time.Time`.
 
+## Styling the parts
+
+`ui.TimeInputWith` accepts styles for the segments and for the separator
+between hours and minutes. Use `s.Focused` inside `SegmentStyle` for the
+focused segment and `.Style` on the returned element for the field around
+those parts.
+
+```go
+ui.TimeInputWith(alarm, ui.TimeInputOptions{
+    SegmentStyle: s.Of(
+        s.Padding(2, 6),
+        s.Focused(s.Background(s.RGB(219, 234, 254)), s.TextColor(s.RGB(23, 37, 84))),
+    ),
+    SeparatorStyle: s.Padding(0, 4),
+}).Label("Alarm").Style(s.Padding(8, 12))
+```
+
+The segment style applies to the day period wherever the locale places it.
+
 ## Accessibility
 
 Assistive technology sees steppers, named after the input's label and
