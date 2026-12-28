@@ -9,6 +9,33 @@ import (
 	"github.com/egoist/mygo/style"
 )
 
+// Cmd+F with the bar already open goes back to its field, with the text
+// selected, so what is typed next replaces the query (#4871).
+func TestFindBarAgain(t *testing.T) {
+	finding, query, match := NewSignal(false), NewSignal(""), NewSignal(0)
+	text := NewSignal("")
+	var focusText func()
+	tt := NewTester(func() {
+		Shortcut(Cmd, KeyF, func() { finding.Set(true) })
+		Column().Children(func() {
+			FindBar(finding, query, func() int { return 0 }, match)
+			in := TextInput(text).Label("Text")
+			focusText = func() { in.Focus() }
+		})
+	}, 600, 300)
+	tt.Key(Cmd, KeyF)
+	tt.Frame()
+	tt.Type("a")
+	focusText()
+	tt.Frame()
+	tt.Key(Cmd, KeyF)
+	tt.Frame()
+	tt.Type("b")
+	if query.Peek() != "b" || text.Peek() != "" {
+		t.Errorf("query %q, text %q", query.Peek(), text.Peek())
+	}
+}
+
 func TestFindBar(t *testing.T) {
 	open, query, current := NewSignal(false), NewSignal(""), NewSignal(0)
 	text := "the cat sat on the mat with the hat"

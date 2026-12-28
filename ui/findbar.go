@@ -86,8 +86,15 @@ func FindBar(open *Signal[bool], query *Signal[string], matches func() int, curr
 			})
 			// Opening the bar focuses its field, with what was found before
 			// chosen, ready to type over.
-			in.ed.anchor, in.ed.caret = 0, in.ed.n()
-			in.Focus()
+			focusField := func() {
+				in.ed.anchor, in.ed.caret = 0, in.ed.n()
+				in.Focus()
+			}
+			focusField()
+			// The shortcut that opens the bar sets open again while it is
+			// already open, which changes nothing. The bar takes the same
+			// keys itself then, so the field comes back (#4871).
+			Shortcut(Cmd, KeyF, focusField)
 			Text(func() string {
 				n := count.Get()
 				switch {
