@@ -16,6 +16,21 @@
       "kind": {"type": "String"}
     }
   },
+  "formatState": "{format, select, bold {Bold} italic {Italic} underline {Underline} strikethrough {Strikethrough} code {Inline code} other {Format}} {state, select, on {on} off {off} other {mixed}}",
+  "@formatState": {
+    "description": "Announces the resulting state of an explicit inline formatting command.",
+    "placeholders": {
+      "format": {"type": "String"},
+      "state": {"type": "String"}
+    }
+  },
+  "paragraphAlign": "{alignment, select, left {Align left} center {Align center} right {Align right} other {Align start}}",
+  "@paragraphAlign": {
+    "description": "Announces the resulting alignment of an explicit paragraph formatting command.",
+    "placeholders": {
+      "alignment": {"type": "String"}
+    }
+  },
   "listIndent": "{change, select, cannotindent {Cannot indent} cannotoutdent {Cannot outdent} indent {{n, plural, one {Indented to level {level}} other {Indented # paragraphs}}} other {{n, plural, one {Outdented to level {level}} other {Outdented # paragraphs}}}}",
   "@listIndent": {
     "description": "Announces the result of an indent or outdent command.",

@@ -2,6 +2,8 @@
   "@@locale": "ja",
   "paragraphStyle": "{kind, select, heading {見出しレベル{level}} bullets {箇条書きリスト} numbers {番号付きリスト} tasks {{checked, select, checked {チェック済みのタスク項目} other {タスク項目}}} quote {引用} code {コードブロック} other {本文段落}}",
   "inlineStyle": "{kind, select, bold {太字} italic {斜体} code {インラインコード} strikethrough {取り消し線} other {書式付きテキスト}}",
+  "formatState": "{format, select, bold {太字} italic {斜体} underline {下線} strikethrough {取り消し線} code {インラインコード} other {書式}} {state, select, on {オン} off {オフ} other {混在}}",
+  "paragraphAlign": "{alignment, select, left {左揃え} center {中央揃え} right {右揃え} other {先頭揃え}}",
   "listIndent": "{change, select, cannotindent {インデントできません} cannotoutdent {インデントを解除できません} indent {{n, plural, =1 {レベル{level}へインデント} other {#段落をインデント}}} other {{n, plural, =1 {レベル{level}へインデント解除} other {#段落のインデントを解除}}}}",
   "previousMonth": "前の月",
   "nextMonth": "次の月",
