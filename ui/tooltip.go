@@ -626,14 +626,20 @@ func (t *tipState) pressed() {
 	if t.hover != 0 {
 		t.dismissed = t.hover
 	}
+	t.muted, t.mutedAt = true, t.e.pointer
 	t.hide()
 }
 
-// clicked mutes the tips as the pointer clicks, for what the click puts
-// under it.
+// clicked mutes the tips as the pointer finishes a click, for what the
+// click put under it, including when the window's first tooltip was made
+// during the press or click.
 func (t *tipState) clicked() {
-	if !t.unavailable() {
-		t.muted, t.mutedAt = true, t.e.pointer
+	if t.unavailable() {
+		return
+	}
+	t.muted, t.mutedAt = true, t.e.pointer
+	if t.waiting != 0 && !t.inMenuLayer(t.waiting) || t.shown != 0 && t.shown != t.focus && !t.inMenuLayer(t.shown) {
+		t.hide()
 	}
 }
 
@@ -727,7 +733,7 @@ func (t *tipState) scrolled(id nodeID) {
 	if t.muted && !t.menuOpen() {
 		// What was under the pointer already stays without its tip.
 		t.muted = false
-		if t.hover != 0 && t.e.within(t.hover, id) {
+		if t.hover != 0 {
 			t.away = t.hover
 		}
 	}

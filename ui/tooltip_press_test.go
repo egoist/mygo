@@ -314,3 +314,122 @@ func TestTooltipStaysAfterAClickOnUnavailable(t *testing.T) {
 		t.Fatal("no tip after the click")
 	}
 }
+
+// Even when no element had a tooltip before the click (e.tips == nil), the
+// page opened by the click shows no tip under the unmoved pointer.
+func TestTooltipStaysAwayWhenFirstPageHasNoTooltip(t *testing.T) {
+	page := NewSignal(0)
+	tt := NewTester(func() {
+		Column().Style(st.Padding(40), st.Align(st.Start)).Children(func() {
+			Dynamic(func() {
+				if page.Get() == 0 {
+					Button("Open").OnClick(func() { page.Set(1) })
+					return
+				}
+				Button("Back").Tooltip("Go back").OnClick(func() { page.Set(0) })
+			})
+		})
+	}, 400, 300)
+	if err := tt.Click("Open"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(2 * time.Second)
+	if tt.HasText("Go back") {
+		t.Fatal("tip shown with pointer unmoved when first page had no tooltips")
+	}
+	p := tt.e.pointer
+	tt.MoveTo(Point{X: p.X + 6, Y: p.Y})
+	tt.Advance(time.Second)
+	if !tt.HasText("Go back") {
+		t.Fatal("no tip once the pointer moved")
+	}
+}
+
+// Dismissing a popover by clicking outside it, or clicking an element handled
+// through OnPointer (like a List row or RichText link), keeps tooltips away
+// from what ends up under the pointer until the pointer moves.
+func TestTooltipStaysAwayAfterPressOutsideAndPointerClick(t *testing.T) {
+	t.Run("pressOutside", func(t *testing.T) {
+		open := NewSignal(true)
+		tt := NewTester(func() {
+			Column().Style(st.Padding(12), st.Align(st.Start)).Children(func() {
+				Button("Behind").Tooltip("Behind tip")
+				Dialog(open, func(Element) {
+					Text("Dialog body").Style(st.Padding(8))
+				})
+			})
+		}, 400, 300)
+		p := box(t, tt, "Behind").Center()
+		tt.ClickAt(p)
+		if tt.HasText("Dialog body") {
+			t.Fatal("dialog did not dismiss")
+		}
+		tt.Advance(2 * time.Second)
+		if tt.HasText("Behind tip") {
+			t.Fatal("tip shown under pointer after clicking outside dialog")
+		}
+		tt.MoveTo(Point{X: p.X + 6, Y: p.Y})
+		tt.Advance(time.Second)
+		if !tt.HasText("Behind tip") {
+			t.Fatal("no tip once pointer moved")
+		}
+	})
+	t.Run("onPointer", func(t *testing.T) {
+		page := NewSignal(0)
+		tt := NewTester(func() {
+			Column().Style(st.Padding(40), st.Align(st.Start)).Children(func() {
+				Dynamic(func() {
+					if page.Get() == 0 {
+						Box().Style(st.Padding(8)).Tooltip("Open tip").OnPointer(func(ev PointerEvent) {
+							if ev.Kind == PointerRelease && ev.Button == 0 {
+								page.Set(1)
+							}
+						}).Children(func() { Text("Open") })
+						return
+					}
+					Button("Back").Tooltip("Go back")
+				})
+			})
+		}, 400, 300)
+		if err := tt.Click("Open"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(2 * time.Second)
+		if tt.HasText("Go back") {
+			t.Fatal("tip shown after OnPointer click rebuilt under pointer")
+		}
+		p := tt.e.pointer
+		tt.MoveTo(Point{X: p.X + 6, Y: p.Y})
+		tt.Advance(time.Second)
+		if !tt.HasText("Go back") {
+			t.Fatal("no tip once pointer moved")
+		}
+	})
+}
+
+// Scrolling an inner container after a click does not unmute a tooltip on an
+// ancestor that was already under the pointer.
+func TestTooltipOuterStaysQuietWhenInnerScrollsAfterClick(t *testing.T) {
+	gone := NewSignal(false)
+	tt := NewTester(func() {
+		Column().Style(st.Width(200), st.Height(200)).Tooltip("Outer tip").Children(func() {
+			Column().Style(st.Width(200), st.Height(200), st.Overflow(st.Scroll)).Children(func() {
+				Dynamic(func() {
+					if !gone.Get() {
+						Button("Hide").Style(st.Height(40), st.NoShrink(true)).Tooltip("Hide me").OnClick(func() { gone.Set(true) })
+					}
+				})
+				for i := range 20 {
+					Text("item " + strconv.Itoa(i)).Style(st.Height(40), st.NoShrink(true))
+				}
+			})
+		})
+	}, 200, 200)
+	at := box(t, tt, "Hide").Center()
+	tt.ClickAt(at)
+	tt.Scroll(at, 0, 50)
+	tt.Advance(2 * time.Second)
+	if tt.HasText("Outer tip") {
+		t.Fatal("outer tooltip showed after inner scroll without pointer moving")
+	}
+}

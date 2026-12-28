@@ -978,9 +978,15 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 	e.countAt = noCount
 	e.menuRelease = nil
 	e.liftFocus.on = false
-	if e.tips != nil {
+	hadTips := e.tips != nil
+	if hadTips {
 		e.tips.pressed()
 	}
+	defer func() {
+		if !hadTips && e.tips != nil {
+			e.tips.clicked()
+		}
+	}()
 	// A press outside the layers dismisses them, and a modal one or a
 	// menu takes it.
 	if e.pressOutside(p) {
@@ -1171,6 +1177,9 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 		e.menuRelease = nil
 	}
 	if e.gesture != nil && e.gesture.release(p, canceled) {
+		if !canceled && e.tips != nil {
+			e.tips.clicked()
+		}
 		e.rehover()
 		return
 	}
@@ -1185,6 +1194,9 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 		if f := e.menuRelease; f != nil {
 			e.menuRelease = nil
 			e.handle(func() { f(p) })
+			if e.tips != nil {
+				e.tips.clicked()
+			}
 			e.rehover()
 		}
 		return
@@ -1206,11 +1218,11 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 	e.pointerTo(id, kind, p, button, clicks)
 	if !canceled && button == 0 && !e.pressTaken && (e.absRect(id).Contains(e.unpose(id, p)) || e.holdsAt(id, p)) {
 		if x := e.ext[id]; x != nil && x.onClick != nil && !e.disabledIn(id, 0) && e.shown(id) {
-			if e.tips != nil {
-				e.tips.clicked()
-			}
 			e.click(x, e.pressMods)
 		}
+	}
+	if !canceled && e.tips != nil {
+		e.tips.clicked()
 	}
 	e.rehover()
 }
