@@ -108,6 +108,9 @@ func (v *view) styledView(s LineStyle) *view {
 	if f.Features == "" {
 		f.Features = v.font.Features
 	}
+	if f.LetterSpacing == 0 {
+		f.LetterSpacing = v.font.LetterSpacing
+	}
 	height := s.LineHeight
 	if height <= 0 {
 		height = v.lineHeight / v.font.Size

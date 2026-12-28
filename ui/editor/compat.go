@@ -15,6 +15,9 @@ type Font struct {
 	Weight   int
 	Italic   bool
 	Features string
+	// LetterSpacing adds DIPs after every character, negative tightening,
+	// as style.LetterSpacing does.
+	LetterSpacing float32
 }
 
 // InputKind is what an InputEvent is.
