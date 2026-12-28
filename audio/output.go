@@ -3,6 +3,7 @@ package audio
 import (
 	"errors"
 	"runtime"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -42,9 +43,64 @@ var (
 // outputRate is the rate the output plays at, 0 while it is closed.
 var outputRate atomic.Int64
 
+// requestedRate is the rate SetSampleRate asked for, 0 to follow the
+// voices, under mu. sampleRateGen changes with it, so that an open output
+// knows to open again.
+var (
+	requestedRate int
+	sampleRateGen uint64
+)
+
 // OutputRate returns the rate the output plays at, or 0 while no output
-// is open.
+// is open. When the device refused the rate asked for, it is the rate the
+// output fell back to.
 func OutputRate() int { return int(outputRate.Load()) }
+
+// SetSampleRate asks the output to play at rate frames a second, an
+// integer from 8000 to 192000; values outside that range are clamped. 0,
+// the default, lets the output follow the voice that starts it, as
+// Player.SetPrimary describes. An output already open opens again at the
+// new rate, dropping what it held. A device that refuses the rate falls
+// back to half it while that is 44.1 kHz or more, then to 48 kHz and
+// 44.1 kHz; OutputRate reports the rate it actually plays at, and the
+// mixer and its players follow it, while Err stays nil as long as sound
+// plays. Browsers play an AudioContext of at most 96 kHz, so higher rates
+// fall back there as well.
+//
+// Call it before playing to open the output at the rate wanted from its
+// start. A player of another rate is resampled to it.
+func SetSampleRate(rate int) {
+	mu.Lock()
+	defer mu.Unlock()
+	if rate != 0 {
+		rate = min(max(rate, minRate), maxRate)
+	}
+	if rate == requestedRate {
+		return
+	}
+	requestedRate = rate
+	sampleRateGen++
+}
+
+// wantedRateState returns the rate the output should open at and the
+// generation of the rate it follows.
+func wantedRateState() (want int, gen uint64) {
+	mu.Lock()
+	defer mu.Unlock()
+	return wantedRateLocked(), sampleRateGen
+}
+
+// followRateState returns the rate whose change opens the output again,
+// and the generation of SetSampleRate: SetSampleRate when it is set, else
+// the rate of the primary voice, or 0 when none plays.
+func followRateState() (rate int, gen uint64) {
+	mu.Lock()
+	defer mu.Unlock()
+	if requestedRate != 0 {
+		return requestedRate, sampleRateGen
+	}
+	return primaryRateLocked(), sampleRateGen
+}
 
 // wakeOutput starts the output, or tells it a voice started. The caller
 // holds mu.
@@ -65,22 +121,6 @@ func active() bool {
 	return len(voices) > 0 && !testMode
 }
 
-// wantedRate returns the rate the output should play at, or 0 when nothing
-// plays.
-func wantedRate() int {
-	mu.Lock()
-	defer mu.Unlock()
-	return wantedRateLocked()
-}
-
-// primaryRate returns the rate of the voice the app marked primary last, or
-// 0 when none plays.
-func primaryRate() int {
-	mu.Lock()
-	defer mu.Unlock()
-	return primaryRateLocked()
-}
-
 // mixFor mixes into buf for an output open at latency lat and playing at
 // the rate at, and reports whether anything plays; ok is false, and it
 // mixes nothing, once tests mix by hand or the latency changed.
@@ -93,6 +133,37 @@ func mixFor(buf []float32, lat Latency, at int) (busy, ok bool) {
 	return mixLocked(buf, at), true
 }
 
+// outputRates returns the rates openAt tries in order: rate, half of it
+// while that is 44.1 kHz or more, 48 kHz and 44.1 kHz, each once.
+func outputRates(rate int) []int {
+	rates := []int{rate}
+	for r := rate / 2; r >= 44100; r /= 2 {
+		rates = append(rates, r)
+	}
+	for _, r := range []int{sampleRate, 44100} {
+		if !slices.Contains(rates, r) {
+			rates = append(rates, r)
+		}
+	}
+	return rates
+}
+
+// openAt opens the output at rate, trying the rates a device that refuses
+// it may take (outputRates). It returns the last error when every rate
+// fails.
+func openAt(ahead time.Duration, rate int) (device, int, int, error) {
+	var err error
+	for _, r := range outputRates(rate) {
+		var dev device
+		var n, at int
+		dev, n, at, err = openOutput(ahead, r)
+		if err == nil {
+			return dev, n, at, nil
+		}
+	}
+	return nil, 0, 0, err
+}
+
 // run opens the device while anything plays, and mixes into it.
 func run() {
 	for {
@@ -102,15 +173,11 @@ func run() {
 			parked.Store(false)
 		}
 		lat := outputLatency()
-		want := wantedRate()
+		want, gen := wantedRateState()
 		if want == 0 {
 			want = sampleRate
 		}
-		dev, n, at, err := openOutput(lat.ahead(), want)
-		if err != nil && want != sampleRate {
-			// The device does not take that rate: the default one will.
-			dev, n, at, err = openOutput(lat.ahead(), sampleRate)
-		}
+		dev, n, at, err := openAt(lat.ahead(), want)
 		if err != nil {
 			setErr(err)
 			dev, n, at = newNullDevice(err != errUnsupported, want), max(2, want/100), want
@@ -125,11 +192,12 @@ func run() {
 		idle := time.Duration(0)
 		per := frames(int64(n), at)
 		for {
-			if r := primaryRate(); r != 0 && r != want {
-				// The app marked a voice of another rate primary: the output
-				// opens again at its rate. Without one, it keeps the rate it
-				// opened at while anything plays, rather than open again,
-				// dropping what it held, as the voice that started it ends.
+			if r, g := followRateState(); g != gen || r != 0 && r != want {
+				// The app set another rate, or marked a voice of another
+				// rate primary: the output opens again at its rate. Without
+				// one, it keeps the rate it opened at while anything plays,
+				// rather than open again, dropping what it held, as the
+				// voice that started it ends.
 				break
 			}
 			busy, ok := mixFor(buf, lat, at)

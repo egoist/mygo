@@ -16,9 +16,10 @@
 // after everything stopped. It plays at the rate of the voice that starts
 // it, so that a sound of 44.1 kHz is not resampled to 48 kHz first, and
 // an app that plays music and effects marks the music primary
-// (Player.SetPrimary). Where no output can open, players still play on
-// time, unheard, and Err says why. Every function and method is safe to
-// call from any goroutine.
+// (Player.SetPrimary). SetSampleRate pins the output to a rate instead,
+// for apps that choose one themselves. Where no output can open, players
+// still play on time, unheard, and Err says why. Every function and method
+// is safe to call from any goroutine.
 package audio
 
 import (
@@ -34,7 +35,8 @@ import (
 )
 
 // The output's format: it plays at this rate when no voice asks for
-// another, and every player is resampled to it.
+// another and the device refuses every other, and every player is
+// resampled to it.
 const (
 	sampleRate = 48000
 	channels   = 2
@@ -440,7 +442,9 @@ func (p *Player) Seek(t time.Duration) {
 	if ramp {
 		v.seekTailL, v.seekTailR = tailL, tailR
 		v.lastL, v.lastR = tailL, tailR
-		v.seekRampLeft = rampFrames
+		// The ramp is as long as 5 ms at the output's rate, which mix
+		// knows when it mixes the next frame.
+		v.seekRampLeft = -1
 	}
 }
 
