@@ -151,6 +151,8 @@ class ThemeReply(
     @JvmField var longPressTimeout: Long = 0L,
     @JvmField var minimumFling: Double = 0.0,
     @JvmField var maximumFling: Double = 0.0,
+    @JvmField var touchscreen: Boolean = false,
+    @JvmField var mouse: Boolean = false,
 ) {
     fun encode(w: WireWriter) {
         w.bool(dark)
@@ -164,6 +166,8 @@ class ThemeReply(
         w.int(longPressTimeout)
         w.float(minimumFling)
         w.float(maximumFling)
+        w.bool(touchscreen)
+        w.bool(mouse)
     }
 }
 
@@ -1576,7 +1580,7 @@ interface HostCalls {
     fun appInfo(): AppInfoReply
     /** the name of the system's time zone; any thread */
     fun timeZone(): TimeZoneReply
-    /** the appearance, the accessibility preferences, and the thresholds of touch gestures where the system has its own (Android's ViewConfiguration), in DIPs, DIPs a second and milliseconds, 0 for MyGo's */
+    /** the appearance, the accessibility preferences, and the thresholds of touch gestures where the system has its own (Android's ViewConfiguration), in DIPs, DIPs a second and milliseconds, 0 for MyGo's; and what points: Touchscreen, and Mouse, a mouse, a touchpad or a pen */
     fun theme(): ThemeReply
     /** the appearance the app asks for: "light", "dark" or "system" */
     fun setAppearance(c: SetAppearanceCall)

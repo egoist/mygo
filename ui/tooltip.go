@@ -3,7 +3,10 @@ package ui
 import (
 	"slices"
 	"time"
+	"unsafe"
 
+	"github.com/egoist/mygo/internal/reactive"
+	sa "github.com/egoist/mygo/internal/styleattr"
 	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/style"
 )
@@ -44,6 +47,46 @@ const tooltipDelay = 600 * time.Millisecond
 // Over elements inside one another, the innermost one's tip shows; a
 // disabled element shows its tip too, so that it can say why it is
 // disabled.
+func (t *tipState) setTip(e *engine, id nodeID, s string) {
+	if e.n(id).flags&flagRemoved != 0 {
+		return
+	}
+	if x := e.x(id); s != "" || x.acc != &emptyAcc {
+		x.accOf().desc = s
+	}
+	e.mark(id, dirtyAccess)
+	if t.shown == id && t.link < 0 {
+		t.text.Set(s)
+	}
+}
+
+type tooltipBinding struct {
+	eff   reactive.RunnerEffect
+	e     *engine
+	t     *tipState
+	src   unsafe.Pointer
+	last  string
+	id    nodeID
+	srcK  uint8
+	wrote bool
+}
+
+func bindTooltip(e *engine, t *tipState, id nodeID, srcK uint8, src unsafe.Pointer) {
+	b := &tooltipBinding{e: e, t: t, id: id, srcK: srcK, src: src}
+	reactive.InitRunnerEffect(&b.eff, b)
+}
+
+func (b *tooltipBinding) RunEffect() {
+	s := readStringSrc(b.srcK, b.src)
+	if b.wrote && s == b.last {
+		return
+	}
+	u := reactive.EnterUntrack()
+	defer reactive.ExitUntrack(u)
+	b.t.setTip(b.e, b.id, s)
+	b.last, b.wrote = s, true
+}
+
 func (el Element) Tooltip[V StringValue](v V) Element {
 	id := el.node()
 	if id == 0 {
@@ -55,17 +98,30 @@ func (el Element) Tooltip[V StringValue](v V) Element {
 		t = newTips(el.c)
 	}
 	e.n(id).flags |= flagTip | flagHovers
-	bindString(v, func(s string) {
-		if e.n(id).flags&flagRemoved != 0 {
-			return
+	e.hitDirty = true
+	if _, ok := any((*V)(nil)).(*string); ok {
+		s := *(*string)(unsafe.Pointer(&v))
+		if sayAgain != nil {
+			if say := sayAgain(s); say != nil {
+				bindTooltip(e, t, id, strSrcFunc, sa.FuncPtr(say))
+				return el
+			}
 		}
-		e.x(id).desc = s
-		e.mark(id, dirtyAccess)
-		if t.shown == id && t.link < 0 {
-			t.text.Set(s)
-		}
-	})
+		t.setTip(e, id, s)
+		return el
+	}
+	bindTooltipAny(e, t, id, v)
 	return el
+}
+
+func bindTooltipAny(e *engine, t *tipState, id nodeID, v any) {
+	if k, p, ok := stringSrc(v); ok {
+		bindTooltip(e, t, id, k, p)
+		return
+	}
+	if !bindAsync(v, func(s string) { t.setTip(e, id, s) }) {
+		t.setTip(e, id, anyString(v))
+	}
 }
 
 // TooltipTruncated shows the element's text by it, as Tooltip does, only
@@ -86,6 +142,7 @@ func (el Element) TooltipTruncated() Element {
 		newTips(el.c)
 	}
 	e.n(id).flags |= flagTip | flagHovers
+	e.hitDirty = true
 	e.x(id).tipCut = true
 	return el
 }
@@ -396,7 +453,7 @@ func (t *tipState) tipped(id nodeID, focus bool) (bool, int) {
 			return true, k
 		}
 	}
-	return x.desc != "" || x.tipCut && t.e.truncated(id), -1
+	return x.acc.desc != "" || x.tipCut && t.e.truncated(id), -1
 }
 
 func (t *tipState) update() {
@@ -553,7 +610,7 @@ func (t *tipState) layerOpened(l *layer) {
 }
 
 func (t *tipState) pressed() {
-	if x := t.e.ext[t.hover]; x != nil && x.accessDisabled && x.role != RoleMenuButton && x.onMenu == nil {
+	if x := t.e.ext[t.hover]; x != nil && x.accessDisabled && x.role != RoleMenuButton && x.more.onMenu == nil {
 		// One read as unavailable keeps its tip, which says why its press
 		// does nothing; one opening a menu does not.
 		return
@@ -610,7 +667,7 @@ func (t *tipState) show(id nodeID, link int, pointer bool) {
 		t.l.anchor, t.l.at = 0, box
 		t.text.Set(s)
 		look = fill
-	} else if s := e.ext[id].desc; s != "" {
+	} else if s := e.ext[id].acc.desc; s != "" {
 		t.text.Set(s)
 	} else {
 		t.text.Set(e.fullText(id))

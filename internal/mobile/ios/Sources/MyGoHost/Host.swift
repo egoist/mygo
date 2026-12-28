@@ -83,7 +83,20 @@ final class Host: NSObject, HostCalls, UNUserNotificationCenterDelegate, UIDocum
         r.reduceTransparency = UIAccessibility.isReduceTransparencyEnabled
         r.increaseContrast = UIAccessibility.isDarkerSystemColorsEnabled
         r.textScale = Double(UIFontMetrics.default.scaledValue(for: 17) / 17)
+        r.touchscreen = true
+        r.mouse = pointerSeen
         return r
+    }
+
+    /// Whether a mouse, a trackpad or a pen hovered over native UI since the
+    /// app started. UIKit does not say whether one is connected, and
+    /// GameController, which knows of mice, would load in every app.
+    private var pointerSeen = false
+
+    func sawPointer() {
+        if pointerSeen { return }
+        pointerSeen = true
+        Go.send(Event.themeChanged())
     }
 
     func setAppearance(_ c: SetAppearanceCall) {

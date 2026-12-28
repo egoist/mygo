@@ -49,9 +49,12 @@ type Backend struct {
 	clipData transfer.Data
 	// source is the appearance the app asked for: "light", "dark" or
 	// "system".
-	source string
-	mac    bool
-	funcs  []js.Func
+	source        string
+	mac           bool
+	startedHidden bool
+	stateHidden   bool
+	watchingState bool
+	funcs         []js.Func
 }
 
 // New returns the browser backend.
@@ -76,11 +79,13 @@ func goroutineID() uint64 {
 func (b *Backend) Name() string { return "js/webgl2" }
 
 func (b *Backend) Init(h platform.AppHandler, _ platform.AppOptions) error {
-	if js.Global().Get("document").IsUndefined() {
+	doc := js.Global().Get("document")
+	if doc.IsUndefined() {
 		return errors.New("mygo: no document to draw in (a worker?)")
 	}
 	b.h = h
 	b.mainID = goroutineID()
+	b.startedHidden = doc.Get("hidden").Truthy()
 	installFiles()
 	nav := js.Global().Get("navigator")
 	platformName := nav.Get("platform")
@@ -230,11 +235,11 @@ func (*Backend) NewTray(string, platform.TrayHandler) (platform.Tray, error) {
 	return nil, errUnsupported
 }
 func (*Backend) RegisterHotkey(int, string, platform.HotkeyOptions) error { return errUnsupported }
-func (*Backend) UnregisterHotkey(int)                     {}
-func (*Backend) NotificationsSupported() bool             { return false }
-func (*Backend) WebViewAvailable() bool                   { return false }
-func (*Backend) RemoveNotification(string)                {}
-func (*Backend) RemoveAllNotifications()                  {}
+func (*Backend) UnregisterHotkey(int)                                     {}
+func (*Backend) NotificationsSupported() bool                             { return false }
+func (*Backend) WebViewAvailable() bool                                   { return false }
+func (*Backend) RemoveNotification(string)                                {}
+func (*Backend) RemoveAllNotifications()                                  {}
 
 func (*Backend) ShowNotification(_ *platform.Notification, done func(error)) {
 	done(errUnsupported)
@@ -412,12 +417,14 @@ func (d dialogs) ShowOpenDialog(_ platform.Window, opts *platform.OpenDialogOpti
 			finish(nil, nil)
 			return nil
 		}
-		readJSFiles(d.b, files, func(names, _ []string, data [][]byte) {
+		readJSFiles(d.b, files, func(names, _ []string, data [][]byte, err error) {
+			// No paths and no error is a cancel: files that could not be
+			// read are told, with the paths of those that could.
 			if len(names) == 0 {
-				finish(nil, nil)
+				finish(nil, err)
 				return
 			}
-			finish(drops.add(names, data), nil)
+			finish(drops.add(names, data), err)
 		})
 		return nil
 	})
