@@ -347,8 +347,16 @@ type Options struct {
 	// release. Unlike a shortcut of an element around the view, which runs
 	// with the next frame, it keeps its place among the keys typed after
 	// it, as does what it sends with Send. A key that only types text may
-	// come as its text alone, as on Linux, which OnKey does not see.
+	// come as its text alone, as on Linux, which OnKey does not see; OnText
+	// sees that text instead.
 	OnKey func(mods ui.Modifiers, key ui.Key) bool
+	// OnText sees text that arrives without a key press first (an input
+	// method's commit, or a key that only types text on Linux) before the
+	// terminal sends it to the program, on the main thread, and reports
+	// whether it took the text; text taken is not sent, and its key's
+	// release is not sent either. It is not asked for text whose key OnKey
+	// saw. Unlike OnPaste, it does not see pastes.
+	OnText func(text string) bool
 	// OnScroll sees the wheel scroll the view by whole rows, negative up
 	// (a mouse wheel's notch is three, or on Windows as many as its "lines
 	// to scroll" setting asks), before the terminal scrolls its
@@ -1286,6 +1294,18 @@ func (t *Terminal) SetFont(f Font) {
 	t.redraw()
 }
 
+// SetKeybinds changes the keys bound to actions, as Options.Keybinds,
+// keeping Options.NoDefaultKeybinds; keys the overrides do not name keep
+// their defaults, and ActionNone unbinds a key. The context menu's
+// shortcuts read the new bindings from the next build.
+func (t *Terminal) SetKeybinds(keybinds []Keybind) {
+	keybinds = append([]Keybind(nil), keybinds...)
+	t.mu.Lock()
+	t.opts.Keybinds = keybinds
+	t.binds = keybindsOf(t.opts.NoDefaultKeybinds, keybinds)
+	t.mu.Unlock()
+}
+
 // font returns the font, at the size zooms set; t.mu is held.
 func (t *Terminal) font() Font {
 	f := t.opts.Font
@@ -1459,6 +1479,19 @@ func (t *Terminal) Snapshot() []byte {
 func (t *Terminal) Send(data []byte) {
 	if len(data) > 0 {
 		t.in.push(append([]byte(nil), data...))
+	}
+}
+
+// SyncInput waits until input already sent or typed before the call has
+// been written to the program (or Conn), in order. It lets an app place
+// something after typed input without racing the input queue, as a tmux
+// client key that must follow the bytes typed before it.
+func (t *Terminal) SyncInput() {
+	done := make(chan struct{})
+	t.in.pushDone(nil, func() { close(done) })
+	select {
+	case <-done:
+	case <-t.done:
 	}
 }
 
@@ -1954,8 +1987,13 @@ func (q *inputQueue) pushDone(p []byte, done func()) {
 	if !q.closed {
 		q.queue = append(q.queue, queued{p, done})
 		q.cond.Signal()
+		q.mu.Unlock()
+		return
 	}
 	q.mu.Unlock()
+	if done != nil {
+		done()
+	}
 }
 
 func (q *inputQueue) close() {

@@ -124,7 +124,7 @@ func View(t *Terminal) ui.Element {
 	ui.OnCleanup(func() {
 		if v.root == root {
 			v.resetPointer()
-			v.focused, v.preedit, v.pending = false, "", nil
+			v.focused, v.preedit, v.pending, v.textTakenKey = false, "", nil, 0
 			v.reportHover(hoveredLink{})
 			v.reportSelection(SelectionState{})
 		}
@@ -246,7 +246,7 @@ func (t *Terminal) viewOf(c *ui.Context) *view {
 	}
 	v.stopTimers()
 	v.resetPointer()
-	v.focused, v.preedit, v.pending = false, "", nil
+	v.focused, v.preedit, v.pending, v.textTakenKey = false, "", nil, 0
 	v.c = c
 	v.rows0 = ui.NewSignal(0)
 	v.rowEls = v.rowEls[:0]
@@ -363,8 +363,10 @@ type view struct {
 	gesture *vt.Gesture
 
 	// pending is a key that types text, until the text comes; preedit
-	// is an input method's composition and its caret.
+	// is an input method's composition and its caret. textTakenKey is
+	// the key of text OnText took, whose release is not sent.
 	pending      *pendingKey
+	textTakenKey vt.Key
 	preedit      string
 	preeditCaret int
 
@@ -1659,6 +1661,10 @@ func (v *view) KeyReleased(ev ui.KeyEvent) bool {
 		return false
 	}
 	k, unshifted := vtKey(ev.Key)
+	if v.textTakenKey != 0 && v.textTakenKey == k {
+		v.textTakenKey = 0
+		return true
+	}
 	if p := v.pending; p != nil && p.taken && p.key == k {
 		// The release of a key OnKey or a keybind took, Command held or
 		// not.
@@ -1696,12 +1702,25 @@ func (v *view) KeyReleased(ev ui.KeyEvent) bool {
 // typed sends text typed or committed by an input method.
 func (v *view) typed(text string) {
 	v.preedit = ""
+	v.textTakenKey = 0
 	p := v.pending
 	v.pending = nil
 	if p != nil && (p.taken || p.sent) {
 		return // the text of a key OnKey took, or sent as Alt
 	}
 	if p == nil {
+		if on := v.t.opts.OnText; on != nil && on(text) {
+			// Keep the release of a key that only typed this text from
+			// reaching the program, without keeping the next text from
+			// coming.
+			if r, size := utf8.DecodeRuneInString(text); size == len(text) && r != utf8.RuneError {
+				if k, _, _ := keyOfRune(r); k != vt.KeyUnidentified {
+					v.textTakenKey = k
+				}
+			}
+			v.invalidate()
+			return
+		}
 		// Text without a key: of an input method, or every key typing
 		// text on Linux.
 		r, size := utf8.DecodeRuneInString(text)

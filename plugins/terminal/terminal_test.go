@@ -2668,6 +2668,84 @@ func TestOnKeyTakesAKey(t *testing.T) {
 	}
 }
 
+// TestOnTextTakesTextWithoutAKey: Options.OnText sees text that comes
+// without a key press first, as an input method's commit or a Linux key
+// that only types text, and text it takes reaches neither the program nor
+// a release of its key.
+func TestOnTextTakesTextWithoutAKey(t *testing.T) {
+	loadLib(t)
+	conn := newPipe()
+	var seen []string
+	term, err := New(Options{Conn: conn, OnText: func(text string) bool {
+		seen = append(seen, text)
+		return text == "%" || text == "x"
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	tt := newTester(func() { show(term) }, 400, 200)
+	tt.Frame()
+	tt.Type("%")
+	tt.Type("a")
+	tt.Type("x")
+	tt.Frame()
+	if got := conn.take(term); got != "a" {
+		t.Errorf("sent %q, want only a", got)
+	}
+	if !slices.Equal(seen, []string{"%", "a", "x"}) {
+		t.Errorf("OnText saw %q", seen)
+	}
+}
+
+// TestSetKeybinds: SetKeybinds changes the bindings in place, keeping
+// the defaults and unbinding keys with ActionNone.
+func TestSetKeybinds(t *testing.T) {
+	loadLib(t)
+	conn := newPipe()
+	term, err := New(Options{Conn: conn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	term.SetKeybinds([]Keybind{
+		{Mods: ui.Ctrl, Key: ui.KeyC, Action: ActionCopy, Performable: true},
+		{Mods: ui.Ctrl | ui.Shift, Key: ui.KeyC, Action: ActionNone},
+	})
+	if b, ok := term.binding(ui.Ctrl, ui.KeyC); !ok || b.Action != ActionCopy || !b.Performable {
+		t.Errorf("Control+C binding = %+v, %v", b, ok)
+	}
+	if _, ok := term.binding(ui.Ctrl|ui.Shift, ui.KeyC); ok {
+		t.Error("Control+Shift+C still bound")
+	}
+	if _, ok := term.binding(ui.Shift, ui.KeyInsert); !ok {
+		t.Error("default Shift+Insert lost")
+	}
+	term.SetKeybinds(nil)
+	if _, ok := term.binding(ui.Ctrl, ui.KeyC); ok {
+		t.Error("Control+C still bound after reset")
+	}
+	if _, ok := term.binding(ui.Ctrl|ui.Shift, ui.KeyC); !ok {
+		t.Error("default Control+Shift+C not restored")
+	}
+}
+
+// TestSyncInput: SyncInput returns only after queued input reached Conn.
+func TestSyncInput(t *testing.T) {
+	loadLib(t)
+	conn := newPipe()
+	term, err := New(Options{Conn: conn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	term.Send([]byte("abc"))
+	term.SyncInput()
+	if got := conn.take(term); got != "abc" {
+		t.Fatalf("after SyncInput Conn has %q, want abc", got)
+	}
+}
+
 // TestOnScrollTakesTheWheel: Options.OnScroll sees the wheel's whole rows
 // before the scrollback moves, unless a program takes the wheel: as the
 // mouse, or as the arrows of a full-screen program.
