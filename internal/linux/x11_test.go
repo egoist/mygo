@@ -3,6 +3,7 @@
 package linux
 
 import (
+	"os"
 	"slices"
 	"testing"
 	"unsafe"
@@ -195,5 +196,101 @@ func TestXEventTakeFocusAndProtocols(t *testing.T) {
 	sendPropNotify(1002, atomProtocols)
 	if changeCalls != 1 {
 		t.Fatalf("WM_PROTOCOLS rewritten again when WM_TAKE_FOCUS was already absent: calls=%d", changeCalls)
+	}
+}
+
+func TestNormalizedX11DPI(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		dpi, scale int32
+		fixed      bool
+		want       int32
+		changed    bool
+	}{
+		{"KDE 1.75x with GDK_SCALE=2 clamps to 96 DPI", 168 * 1024, 2, true, 96 * 1024, true},
+		{"KDE 1.5x with GDK_SCALE=2 clamps to 96 DPI", 144 * 1024, 2, true, 96 * 1024, true},
+		{"2x X11 desktop with GDK_SCALE=2 divides to 96 DPI", 192 * 1024, 2, true, 96 * 1024, true},
+		{"2x with 1.25x large text and GDK_SCALE=2 keeps 120 DPI", 240 * 1024, 2, true, 120 * 1024, true},
+		{"3x desktop with GDK_SCALE=3 divides to 96 DPI", 288 * 1024, 3, true, 96 * 1024, true},
+		{"plain 96 DPI with GDK_SCALE=2 is untouched", 96 * 1024, 2, true, 96 * 1024, false},
+		{"low DPI below 96 with GDK_SCALE=2 is untouched", 72 * 1024, 2, true, 72 * 1024, false},
+		{"unset DPI (-1) with GDK_SCALE=2 is untouched", -1, 2, true, -1, false},
+		{"GDK_SCALE unset is untouched", 168 * 1024, 2, false, 168 * 1024, false},
+		{"GDK_SCALE=1 is untouched", 168 * 1024, 1, true, 168 * 1024, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, changed := normalizedX11DPI(tc.dpi, tc.scale, tc.fixed)
+			if got != tc.want || changed != tc.changed {
+				t.Fatalf("normalizedX11DPI(%d, %d, %v) = (%d, %v), want (%d, %v)",
+					tc.dpi, tc.scale, tc.fixed, got, changed, tc.want, tc.changed)
+			}
+		})
+	}
+}
+
+func TestNormalizeX11DPI(t *testing.T) {
+	savedBackend := theBackend
+	savedXlib := xlib
+	savedDisplay := gdkDisplayGetDefault
+	savedScale := gdkMonitorGetScaleFactor
+	savedGet := gObjectGetPtr
+	savedSet := gObjectSetInt
+	t.Cleanup(func() {
+		theBackend = savedBackend
+		xlib = savedXlib
+		gdkDisplayGetDefault = savedDisplay
+		gdkMonitorGetScaleFactor = savedScale
+		gObjectGetPtr = savedGet
+		gObjectSetInt = savedSet
+	})
+
+	theBackend = &Backend{onX11: true}
+	xlib.primaryMonitor = func(ptr) ptr { return 1 }
+	gdkDisplayGetDefault = func() ptr { return 1 }
+
+	var currentDPI, currentScale int32
+	var setCalls int
+	var setProp string
+	var setVal int32
+
+	gdkMonitorGetScaleFactor = func(ptr) int32 { return currentScale }
+	gObjectGetPtr = func(_ ptr, name *byte, out unsafe.Pointer, _ ptr) {
+		if goStr(ptr(unsafe.Pointer(name))) == "gtk-xft-dpi" {
+			*(*int32)(out) = currentDPI
+		}
+	}
+	gObjectSetInt = func(_ ptr, name *byte, v int32, _ ptr) {
+		setCalls++
+		setProp = goStr(ptr(unsafe.Pointer(name)))
+		setVal = v
+	}
+
+	// KDE 1.75x + GDK_SCALE=2 normalizes gtk-xft-dpi to 96*1024.
+	t.Setenv("GDK_SCALE", "2")
+	currentDPI, currentScale = 168*1024, 2
+	normalizeX11DPI(42)
+	if setCalls != 1 || setProp != "gtk-xft-dpi" || setVal != defaultXftDPI {
+		t.Fatalf("KDE 1.75x + GDK_SCALE=2: calls=%d prop=%q val=%d, want 1 / gtk-xft-dpi / %d",
+			setCalls, setProp, setVal, defaultXftDPI)
+	}
+
+	// 96 DPI + GDK_SCALE=2 leaves gtk-xft-dpi untouched.
+	setCalls = 0
+	currentDPI, currentScale = 96*1024, 2
+	normalizeX11DPI(42)
+	if setCalls != 0 {
+		t.Fatalf("96 DPI + GDK_SCALE=2: unexpectedly wrote gtk-xft-dpi (%d calls)", setCalls)
+	}
+
+	// Without GDK_SCALE, gtk-xft-dpi is untouched even when high.
+	t.Setenv("GDK_SCALE", "")
+	// Unset GDK_SCALE completely (t.Setenv restores it after the test).
+	if err := os.Unsetenv("GDK_SCALE"); err != nil {
+		t.Fatal(err)
+	}
+	currentDPI, currentScale = 168*1024, 2
+	normalizeX11DPI(42)
+	if setCalls != 0 {
+		t.Fatalf("unset GDK_SCALE: unexpectedly wrote gtk-xft-dpi (%d calls)", setCalls)
 	}
 }
