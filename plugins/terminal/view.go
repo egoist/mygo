@@ -67,7 +67,10 @@ func View(t *Terminal) ui.Element {
 			c.Post(refresh)
 		}
 	}
+	t.mu.Lock()
+	t.stopCompression()
 	t.draw.Store(&draw)
+	t.mu.Unlock()
 	root.Draw(v.paintRoot)
 	root.TextClient(v)
 	root.OnKey(v.keyDown)
@@ -121,6 +124,7 @@ func View(t *Terminal) ui.Element {
 	ui.OnCleanup(func() {
 		if v.root == root {
 			v.resetPointer()
+			v.focused, v.preedit, v.pending = false, "", nil
 			v.reportHover(hoveredLink{})
 			v.reportSelection(SelectionState{})
 		}
@@ -130,6 +134,10 @@ func View(t *Terminal) ui.Element {
 			// left to free the encoders and the selection gesture.
 			t.mu.Lock()
 			v.release()
+			if !t.closed && t.opts.Scrollback >= 0 {
+				t.compression = &compression{}
+				t.scheduleCompression()
+			}
 			t.mu.Unlock()
 		}
 	})
@@ -238,6 +246,7 @@ func (t *Terminal) viewOf(c *ui.Context) *view {
 	}
 	v.stopTimers()
 	v.resetPointer()
+	v.focused, v.preedit, v.pending = false, "", nil
 	v.c = c
 	v.rows0 = ui.NewSignal(0)
 	v.rowEls = v.rowEls[:0]
@@ -514,10 +523,11 @@ func (v *view) cancel(slot *func()) {
 func (v *view) focus(in bool) {
 	v.focused = in
 	v.blinkStart = v.now()
+	v.pending = nil
 	if !in {
 		// Input methods drop their composition with the focus; the
 		// primary button stops selecting.
-		v.preedit, v.pending = "", nil
+		v.preedit = ""
 	}
 	t := v.t
 	t.mu.Lock()
@@ -554,8 +564,20 @@ func (v *view) paintRoot(p *ui.Painter, r ui.Rect) {
 	if !t.opts.Transparent || v.colors.Background != rgb(v.theme.Background) {
 		p.Fill(r, color(v.colors.Background), 0)
 	}
+	if v.pull > 0 {
+		// The grid reaches past the view while it is pulled down, and the
+		// view's Overflow clips its children only, not what it paints.
+		p.Clip(r, 0, func() { v.paintUnder(p, r) })
+		return
+	}
+	v.paintUnder(p, r)
+}
+
+// paintUnder paints what shows under the rows: the row above them, the
+// padding and the cursor's painter.
+func (v *view) paintUnder(p *ui.Painter, r ui.Rect) {
 	v.drawAbove(p, r)
-	if t.opts.PaddingColor != PaddingBackground {
+	if v.t.opts.PaddingColor != PaddingBackground {
 		ox, oy, cw, ch, _ := v.grid(r)
 		v.extendPadding(p, r, ox, oy, cw, ch)
 	}
@@ -1470,8 +1492,12 @@ func (v *view) keyDown(ev ui.KeyEvent) bool {
 	}
 	t := v.t
 	if on := t.opts.OnKey; on != nil && on(ev.Mods, ev.Key) {
-		k, _ := vtKey(ev.Key)
-		v.pending = &pendingKey{key: k, taken: true}
+		// Where OnKey moved the focus, the text and the release go there: a
+		// key kept here would drop the first text typed once it is back.
+		if v.focused {
+			k, _ := vtKey(ev.Key)
+			v.pending = &pendingKey{key: k, taken: true}
+		}
 		return true
 	}
 	mac := goos == "darwin"
@@ -1480,8 +1506,10 @@ func (v *view) keyDown(ev ui.KeyEvent) bool {
 	if b, ok := t.binding(mods, key); ok {
 		if v.perform(b.Action, b.Performable) || !b.Performable {
 			// Its text and release are the binding's too.
-			k, _ := vtKey(key)
-			v.pending = &pendingKey{key: k, taken: true}
+			if v.focused {
+				k, _ := vtKey(key)
+				v.pending = &pendingKey{key: k, taken: true}
+			}
 			return true
 		}
 		// A performable binding that did nothing: the key goes to the
@@ -2386,10 +2414,17 @@ func (t *Terminal) selectionTextLocked() (string, bool) {
 	if t.term == nil {
 		return "", false
 	}
+	var text string
+	var ok bool
 	if t.opts.CopyVisibleOnly {
-		return t.term.VisibleSelectionText()
+		text, ok = t.term.VisibleSelectionText()
+	} else {
+		text, ok = t.term.SelectionText()
 	}
-	return t.term.SelectionText()
+	if ok {
+		t.afterScrollbackRead()
+	}
+	return text, ok
 }
 
 // selectionScrollDirection follows a Shift-click drag past either edge.

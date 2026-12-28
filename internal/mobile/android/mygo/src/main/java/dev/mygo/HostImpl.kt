@@ -20,6 +20,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.hardware.input.InputManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -103,6 +104,7 @@ object HostImpl : HostCalls {
         a.setContentView(root)
         ViewCompat.requestApplyInsets(root)
         Navigation.attachActivity(a)
+        for (w in windows.values) (w as? WebWindow)?.activityChanged()
     }
 
     fun detach(a: Activity) {
@@ -138,6 +140,21 @@ object HostImpl : HostCalls {
         }
         app.contentResolver.registerContentObserver(Settings.Secure.getUriFor("long_press_timeout"), false, settings)
         app.contentResolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, settings)
+        // The pointing devices it reads: a mouse comes and goes with no
+        // change of configuration.
+        var pointing = Pointing.now()
+        (app.getSystemService(Context.INPUT_SERVICE) as InputManager).registerInputDeviceListener(object : InputManager.InputDeviceListener {
+            override fun onInputDeviceAdded(id: Int) = changed()
+            override fun onInputDeviceRemoved(id: Int) = changed()
+            override fun onInputDeviceChanged(id: Int) = changed()
+
+            private fun changed() {
+                val p = Pointing.now()
+                if (p == pointing) return
+                pointing = p
+                Go.send(Event.themeChanged())
+            }
+        }, android.os.Handler(android.os.Looper.getMainLooper()))
         val files = a.filesDir.absolutePath
         val cache = a.cacheDir.absolutePath
         // Android sets none of these, which os.UserHomeDir, UserConfigDir,
@@ -391,6 +408,9 @@ object HostImpl : HostCalls {
         r.longPressTimeout = ViewConfiguration.getLongPressTimeout().toLong()
         r.minimumFling = vc.scaledMinimumFlingVelocity / density
         r.maximumFling = vc.scaledMaximumFlingVelocity / density
+        val pointing = Pointing.now()
+        r.touchscreen = pointing.touchscreen
+        r.mouse = pointing.mouse
         return r
     }
 
@@ -880,6 +900,8 @@ object HostImpl : HostCalls {
             .setSmallIcon(app.applicationInfo.icon)
             .setContentTitle(c.title)
             .setContentText(c.body)
+            // Expanded, it shows the whole text, which is otherwise cut to a line or two.
+            .setStyle(android.app.Notification.BigTextStyle().bigText(c.body))
             .setContentIntent(pi)
             .setAutoCancel(true)
         if (c.subtitle.isNotEmpty()) b.setSubText(c.subtitle)
@@ -1153,20 +1175,23 @@ object HostImpl : HostCalls {
 
     /** A menu shown by the app, as a context menu, at a point of the window. */
     override fun popupMenu(c: PopupMenuCall) {
-        val w = surface(c.id)
         val a = activity
-        val host = w?.view ?: front()?.view
+        val host = windows[c.id]?.view?.takeIf { it.isAttachedToWindow } ?: front()?.view
         if (a == null || host == null) {
             Go.send(Event.menuPicked(c.req, 0))
             return
         }
-        // Where it shows: a view at the point, gone as the menu goes.
+        // Where it shows: a view at the point, in the screen of the window or
+        // in the sheet that shows it, gone as the menu goes.
         val anchor = View(a)
         val d = density
+        val at = IntArray(2)
+        host.getLocationInWindow(at)
         val lp = FrameLayout.LayoutParams(1, 1)
-        lp.leftMargin = (c.x * d).toInt()
-        lp.topMargin = (c.y * d).toInt()
-        root.addView(anchor, lp)
+        lp.leftMargin = at[0] + (c.x * d).toInt()
+        lp.topMargin = at[1] + (c.y * d).toInt()
+        val screen = host.rootView as FrameLayout
+        screen.addView(anchor, lp)
         val menu = android.widget.PopupMenu(a, anchor)
         val r = WireReader(c.items)
         var group = 0
@@ -1193,10 +1218,10 @@ object HostImpl : HostCalls {
             true
         }
         menu.setOnDismissListener {
-            root.removeView(anchor)
+            screen.removeView(anchor)
             Go.send(Event.menuPicked(c.req, picked))
         }
-        root.post { menu.show() }
+        anchor.post { menu.show() }
     }
 
     override fun setBarItems(c: SetBarItemsCall) {
