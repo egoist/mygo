@@ -49,6 +49,10 @@ type sharedDevice struct {
 	// them that trimmed and drew nothing since (Renderer.TrimIdle), under
 	// devices' lock.
 	refs, idle int
+	// uploads are the textures the renderers on the device share as
+	// their uploads of unchanged images and of the atlases glyphs draw
+	// from (#4857, uploads.go).
+	uploads uploads
 
 	vs, ps, layout                             uintptr
 	blend, holeBlend, overBlend, overHoleBlend uintptr
@@ -407,6 +411,7 @@ func (d *sharedDevice) init() error {
 }
 
 func (d *sharedDevice) free() {
+	d.freeUploads()
 	if d.ctx != 0 {
 		call(d.ctx, ctxClearState)
 		call(d.ctx, ctxFlush)

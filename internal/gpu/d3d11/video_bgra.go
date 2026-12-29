@@ -18,14 +18,15 @@ func (r *Renderer) bgraView(img *scene.Image, p scene.Plane) uintptr {
 	id := img.ID()
 	t := r.images[id]
 	if t != nil && (!t.bgra || t.w != w || t.h != h) {
-		freeTexture(t)
+		freeTexture(id, t)
 		delete(r.images, id)
+		delete(r.imageFrame, id)
 		t = nil
 	}
 	if t == nil {
 		t = &texture{bgra: true}
 		if r.planeTexture(t, w, h, formatB8G8R8A8Unorm, p) != nil {
-			freeTexture(t)
+			freeTexture(id, t)
 			return 0
 		}
 		r.images[id] = t
