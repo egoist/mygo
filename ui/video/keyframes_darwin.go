@@ -38,13 +38,32 @@ var (
 
 	cmNotSyncKey, cfBooleanTrue uintptr
 
-	// keysDecoded is VideoToolbox's output callback, shared by every
-	// session; a session's refcon is its index in keysSessions.
-	keysDecoded  uintptr
-	keysMu       sync.Mutex
-	keysSessions = map[uintptr]*keysDecode{}
-	keysNext     uintptr
+	// vtDecoded is VideoToolbox's output callback, shared by every
+	// session; a session's refcon is its index in vtOutputs.
+	vtDecoded  uintptr
+	vtMu       sync.Mutex
+	vtOutputs  = map[uintptr]vtOutput{}
+	vtOutputID uintptr
 )
+
+// vtOutput takes a session's picture, or the status that tells why there
+// is none, with the frameRef the frame was given to decode with.
+type vtOutput func(frameRef uintptr, status int32, image uintptr)
+
+// vtRoute has the callback of a session made with the record call out,
+// until forget.
+func vtRoute(out vtOutput) (record *vtCallbackRecord, forget func()) {
+	vtMu.Lock()
+	defer vtMu.Unlock()
+	vtOutputID++
+	id := vtOutputID
+	vtOutputs[id] = out
+	return &vtCallbackRecord{callback: vtDecoded, refcon: id}, func() {
+		vtMu.Lock()
+		defer vtMu.Unlock()
+		delete(vtOutputs, id)
+	}
+}
 
 // cmTimeMapping is CMTimeMapping: a segment of a track plays its media's
 // source range over the target range of the track's time.
@@ -105,20 +124,12 @@ func loadKeyframes() error {
 		cfBooleanTrue = constant(cf, "kCFBooleanTrue")
 		// The callback's CMTimes, after the image buffer, are left unread:
 		// the time is the sample's, known before it decodes.
-		keysDecoded = purego.NewCallback(func(refcon, frameRef uintptr, status int32, flags uint32, image uintptr) {
-			keysMu.Lock()
-			d := keysSessions[refcon]
-			keysMu.Unlock()
-			if d == nil {
-				return
-			}
-			switch {
-			case status != 0:
-				d.err = errors.New("video: the system cannot decode the video (" + strconv.Itoa(int(status)) + ")")
-			case image == 0:
-				d.err = errors.New("video: the decoder gave no picture")
-			default:
-				d.img, d.err = copyPicture(image)
+		vtDecoded = purego.NewCallback(func(refcon, frameRef uintptr, status int32, flags uint32, image uintptr) {
+			vtMu.Lock()
+			out := vtOutputs[refcon]
+			vtMu.Unlock()
+			if out != nil {
+				out(frameRef, status, image)
 			}
 		})
 	})
@@ -153,16 +164,17 @@ func (r *avReader) keyframes(w, h int, fn func(*ui.YUVImage, time.Duration) bool
 	}()
 
 	d := &keysDecode{}
-	keysMu.Lock()
-	keysNext++
-	ref := keysNext
-	keysSessions[ref] = d
-	keysMu.Unlock()
-	defer func() {
-		keysMu.Lock()
-		delete(keysSessions, ref)
-		keysMu.Unlock()
-	}()
+	record, forget := vtRoute(func(_ uintptr, status int32, image uintptr) {
+		switch {
+		case status != 0:
+			d.err = vtError(status)
+		case image == 0:
+			d.err = errors.New("video: the decoder gave no picture")
+		default:
+			d.img, d.err = copyPicture(image)
+		}
+	})
+	defer forget()
 	var session, format uintptr
 	closeSession := func() {
 		if session != 0 {
@@ -179,7 +191,6 @@ func (r *avReader) keyframes(w, h int, fn func(*ui.YUVImage, time.Duration) bool
 			send(class("NSNumber"), "numberWithInt:", int32(h)),
 		}),
 		unsafe.Pointer(&[3]uintptr{cvPixelFormatKey, cvPixelBufferWidthKey, cvPixelBufferHeightKey}), uint(3))
-	record := &vtCallbackRecord{callback: keysDecoded, refcon: ref}
 	shown := r.presentation()
 
 	for {
@@ -204,14 +215,14 @@ func (r *avReader) keyframes(w, h int, fn func(*ui.YUVImage, time.Duration) bool
 				closeSession()
 				format = f
 				if st := vtSessionCreate(0, f, 0, uintptr(attrs), record, &session); st != 0 {
-					return nil, 0, errors.New("video: the system cannot decode the video (" + strconv.Itoa(int(st)) + ")")
+					return nil, 0, vtError(st)
 				}
 			}
 			d.img, d.err = nil, nil
 			var info uint32
 			// Synchronous: the callback runs before it returns.
 			if st := vtSessionDecode(session, sbuf, 0, 0, &info); st != 0 {
-				return nil, 0, errors.New("video: the system cannot decode the video (" + strconv.Itoa(int(st)) + ")")
+				return nil, 0, vtError(st)
 			}
 			vtSessionWait(session)
 			return d.img, at, d.err
@@ -223,6 +234,11 @@ func (r *avReader) keyframes(w, h int, fn func(*ui.YUVImage, time.Duration) bool
 			return nil
 		}
 	}
+}
+
+// vtError is the error of an OSStatus of VideoToolbox.
+func vtError(status int32) error {
+	return errors.New("video: the system cannot decode the video (" + strconv.Itoa(int(status)) + ")")
 }
 
 // isSync reports whether a sample decodes on its own: one without the
