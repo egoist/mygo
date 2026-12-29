@@ -42,9 +42,11 @@ type cmSampleTiming struct{ Duration, PTS, DTS cmTime }
 const (
 	vtDecodeAsync = 1 << 0 // kVTDecodeFrame_EnableAsynchronousDecompression
 	// The OSStatuses of a session that decodes no more, whose app went to
-	// the background or whose decoder crashed.
-	vtInvalidSession = -12903
-	vtMalfunction    = -12911
+	// the background or whose decoder crashed, and of one that cannot be
+	// made for now.
+	vtInvalidSession  = -12903
+	vtMalfunction     = -12911
+	vtNotAvailableNow = -12913
 	// vtInFlight is how many packets decode at once.
 	vtInFlight = 8
 )
@@ -104,7 +106,10 @@ type vtDecoder struct {
 	inFlight map[uintptr]Packet
 	next     uintptr
 	lost     bool
-	aborted  bool
+	// failed says that a packet failed, after which a decoder in software
+	// decodes nothing, not even a keyframe.
+	failed  bool
+	aborted bool
 }
 
 func newPacketDecoder(c StreamConfig, d *Decoder) (packetDecoder, error) {
@@ -136,6 +141,9 @@ func newPacketDecoder(c StreamConfig, d *Decoder) (packetDecoder, error) {
 	if st := vtSessionCreate(0, v.format, 0, uintptr(attrs), record, &v.session); st != 0 {
 		forget()
 		cfRelease(v.format)
+		if st == vtInvalidSession || st == vtNotAvailableNow {
+			return nil, errSessionLost
+		}
 		return nil, fmt.Errorf("video: the system has no decoder of the %s stream (%w, %d)", c.Codec, errors.ErrUnsupported, st)
 	}
 	v.forget = forget
@@ -148,6 +156,7 @@ func (v *vtDecoder) output(n uintptr, status int32, image uintptr) {
 	v.mu.Lock()
 	p, ok := v.inFlight[n]
 	delete(v.inFlight, n)
+	v.failed = v.failed || status != 0
 	if status == vtInvalidSession || status == vtMalfunction {
 		v.lost = true
 		ok = false
@@ -167,11 +176,15 @@ func (v *vtDecoder) output(n uintptr, status int32, image uintptr) {
 }
 
 func (v *vtDecoder) decode(p Packet) error {
+	most := vtInFlight - 1
+	if p.Key {
+		most = 0 // a keyframe needs to know whether those before it failed
+	}
 	v.mu.Lock()
-	for len(v.inFlight) >= vtInFlight && !v.aborted {
+	for len(v.inFlight) > most && !v.aborted {
 		v.cond.Wait()
 	}
-	if v.lost || v.aborted {
+	if v.lost || v.aborted || v.failed && p.Key {
 		v.mu.Unlock()
 		return errSessionLost
 	}

@@ -64,9 +64,21 @@ func TestDecoderLosesSession(t *testing.T) {
 	c, pkts := loadPackets(t, "h264_192x128")
 	second := 1 + slices.IndexFunc(pkts[1:], func(p Packet) bool { return p.Key })
 	d := openDecoder(t, c)
+	if err := d.Decode(pkts[0]); err != nil {
+		t.Fatal(err)
+	}
+	vtSessionWait(d.sys.(*vtDecoder).session)
 	vtSessionInvalidate(d.sys.(*vtDecoder).session)
-	shots := takeAll(t, d, feed(d, pkts))
-	checkShots(t, shots, second, c.Width, c.Height, 0)
+	shots := takeAll(t, d, feed(d, pkts[1:]))
+	if len(shots) == 0 || shots[0].frame != 0 {
+		t.Fatalf("the picture decoded before is not the first of %v", shots)
+	}
+	checkShots(t, shots[1:], second, c.Width, c.Height, 0)
+
+	// Lost before a keyframe, which decodes all the same.
+	d = openDecoder(t, c)
+	vtSessionInvalidate(d.sys.(*vtDecoder).session)
+	checkShots(t, takeAll(t, d, feed(d, pkts)), 0, c.Width, c.Height, 0)
 }
 
 // TestPictureRelease checks when a picture's buffer goes back.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"image"
 	"io"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -208,7 +209,16 @@ func TestDecoder(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			c, pkts := loadPackets(t, name)
 			d := openDecoder(t, c)
-			checkShots(t, takeAll(t, d, feed(d, pkts)), 0, c.Width, c.Height, 0)
+			errs := feed(d, pkts)
+			if name == "h264_hi10" && runtime.GOOS == "ios" {
+				// The simulator decodes none of it, which only the first
+				// packet tells.
+				if _, err := d.Next(); err != nil && err != io.EOF {
+					t.Skip(err)
+				}
+				t.Fatal("10-bit H.264 decodes, or ended without an error")
+			}
+			checkShots(t, takeAll(t, d, errs), 0, c.Width, c.Height, 0)
 			if err := d.Decode(pkts[0]); err == nil {
 				t.Error("Decode after Flush gave no error")
 			}

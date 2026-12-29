@@ -120,7 +120,8 @@ type Decoder struct {
 // from goroutines or threads of its own (put), and what stops it (fail).
 type packetDecoder interface {
 	// decode takes a packet whose NAL units come after lengths. It may
-	// wait for room, until abort.
+	// wait for room, until abort. It returns errSessionLost for a packet
+	// it did not take, as only another decoder decodes on.
 	decode(Packet) error
 	// flush has it give every picture it holds, and returns once it did,
 	// or once aborted.
@@ -132,10 +133,11 @@ type packetDecoder interface {
 	close()
 }
 
-// errSessionLost reports a system's decoder that decodes no more, through
-// no fault of the stream's: iOS takes the hardware from an app in the
-// background. Another goes on from the next keyframe.
-var errSessionLost = errors.New("video: the system took the decoder back")
+// errSessionLost reports a system's decoder that decodes no more, though
+// the stream goes on: iOS takes the hardware from an app in the
+// background, and VideoToolbox's decoders in software fail for good at a
+// damaged packet. Another goes on from the next keyframe.
+var errSessionLost = errors.New("video: the system's decoder stopped")
 
 // decodedAhead is how many pictures wait for Next before Decode waits.
 const decodedAhead = 4
@@ -271,7 +273,7 @@ func (d *Decoder) Decode(p Packet) error {
 	if p.Key && d.record != nil {
 		if d.renew || d.sys == nil {
 			if err := d.start(); err != nil {
-				return d.fail(err)
+				return d.lose(err)
 			}
 		}
 		d.waitKey = false
@@ -284,14 +286,25 @@ func (d *Decoder) Decode(p Packet) error {
 		return d.state()
 	}
 	err := d.sys.decode(p)
+	if errors.Is(err, errSessionLost) && p.Key {
+		if err = d.start(); err == nil {
+			err = d.sys.decode(p)
+		}
+	}
+	if err != nil {
+		return d.lose(err)
+	}
+	return d.state()
+}
+
+// lose has another decoder go on from the next keyframe after
+// errSessionLost, and fails with any other error.
+func (d *Decoder) lose(err error) error {
 	if errors.Is(err, errSessionLost) {
 		d.renew, d.waitKey = true, true
 		return nil
 	}
-	if err != nil {
-		return d.fail(err)
-	}
-	return d.state()
+	return d.fail(err)
 }
 
 // Flush tells that no more packets come: Next gives the pictures left,
