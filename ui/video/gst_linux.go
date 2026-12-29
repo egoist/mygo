@@ -947,11 +947,6 @@ func (e *gstEngine) handle(msg uintptr, kind uint32) {
 			e.state = ui.VideoEnded
 		}
 	case gstMessageError:
-		if e.state == ui.VideoFailed {
-			// The first error says why; those after it, that the pipeline
-			// stopped: "Internal data stream error."
-			return
-		}
 		var gerr, debug uintptr
 		gstMessageParseError(msg, &gerr, &debug)
 		text, domain, code := "GStreamer could not play the video", "", int32(0)
@@ -966,11 +961,16 @@ func (e *gstEngine) handle(msg uintptr, kind uint32) {
 		if debug != 0 {
 			gFree(debug)
 		}
-		missing := ""
-		if e.state == ui.VideoLoading {
-			missing = e.noDecoder
+		if e.state != ui.VideoFailed {
+			// The first error says why: those of the elements before the
+			// one that failed, which stop as it does, come after it, and
+			// say "Internal data stream error." alone.
+			missing := ""
+			if e.state == ui.VideoLoading {
+				missing = e.noDecoder
+			}
+			e.state, e.err = ui.VideoFailed, gstFault(domain, code, text, missing)
 		}
-		e.state, e.err = ui.VideoFailed, gstFault(domain, code, text, missing)
 		e.seeking, e.changing = false, false
 	case gstMessageBuffering:
 		var percent int32
