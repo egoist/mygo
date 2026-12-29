@@ -13,6 +13,14 @@ import (
 )
 
 func TestLegacyMessageBoxRejectsActionsItCannotRepresent(t *testing.T) {
+	savedLoader := taskDialogLoader
+	savedMessageBoxW := messageBoxW
+	t.Cleanup(func() {
+		taskDialogLoader = savedLoader
+		messageBoxW = savedMessageBoxW
+	})
+	taskDialogLoader = func() uintptr { return 0 }
+
 	ok := platform.CurrentTexts().OK
 	safe := platform.MessageBoxOptions{Buttons: []string{ok}}
 	for _, tc := range []struct {
@@ -25,6 +33,7 @@ func TestLegacyMessageBoxRejectsActionsItCannotRepresent(t *testing.T) {
 		{"several buttons", platform.MessageBoxOptions{Buttons: []string{ok, platform.CurrentTexts().Cancel}}, false},
 		{"different default", platform.MessageBoxOptions{Buttons: []string{ok}, DefaultID: 1}, false},
 		{"different cancel", platform.MessageBoxOptions{Buttons: []string{ok}, CancelID: 1}, false},
+		{"no cancel button", platform.MessageBoxOptions{Buttons: []string{ok}, CancelID: -1}, false},
 		{"checkbox", platform.MessageBoxOptions{Buttons: []string{ok}, CheckboxLabel: "Remember"}, false},
 		{"checked checkbox", platform.MessageBoxOptions{Buttons: []string{ok}, CheckboxChecked: true}, false},
 		{"destructive", platform.MessageBoxOptions{Buttons: []string{ok}, DestructiveIDs: []int{0}}, false},
@@ -37,30 +46,79 @@ func TestLegacyMessageBoxRejectsActionsItCannotRepresent(t *testing.T) {
 		})
 	}
 
-	t.Run("cancel result stays cancel on unsupported dialog", func(t *testing.T) {
-		o := platform.MessageBoxOptions{Buttons: []string{"Cancel", "Overwrite", "Discard"}, CancelID: 0}
-		res := legacyMessageBoxResult(&o, o.Buttons, 2)
-		err := legacyMessageBoxError(&o, o.Buttons)
-		if res.Response != 0 || !errors.Is(err, platform.ErrUnsupported) {
-			t.Fatalf("legacy Cancel = (%+v, %v), want response 0 and ErrUnsupported", res, err)
+	b := &Backend{name: "MyApp"}
+
+	t.Run("unsupported dialog fails closed without showing MessageBoxW", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			o    platform.MessageBoxOptions
+		}{
+			{"cancel at first position", platform.MessageBoxOptions{Buttons: []string{"Cancel", "Overwrite", "Discard"}, CancelID: 0}},
+			{"explicit non-last cancel", platform.MessageBoxOptions{Buttons: []string{"Keep", "Cancel", "Discard"}, CancelID: 1}},
+			{"no cancel button", platform.MessageBoxOptions{Buttons: []string{ok}, CancelID: -1}},
+			{"checkbox", platform.MessageBoxOptions{Buttons: []string{ok}, CheckboxLabel: "Remember"}},
+			{"destructive", platform.MessageBoxOptions{Buttons: []string{ok}, DestructiveIDs: []int{0}}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				called := false
+				messageBoxW = func(uintptr, string, string, uintptr) int {
+					called = true
+					return 1
+				}
+				res, err := b.showMessageBox(0, &tc.o)
+				if called {
+					t.Fatal("MessageBoxW was called for an unsupported dialog")
+				}
+				if res.Response != tc.o.CancelID || !errors.Is(err, platform.ErrUnsupported) {
+					t.Fatalf("showMessageBox = (%+v, %v), want response %d and ErrUnsupported", res, err, tc.o.CancelID)
+				}
+			})
 		}
 	})
 
-	t.Run("explicit non-last cancel is preserved", func(t *testing.T) {
-		o := platform.MessageBoxOptions{Buttons: []string{"Keep", "Cancel", "Discard"}, CancelID: 1}
-		res := legacyMessageBoxResult(&o, o.Buttons, 2)
-		err := legacyMessageBoxError(&o, o.Buttons)
-		if res.Response != 1 || !errors.Is(err, platform.ErrUnsupported) {
-			t.Fatalf("legacy Cancel = (%+v, %v), want response 1 and ErrUnsupported", res, err)
+	t.Run("single OK shows MessageBoxW and succeeds", func(t *testing.T) {
+		var called bool
+		var gotOwner, gotStyle uintptr
+		var gotText, gotTitle string
+		messageBoxW = func(owner uintptr, text, title string, style uintptr) int {
+			called = true
+			gotOwner, gotText, gotTitle, gotStyle = owner, text, title, style
+			return 1
 		}
-	})
-
-	t.Run("single OK succeeds", func(t *testing.T) {
-		o := safe
-		res := legacyMessageBoxResult(&o, o.Buttons, 1)
-		err := legacyMessageBoxError(&o, o.Buttons)
+		o := platform.MessageBoxOptions{
+			Type:    "warning",
+			Message: "Heads up",
+			Detail:  "Something happened.",
+			Buttons: []string{ok},
+		}
+		res, err := b.showMessageBox(42, &o)
+		if !called {
+			t.Fatal("MessageBoxW was not called for a single OK dialog")
+		}
+		if gotOwner != 42 || gotTitle != "MyApp" || gotText != "Heads up\n\nSomething happened." || gotStyle != 0x30 {
+			t.Errorf("MessageBoxW(%d, %q, %q, %#x) did not match expected args", gotOwner, gotText, gotTitle, gotStyle)
+		}
 		if res.Response != 0 || err != nil {
-			t.Fatalf("legacy OK = (%+v, %v), want response 0 and no error", res, err)
+			t.Fatalf("showMessageBox = (%+v, %v), want response 0 and no error", res, err)
+		}
+	})
+
+	t.Run("empty buttons defaults to localized OK", func(t *testing.T) {
+		savedTexts := platform.CurrentTexts()
+		t.Cleanup(func() { platform.SetTexts(savedTexts) })
+		platform.SetTexts(platform.Texts{OK: "确定", Cancel: "取消"})
+
+		called := false
+		messageBoxW = func(uintptr, string, string, uintptr) int {
+			called = true
+			return 1
+		}
+		res, err := b.showMessageBox(0, &platform.MessageBoxOptions{Title: "提示", Message: "完成"})
+		if !called {
+			t.Fatal("MessageBoxW was not called when Buttons is empty under localized texts")
+		}
+		if res.Response != 0 || err != nil {
+			t.Fatalf("showMessageBox = (%+v, %v), want response 0 and no error", res, err)
 		}
 	})
 }

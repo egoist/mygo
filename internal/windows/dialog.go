@@ -410,8 +410,16 @@ func (d dialogs) ShowMessageBox(parent platform.Window, o *platform.MessageBoxOp
 }
 
 var (
-	taskDialogOnce sync.Once
-	taskDialogProc uintptr
+	taskDialogOnce   sync.Once
+	taskDialogProc   uintptr
+	taskDialogLoader = func() uintptr {
+		taskDialogOnce.Do(func() { taskDialogProc = commonControl("TaskDialogIndirect") })
+		return taskDialogProc
+	}
+	messageBoxW = func(owner uintptr, text, title string, style uintptr) int {
+		r, _, _ := procMessageBoxW.Call(owner, uintptr(unsafe.Pointer(u16(text))), uintptr(unsafe.Pointer(u16(title))), style)
+		return int(r)
+	}
 )
 
 // Task dialog constants (commctrl.h).
@@ -423,7 +431,6 @@ const (
 	tdWarningIcon               = 0xFFFF
 	tdErrorIcon                 = 0xFFFE
 	tdInformationIcon           = 0xFFFD
-	idCancel                    = 2
 	firstButtonID               = 100
 )
 
@@ -435,17 +442,17 @@ func (b *Backend) messageBox(owner uintptr, o *platform.MessageBoxOptions) platf
 }
 
 func (b *Backend) showMessageBox(owner uintptr, o *platform.MessageBoxOptions) (platform.MessageBoxResult, error) {
-	taskDialogOnce.Do(func() { taskDialogProc = commonControl("TaskDialogIndirect") })
 	buttons := o.Buttons
 	if len(buttons) == 0 {
-		buttons = []string{"OK"}
-	}
-	if taskDialogProc == 0 {
-		return legacyMessageBox(owner, o, buttons)
+		buttons = []string{platform.CurrentTexts().OK}
 	}
 	title := o.Title
 	if title == "" {
 		title = b.name
+	}
+	proc := taskDialogLoader()
+	if proc == 0 {
+		return legacyMessageBox(owner, title, o, buttons)
 	}
 	message, detail := o.Message, o.Detail
 	// Keep every string alive until TaskDialogIndirect returns.
@@ -502,7 +509,7 @@ func (b *Backend) showMessageBox(owner uintptr, o *platform.MessageBoxOptions) (
 
 	var pressed, radio int32
 	var checked int32
-	r := taskDialogIndirect(uintptr(unsafe.Pointer(&cfg[0])), uintptr(unsafe.Pointer(&pressed)), uintptr(unsafe.Pointer(&radio)), uintptr(unsafe.Pointer(&checked)))
+	r := taskDialogIndirect(proc, uintptr(unsafe.Pointer(&cfg[0])), uintptr(unsafe.Pointer(&pressed)), uintptr(unsafe.Pointer(&radio)), uintptr(unsafe.Pointer(&checked)))
 	runtime.KeepAlive(strs)
 	runtime.KeepAlive(btns)
 	runtime.KeepAlive(verification)
@@ -519,12 +526,15 @@ func (b *Backend) showMessageBox(owner uintptr, o *platform.MessageBoxOptions) (
 // the heap (go:uintptrescapes).
 //
 //go:uintptrescapes
-func taskDialogIndirect(cfg, pressed, radio, checked uintptr) uintptr {
-	r, _, _ := syscall.SyscallN(taskDialogProc, cfg, pressed, radio, checked)
+func taskDialogIndirect(proc, cfg, pressed, radio, checked uintptr) uintptr {
+	r, _, _ := syscall.SyscallN(proc, cfg, pressed, radio, checked)
 	return r
 }
 
-func legacyMessageBox(owner uintptr, o *platform.MessageBoxOptions, buttons []string) (platform.MessageBoxResult, error) {
+func legacyMessageBox(owner uintptr, title string, o *platform.MessageBoxOptions, buttons []string) (platform.MessageBoxResult, error) {
+	if !legacyMessageBoxSupported(o, buttons) {
+		return platform.MessageBoxResult{Response: o.CancelID}, platform.ErrUnsupported
+	}
 	const (
 		mbOK                       = 0x0
 		mbIconError, mbIconWarning = 0x10, 0x30
@@ -543,8 +553,8 @@ func legacyMessageBox(owner uintptr, o *platform.MessageBoxOptions, buttons []st
 	if o.Detail != "" {
 		text += "\n\n" + o.Detail
 	}
-	r, _, _ := procMessageBoxW.Call(owner, uintptr(unsafe.Pointer(u16(text))), uintptr(unsafe.Pointer(u16(o.Title))), style)
-	return legacyMessageBoxResult(o, buttons, int(r)), legacyMessageBoxError(o, buttons)
+	messageBoxW(owner, text, title, style)
+	return platform.MessageBoxResult{Response: 0}, nil
 }
 
 func legacyMessageBoxSupported(o *platform.MessageBoxOptions, buttons []string) bool {
@@ -555,19 +565,4 @@ func legacyMessageBoxSupported(o *platform.MessageBoxOptions, buttons []string) 
 		o.CheckboxLabel == "" &&
 		!o.CheckboxChecked &&
 		len(o.DestructiveIDs) == 0
-}
-
-func legacyMessageBoxError(o *platform.MessageBoxOptions, buttons []string) error {
-	if !legacyMessageBoxSupported(o, buttons) {
-		return platform.ErrUnsupported
-	}
-	return nil
-}
-
-func legacyMessageBoxResult(o *platform.MessageBoxOptions, buttons []string, response int) platform.MessageBoxResult {
-	res := platform.MessageBoxResult{Response: o.CancelID}
-	if legacyMessageBoxSupported(o, buttons) && response == 1 {
-		res.Response = 0
-	}
-	return res
 }
