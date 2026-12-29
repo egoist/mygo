@@ -1244,7 +1244,9 @@ func (w *window) setStyle(bit uint, on bool) {
 	send(w.win, "setStyleMask:", uintptr(mask))
 }
 
-func (w *window) hasStyle(bit uint) bool { return uint(send(w.win, "styleMask"))&bit != 0 }
+func (w *window) hasStyle(bit uint) bool {
+	return w.win != 0 && uint(send(w.win, "styleMask"))&bit != 0
+}
 
 func (w *window) SetResizable(v bool)   { w.setStyle(styleResizable, v) }
 func (w *window) IsResizable() bool     { return w.hasStyle(styleResizable) }
