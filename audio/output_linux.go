@@ -13,6 +13,7 @@ import (
 	"unsafe"
 
 	"github.com/ebitengine/purego"
+	"github.com/egoist/mygo/internal/audioroute"
 )
 
 // Linux plays through PulseAudio's simple API, which PipeWire serves as
@@ -74,9 +75,17 @@ func appName() string {
 }
 
 func openDevice(ahead time.Duration, rate int) (device, int, int, error) {
-	d, perr := openPulse(ahead, rate)
+	sink := ""
+	if route := audioroute.Current(); route != nil {
+		sink = route.PulseSink
+	}
+	d, perr := openPulse(ahead, rate, sink)
 	if perr == nil {
 		return d, linuxFrames(rate), rate, nil
+	}
+	// A voice-processing route must not silently play outside its reference.
+	if sink != "" {
+		return nil, 0, 0, perr
 	}
 	d, aerr := openALSA(ahead, rate)
 	if aerr == nil {
@@ -91,7 +100,7 @@ type pulseDevice struct {
 	c    cCaller
 }
 
-func openPulse(ahead time.Duration, rate int) (device, error) {
+func openPulse(ahead time.Duration, rate int, sink string) (device, error) {
 	pulseLoad.Do(func() {
 		lib, err := purego.Dlopen("libpulse-simple.so.0", purego.RTLD_NOW|purego.RTLD_GLOBAL)
 		if err != nil {
@@ -118,7 +127,11 @@ func openPulse(ahead time.Duration, rate int) (device, error) {
 	}
 	var code int32
 	name := appName()
-	s := paSimpleNew(nil, cstr(name), paStreamPlayback, nil, cstr(name), &spec, nil, unsafe.Pointer(&attr), &code)
+	var dev *byte
+	if sink != "" {
+		dev = cstr(sink)
+	}
+	s := paSimpleNew(nil, cstr(name), paStreamPlayback, dev, cstr(name), &spec, nil, unsafe.Pointer(&attr), &code)
 	if s == 0 {
 		return nil, fmt.Errorf("audio: PulseAudio: %s", paStrerror(code))
 	}

@@ -32,10 +32,11 @@ type captureRun struct {
 	stopping   atomic.Bool
 	stoppedVAD atomic.Bool
 
-	closeOnce sync.Once
-	mu        sync.Mutex
-	stream    Stream
-	err       error
+	closeOnce  sync.Once
+	mu         sync.Mutex
+	stream     Stream
+	processing Processing
+	err        error
 }
 
 func (cr *captureRun) signalReady() {
@@ -162,6 +163,18 @@ func Open(opts Options) (*Recorder, error) {
 	return r, nil
 }
 
+// Processing returns the voice-processing stages enabled for the most recent
+// successfully started session, or the zero value before the first Start.
+// It is a snapshot, not a measurement of acoustic performance.
+func (r *Recorder) Processing() Processing {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.cur == nil {
+		return Processing{}
+	}
+	return r.cur.processing
+}
+
 // FrameDuration returns the normalized chunk duration used by the recorder.
 func (r *Recorder) FrameDuration() time.Duration { return r.opts.FrameDuration }
 
@@ -185,14 +198,21 @@ func (r *Recorder) Start() error {
 	r.mu.Unlock()
 
 	req := StreamRequest{
-		DeviceID:      r.opts.DeviceID,
-		BuiltInMic:    r.opts.BuiltInMic,
-		SystemAudio:   r.opts.SystemAudio,
-		ExcludePIDs:   append([]int(nil), r.opts.ExcludePIDs...),
-		Format:        r.format,
-		FrameDuration: r.opts.FrameDuration,
+		DeviceID:        r.opts.DeviceID,
+		BuiltInMic:      r.opts.BuiltInMic,
+		VoiceProcessing: r.opts.VoiceProcessing && !r.opts.SystemAudio,
+		SystemAudio:     r.opts.SystemAudio,
+		ExcludePIDs:     append([]int(nil), r.opts.ExcludePIDs...),
+		Format:          r.format,
+		FrameDuration:   r.opts.FrameDuration,
 	}
 	stream, err := r.backend.Open(req)
+	var processing Processing
+	if err == nil && req.VoiceProcessing {
+		if s, ok := stream.(ProcessedStream); ok {
+			processing = s.Processing()
+		}
+	}
 
 	r.mu.Lock()
 	canceled := r.cancelStart || r.state == StateClosed
@@ -237,6 +257,7 @@ func (r *Recorder) Start() error {
 	if r.waveform != nil {
 		r.waveform.reset()
 	}
+	cr.processing = processing
 	r.cur = cr
 	r.state = StateRecording
 	r.starting = false

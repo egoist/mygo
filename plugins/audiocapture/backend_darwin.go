@@ -454,6 +454,13 @@ func (darwinBackend) Open(req StreamRequest) (Stream, error) {
 	if err := loadDarwinAudio(); err != nil {
 		return nil, err
 	}
+	if req.VoiceProcessing && !req.SystemAudio && req.DeviceID == "" {
+		s, err := openVoiceProcessingIO(req)
+		if err == nil || errors.Is(err, ErrPermissionDenied) {
+			return s, err
+		}
+		// Ordinary input is still useful when the duplex unit is unavailable.
+	}
 	f := req.Format
 	var (
 		targetUID   string

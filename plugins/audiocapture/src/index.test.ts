@@ -43,7 +43,13 @@ describe("@mygo-plugins/audiocapture", () => {
     const controls: unknown[] = [];
     const go = fakeGo({
       "plugin:audiocapture.Start": async (c) => {
-        c.send(1, { type: "ready", id: "sess-1", format: PRESETS.speech });
+        expect((c.args[0] as { voiceProcessing?: boolean }).voiceProcessing).toBe(true);
+        c.send(1, {
+          type: "ready",
+          id: "sess-1",
+          format: PRESETS.speech,
+          processing: { echoCancellation: true, noiseSuppression: true, autoGainControl: false },
+        });
         c.send(1, { type: "speech-start", positionMs: 20, speaking: true });
         c.send(1, {
           type: "audio",
@@ -68,9 +74,12 @@ describe("@mygo-plugins/audiocapture", () => {
     });
     cleanup = go.uninstall;
 
-    const session = await startCapture({ ...PRESETS.speech, highPass: true });
+    const session = await startCapture({ ...PRESETS.speech, highPass: true, voiceProcessing: true });
     expect(session.id).toBe("sess-1");
     expect(session.format).toEqual(PRESETS.speech);
+    expect(session.processing).toEqual({
+      echoCancellation: true, noiseSuppression: true, autoGainControl: false,
+    });
 
     const levels: AudioLevel[] = [];
     const speechStarts: number[] = [];
@@ -135,6 +144,10 @@ describe("@mygo-plugins/audiocapture", () => {
     cleanup = go.uninstall;
 
     const session = await recordToFile("note.wav", { ...PRESETS.studio, streamPCM: true });
+    // Compatibility with a host which doesn't yet send a processing report.
+    expect(session.processing).toEqual({
+      echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+    });
     const res = await session.stop();
     expect(channelAborted).toBe(false);
     expect(res.fileName).toBe("note.wav");

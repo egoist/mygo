@@ -136,18 +136,19 @@ func (jsBackend) Devices() ([]Device, error) {
 }
 
 type jsCaptureStream struct {
-	format   Format
-	ctx      js.Value
-	stream   js.Value
-	node     js.Value
-	srcNode  js.Value
-	tracks   []js.Value
-	onMsg    js.Func
-	onEnded  js.Func
-	ring     *RingBuffer
-	readyCh  chan struct{}
-	closedCh chan struct{}
-	once     sync.Once
+	format     Format
+	processing Processing
+	ctx        js.Value
+	stream     js.Value
+	node       js.Value
+	srcNode    js.Value
+	tracks     []js.Value
+	onMsg      js.Func
+	onEnded    js.Func
+	ring       *RingBuffer
+	readyCh    chan struct{}
+	closedCh   chan struct{}
+	once       sync.Once
 
 	errMu     sync.Mutex
 	streamErr error
@@ -182,9 +183,9 @@ func (jsBackend) Open(req StreamRequest) (outStream Stream, retErr error) {
 		audioConstraints := map[string]any{
 			"channelCount":     req.Format.Channels,
 			"sampleRate":       req.Format.SampleRate,
-			"echoCancellation": false,
-			"noiseSuppression": false,
-			"autoGainControl":  false,
+			"echoCancellation": req.VoiceProcessing,
+			"noiseSuppression": req.VoiceProcessing,
+			"autoGainControl":  req.VoiceProcessing,
 		}
 		if req.DeviceID != "" && req.DeviceID != "default" {
 			audioConstraints["deviceId"] = map[string]any{"exact": req.DeviceID}
@@ -316,6 +317,18 @@ func (jsBackend) Open(req StreamRequest) (outStream Stream, retErr error) {
 		tr := audioTracks.Index(i)
 		tr.Call("addEventListener", "ended", s.onEnded)
 		s.tracks = append(s.tracks, tr)
+		if req.VoiceProcessing && !req.SystemAudio && req.DeviceID != "system" && tr.Get("getSettings").Type() == js.TypeFunction {
+			settings := tr.Call("getSettings")
+			enabled := func(key string) bool {
+				v := settings.Get(key)
+				return v.Type() == js.TypeBoolean && v.Bool()
+			}
+			s.processing = Processing{
+				EchoCancellation: enabled("echoCancellation"),
+				NoiseSuppression: enabled("noiseSuppression"),
+				AutoGainControl:  enabled("autoGainControl"),
+			}
+		}
 		if tr.Get("readyState").String() != "live" {
 			s.Close()
 			return nil, fmt.Errorf("%w: media track ended during setup", ErrNoDevice)
@@ -325,6 +338,8 @@ func (jsBackend) Open(req StreamRequest) (outStream Stream, retErr error) {
 	ok = true
 	return s, nil
 }
+
+func (s *jsCaptureStream) Processing() Processing { return s.processing }
 
 func (s *jsCaptureStream) Format() Format { return s.format }
 
