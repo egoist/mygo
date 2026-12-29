@@ -29,8 +29,9 @@ const (
 	ExtMath
 	// ExtDollarMath is TeX between single dollar signs, as $x^2$ or $4$.
 	// There can be no space just inside either dollar. The next unescaped
-	// dollar must close the span and cannot be followed by an ASCII letter,
-	// digit or underscore, so $5-$10 and $HOME/$USER stay text. It needs ExtMath.
+	// dollar must close the span and cannot be followed by an ASCII letter
+	// or digit (with any leading underscores), so $5-$10, $HOME/$USER and
+	// $HOME/$_dir stay text while _$x$_ stays math. It needs ExtMath.
 	ExtDollarMath
 	// ExtAlerts are GitHub's alerts: a block quote at the top level whose
 	// first line is [!NOTE], [!TIP], [!IMPORTANT], [!WARNING] or

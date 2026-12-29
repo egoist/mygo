@@ -642,9 +642,19 @@ func (ip *inlineParser) parseDollar() bool {
 			if isSpaceOrTab(s[j-1]) || s[j-1] == '\n' {
 				return false
 			}
-			if j+1 < len(s) && (isASCIIAlnum(s[j+1]) || s[j+1] == '_') {
-				ip.noHealDollar = j
-				return false
+			if j+1 < len(s) {
+				// Reject closers starting an ASCII number or identifier
+				// ($5-$10, $HOME/$USER, $HOME/$_dir), while allowing
+				// closing emphasis delimiters like _$x$_ and __$x$__.
+				k := j + 1
+				for k < len(s) && s[k] == '_' {
+					k++
+				}
+				ip.d.steps += k - (j + 1)
+				if k < len(s) && isASCIIAlnum(s[k]) {
+					ip.noHealDollar = j
+					return false
+				}
 			}
 			n := ip.newNode(Math, s[start+1:j], start, j+1)
 			ip.appendChild(0, n)
