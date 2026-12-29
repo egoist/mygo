@@ -339,7 +339,8 @@ finding has a file and a line:
   reported too.
 - **Reads in a goroutine.** `Get` there races as a write does, and the
   app panics later, elsewhere: take the value before the goroutine
-  starts, or read it in the `Post`.
+  starts, or read it in the `Post`. A `Tester` returns where each
+  happened (`OffMain`), as development builds log it.
 - **Signals made in a binding.** `ui.NewSignal` in a property's function
   makes a new signal on every change.
 - **Watches returning before they read a signal.** A `ui.Watch`'s

@@ -29,9 +29,9 @@ type Tester struct {
 	now  time.Time
 	from int
 	// writesFrom is the first of ownedWrites that are this Tester's,
-	// staticFrom of staticEffects, storeFrom of storeWrites, and
-	// disposedFrom of disposedMemos.
-	writesFrom, staticFrom, storeFrom, disposedFrom int
+	// staticFrom of staticEffects, storeFrom of storeWrites,
+	// disposedFrom of disposedMemos, and offMainFrom of offMain.order.
+	writesFrom, staticFrom, storeFrom, disposedFrom, offMainFrom int
 	// held are the modifier keys held for the pointer's events
 	// (HoldModifiers).
 	held Modifiers
@@ -219,6 +219,12 @@ func watchGraph() {
 	if reactive.DisposedMemoDiagnostics {
 		reactive.DisposedRead = reportDisposedRead
 		reactive.DisposedDepended = reportDisposedDepended
+		// Not in browsers, as the window's reports are not either
+		// (attachInspector): a goroutine there runs only while the main
+		// one waits, never in the middle of the graph's work.
+		if runtime.GOOS != "js" && reactive.UsedOffMain == nil {
+			reactive.UsedOffMain = reportOffMain
+		}
 	}
 	reportStatic = reportStaticEffect
 }
@@ -276,6 +282,7 @@ func newTester(setup func(h *testHost), view func(), width, height float32, o Te
 	if reactive.DisposedMemoDiagnostics {
 		t.disposedFrom = len(disposedMemos)
 		disposedFrom = t.disposedFrom
+		t.offMainFrom = offMainBegin()
 	}
 	if !o.Now.IsZero() {
 		t.now = o.Now
