@@ -1151,6 +1151,10 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 			}
 			return 0, true
 		}
+		if wp == timerDManip {
+			s.dm.updateNow() // no KillTimer: it runs until the gesture ends
+			return 0, true
+		}
 	}
 	switch m {
 	case wmPaint:
