@@ -34,7 +34,8 @@ import (
 
 // ErrUnsupported reports a system without a media framework that plays
 // video: a Linux without GStreamer 1.x and its base plugins, or an OS of
-// none. An app may show a GIF in its place.
+// none. An app may show a GIF in its place. A video the framework does not
+// play is ErrFormat, ErrNoDecoder or ErrDecode, from VideoPlayer.Err.
 var ErrUnsupported = errors.New("video: the system has no media framework that plays video")
 
 // source is what a player opens: a URL, or bytes in memory.

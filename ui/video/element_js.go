@@ -3,7 +3,6 @@
 package video
 
 import (
-	"errors"
 	"syscall/js"
 	"time"
 
@@ -90,13 +89,14 @@ func newEngine(s source) (ui.VideoEngine, error) {
 	})
 	on("error", func() {
 		e.state = ui.VideoFailed
-		msg := "the browser could not play the video"
+		msg, code := "the browser could not play the video", 0
 		if me := el.Get("error"); !me.IsNull() && !me.IsUndefined() {
+			code = me.Get("code").Int()
 			if m := me.Get("message").String(); m != "" {
 				msg = m
 			}
 		}
-		e.err = errors.New("video: " + msg)
+		e.err = mediaErrorFault(code, msg)
 	})
 	on("durationchange", func() {})
 	if !el.Get("requestVideoFrameCallback").IsUndefined() {
