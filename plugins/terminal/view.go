@@ -27,6 +27,11 @@ import (
 // changed, the cursor's and those of the selection, the search and the
 // link under the pointer. Each row of the grid is an element of its own.
 //
+// Screen readers read the view as a read-only text field: the rows in view
+// as its text, the cursor where it shows or what is selected over them,
+// each row where it is, and what a program writes read out as it arrives,
+// at most half a second apart and never on a full-screen program's screen.
+//
 // A key goes, in order, to Options.OnKey, to the terminal's keybinds
 // (Options.Keybinds, over DefaultKeybinds: Command+C and Command+V copy
 // and paste on macOS, as do Control+Shift+C and Control+Shift+V
@@ -74,6 +79,11 @@ func View(t *Terminal) ui.Element {
 	t.mu.Unlock()
 	root.Draw(v.paintRoot)
 	root.TextClient(v)
+	// Screen readers read the view as a read-only text field of the screen:
+	// its text, the cursor or a selection, and where its rows are; what a
+	// program writes is read out as it arrives (access.go). Read-only is
+	// what they are told: input methods still type through TextClient.
+	root.Role(ui.RoleTextField).Multiline(true).ReadOnly(true).AccessText(v.accessText)
 	root.OnKey(v.keyDown)
 	root.OnFocus(v.focus)
 	// A finger selects across, and scrolls up and down.
@@ -459,6 +469,15 @@ type view struct {
 	// toldTop says OnNearTop was called for the view's top row toldAt.
 	toldTop bool
 	toldAt  uint64
+
+	// What assistive technology reads (access.go): the screen as it last
+	// read it, made at accessSeq, the lines of it that were told of new
+	// output (announce), and the timer waiting to tell.
+	access        accessScreen
+	accessBuilt   uint64
+	accessSeq     uint64
+	announced     []string
+	announceTimer func()
 	// built and painted count the rows made from the screen's cells and
 	// the rows painted, for the tests' budgets.
 	built, painted int
@@ -494,7 +513,7 @@ func (v *view) resetPointer() {
 
 // stopTimers stops what the view waits on.
 func (v *view) stopTimers() {
-	for _, stop := range []*func(){&v.blinkTimer, &v.holdTimer, &v.tickTimer, &v.searchTimer} {
+	for _, stop := range []*func(){&v.blinkTimer, &v.holdTimer, &v.tickTimer, &v.searchTimer, &v.announceTimer} {
 		if *stop != nil {
 			(*stop)()
 			*stop = nil
@@ -728,6 +747,7 @@ func (v *view) update(now time.Time, all bool) {
 		v.lines = v.lines[:0]
 		v.root.Repaint()
 		v.rows0.Set(0)
+		v.accessSeq++ // what assistive technology reads went with the screen
 		return
 	}
 	size := gridSize{v.cols, v.rows, v.cellW, v.cellH}
@@ -808,11 +828,24 @@ func (v *view) update(now time.Time, all bool) {
 	if colors != v.colors || contrast != v.contrast || len(prev) != rows || all {
 		prev = nil
 	}
-	every := prev == nil || rs.Dirty() == vt.Full
+	dirty := rs.Dirty()
+	every := prev == nil || dirty == vt.Full
 	v.colors, v.contrast, v.cursor = colors, contrast, rs.Cursor()
 	v.updateRows(rs, prev, every, cols, rows)
 	rs.Clean()
 	t.rmu.Unlock()
+	if dirty != vt.Clean {
+		// What the terminal shows changed: what assistive technology reads
+		// of it is stale, and new output waits to be told (access.go).
+		v.accessSeq++
+		if v.announced == nil {
+			// The screen as the view came to it is no news; what comes
+			// after it is.
+			v.announced = append([]string{}, v.screen().lines...)
+		} else {
+			v.scheduleAnnounce()
+		}
+	}
 	if prev == nil {
 		v.above.ok = false
 	}
