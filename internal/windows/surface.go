@@ -255,6 +255,7 @@ type surface struct {
 	webHover, webCapture *window
 	webDPI               int
 	webW, webH           int32
+	webStretched         bool
 }
 
 func registerSurfaceClass() {
@@ -1192,6 +1193,7 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 	case wmEraseBkgnd:
 		return 1, true
 	case wmSize:
+		nw, nh := int32(loword(lp)), int32(hiword(lp))
 		if s.layer != nil {
 			// The window's frame stretches over its client area as it
 			// resizes, and the hole in it with that: the web views'
@@ -1199,24 +1201,36 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 			// places them, from the area that frame's placement laid out
 			// at (#2870). After a change of DPI, they keep their place in
 			// DIPs, in other pixels.
-			nw, nh := int32(loword(lp)), int32(hiword(lp))
 			if sx, sy, ok := webStretch(s.dpi(), s.webDPI, s.webW, s.webH, nw, nh); ok && stretchWebViews != nil {
 				for _, v := range s.w.webViews {
 					stretchWebViews(v, sx, sy)
 				}
+				s.webStretched = true
 			} else if nw > 0 && nh > 0 {
 				for _, v := range s.w.webViews {
 					v.placeEmbedded()
 				}
 				s.webDPI, s.webW, s.webH = s.dpi(), nw, nh
+				s.webStretched = false
 			}
 			s.layer.commit()
 		}
-		s.dm.resize(int32(loword(lp)), int32(hiword(lp)))
+		s.dm.resize(nw, nh)
 		s.send(platform.SurfaceEvent{Kind: platform.SurfaceResize})
 		// Draw at once, so the content follows the window while it is
 		// resized.
 		s.drawNow()
+		// If the frame at the new size kept every web view at the same
+		// placement, PlaceWebViews did not run: undo the temporary stretch
+		// so fixed-size or unmoved views are not left scaled or displaced.
+		if s.layer != nil && s.webStretched && nw > 0 && nh > 0 {
+			for _, v := range s.w.webViews {
+				v.placeEmbedded()
+			}
+			s.webDPI, s.webW, s.webH = s.dpi(), nw, nh
+			s.webStretched = false
+			s.layer.commit()
+		}
 		return 0, true
 	case wmPointerHitTest:
 		s.dm.hitTest(wp)

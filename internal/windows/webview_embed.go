@@ -392,6 +392,7 @@ func (s *surface) PlaceWebViews(views []platform.WebViewPlacement) {
 	var c rect
 	procGetClientRect.Call(s.hwnd, uintptr(unsafe.Pointer(&c)))
 	s.webDPI, s.webW, s.webH = s.dpi(), c.Right-c.Left, c.Bottom-c.Top
+	s.webStretched = false
 	s.placed = append(s.placed[:0], views...)
 	var shown []*window
 	for _, p := range views {
@@ -579,9 +580,12 @@ func (w *window) placeBacking(s *surface, cx, cy float32, at [2]float32, width, 
 				return
 			}
 		} else if w.backBG != w.webBG {
-			w.paintBacking()
-			w.backBG = w.webBG
+			if w.paintBacking() {
+				w.backBG = w.webBG
+			}
 		}
+	} else {
+		s.w.b.composeLater(s.w.b.compRetry)
 	}
 	if w.backSC == 0 {
 		return
@@ -609,22 +613,23 @@ func (w *window) makeBacking(dev *composition) bool {
 	// renderer's; the web layer's own device takes it as foreign content.
 	desc := backingDesc{Width: 2, Height: 2, Format: dxgiFormatB8G8R8A8, SampleCount: 1,
 		BufferUsage: 0x20, BufferCount: 2, SwapEffect: 3, AlphaMode: dxgiAlphaPremultiplied}
-	sc := w.backSC
+	var sc uintptr
 	if hr := comCall(factory, factoryCreateSwapChainForComposition, dev.d3d, uintptr(unsafe.Pointer(&desc)), 0, uintptr(unsafe.Pointer(&sc))); failed(hr) || sc == 0 {
 		log.Printf("mygo: cannot make a web view's background: %v", hresultError("IDXGIFactory2::CreateSwapChainForComposition", hr))
 		return false
 	}
 	w.backSC, w.backDev, w.backBG = sc, dev, w.webBG
 	comCall(w.backVis, dcompVisualSetContent, sc)
-	w.paintBacking()
-	return true
+	return w.paintBacking()
 }
 
 // paintBacking fills the swap chain with the color webBG holds for it.
-func (w *window) paintBacking() {
+func (w *window) paintBacking() bool {
 	var tex uintptr
-	if failed(comCall(w.backSC, dxgiSwapChainGetBuffer, 0, uintptr(unsafe.Pointer(&iidID3D11Texture2D)), uintptr(unsafe.Pointer(&tex)))) || tex == 0 {
-		return
+	hr := comCall(w.backSC, dxgiSwapChainGetBuffer, 0, uintptr(unsafe.Pointer(&iidID3D11Texture2D)), uintptr(unsafe.Pointer(&tex)))
+	if failed(hr) || tex == 0 {
+		w.backingFailed("IDXGISwapChain::GetBuffer", hr)
+		return false
 	}
 	// The color as premultiplied BGRA, of A, R, G and B bytes.
 	c := w.webBG
@@ -633,7 +638,21 @@ func (w *window) paintBacking() {
 	box := [6]uint32{0, 0, 0, 2, 2, 1}
 	comCall(w.backDev.ctx, d3dCtxUpdateSubresource, tex, 0, uintptr(unsafe.Pointer(&box)), uintptr(unsafe.Pointer(&pixels)), 8, 0)
 	release(tex)
-	comCall(w.backSC, dxgiSwapChainPresent, 0, 0)
+	if hr := comCall(w.backSC, dxgiSwapChainPresent, 0, 0); failed(hr) {
+		w.backingFailed("IDXGISwapChain::Present", hr)
+		return false
+	}
+	return true
+}
+
+// backingFailed releases a broken backing swap chain and triggers device
+// recovery when the shared composition device was lost.
+func (w *window) backingFailed(op string, hr uintptr) {
+	dev := w.backDev
+	w.freeBacking()
+	if dev != nil && dev.lost() {
+		w.b.loseComposition(hresultError(op, hr))
+	}
 }
 
 // webViewBackgroundColor is what fills a web view before its page paints:
@@ -984,7 +1003,7 @@ func (w *window) renewEmbedded() {
 	release(w.corners)
 	release(w.webVis)
 	w.corners, w.webVis = 0, s.layer.visual()
-	comCall(w.clipVis, dcompVisualAddVisual, w.webVis, 1, 0)
+	comCall(w.clipVis, dcompVisualAddVisual, w.webVis, 1, w.backVis)
 	s.layer.commit()
 }
 

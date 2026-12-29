@@ -216,6 +216,18 @@ func (b *Backend) loseComposition(err error) {
 		if s.comp != nil {
 			s.comp.free()
 		}
+		if freeBackingFn != nil && s.layer != nil {
+			freed := false
+			for _, v := range s.w.webViews {
+				if v.backSC != 0 {
+					freeBackingFn(v)
+					freed = true
+				}
+			}
+			if freed {
+				s.layer.commit()
+			}
+		}
 	}
 	if b.comp != nil {
 		const getDeviceRemovedReason = 39 // ID3D11Device
@@ -262,14 +274,20 @@ func (b *Backend) recompose() {
 	}
 	// Frames drawn in memory that could not show draw again.
 	for _, s := range b.surfaces {
-		if s.comp == nil || s.comp.dev != nil {
-			continue
+		if s.comp != nil && s.comp.dev == nil {
+			if time.Now().Before(s.comp.retry) {
+				b.composeLater(s.comp.retry)
+			} else {
+				s.RequestFrame()
+			}
 		}
-		if time.Now().Before(s.comp.retry) {
-			b.composeLater(s.comp.retry)
-			continue
+		if refreshBackingFn != nil && s.layer != nil {
+			for _, v := range s.w.webViews {
+				if v.backVis != 0 && v.shown && v.webBG != 0 && v.backSC == 0 {
+					refreshBackingFn(v)
+				}
+			}
 		}
-		s.RequestFrame()
 	}
 }
 

@@ -64,3 +64,28 @@ func TestWebStretch(t *testing.T) {
 		}
 	}
 }
+
+// TestSetBackgroundColorUpdatesWebBG checks that changing an embedded web
+// view's background color updates webBG and refreshes the backing right away,
+// even before WebView2 finishes creating its controller.
+func TestSetBackgroundColorUpdatesWebBG(t *testing.T) {
+	prev := refreshBackingFn
+	refreshed := 0
+	refreshBackingFn = func(*window) { refreshed++ }
+	defer func() { refreshBackingFn = prev }()
+
+	w := &window{host: &window{}, opts: &platform.WindowOptions{}}
+	w.webBG = w.webViewBackgroundColor()
+	if w.webBG != 0xFFFFFFFF {
+		t.Fatalf("initial webBG = %#x, want 0xffffffff", w.webBG)
+	}
+	w.SetBackgroundColor(platform.Color{R: 10, G: 20, B: 30, A: 255})
+	want := uint32(0xFF | 10<<8 | 20<<16 | 30<<24)
+	if w.webBG != want || refreshed != 1 {
+		t.Fatalf("after opaque SetBackgroundColor: webBG=%#x (want %#x), refreshed=%d", w.webBG, want, refreshed)
+	}
+	w.SetBackgroundColor(platform.Color{A: 0})
+	if w.webBG != 0 || refreshed != 2 {
+		t.Fatalf("after transparent SetBackgroundColor: webBG=%#x (want 0), refreshed=%d", w.webBG, refreshed)
+	}
+}

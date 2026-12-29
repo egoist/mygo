@@ -1836,6 +1836,11 @@ func (w *window) SetBackgroundColor(c platform.Color) {
 			procDeleteObject.Call(w.bgBrush)
 		}
 		w.bgBrush, _, _ = procCreateSolidBrush.Call(uintptr(c.R) | uintptr(c.G)<<8 | uintptr(c.B)<<16)
+	} else {
+		w.webBG = w.webViewBackgroundColor()
+		if refreshBackingFn != nil {
+			refreshBackingFn(w)
+		}
 	}
 	w.withWebView(w.applyWebViewBackground)
 	if w.hwnd != 0 {
@@ -1850,9 +1855,6 @@ func (w *window) SetBackgroundColor(c platform.Color) {
 // GDI paints; in a window without a redirection bitmap, the webview does.
 func (w *window) applyWebViewBackground() {
 	w.webBG = w.webViewBackgroundColor()
-	if w.host != nil && refreshBackingFn != nil {
-		refreshBackingFn(w)
-	}
 	ctl2 := queryInterface(w.controller, &iidICoreWebView2Controller2)
 	if ctl2 == 0 {
 		return

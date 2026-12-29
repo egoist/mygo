@@ -64,6 +64,7 @@ func TestContentWindowWebViewGrowsCovered(t *testing.T) {
 		setBackground(style.RGB(0, 0, 255))
 	})})
 	view := ui.NewSignal[*mygo.WebView](nil)
+	top := ui.NewSignal(float32(0))
 	height := ui.NewSignal(float32(100))
 	// A footer right below the web view: at the probe, it tells the hole's
 	// bottom on screen, so blue there is the window behind showing through,
@@ -72,6 +73,9 @@ func TestContentWindowWebViewGrowsCovered(t *testing.T) {
 		Transparent: true, AlwaysOnTop: true, Content: ui.View(func() {
 			clearBackground()
 			ui.Box().Style(fill).Children(func() {
+				ui.Box().Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.Width(style.Fill), style.Height(top.Get()), style.Background(style.RGB(255, 140, 0)))
+				}))
 				webViewSlot(view, style.Dynamic(func() style.Attr {
 					return style.Height(height.Get())
 				}))
@@ -179,6 +183,27 @@ func TestContentWindowWebViewGrowsCovered(t *testing.T) {
 			height.Set(float32(h) - 80)
 		})
 		sampleUntil(fmt.Sprintf("resizing host to %d", h), float64(h)-100, reddish)
+	}
+	// Resizing the host while keeping a web view at a fixed, non-zero offset
+	// must undo any temporary WM_SIZE stretch once the new frame lands, rather
+	// than leaving clipVis shifted down and exposing the backdrop at its top.
+	mygo.RunOnMain(func() {
+		w.SetSize(400, 200)
+		top.Set(40)
+		height.Set(100)
+	})
+	wait.Until(t, "fixed offset web view to settle", func() bool {
+		tr, tg, tb, tok := screenPixel(w, 200, 20)
+		r, g, b, ok := screenPixel(w, 200, 50)
+		return tok && orangish(tr, tg, tb) && ok && reddish(r, g, b)
+	})
+	mygo.RunOnMain(func() { w.SetSize(400, 420) })
+	wait.Until(t, "host resize footer to show at y=350", func() bool {
+		r, g, b, ok := screenPixel(w, 200, 350)
+		return ok && orangish(r, g, b)
+	})
+	if r, g, b, ok := screenPixel(w, 200, 50); !ok || !reddish(r, g, b) {
+		t.Fatalf("after host resize with fixed web view at y=40..140: (200, 50) = #%02x%02x%02x (ok=%v), want red", r, g, b, ok)
 	}
 }
 

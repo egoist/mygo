@@ -416,8 +416,11 @@ func (t *TestScreenSampler) Read(x, y float64) (uint32, bool) {
 	pt := point{int32(math.Round(x * t.scale)), int32(math.Round(y * t.scale))}
 	procClientToScreen.Call(t.hwnd, uintptr(unsafe.Pointer(&pt)))
 	screen, _, _ := procGetDC.Call(0)
+	if screen == 0 {
+		return 0, false
+	}
 	defer procReleaseDC.Call(0, screen)
-	px, _, _ := gdi32.NewProc("GetPixel").Call(screen, uintptr(pt.X), uintptr(pt.Y))
+	px, _, _ := procGetPixel.Call(screen, uintptr(pt.X), uintptr(pt.Y))
 	if px == 0xFFFFFFFF { // CLR_INVALID
 		return 0, false
 	}
