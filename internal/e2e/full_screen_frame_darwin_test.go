@@ -12,38 +12,41 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// TestContentWindowLeavesFullScreen takes a window of native UI out of full
-// screen, where its content had not changed since it entered, and checks that
-// the content drew at the window's own size on the way, and shows at it.
-// AppKit animates a picture of the window that it takes once it resized it:
-// without that frame, it was the full screen's, shrunk to the window, and the
-// content jumped to its size once the window was out.
-func TestContentWindowLeavesFullScreen(t *testing.T) {
+// TestContentWindowFullScreenFrame takes a window of native UI into full
+// screen and out of it, its content unchanged since it last changed size, and
+// checks that the content drew at the new size on the way, and shows at the
+// window's own once out. AppKit animates a picture of the window that it takes
+// once it resized it: without that frame, it was the last one, stretched to the
+// new size, and the content jumped to its size once the window was there.
+func TestContentWindowFullScreenFrame(t *testing.T) {
 	const width = 500
 	var drawn int // the width the content last drew at, on the main thread
 	w := newWindow(t, mygo.WindowOptions{
-		Title: "Leaves full screen", Width: width, Height: squaresTall, UseContentSize: true,
+		Title: "Frame of full screen", Width: width, Height: squaresTall, UseContentSize: true,
 		Content: ui.View(func() {
 			squares(ui.NewSignal(5)).Draw(func(_ *ui.Painter, r ui.Rect) { drawn = int(r.W + 0.5) })
 		}),
 	})
-	entered := watchFullScreen(t, w)
-	left := make(chan int, 2) // the cleanup may leave it too
+	watchFullScreen(t, w)
+	// The cleanup may leave full screen too.
+	entered, left := make(chan int, 2), make(chan int, 3)
+	w.OnEnterFullScreen(func() { entered <- drawn })
 	w.OnLeaveFullScreen(func() { left <- drawn })
 	waitOnScreen(w)
-	w.SetFullScreen(true)
-	eventually(t, "the window in full screen", entered.Load)
-	idle(t, w) // the full screen's frames are done
-	mygo.RunOnMain(func() {
-		if drawn <= width {
-			t.Errorf("in full screen, the content drew %d points wide", drawn)
+	// Twice, as the frame before the second is that of leaving.
+	for range 2 {
+		idle(t, w) // the frames of this size are done
+		w.SetFullScreen(true)
+		if got := wait.For(t, "the window in full screen", entered); got <= width {
+			t.Errorf("in full screen, the content had last drawn %d points wide, want more than %d", got, width)
 		}
-	})
-
-	w.SetFullScreen(false)
-	if got := wait.For(t, "the window out of full screen", left); got != width {
-		t.Errorf("out of full screen, the content had last drawn %d points wide, want %d", got, width)
+		idle(t, w)
+		w.SetFullScreen(false)
+		if got := wait.For(t, "the window out of full screen", left); got != width {
+			t.Errorf("out of full screen, the content had last drawn %d points wide, want %d", got, width)
+		}
 	}
+	waitOnScreen(w) // the window server has no image of it right away
 	var img *image.RGBA
 	var ok bool
 	if !wait.Poll(func() bool {
