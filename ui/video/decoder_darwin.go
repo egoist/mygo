@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"runtime"
 	"sync"
+	"time"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -95,6 +96,14 @@ func loadDecoder() error {
 func decoderSupported() error { return loadDecoder() }
 
 // vtDecoder is a VTDecompressionSession.
+// A vtPacket is one a session decodes.
+type vtPacket struct {
+	pts time.Duration
+	key bool
+	// answered says that its picture, or why there is none, came.
+	answered bool
+}
+
 type vtDecoder struct {
 	d               *Decoder
 	format, session uintptr
@@ -102,14 +111,16 @@ type vtDecoder struct {
 
 	mu   sync.Mutex
 	cond sync.Cond
-	// inFlight are the packets decoding, by the number each was given.
-	inFlight map[uintptr]Packet
+	// inFlight are the packets decoding, by the number each was given,
+	// until the Decoder has their pictures.
+	inFlight map[uintptr]vtPacket
 	next     uintptr
 	lost     bool
 	// failed says that a packet failed, after which a decoder in software
 	// decodes nothing, not even a keyframe.
 	failed  bool
 	aborted bool
+	closed  bool
 }
 
 func newPacketDecoder(c StreamConfig, d *Decoder) (packetDecoder, error) {
@@ -125,7 +136,7 @@ func newPacketDecoder(c StreamConfig, d *Decoder) (packetDecoder, error) {
 	data := send(class("NSData"), "dataWithBytes:length:", unsafe.Pointer(&c.Config[0]), uint(len(c.Config)))
 	atoms := send(class("NSDictionary"), "dictionaryWithObject:forKey:", data, nsString(atom))
 	extensions := send(class("NSDictionary"), "dictionaryWithObject:forKey:", atoms, objc.ID(cmExtensionAtoms))
-	v := &vtDecoder{d: d, inFlight: map[uintptr]Packet{}}
+	v := &vtDecoder{d: d, inFlight: map[uintptr]vtPacket{}}
 	v.cond.L = &v.mu
 	if st := cmFormatCreate(0, fourCC, int32(c.Width), int32(c.Height), extensions, &v.format); st != 0 {
 		return nil, vtError(st)
@@ -155,21 +166,35 @@ func newPacketDecoder(c StreamConfig, d *Decoder) (packetDecoder, error) {
 func (v *vtDecoder) output(n uintptr, status int32, image uintptr) {
 	v.mu.Lock()
 	p, ok := v.inFlight[n]
-	delete(v.inFlight, n)
-	v.failed = v.failed || status != 0
-	if status == vtInvalidSession || status == vtMalfunction {
-		v.lost = true
-		ok = false
+	first := ok && !p.answered
+	if first {
+		p.answered = true
+		v.inFlight[n] = p
 	}
-	v.cond.Broadcast()
+	v.failed = v.failed || status != 0
+	gone := status == vtInvalidSession || status == vtMalfunction
+	if gone {
+		v.lost = true
+		v.cond.Broadcast()
+	}
+	drop := gone || v.closed
 	v.mu.Unlock()
+	if !first {
+		return
+	}
+	defer func() {
+		v.mu.Lock()
+		defer v.mu.Unlock()
+		delete(v.inFlight, n)
+		v.cond.Broadcast()
+	}()
 	switch {
-	case !ok:
+	case drop:
 	case status != 0:
-		v.d.lost(p.Key, vtError(status))
+		v.d.lost(p.key, vtError(status))
 	case image != 0:
 		if pic := bufferPicture(image); pic != nil {
-			pic.PTS = p.PTS
+			pic.PTS = p.pts
 			v.d.put(pic)
 		}
 	}
@@ -181,7 +206,7 @@ func (v *vtDecoder) decode(p Packet) error {
 		most = 0 // a keyframe needs to know whether those before it failed
 	}
 	v.mu.Lock()
-	for len(v.inFlight) > most && !v.aborted {
+	for len(v.inFlight) > most && !v.aborted && !v.lost {
 		v.cond.Wait()
 	}
 	if v.lost || v.aborted || v.failed && p.Key {
@@ -190,7 +215,7 @@ func (v *vtDecoder) decode(p Packet) error {
 	}
 	v.next++
 	id := v.next
-	v.inFlight[id] = Packet{PTS: p.PTS, Key: p.Key}
+	v.inFlight[id] = vtPacket{pts: p.PTS, key: p.Key}
 	v.mu.Unlock()
 
 	st := v.submit(p, id)
@@ -227,9 +252,13 @@ func (v *vtDecoder) submit(p Packet, id uintptr) int32 {
 
 func (v *vtDecoder) flush() error {
 	vtSessionFinish(v.session)
-	vtSessionWait(v.session)
+	// VTDecompressionSessionWaitForAsynchronousFrames would wait too, but
+	// abort could not end it, were the system to never answer.
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	for len(v.inFlight) > 0 && !v.aborted && !v.lost {
+		v.cond.Wait()
+	}
 	if v.lost {
 		return errSessionLost
 	}
@@ -244,7 +273,9 @@ func (v *vtDecoder) abort() {
 }
 
 func (v *vtDecoder) close() {
-	vtSessionWait(v.session)
+	v.mu.Lock()
+	v.closed = true
+	v.mu.Unlock()
 	vtSessionInvalidate(v.session)
 	v.forget()
 	cfRelease(v.session)

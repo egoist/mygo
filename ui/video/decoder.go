@@ -302,7 +302,7 @@ func (d *Decoder) Decode(p Packet) error {
 func (d *Decoder) lose(err error) error {
 	if errors.Is(err, errSessionLost) {
 		d.renew, d.waitKey = true, true
-		return nil
+		return d.state()
 	}
 	return d.fail(err)
 }

@@ -3,12 +3,14 @@
 package video
 
 import (
+	"errors"
 	"io"
 	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/internal/gpu/metal"
 	"github.com/egoist/mygo/internal/scene"
+	"github.com/egoist/mygo/internal/wait"
 )
 
 // TestDecoderMetal draws a decoder's pictures with Metal, which must wrap
@@ -118,5 +120,56 @@ func TestPictureRelease(t *testing.T) {
 	}
 	if err := <-errs; err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestDecoderFlushHasPictures checks that a flush returns once the Decoder
+// has the pictures, not when VideoToolbox gave them.
+func TestDecoderFlushHasPictures(t *testing.T) {
+	c, pkts := loadPackets(t, "h264")
+	for range 200 {
+		d := openDecoder(t, c)
+		v := d.sys.(*vtDecoder)
+		if err := v.decode(pkts[0]); err != nil {
+			t.Fatal(err)
+		}
+		if err := v.flush(); err != nil {
+			t.Fatal(err)
+		}
+		d.mu.Lock()
+		n, err := len(d.held)+len(d.ready), d.err
+		d.mu.Unlock()
+		if n != 1 || err != nil {
+			t.Fatalf("%d pictures and error %v after a flush, want 1", n, err)
+		}
+		d.Close()
+	}
+}
+
+// TestDecoderCloseUnanswered closes a decoder that waits for a packet
+// VideoToolbox never answers, as it does now and then in a virtual machine.
+func TestDecoderCloseUnanswered(t *testing.T) {
+	c, pkts := loadPackets(t, "h264")
+	for name, call := range map[string]func(*Decoder) error{
+		"Flush":  (*Decoder).Flush,
+		"Decode": func(d *Decoder) error { return d.Decode(pkts[0]) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := openDecoder(t, c)
+			d.sys.(*vtDecoder).inFlight[1<<40] = vtPacket{}
+			errs := make(chan error, 1)
+			go func() { errs <- call(d) }()
+			wait.Until(t, name+" waiting", func() bool {
+				if d.feeding.TryLock() {
+					d.feeding.Unlock()
+					return false
+				}
+				return true
+			})
+			d.Close()
+			if err := <-errs; !errors.Is(err, ErrClosed) {
+				t.Errorf("%s returned %v after Close, want ErrClosed", name, err)
+			}
+		})
 	}
 }
