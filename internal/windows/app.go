@@ -53,9 +53,12 @@ type Backend struct {
 	// waited for DWM to compose it (awaitShown).
 	uncloaked bool
 	// languages are those SetLanguages told: the first is the language
-	// of the WebView2 environment, once made.
-	languages []string
-	appMenu   *platform.Menu
+	// of the WebView2 environment, once made. languagesPending tells
+	// that SetProcessPreferredUILanguages has not yet been called for
+	// them; dialogs apply it before opening.
+	languages        []string
+	languagesPending bool
+	appMenu          *platform.Menu
 
 	// The WebView2 environment is created asynchronously, when the first
 	// window that shows a web page needs it; windows wait.

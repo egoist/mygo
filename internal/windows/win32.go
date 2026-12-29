@@ -76,8 +76,6 @@ var (
 	procGlobalUnlock                   = kernel32.NewProc("GlobalUnlock")
 	procGlobalSize                     = kernel32.NewProc("GlobalSize")
 	procGetUserPreferredUILanguages    = kernel32.NewProc("GetUserPreferredUILanguages")
-	procGetUserDefaultUILanguage       = kernel32.NewProc("GetUserDefaultUILanguage")
-	procLCIDToLocaleName               = kernel32.NewProc("LCIDToLocaleName")
 	procGetLocaleInfoEx                = kernel32.NewProc("GetLocaleInfoEx")
 	procSetProcessPreferredUILanguages = kernel32.NewProc("SetProcessPreferredUILanguages")
 	procCreateActCtxW                  = kernel32.NewProc("CreateActCtxW")

@@ -77,6 +77,7 @@ func ownerOf(pw platform.Window) uintptr {
 }
 
 func (d dialogs) ShowOpenDialog(parent platform.Window, o *platform.OpenDialogOptions, cb func([]string, error)) {
+	d.b.applyProcessLanguages()
 	dlg := createFileDialog(&clsidFileOpenDialog, &iidIFileOpenDialog)
 	if dlg == 0 {
 		cb(nil, platform.ErrUnsupported)
@@ -275,6 +276,7 @@ func fileSystemPaths(paths []string) []string {
 }
 
 func (d dialogs) ShowSaveDialog(parent platform.Window, o *platform.SaveDialogOptions, cb func(string, error)) {
+	d.b.applyProcessLanguages()
 	dlg := createFileDialog(&clsidFileSaveDialog, &iidIFileSaveDialog)
 	if dlg == 0 {
 		cb("", platform.ErrUnsupported)
@@ -429,6 +431,7 @@ const (
 // messageBox shows a task dialog, or a plain message box where task
 // dialogs are unavailable, and blocks until it is answered.
 func (b *Backend) messageBox(owner uintptr, o *platform.MessageBoxOptions) platform.MessageBoxResult {
+	b.applyProcessLanguages()
 	taskDialogOnce.Do(func() { taskDialogProc = commonControl("TaskDialogIndirect") })
 	buttons := o.Buttons
 	if len(buttons) == 0 {

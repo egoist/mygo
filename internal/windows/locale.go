@@ -18,17 +18,14 @@ import (
 const muiLanguageName = 0x8 // MUI_LANGUAGE_NAME
 
 // PreferredLanguages returns the user's display languages, in order
-// (GetUserPreferredUILanguages), or the display language alone on a
+// (GetUserPreferredUILanguages), or the user's default locale on a
 // Windows that lists none.
 func (a appController) PreferredLanguages() []string {
 	if langs := multiString(procGetUserPreferredUILanguages); len(langs) > 0 {
 		return langs
 	}
-	buf := make([]uint16, 85) // LOCALE_NAME_MAX_LENGTH
-	if id, _, _ := procGetUserDefaultUILanguage.Call(); id != 0 {
-		if n, _, _ := procLCIDToLocaleName.Call(id, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), 0); n > 0 {
-			return []string{syscall.UTF16ToString(buf)}
-		}
+	if name := localeInfo(localeSName); name != "" {
+		return []string{name}
 	}
 	return nil
 }
@@ -109,19 +106,30 @@ func timeFormatCycle(format string) int {
 func (a appController) SavedLocale() (string, bool) { return "", false }
 func (a appController) SaveLocale(string) bool      { return false }
 
-// SetLanguages makes the app's languages the process's preferred display
-// languages, which the system's own texts, as those of message boxes and
-// file dialogs, are in where Windows has them, and the language of the
-// WebView2 environment, which the first web view creates: one created
-// already keeps its language, as WebView2 cannot change it.
+// SetLanguages records the app's languages for the WebView2 environment
+// (the first web view reads them) and for Windows's own dialogs, which
+// call applyProcessLanguages before opening. Deferring
+// SetProcessPreferredUILanguages keeps it off the startup path, where
+// some antivirus emulators stall on it for several seconds.
 func (a appController) SetLanguages(tags []string, _ bool) {
 	if slices.Equal(tags, a.b.languages) {
 		return
 	}
 	a.b.languages = slices.Clone(tags)
+	a.b.languagesPending = true
 	a.b.dropMenuFonts()
+}
+
+// applyProcessLanguages makes the app's languages the process's preferred
+// display languages before a system dialog opens, so Windows's own texts
+// match where Windows has them.
+func (b *Backend) applyProcessLanguages() {
+	if b == nil || !b.languagesPending {
+		return
+	}
+	b.languagesPending = false
 	var list []uint16
-	for _, t := range tags {
+	for _, t := range b.languages {
 		list = append(list, utf16z(t)...)
 	}
 	list = append(list, 0)
