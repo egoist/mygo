@@ -1417,21 +1417,29 @@ func (v *view) Command(name string, run bool) bool {
 }
 
 // zoomCommand does, or tells whether it would act, what the keybinds give
-// the View menu's zoom key. On macOS the menu takes the key before the
-// view sees it. A key not bound to a zoom is left to the app's shortcuts.
+// the View menu's zoom key. On macOS the menu takes the key (and Command+Plus,
+// Command+Shift+=, for Zoom In) before the view sees it. A key not bound to a
+// zoom is left to the app's shortcuts.
 func (v *view) zoomCommand(key ui.Key, run bool) bool {
-	b, ok := v.t.binding(ui.Cmd, key)
-	if !ok {
+	mods := ui.Cmd
+	if key == ui.KeyEqual && v.c.Modifiers() == ui.Cmd|ui.Shift {
+		mods = ui.Cmd | ui.Shift
+	}
+	b, ok := v.t.binding(mods, key)
+	if (!ok || !isZoomAction(b.Action)) && key == ui.KeyEqual && v.c.Modifiers()&ui.Cmd == 0 {
+		b, ok = v.t.binding(ui.Cmd|ui.Shift, key)
+	}
+	if !ok || !isZoomAction(b.Action) {
 		return false
 	}
-	switch b.Action {
-	case ActionIncreaseFontSize, ActionDecreaseFontSize, ActionResetFontSize:
-		if run {
-			v.perform(b.Action, b.Performable)
-		}
-		return true
+	if run {
+		v.perform(b.Action, b.Performable)
 	}
-	return false
+	return true
+}
+
+func isZoomAction(a Action) bool {
+	return a == ActionIncreaseFontSize || a == ActionDecreaseFontSize || a == ActionResetFontSize
 }
 
 // copyCommand does, or tells whether it would act, the Edit menu's copy.
