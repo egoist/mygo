@@ -207,8 +207,7 @@ var uiaControlTypes = map[platform.AccessRole]int32{
 }
 
 // ariaRoles are the ARIA roles of nodes whose control type does not say
-// all, as landmarks' and live regions', in AriaRole, with what
-// LocalizedControlType says of them.
+// all, as landmarks' and live regions', in AriaRole.
 var ariaRoles = map[platform.AccessRole]string{
 	platform.RoleNavigation: "navigation", platform.RoleRegion: "region", platform.RoleLog: "log",
 	platform.RoleTimer: "timer", platform.RoleAlert: "alert", platform.RoleSeparator: "separator",
@@ -219,11 +218,15 @@ var ariaRoles = map[platform.AccessRole]string{
 	platform.RoleForm: "form",
 }
 
-// landmarkNames are what landmarks without a UIA landmark type of their
-// own are called.
-var landmarkNames = map[platform.AccessRole]string{
-	platform.RoleMain: "main", platform.RoleBanner: "banner",
-	platform.RoleContentInfo: "content information", platform.RoleComplementary: "complementary",
+// englishWords are the role words (AccessTree.Words) until the content
+// gives its own, in English, the source language of MyGo's own strings.
+var englishWords = platform.AccessWords{
+	ToggleSwitch: "toggle switch", MenuButton: "menu button", RadioGroup: "radio group",
+	Dialog: "dialog", AlertDialog: "alert dialog", Popup: "popup", Heading: "heading",
+	Region: "region", Log: "log", Timer: "timer", Alert: "alert", Article: "article",
+	Deletion: "deletion", Insertion: "insertion", RowHeader: "row header", TabPanel: "tab panel",
+	SearchBox: "search box", Main: "main", Banner: "banner", ContentInfo: "content information",
+	Complementary: "complementary",
 }
 
 // variant is VARIANT, with the value of the types used here.
@@ -273,6 +276,9 @@ type uiaTree struct {
 	// announced is the text of the live region of announcements, and
 	// alerted that of the alerts'.
 	announced, alerted string
+	// words are the role words the content's tree came with
+	// (AccessTree.Words).
+	words *platform.AccessWords
 
 	// What update reuses from frame to frame, as the content describes
 	// every frame once a client asked: the map and the order of the last
@@ -509,7 +515,7 @@ func (s *surface) destroyAccess() {
 		e.disconnect()
 	}
 	t.root.disconnect()
-	t.nodes, t.order = nil, nil
+	t.nodes, t.order, t.words = nil, nil, nil
 	// Elements COM still holds keep the tree: let go of what update kept.
 	t.spareNodes, t.spareOrder, t.prev, t.fresh, t.withAnnouncer, t.added, t.removed = nil, nil, nil, nil, nil, nil, nil
 	t.announcerTree = platform.AccessTree{}
@@ -615,6 +621,7 @@ func (t *uiaTree) notify(text, activity string, processing uintptr) {
 }
 
 func (t *uiaTree) update(tree *platform.AccessTree) {
+	t.words = tree.Words
 	// On Windows 10 1709 and later, announcements are UIA Notification
 	// events, whose text is the event's own. Older Windows uses a polite
 	// live region at the end of the tree. Alerts always use an assertive
@@ -1373,35 +1380,7 @@ func (e *uiaElement) property(id int, v *variant) {
 			str(n.RoleDescription)
 			break
 		}
-		switch n.Role {
-		case platform.RoleSwitch:
-			str("toggle switch")
-		case platform.RoleMenuButton:
-			str("menu button")
-		case platform.RoleRadioGroup:
-			str("radio group")
-		case platform.RoleDialog:
-			str("dialog")
-		case platform.RoleAlertDialog:
-			str("alert dialog")
-		case platform.RolePopup:
-			str("popup")
-		case platform.RoleHeading:
-			str("heading")
-		case platform.RoleRegion, platform.RoleLog, platform.RoleTimer, platform.RoleAlert, platform.RoleArticle,
-			platform.RoleDeletion, platform.RoleInsertion:
-			str(ariaRoles[n.Role])
-		case platform.RoleRowHeader:
-			str("row header")
-		case platform.RoleTabPanel:
-			str("tab panel")
-		case platform.RoleMain, platform.RoleBanner, platform.RoleContentInfo, platform.RoleComplementary:
-			str(landmarkNames[n.Role])
-		case platform.RoleTextField:
-			if n.States&platform.AccessSearch != 0 {
-				str("search box") // as Core-AAM's searchbox
-			}
-		}
+		str(localizedControlType(e.words(), n))
 	case uiaNameProperty:
 		str(n.Label)
 	case uiaHasKeyboardFocusProperty:
@@ -1517,10 +1496,13 @@ func (e *uiaElement) property(id int, v *variant) {
 			*v = variant{VT: vtI4, Val: 80000} // UIA_CustomLandmarkTypeId
 		}
 	case uiaLocalizedLandmarkType:
+		// What the custom landmark type is called; the types Windows has
+		// of its own it names itself.
+		w := e.words()
 		if n.Role == platform.RoleRegion {
-			str("region")
-		} else if name, ok := landmarkNames[n.Role]; ok && n.Role != platform.RoleMain {
-			str(name) // what the custom landmark type is called
+			str(w.Region)
+		} else {
+			str(landmarkWord(w, n.Role))
 		}
 	case uiaAriaRoleProperty:
 		if n.Role == platform.RoleTextField && n.States&platform.AccessSearch != 0 {
@@ -1531,6 +1513,78 @@ func (e *uiaElement) property(id int, v *variant) {
 	case uiaAriaPropertiesProperty:
 		str(ariaProperties(n))
 	}
+}
+
+// words returns the role words the content's tree came with, the English
+// ones before it gave any or without a tree.
+func (e *uiaElement) words() *platform.AccessWords {
+	if t := e.tree; t != nil && t.words != nil {
+		return t.words
+	}
+	return &englishWords
+}
+
+// localizedControlType returns what LocalizedControlType says of a node,
+// "" for the roles UI Automation's own control types say: the others, as
+// a switch, a heading or a landmark, take the words of the content's tree
+// (AccessTree.Words), which Narrator and NVDA read verbatim (#4580).
+func localizedControlType(w *platform.AccessWords, n platform.AccessNode) string {
+	if n.Role == platform.RoleTextField && n.States&platform.AccessSearch != 0 {
+		return w.SearchBox // as Core-AAM's searchbox
+	}
+	switch n.Role {
+	case platform.RoleSwitch:
+		return w.ToggleSwitch
+	case platform.RoleMenuButton:
+		return w.MenuButton
+	case platform.RoleRadioGroup:
+		return w.RadioGroup
+	case platform.RoleDialog:
+		return w.Dialog
+	case platform.RoleAlertDialog:
+		return w.AlertDialog
+	case platform.RolePopup:
+		return w.Popup
+	case platform.RoleHeading:
+		return w.Heading
+	case platform.RoleRegion:
+		return w.Region
+	case platform.RoleLog:
+		return w.Log
+	case platform.RoleTimer:
+		return w.Timer
+	case platform.RoleAlert:
+		return w.Alert
+	case platform.RoleArticle:
+		return w.Article
+	case platform.RoleDeletion:
+		return w.Deletion
+	case platform.RoleInsertion:
+		return w.Insertion
+	case platform.RoleRowHeader:
+		return w.RowHeader
+	case platform.RoleTabPanel:
+		return w.TabPanel
+	case platform.RoleMain:
+		return w.Main
+	case platform.RoleBanner, platform.RoleContentInfo, platform.RoleComplementary:
+		return landmarkWord(w, n.Role)
+	}
+	return ""
+}
+
+// landmarkWord returns what a landmark without a landmark type Windows
+// translates is called, "" for main, whose type it does.
+func landmarkWord(w *platform.AccessWords, r platform.AccessRole) string {
+	switch r {
+	case platform.RoleBanner:
+		return w.Banner
+	case platform.RoleContentInfo:
+		return w.ContentInfo
+	case platform.RoleComplementary:
+		return w.Complementary
+	}
+	return ""
 }
 
 // orientation returns the OrientationType of a node: Vertical (2) or

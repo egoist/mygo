@@ -3807,10 +3807,12 @@ closed window is retained.
   backend sends `AccessibilityOn`, and after each frame the engine
   describes the window (`ui/access.go`) as a `platform.AccessTree`: nodes
   in pre-order with roles, names, values, ranges, states, bounds and
-  actions. It makes the tree in memory it keeps from frame to frame (two
-  trees, in turn) and tells it under `UpdateAccessibility` only where it
-  differs from the last it told (`sameAccess`): a caret blinking or a
-  color changing tells nothing. The walk takes each subtree nothing
+  actions, and the words of the app's language that a bridge reads where
+  the platform names no role of its own (`AccessTree.Words`, as
+  `Selected` comes for a chosen cell). It makes the tree in memory it
+  keeps from frame to frame (two trees, in turn) and tells it under
+  `UpdateAccessibility` only where it differs from the last it told
+  (`sameAccess`): a caret blinking or a color changing tells nothing. The walk takes each subtree nothing
   changed in from the tree told last (`ui/access_reuse.go`): nodes marked
   anything, and those holding them, are described again, as are subtrees
   entered otherwise, showing elsewhere, holding the focus, under a node
@@ -4016,7 +4018,10 @@ closed window is retained.
   LandmarkType and AriaRole. Native UI in browsers has no accessibility
   tree yet (`UpdateAccessibility` is empty in `internal/web`), so there
   is no ARIA to map them to. The other landmarks, live regions and rules
-  map as WAI-ARIA's Core Accessibility API Mappings do: `RoleRegion` is
+  map as WAI-ARIA's Core Accessibility API Mappings do (the words UI
+  Automation has no control types of its own for, as "heading", "log" and
+  "banner", come with the tree, `AccessTree.Words` of MyGo's own strings
+  in the app's language, as `AccessTree.Selected` does): `RoleRegion` is
   one only with a name (a group without), `AXLandmarkRegion`, GTK's region
   (a filler), and UIA's custom LandmarkType;
   `RoleForm` is one only with a name likewise (a group without),

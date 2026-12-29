@@ -657,6 +657,14 @@ type engine struct {
 	accessWalks                         uint32
 	accessKey                           accessKey
 	accessDerivedTold, accessDerivedNew []bool
+	// accessWords are the role words the trees tell (accessTexts), made
+	// anew as the language or the catalogs change: accessWordsAt is the
+	// language and the catalog version they were made in.
+	accessWords   *platform.AccessWords
+	accessWordsAt struct {
+		locale  string
+		version uint64
+	}
 	asked                               bool
 	// inner is innerText's memory.
 	inner innerTexts
