@@ -1,6 +1,7 @@
 package terminal
 
 import (
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -63,27 +64,19 @@ func (v *view) screen() accessScreen {
 	return v.access
 }
 
-// readScreen reads the screen from the terminal, as a Mirror's frame does:
-// a render state of its own copies the terminal whole, taking its record
-// of what changed, which shareDirty keeps the view's rows from missing.
+// readScreen reads the screen from the view's render state, so assistive
+// technology sees the exact frame last painted (including a synchronized
+// update held on screen) without copying the terminal again or disturbing
+// its dirty state.
 func (v *view) readScreen() accessScreen {
 	s := accessScreen{sel: [2]int{-1, -1}}
 	t := v.t
-	t.mu.Lock()
-	if t.term == nil || v.cellW == 0 {
-		t.mu.Unlock()
+	t.rmu.Lock()
+	rs := t.rs
+	if rs == nil || v.cellW == 0 {
+		t.rmu.Unlock()
 		return s
 	}
-	t.shareDirty()
-	rs, err := vt.NewRenderState()
-	if err != nil {
-		t.mu.Unlock()
-		return s
-	}
-	rs.Update(t.term)
-	t.afterScrollbackRead()
-	t.mu.Unlock()
-	defer rs.Free()
 
 	cols, _ := rs.Size()
 	cursor := rs.Cursor()
@@ -112,14 +105,27 @@ func (v *view) readScreen() accessScreen {
 			selLast, selB = y, b
 		}
 		cells := rs.RowCells()
+		limit := min(len(cells), cols)
+		if r.selA >= 0 && r.selB+1 < limit && cells[r.selB+1].Wide == vt.SpacerTail {
+			r.selB++
+			if y == selLast {
+				selB = r.selB
+			}
+		}
 		runes := make([]rune, 0, cols)
-		// head is where the last cell's runes begin: a wide character's
-		// second cell and the gap a wrapped row ends with read there, not
-		// at the row's start.
+		// head is where the last character's runes begin: a wide
+		// character's second cell (SpacerTail) reads there, not at the
+		// row's start. SpacerHead is padding at the end of a soft-wrapped
+		// row after its last character, so it sits past that character's
+		// runes.
 		head := 0
-		for x, c := range cells[:min(len(cells), cols)] {
-			if c.Wide == vt.SpacerTail || c.Wide == vt.SpacerHead {
+		for x, c := range cells[:limit] {
+			switch c.Wide {
+			case vt.SpacerTail:
 				r.cells[x] = head
+				continue
+			case vt.SpacerHead:
+				r.cells[x] = len(runes)
 				continue
 			}
 			r.cells[x] = len(runes)
@@ -151,6 +157,7 @@ func (v *view) readScreen() accessScreen {
 		r.text = string(runes)
 		rows = append(rows, r)
 	}
+	t.rmu.Unlock()
 	// The blank rows at the screen's foot are no lines to read, but the
 	// cursor and a selection can be among them.
 	last := -1
@@ -194,7 +201,8 @@ func (v *view) readScreen() accessScreen {
 	}
 	if v.scale > 0 && v.cellH > 0 {
 		cw, ch := float32(v.cellW)/v.scale, float32(v.cellH)/v.scale
-		ox, oy := float32(v.ox)/v.scale, float32(v.oy)/v.scale
+		ox := float32(v.ox) / v.scale
+		oy := (float32(v.oy) + float32(math.Round(float64(v.pull*v.scale)))) / v.scale
 		s.boxes = make([]ui.AccessTextLine, len(rows))
 		for y := range rows {
 			s.boxes[y] = ui.AccessTextLine{Line: y, Bounds: ui.Rect{X: ox, Y: oy + float32(y)*ch, W: float32(cols) * cw, H: ch}}

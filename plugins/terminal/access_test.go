@@ -481,3 +481,132 @@ func TestAccessAndTextInput(t *testing.T) {
 		t.Errorf("committing sent %q, want \"你\"", got)
 	}
 }
+
+// TestAccessSpacerHeadSelection checks that selecting up to the last cell
+// before a wide character soft-wrapped onto the next row (SpacerHead) keeps
+// that character in the reported selection.
+func TestAccessSpacerHeadSelection(t *testing.T) {
+	term, tt := accessTester(t, "")
+	cols, _ := term.Size()
+	if cols < 6 {
+		t.Fatalf("too narrow: %d", cols)
+	}
+	prefix := strings.Repeat("a", cols-2) + "d"
+	term.Feed([]byte(prefix + "世"))
+	tt.Frame()
+	x0, y0 := cellCenter(term, 0, 0)
+	x1, y1 := cellCenter(term, cols-2, 0)
+	tt.Press(x0-2, y0)
+	tt.Move(x1+2, y1)
+	tt.Release(x1+2, y1)
+	f := field(t, tt, "Terminal")
+	if got := string([]rune(f.Value)[f.SelStart:f.SelEnd]); got != prefix {
+		t.Errorf("SpacerHead selection = %q, want %q", got, prefix)
+	}
+}
+
+// TestAccessSyncOutputHeld checks that reading or announcing during a
+// synchronized update sees the last committed frame rather than uncommitted
+// partial output, and does not mark the view's render state stale.
+func TestAccessSyncOutputHeld(t *testing.T) {
+	term, tt := accessTester(t, "$ ")
+	tt.Advance(announceEvery + time.Second)
+	term.Feed([]byte("step1\r\n"))
+	tt.Frame()
+	term.Feed([]byte("\x1b[?2026hpartial"))
+	tt.Frame()
+	tt.Advance(announceEvery + 100*time.Millisecond)
+	f := field(t, tt, "Terminal")
+	term.mu.Lock()
+	stale := term.rsStale
+	term.mu.Unlock()
+	if stale {
+		t.Error("reading during a synchronized update marked rsStale")
+	}
+	if f.Value != "$ step1\n" {
+		t.Errorf("during sync output, value = %q, want %q", f.Value, "$ step1\n")
+	}
+	term.Feed([]byte("\x1b[?2026l"))
+	tt.Frame()
+	if f = field(t, tt, "Terminal"); f.Value != "$ step1\npartial" {
+		t.Errorf("after sync output, value = %q, want %q", f.Value, "$ step1\npartial")
+	}
+}
+
+// TestAccessAnnounceStartsInAltScreen checks that mounting a terminal already
+// on the alternate screen does not announce the pre-existing primary screen
+// once the program leaves it, and announces output after that.
+func TestAccessAnnounceStartsInAltScreen(t *testing.T) {
+	term, tt := accessTester(t, "old primary\r\n\x1b[?1049hmenu item")
+	tt.UseScreenReader()
+	tt.Advance(announceEvery + time.Second)
+	if got := tt.Announcements(); len(got) > 0 {
+		t.Fatalf("the alternate screen at mount was read: %q", got)
+	}
+	term.Feed([]byte("\x1b[?1049l"))
+	tt.Frame()
+	tt.Advance(announceEvery + time.Second)
+	if got := tt.Announcements(); len(got) > 0 {
+		t.Errorf("leaving a pre-existing alternate screen read %q", got)
+	}
+	term.Feed([]byte("after\r\n"))
+	tt.Frame()
+	tt.Advance(announceEvery + time.Second)
+	if got := tt.Announcements(); len(got) != 1 || got[0] != "after" {
+		t.Errorf("output after leaving alt screen was read as %q, want [\"after\"]", got)
+	}
+}
+
+// TestAccessAnnounceRemount checks that hiding and showing a terminal again
+// does not announce output written while hidden, and keeps announcing new
+// output after remount even when nothing arrived while hidden.
+func TestAccessAnnounceRemount(t *testing.T) {
+	loadLib(t)
+	term, err := New(Options{Conn: newPipe()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	term.Feed([]byte("initial\r\n"))
+	shown := ui.NewSignal(true)
+	tt := newTester(func() {
+		ui.Show(shown.Get, func() { show(term) })
+	}, 400, 200)
+	tt.UseScreenReader()
+	tt.Advance(announceEvery + time.Second)
+	tt.Announcements()
+
+	// Hide, write nothing, show again, then write new output.
+	shown.Set(false)
+	tt.Frame()
+	shown.Set(true)
+	tt.Frame()
+	tt.Advance(announceEvery + time.Second)
+	if got := tt.Announcements(); len(got) > 0 {
+		t.Errorf("remount with no output read %q", got)
+	}
+	term.Feed([]byte("after quiet remount\r\n"))
+	tt.Frame()
+	tt.Advance(announceEvery + time.Second)
+	if got := tt.Announcements(); len(got) != 1 || got[0] != "after quiet remount" {
+		t.Errorf("output after quiet remount was read as %q, want [\"after quiet remount\"]", got)
+	}
+
+	// Hide, write while hidden, show again: hidden output is not announced,
+	// later output is.
+	shown.Set(false)
+	tt.Frame()
+	term.Feed([]byte("while hidden\r\n"))
+	shown.Set(true)
+	tt.Frame()
+	tt.Advance(announceEvery + time.Second)
+	if got := tt.Announcements(); len(got) > 0 {
+		t.Errorf("output while hidden was read on remount: %q", got)
+	}
+	term.Feed([]byte("after busy remount\r\n"))
+	tt.Frame()
+	tt.Advance(announceEvery + time.Second)
+	if got := tt.Announcements(); len(got) != 1 || got[0] != "after busy remount" {
+		t.Errorf("output after busy remount was read as %q, want [\"after busy remount\"]", got)
+	}
+}

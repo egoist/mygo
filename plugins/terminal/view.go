@@ -267,6 +267,8 @@ func (t *Terminal) viewOf(c *ui.Context) *view {
 	v.blinkStart = c.Now()
 	v.box, v.pscale = ui.Rect{}, 0
 	v.lines = v.lines[:0]
+	v.announced = nil
+	v.accessSeq++
 	return v
 }
 
@@ -748,6 +750,8 @@ func (v *view) update(now time.Time, all bool) {
 		v.root.Repaint()
 		v.rows0.Set(0)
 		v.accessSeq++ // what assistive technology reads went with the screen
+		v.announced = nil
+		v.cancel(&v.announceTimer)
 		return
 	}
 	size := gridSize{v.cols, v.rows, v.cellW, v.cellH}
@@ -815,6 +819,7 @@ func (v *view) update(now time.Time, all bool) {
 	}
 	v.matches = append(v.matches, v.aboveMatches...)
 	reportSelection := !held && t.opts.OnSelectionChange != nil
+	live := t.term.AtBottom() && !t.term.AltScreen()
 	t.mu.Unlock()
 	rs := t.rs
 	if !held {
@@ -834,17 +839,19 @@ func (v *view) update(now time.Time, all bool) {
 	v.updateRows(rs, prev, every, cols, rows)
 	rs.Clean()
 	t.rmu.Unlock()
-	if dirty != vt.Clean {
-		// What the terminal shows changed: what assistive technology reads
-		// of it is stale, and new output waits to be told (access.go).
+	if dirty != vt.Clean || all || v.pull != v.paintedAt {
+		// What the terminal shows or where its rows lie changed: what
+		// assistive technology reads of it is stale (access.go).
 		v.accessSeq++
-		if v.announced == nil {
+	}
+	if v.announced == nil {
+		if live {
 			// The screen as the view came to it is no news; what comes
 			// after it is.
 			v.announced = append([]string{}, v.screen().lines...)
-		} else {
-			v.scheduleAnnounce()
 		}
+	} else if dirty != vt.Clean {
+		v.scheduleAnnounce()
 	}
 	if prev == nil {
 		v.above.ok = false
