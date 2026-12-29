@@ -458,6 +458,103 @@ func (e *engine) accessTreeIn(t *platform.AccessTree, tell bool) {
 	e.gridChoice(t)
 	t.Words = e.accessTexts()
 	setPositions(t, e.accessDerivedNew)
+	if e.zUsed || e.matches != nil {
+		e.setAccessHitOrder(t)
+	}
+}
+
+// setAccessHitOrder fills t.HitOrder with the indices of t.Nodes in paint
+// order, back to front, when z-ordering (ZIndex, Sticky) or lifted elements
+// put a node above siblings that follow it in tree order. It leaves
+// t.HitOrder nil when tree order is already paint order.
+func (e *engine) setAccessHitOrder(t *platform.AccessTree) {
+	if len(t.Nodes) < 2 {
+		return
+	}
+	byID := make(map[nodeID]int, len(t.Nodes))
+	var synth map[int][]int
+	for i := range t.Nodes {
+		raw := t.Nodes[i].ID
+		if raw != 0 && raw < uint64(len(e.nodes)) {
+			byID[nodeID(raw)] = i
+		} else {
+			if synth == nil {
+				synth = map[int][]int{}
+			}
+			synth[t.Nodes[i].Parent] = append(synth[t.Nodes[i].Parent], i)
+		}
+	}
+	order := make([]int, 0, len(t.Nodes))
+	seen := make([]bool, len(t.Nodes))
+	var emitSynth func(parent int)
+	emitSynth = func(parent int) {
+		for _, si := range synth[parent] {
+			if !seen[si] {
+				seen[si] = true
+				order = append(order, si)
+				emitSynth(si)
+			}
+		}
+	}
+	var lifted []nodeID
+	var walk func(id, lift nodeID)
+	walk = func(id, lift nodeID) {
+		n := e.n(id)
+		if n.flags&(flagHidden|flagExiting) != 0 || e.style(id).Invisible || e.inertRoot(id) {
+			return
+		}
+		if x := e.ext[id]; x != nil && x.accessHidden {
+			return
+		}
+		if n.lifted && lift != id {
+			lifted = append(lifted, id)
+			return
+		}
+		if idx, ok := byID[id]; ok && !seen[idx] {
+			seen[idx] = true
+			order = append(order, idx)
+			emitSynth(idx)
+		}
+		if e.zUsed && n.kind != kindGroup && e.zOrdered(id) {
+			base := e.zKids(id)
+			for i := base; i < len(e.zBuf); i++ {
+				walk(e.zBuf[i], lift)
+			}
+			e.zBuf = e.zBuf[:base]
+			return
+		}
+		for c := n.first; c != 0; c = e.n(c).next {
+			walk(c, lift)
+		}
+	}
+	walkLayer := func(root nodeID) {
+		lifted = lifted[:0]
+		walk(root, 0)
+		for i := 0; i < len(lifted); i++ {
+			id := lifted[i]
+			walk(id, id)
+		}
+	}
+	start := 0
+	if m := e.topModal(); m >= 0 {
+		start = m
+	} else {
+		walkLayer(e.root)
+	}
+	for _, l := range e.layers[start:] {
+		walkLayer(l.root)
+	}
+	for i := range t.Nodes {
+		if !seen[i] {
+			order = append(order, i)
+		}
+	}
+	for i, idx := range order {
+		if i != idx {
+			t.HitOrder = order
+			return
+		}
+	}
 }
 
 // innerBox returns id's box in the window inside its border, where it
@@ -1076,7 +1173,7 @@ func (e *engine) retellAccess() {
 // told: then nothing changed for it.
 func sameAccess(a, b *platform.AccessTree) bool {
 	if a.Focus != b.Focus || a.Selected != b.Selected || a.Words != b.Words || len(a.Nodes) != len(b.Nodes) ||
-		len(b.Announcements) > 0 || len(b.Alerts) > 0 {
+		!slices.Equal(a.HitOrder, b.HitOrder) || len(b.Announcements) > 0 || len(b.Alerts) > 0 {
 		return false
 	}
 	for i := range b.Nodes {
