@@ -172,6 +172,12 @@ type AccessChild struct {
 	// frame to frame, as a line's number: assistive technology keeps its
 	// place on it as the others change.
 	Key uint64
+	// ParentKey identifies another child of this element, added earlier.
+	// Without HasParent, the child belongs directly to the element.
+	ParentKey uint64
+	HasParent bool
+	// Level, PosInSet and SetSize describe an item's nesting and place.
+	Level, PosInSet, SetSize int
 	// Role is what it is, RoleText for a run of text.
 	Role AccessRole
 	// Label names it, Value is its value, and Description tells more of
@@ -222,6 +228,7 @@ func (el Element) AccessChildren(fn func(add func(c AccessChild))) Element {
 		}
 		pid, box := t.Nodes[parent].ID, e.absRect(id)
 		textRunes := -1
+		parents := make(map[uint64]int)
 		e.handle(func() {
 			fn(func(c AccessChild) {
 				if c.HasTextRange {
@@ -255,12 +262,24 @@ func (el Element) AccessChildren(fn func(add func(c AccessChild))) Element {
 					e.accessChildPress[childID] = accessChildPress{parent: id, gen: e.n(id).gen, press: c.OnPress}
 					actions |= platform.ActionPress
 				}
+				nodeParent := parent
+				if c.HasParent {
+					index, ok := parents[c.ParentKey]
+					if !ok {
+						panic("ui: access child parent was not added first")
+					}
+					nodeParent = index
+				}
 				t.Nodes = append(t.Nodes, platform.AccessNode{
-					ID: childID, Parent: parent, Role: role, States: states, Actions: actions,
+					ID: childID, Parent: nodeParent, Role: role, States: states, Actions: actions,
 					Label: c.Label, Value: c.Value, Description: c.Description,
 					Bounds:    rectF(e.posedRect(id, Rect{box.X + b.X, box.Y + b.Y, b.W, b.H})),
 					TextStart: c.TextStart, TextEnd: c.TextEnd, HasTextRange: c.HasTextRange,
+					Level:    c.Level,
+					PosInSet: c.PosInSet,
+					SetSize:  c.SetSize,
 				})
+				parents[c.Key] = len(t.Nodes) - 1
 			})
 		})
 	}

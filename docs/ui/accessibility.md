@@ -283,7 +283,9 @@ only the lines in view of a very large file, with their `Start`.
 
 `ui.AccessChild` has a `Key` (the same from frame to frame, unique among
 the element's children), a `Role`, a `Label`, `Value`, `Description` and
-`Bounds` relative to the element's box. `Checked`, `ReadOnly` and
+`Bounds` relative to the element's box. `ParentKey` and `HasParent` make
+a child belong to another child added earlier; `Level`, `PosInSet` and
+`SetSize` describe its nesting and place. `Checked`, `ReadOnly` and
 `Offscreen` describe its state; `OnPress` handles an assistive action.
 A read-only child cannot be pressed. With `HasTextRange`, `TextStart` and
 `TextEnd` identify its range in its parent's `AccessText.Value` in runes,

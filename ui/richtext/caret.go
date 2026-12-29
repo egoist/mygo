@@ -1,8 +1,10 @@
 package richtext
 
 import (
-	"github.com/egoist/mygo/internal/rope"
+	"sort"
 	"time"
+
+	"github.com/egoist/mygo/internal/rope"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -183,7 +185,7 @@ func (ed *editor) access(t *ui.AccessText) {
 	t.Runs = ed.accessRuns(t.Runs[:0], 0, ed.text.Len())
 }
 
-// accessChildren exposes task markers as checkboxes within the text field.
+// accessChildren exposes task markers and table structure within the text field.
 func (ed *editor) accessChildren(add func(ui.AccessChild)) {
 	ed.sync()
 	start, end := 0, ed.text.Len()
@@ -193,6 +195,7 @@ func (ed *editor) accessChildren(add func(ui.AccessChild)) {
 	p := ed.text.paraAt(start)
 	at := ed.text.paraStart(p)
 	box := ed.el.LayoutBounds()
+	var children []ui.AccessChild
 	seqEach(ed.text.seq(), p, func(_ int, para *richPara) bool {
 		if at > end {
 			return false
@@ -222,11 +225,21 @@ func (ed *editor) accessChildren(add func(ui.AccessChild)) {
 					}
 				}
 			}
-			add(child)
+			children = append(children, child)
 		}
 		at = next + 1
 		return true
 	})
+	selection := func(a, z int) (int, int) {
+		return max(a, start) - start, min(z, end) - start
+	}
+	children = append(children, ed.tableAccessChildren(start, end, selection)...)
+	sort.SliceStable(children, func(i, j int) bool {
+		return children[i].TextStart < children[j].TextStart
+	})
+	for _, child := range children {
+		add(child)
+	}
 }
 
 // accessWindow returns the runes of the text a large document tells
