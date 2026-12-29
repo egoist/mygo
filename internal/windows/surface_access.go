@@ -1384,7 +1384,7 @@ func (e *uiaElement) property(id int, v *variant) {
 	case uiaNameProperty:
 		str(n.Label)
 	case uiaHasKeyboardFocusProperty:
-		*v = boolVariant(n.ID == e.tree.focus)
+		*v = boolVariant(n.ID == e.tree.focus && surfaceHasKeyboardFocus(e.tree.s))
 	case uiaIsFocusableProperty:
 		*v = boolVariant(n.States&platform.AccessFocusable != 0)
 	case uiaIsEnabledProperty:
@@ -1513,6 +1513,29 @@ func (e *uiaElement) property(id int, v *variant) {
 	case uiaAriaPropertiesProperty:
 		str(ariaProperties(n))
 	}
+}
+
+var surfaceHasKeyboardFocus = surfaceNativeKeyboardFocus
+
+func surfaceNativeKeyboardFocus(s *surface) bool {
+	if s == nil || s.hwnd == 0 {
+		return false
+	}
+	thread, _, _ := procGetWindowThreadProcessId.Call(s.hwnd, 0)
+	if thread == 0 {
+		return false
+	}
+	info := guiThreadInfo{Size: uint32(unsafe.Sizeof(guiThreadInfo{}))}
+	ok, _, _ := procGetGUIThreadInfo.Call(thread, uintptr(unsafe.Pointer(&info)))
+	if ok == 0 || info.Focus != s.hwnd {
+		return false
+	}
+	foreground, _, _ := procGetForegroundWindow.Call()
+	return keyboardFocusMatches(s.hwnd, info.Active, info.Focus, foreground)
+}
+
+func keyboardFocusMatches(surface, active, focus, foreground uintptr) bool {
+	return surface != 0 && focus == surface && active != 0 && active == foreground
 }
 
 // words returns the role words the content's tree came with, the English
