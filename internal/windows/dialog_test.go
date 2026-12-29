@@ -3,6 +3,7 @@
 package windows
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +11,59 @@ import (
 
 	"github.com/egoist/mygo/internal/platform"
 )
+
+func TestLegacyMessageBoxRejectsActionsItCannotRepresent(t *testing.T) {
+	ok := platform.CurrentTexts().OK
+	safe := platform.MessageBoxOptions{Buttons: []string{ok}}
+	for _, tc := range []struct {
+		name string
+		o    platform.MessageBoxOptions
+		ok   bool
+	}{
+		{"single OK", safe, true},
+		{"custom label", platform.MessageBoxOptions{Buttons: []string{"Continue"}}, false},
+		{"several buttons", platform.MessageBoxOptions{Buttons: []string{ok, platform.CurrentTexts().Cancel}}, false},
+		{"different default", platform.MessageBoxOptions{Buttons: []string{ok}, DefaultID: 1}, false},
+		{"different cancel", platform.MessageBoxOptions{Buttons: []string{ok}, CancelID: 1}, false},
+		{"checkbox", platform.MessageBoxOptions{Buttons: []string{ok}, CheckboxLabel: "Remember"}, false},
+		{"checked checkbox", platform.MessageBoxOptions{Buttons: []string{ok}, CheckboxChecked: true}, false},
+		{"destructive", platform.MessageBoxOptions{Buttons: []string{ok}, DestructiveIDs: []int{0}}, false},
+		{"empty buttons", platform.MessageBoxOptions{}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := legacyMessageBoxSupported(&tc.o, tc.o.Buttons); got != tc.ok {
+				t.Errorf("legacyMessageBoxSupported = %v, want %v", got, tc.ok)
+			}
+		})
+	}
+
+	t.Run("cancel result stays cancel on unsupported dialog", func(t *testing.T) {
+		o := platform.MessageBoxOptions{Buttons: []string{"Cancel", "Overwrite", "Discard"}, CancelID: 0}
+		res := legacyMessageBoxResult(&o, o.Buttons, 2)
+		err := legacyMessageBoxError(&o, o.Buttons)
+		if res.Response != 0 || !errors.Is(err, platform.ErrUnsupported) {
+			t.Fatalf("legacy Cancel = (%+v, %v), want response 0 and ErrUnsupported", res, err)
+		}
+	})
+
+	t.Run("explicit non-last cancel is preserved", func(t *testing.T) {
+		o := platform.MessageBoxOptions{Buttons: []string{"Keep", "Cancel", "Discard"}, CancelID: 1}
+		res := legacyMessageBoxResult(&o, o.Buttons, 2)
+		err := legacyMessageBoxError(&o, o.Buttons)
+		if res.Response != 1 || !errors.Is(err, platform.ErrUnsupported) {
+			t.Fatalf("legacy Cancel = (%+v, %v), want response 1 and ErrUnsupported", res, err)
+		}
+	})
+
+	t.Run("single OK succeeds", func(t *testing.T) {
+		o := safe
+		res := legacyMessageBoxResult(&o, o.Buttons, 1)
+		err := legacyMessageBoxError(&o, o.Buttons)
+		if res.Response != 0 || err != nil {
+			t.Fatalf("legacy OK = (%+v, %v), want response 0 and no error", res, err)
+		}
+	})
+}
 
 // TestOpenDialogOptions checks the options of open dialogs: a folder
 // picker never forces items of the file system, which freezes it on WSL
