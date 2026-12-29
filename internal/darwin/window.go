@@ -117,6 +117,10 @@ type window struct {
 	// Space empty; enteringFullScreen that it is on its way in, when
 	// AppKit ignores toggleFullScreen: (endEnteringFullScreen).
 	hideAfterFullScreen, enteringFullScreen bool
+	// titleBarFullScreen tells that the window was in full screen, where the
+	// traffic lights hide, as it last told of its title bar
+	// (windowDidResize:).
+	titleBarFullScreen bool
 	// onTop is what AlwaysOnTop asked for, which the window's level
 	// follows, or its parent's when higher (applyLevel). attached tells
 	// that a child window is an AppKit child window of its parent, which
@@ -3131,6 +3135,16 @@ func registerWindowClasses() {
 					return
 				}
 				w.layoutTrafficLights()
+				// The size changes as the window sets out into full screen
+				// or back, before AppKit takes the picture of it that it
+				// animates: the content makes room for the traffic lights,
+				// or takes it, by then, rather than once the window is there.
+				if full := w.hasStyle(styleFullScreen); full != w.titleBarFullScreen {
+					w.titleBarFullScreen = full
+					if w.hiddenTitleBar() {
+						w.h.TitleBarChanged()
+					}
+				}
 				if z := w.IsMaximized(); z != w.maximized {
 					w.maximized = z
 					if z {

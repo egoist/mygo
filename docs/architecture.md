@@ -1588,6 +1588,9 @@ document start into the main frame. It installs:
   the event at document start, in a script after the bridge, so the first
   page lays out around the controls before it paints; the core sends it
   again when the room changes and once the DOM of any later page is ready.
+  On macOS the room changes as a window sets out into full screen or back
+  (`windowDidResize:`), before AppKit takes the picture of it that it
+  animates.
 - File drops (`Window.OnFileDrop`, `onFileDrop` in mygo-runtime). Unlike
   Tauri, whose native drop handler takes drops away from the page (on
   Windows, HTML5 drag and drop needs it turned off), MyGo leaves the page's
