@@ -496,6 +496,30 @@ func TestFillRule(t *testing.T) {
 	}
 }
 
+func TestPathSquircle(t *testing.T) {
+	const cx, cy, r = 120, 95, 80
+	var p Path
+	p.Circle(cx, cy, 20).Squircle(cx, cy, r)
+	if got := p.Bounds(); got != (Rect{cx - r, cy - r, 2 * r, 2 * r}) {
+		t.Fatalf("bounds = %v", got)
+	}
+	var f flatPath
+	p.flatten(&f, 1)
+	if f.polys() != 2 || !f.closed[1] {
+		t.Fatal("Squircle did not append a closed subpath")
+	}
+	for _, pt := range f.poly(1) {
+		x, y := float64(pt[0]-cx)/r, float64(pt[1]-cy)/r
+		if v := math.Sqrt(math.Sqrt(x*x*x*x + y*y*y*y)); math.Abs(v-1) > 0.001 {
+			t.Fatalf("point %v is off the squircle by %.3f%%", pt, (v-1)*100)
+		}
+	}
+	// The two shapes wind the same way. Only EvenOdd leaves a hole.
+	if !p.Contains(cx, cy) || p.FillRule(EvenOdd).Contains(cx, cy) {
+		t.Error("squircle and circle do not overlap with the expected winding")
+	}
+}
+
 // TestPathContains tests points of a ring of two circles by both rules,
 func TestPathContains(t *testing.T) {
 	var ring Path

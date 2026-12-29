@@ -85,10 +85,20 @@ p.ClipPath(&star, func() {
 ## Paths and polylines
 
 Build vector shapes in DIPs with `ui.Path` (`MoveTo`, `LineTo`, `QuadTo`,
-`CubeTo`, `Circle`, `Close`, `Reset`, `Bounds`) and paint them with
+`CubeTo`, `Circle`, `Squircle`, `Close`, `Reset`, `Bounds`) and paint them with
 `p.FillPath`, `p.StrokePath`, `p.FillPathGradient`,
 `p.StrokePathGradient`, `p.FillPathConicGradient` or
 `p.FillPathRadialGradient`.
+
+`Path.Squircle(cx, cy, radius)` fits the same square as `Path.Circle` but
+has flatter sides that curve smoothly into the corners. For an icon or
+badge centered in the box:
+
+```go
+var badge ui.Path
+badge.Squircle(r.X+r.W/2, r.Y+r.H/2, min(r.W, r.H)/2)
+p.FillPath(&badge, s.Palette.Accent)
+```
 
 A stroke has round ends and joins by default:
 

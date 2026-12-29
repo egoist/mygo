@@ -290,6 +290,29 @@ func (p *Path) Circle(cx, cy, r float32) *Path {
 	return p.Close()
 }
 
+// Squircle adds a closed subpath centered at (cx, cy), with width and
+// height 2*r. It approximates the superellipse x⁴ + y⁴ = r⁴ about that
+// center, starting at the right and running clockwise as Circle does.
+func (p *Path) Squircle(cx, cy, r float32) *Path {
+	// One cubic per octant. Both controls lie on the side's tangent
+	// for zero curvature at its midpoint. The diagonal is at d = r/⁴√2,
+	// so the tangent there meets the side at b. Fitting a keeps the
+	// fourth root of x⁴ + y⁴ within 0.1% of r.
+	d := r * 0.8408964153
+	b := 2*d - r
+	a := r * 0.4385
+	p.MoveTo(cx+r, cy)
+	p.CubeTo(cx+r, cy+a, cx+r, cy+b, cx+d, cy+d)
+	p.CubeTo(cx+b, cy+r, cx+a, cy+r, cx, cy+r)
+	p.CubeTo(cx-a, cy+r, cx-b, cy+r, cx-d, cy+d)
+	p.CubeTo(cx-r, cy+b, cx-r, cy+a, cx-r, cy)
+	p.CubeTo(cx-r, cy-a, cx-r, cy-b, cx-d, cy-d)
+	p.CubeTo(cx-b, cy-r, cx-a, cy-r, cx, cy-r)
+	p.CubeTo(cx+a, cy-r, cx+b, cy-r, cx+d, cy-d)
+	p.CubeTo(cx+r, cy-b, cx+r, cy-a, cx+r, cy)
+	return p.Close()
+}
+
 // flatPath is a path flattened to polylines in device pixels: polyline i
 // holds pts[starts[i]:starts[i+1]], the last up to the end of pts. The
 // engine keeps one for the paths it paints, reusing its memory.
