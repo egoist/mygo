@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/darwin"
+	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -40,17 +41,24 @@ func TestContentWindowLeavesFullScreen(t *testing.T) {
 	})
 
 	w.SetFullScreen(false)
-	if got := <-left; got != width {
+	if got := wait.For(t, "the window out of full screen", left); got != width {
 		t.Errorf("out of full screen, the content had last drawn %d points wide, want %d", got, width)
 	}
 	var img *image.RGBA
-	eventually(t, "the squares at their size on screen", func() bool {
-		var ok bool
+	var ok bool
+	if !wait.Poll(func() bool {
 		mygo.RunOnMain(func() { img, ok = darwin.TestWindowPixels(w.NativeHandle()) })
 		if !ok {
-			return false
+			return true
 		}
 		x, sw, sh := firstSquare(img)
-		return abs(x-squareMargin) <= 2 && abs(sw-squareSide) <= 2 && abs(sh-squareSide) <= 2
-	})
+		return abs(img.Bounds().Dx()-width) <= 1 && abs(x-squareMargin) <= 2 && abs(sw-squareSide) <= 2 && abs(sh-squareSide) <= 2
+	}) || !ok {
+		if !ok {
+			t.Skip("the window server gives no image of the window")
+		}
+		x, sw, sh := firstSquare(img)
+		t.Fatalf("the screen never showed the window %d points wide with its first square at x %d, %d×%d (waited %v): %d wide, the square at x %d, %d×%d",
+			width, squareMargin, squareSide, squareSide, wait.Guard, img.Bounds().Dx(), x, sw, sh)
+	}
 }

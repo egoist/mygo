@@ -163,6 +163,66 @@ func TestTickCommitsTransaction(t *testing.T) {
 	})
 }
 
+// TestUpdateLayerLeavingFullScreen checks that updateLayer draws a resize
+// frame at once while leaving full screen even after one presented with the
+// transaction, unless a frame already drew in the same run-loop pass, and
+// still defers resizes outside full-screen exit (#1044).
+func TestUpdateLayerLeavingFullScreen(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	load()
+	if objc.GetClass("MyGoSurfaceView") == 0 {
+		registerSurfaceClass()
+	}
+	backend := theBackend
+	defer func() { theBackend = backend }()
+	withPool(func() {
+		view := send(send(class("MyGoSurfaceView"), "alloc"), "init")
+		defer release(view)
+		root, layer := send(class("CALayer"), "layer"), send(class("CAMetalLayer"), "layer")
+		send(root, "addSublayer:", uintptr(layer))
+		send(view, "setLayer:", uintptr(root))
+		send(layer, "setPresentsWithTransaction:", 1)
+
+		var did []string
+		b := &Backend{bySurface: map[id]*surface{}}
+		w := &window{b: b, h: &tickHandler{did: &did}}
+		s := &surface{w: w, view: view}
+		b.bySurface[view], theBackend = s, b
+
+		for _, tc := range []struct {
+			name      string
+			leaving   bool
+			samePass  bool
+			wantFrame bool
+		}{
+			{"normal resize defers", false, false, false},
+			{"leaving full screen draws", true, false, true},
+			{"leaving full screen same pass defers", true, true, false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				did = nil
+				w.leavingFullScreen = tc.leaving
+				s.resized = true
+				s.timing = true // keep RequestFrame from scheduling an NSTimer on mainRunLoop
+				if tc.samePass {
+					s.framePass = caPass
+				} else {
+					s.framePass = caPass - 1
+				}
+				send(view, "updateLayer")
+				drew := slices.Equal(did, []string{"frame"})
+				if drew != tc.wantFrame {
+					t.Errorf("updateLayer drew=%v (did=%v), want %v", drew, did, tc.wantFrame)
+				}
+				if s.resized == tc.wantFrame {
+					t.Errorf("after updateLayer, s.resized=%v, want %v", s.resized, !tc.wantFrame)
+				}
+			})
+		}
+	})
+}
+
 // tickHandler is a window handler that records the frames it is sent.
 type tickHandler struct {
 	platform.WindowHandler

@@ -5877,7 +5877,10 @@ closed window is retained.
     show, and the window kept the last frame stretched to its new size
     (#1044). So does one asked for after a pause, which would otherwise
     draw from the backend's queue (`drawSoon`) in a pass of its own, and
-    not show either. A display link's tick after a frame presented with
+    not show either. While a window is leaving full screen, `updateLayer`
+    still draws that frame at once unless one already drew in the same
+    run loop pass, so the snapshot AppKit animates shows the window's own
+    size rather than the full-screen frame shrunk to it. A display link's tick after a frame presented with
     the transaction commits it before drawing, as that frame keeps its
     drawable until then, and the next could wait a second for one. The
     main thread never waits for the display: after each frame presented
