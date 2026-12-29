@@ -154,7 +154,7 @@ func (w *moveWatch) rests(paint uint64, at [2]float32, painted bool) bool {
 // until the transition ends, and is none then.
 func (p *Painter) betweenPixels(m scene.Affine) bool {
 	x, y, ok := m.Translation()
-	return ok && m != p.pin && (x != round(x) || y != round(y))
+	return ok && m != p.pin && x == x && y == y && (x != round(x) || y != round(y))
 }
 
 // scaleWatch tells whether the scale of what an element paints changed
@@ -324,8 +324,10 @@ func (p *Painter) glyphSpaceAt(x, y, size float32) glyphSpace {
 		return gs // turned, or moved by whole pixels, as ever: nothing to watch
 	}
 	var w *scaleWatch
+	var moves *moveWatch
 	if id != 0 && !p.copying {
-		w = &p.e.watches(id).text
+		ws := p.e.watches(id)
+		w, moves = &ws.text, &ws.moves
 	}
 	most := float32(maxRasterScale)
 	if px := size * p.scale; px > 0 {
@@ -338,8 +340,8 @@ func (p *Painter) glyphSpaceAt(x, y, size float32) glyphSpace {
 	}
 	calm := true
 	if w != nil {
-		rests := p.e.watches(id).moves.rests(p.e.paints, [2]float32{m.X / p.scale, m.Y / p.scale}, p.e.n(id).painted)
-		if between && !rests {
+		rests := moves.rests(p.e.paints, [2]float32{m.X / p.scale, m.Y / p.scale}, p.e.n(id).painted)
+		if between && (!rests || first && !exact) {
 			// On the frame's pixels once it stops.
 			p.e.mark(id, dirtyPaint)
 		}
@@ -443,7 +445,7 @@ func (p *Painter) layerScale(id nodeID, box Rect, side float32) (q float32, stil
 	// Still where it was, or new: on whole pixels. Moved, it moves on
 	// between them, and the frame after it stops puts it on them.
 	still = exact && w != nil && (w.last == 0 || w.lastAt == at)
-	if exact && !still && first {
+	if (exact || between) && !still && first {
 		p.e.mark(id, dirtyRedraw)
 	}
 	return q, still

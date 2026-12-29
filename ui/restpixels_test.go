@@ -3,6 +3,7 @@ package ui
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"testing"
 
 	"github.com/egoist/mygo/internal/scene"
@@ -159,4 +160,89 @@ func TestRestingMovedLayerOnPixels(t *testing.T) {
 			t.Errorf("group %v: at rest, the window asks for frames", group)
 		}
 	}
+}
+
+// TestUnscaleAtFractionalOffsetRestsOnPixels: text and kept layers whose
+// scale returns to 1 while their pose stays at the same fractional pixel
+// offset settle onto whole pixels and stop asking for frames.
+func TestUnscaleAtFractionalOffsetRestsOnPixels(t *testing.T) {
+	scaled := style.Transform{Scale: 1.6, X: 21, Y: 21, OriginX: style.Frac(0), OriginY: style.Frac(0)}
+	unscaled := style.Transform{X: 21, Y: 21, OriginX: style.Frac(0), OriginY: style.Frac(0)}
+
+	pose := NewSignal(scaled)
+	tt := newScaleTester(func() { movedText(0, 0, pose.Get) }, 300, 200, 1.5)
+	for n := 0; step(tt); n++ {
+		if n > 60 {
+			t.Fatal("text: initial scale does not settle")
+		}
+	}
+	pose.Set(unscaled)
+	for n := 0; step(tt); n++ {
+		if n > 60 {
+			t.Fatal("text: unscale does not settle")
+		}
+	}
+	ops := glyphOps(tt.scene())
+	if len(ops) != 1 {
+		t.Fatalf("text: %d ops of glyphs, want 1", len(ops))
+	}
+	if ops[0].Transform.Set {
+		t.Errorf("text: after unscaling at a fractional offset, glyphs are drawn between pixels (%+v)", ops[0].Transform)
+	}
+	if step(tt) {
+		t.Error("text: at rest, the window asks for frames")
+	}
+
+	for _, group := range []bool{false, true} {
+		lp := NewSignal(scaled)
+		ltt := settled(t, func() {
+			card := scaleCard(1, func() style.Attr {
+				a := posedAt(0, 0, lp.Get())()
+				if group {
+					a = style.Of(a, style.Opacity(0.8))
+				}
+				return a
+			})
+			if !group {
+				card.Cache()
+			}
+		}, 400, 200, 1.5)
+		lp.Set(unscaled)
+		for n := 0; step(ltt); n++ {
+			if n > 60 {
+				t.Fatalf("group %v: unscale does not settle", group)
+			}
+		}
+		s := ltt.scene()
+		found := false
+		for i := range s.Ops {
+			if op := &s.Ops[i]; op.Kind == scene.OpImage {
+				found = true
+				if op.Transform.Set || op.Rect.X != round(op.Rect.X) || op.Rect.Y != round(op.Rect.Y) {
+					t.Errorf("group %v: after unscaling at a fractional offset, layer is drawn between pixels (rect=%+v, transform=%+v)", group, op.Rect, op.Transform)
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("group %v: no layer", group)
+		}
+		if step(ltt) {
+			t.Errorf("group %v: at rest, the window asks for frames", group)
+		}
+	}
+
+	// Mixed transforms in one Draw (scaled then moved) and a NaN offset
+	// must both settle without looping.
+	settled(t, func() {
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(p *Painter, r Rect) {
+			l := p.ShapeText("Sharp text 0123", style.FontSize(14), 0)
+			p.Transform(Matrix{A: 1.6, D: 1.6, X: 10, Y: 10}, func() { p.Text(l, 0, 0, style.RGB(0, 0, 0)) })
+			p.Transform(Matrix{A: 1, D: 1, X: 21, Y: 21}, func() { p.Text(l, 0, 0, style.RGB(0, 0, 0)) })
+		})
+	}, 240, 100, 1.5)
+
+	nan := float32(math.NaN())
+	settled(t, func() {
+		movedText(0, 0, func() style.Transform { return style.Transform{X: nan} })
+	}, 240, 100, 1.5)
 }
