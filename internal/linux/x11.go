@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"image"
 	"image/draw"
+	"os"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -295,6 +296,45 @@ func xScale() int32 {
 		return max(gdkMonitorGetScaleFactor(m), 1)
 	}
 	return 1
+}
+
+// defaultXftDPI is 96 DPI in GtkSettings:gtk-xft-dpi's units (1024 * dpi).
+const defaultXftDPI = 96 * 1024
+
+// normalizedX11DPI returns the gtk-xft-dpi value to apply when GTK 4's X11
+// backend has a fixed surface scale > 1 from GDK_SCALE, and reports whether
+// gtk-xft-dpi needs updating.
+//
+// When GDK_SCALE is set on X11, GDK marks the screen's surface scale as fixed
+// (fixed_surface_scale) and skips replacing Xft/DPI with Gdk/UnscaledDPI; it
+// also reads Xft.dpi from X resources without dividing by the scale. Because
+// GTK 4 scales CSS pixels by the surface scale on top of gtk-xft-dpi and
+// removed GTK 3's GDK_DPI_SCALE, any desktop DPI above 96 (such as KDE
+// Wayland's 168 DPI for 1.75x XWayland clients, or 192 DPI on a 2x X11
+// desktop) is applied a second time on top of GDK_SCALE, inflating native GTK
+// widgets such as GtkPopoverMenu (#4851). Dividing by scale with a 96-DPI
+// floor undoes the double scaling, preserves 96-DPI displays scaled up with
+// GDK_SCALE, and keeps intentional text scaling above the surface scale
+// (such as 240 DPI at scale 2 -> 120 DPI).
+func normalizedX11DPI(dpi, scale int32, fixedScale bool) (int32, bool) {
+	if !fixedScale || scale <= 1 || dpi <= defaultXftDPI {
+		return dpi, false
+	}
+	return max(dpi/scale, defaultXftDPI), true
+}
+
+// normalizeX11DPI adjusts GtkSettings:gtk-xft-dpi on X11 when GDK_SCALE > 1
+// prevents GTK 4 from applying Gdk/UnscaledDPI (#4851).
+func normalizeX11DPI(settings ptr) {
+	_, fixed := os.LookupEnv("GDK_SCALE")
+	if !fixed || settings == 0 {
+		return
+	}
+	var dpi int32
+	gObjectGetPtr(settings, cs("gtk-xft-dpi"), unsafe.Pointer(&dpi), 0)
+	if want, ok := normalizedX11DPI(dpi, xScale(), fixed); ok {
+		gObjectSetInt(settings, cs("gtk-xft-dpi"), want, 0)
+	}
 }
 
 // xOrigin returns where X has a window's top-left corner, on the root, in

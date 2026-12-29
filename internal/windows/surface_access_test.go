@@ -565,6 +565,10 @@ func TestUIAGrid(t *testing.T) {
 	if v.Val != 50028 {
 		t.Errorf("the grid's control type %d", v.Val)
 	}
+	c.property(uiaControlTypeProperty, &v)
+	if v.Val != 50029 {
+		t.Errorf("the cell's control type %d", v.Val)
+	}
 	// The pointer is converted in the call itself, so go:uintptrescapes
 	// puts n on the heap: on the stack, a callback that grows it would
 	// write where n was before the stack moved.

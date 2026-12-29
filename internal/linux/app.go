@@ -171,6 +171,9 @@ func (b *Backend) Init(h platform.AppHandler, opts platform.AppOptions) error {
 	// the portal during gtk_init_check, so skip the synchronous D-Bus round-trip
 	// when GTK already knows the scheme (or is already dark).
 	settings := gtkSettingsGetDefault()
+	if b.onX11 {
+		normalizeX11DPI(settings)
+	}
 	if scheme := interfaceColorScheme(settings); scheme != colorSchemeDark && !(b.onWayland && scheme != 0) {
 		followSystemScheme(settings)
 	}

@@ -291,6 +291,12 @@ func (p *Painter) ShapeRichText(spans []Span, st style.Attr, width float32) *Tex
 	return p.e.ctx.ShapeRichText(spans, st, width)
 }
 
+// ShapeRichTextWith lays spans out as Context.ShapeRichTextWith does, in
+// the painter's text system: the window's, or that of RenderDraw.
+func (p *Painter) ShapeRichTextWith(spans []Span, st style.Attr, shape TextShape) *TextLayout {
+	return p.e.ctx.ShapeRichTextWith(spans, st, shape)
+}
+
 // ElementEffect draws an element in place of the element as it is, from
 // its content, rendered with its children into a layer of its own
 // (Element.Effect): a shader of package ui/shader (shader.Effect).
