@@ -59,6 +59,10 @@ type matrixRow struct {
 	gst                         []string
 }
 
+// notOverHTTP is what macOS and iOS do with a URL of a container that they
+// play remuxed.
+var notOverHTTP = map[string]matrixWant{"darwin/OpenURL": fails, "ios/OpenURL": fails}
+
 // matrixRows is the format table of docs/ui/video.md, which says the
 // same: change both.
 var matrixRows = []matrixRow{
@@ -67,12 +71,14 @@ var matrixRows = []matrixRow{
 	{file: "3gp_h264_aac.3gp", darwin: plays, ios: plays, windows: plays, linux: plays, gst: []string{"qtdemux", "avdec_h264"}},
 	{file: "fmp4_h264_aac.mp4", darwin: plays, ios: plays, windows: plays, linux: plays, gst: []string{"qtdemux", "avdec_h264"}},
 	{file: "mov_h264_aac.mov", darwin: plays, ios: plays, windows: plays, linux: plays, gst: []string{"qtdemux", "avdec_h264"}},
-	{file: "mkv_h264_aac.mkv", darwin: fails, ios: fails, windows: plays, linux: plays, gst: []string{"matroskademux", "avdec_h264"}},
+	// macOS and iOS play Matroska and WebM remuxed, from a file and from
+	// memory, not over HTTP.
+	{file: "mkv_h264_aac.mkv", darwin: plays, ios: plays, windows: plays, linux: plays, by: notOverHTTP, gst: []string{"matroskademux", "avdec_h264"}},
 	// Windows's VP9 decoder, where the Store's VP9 extension is installed
 	// (Windows 11 on Arm), shows another picture after a seek, in WebM and
 	// MP4 alike.
 	{file: "webm_vp9_opus.webm", darwin: fails, ios: fails, windows: varies | noSeek, linux: plays, gst: []string{"matroskademux", "vp9dec"}},
-	{file: "webm_av1_opus.webm", darwin: fails, ios: fails, windows: varies, linux: plays, gst: []string{"matroskademux", "av1dec"}},
+	{file: "webm_av1_opus.webm", darwin: varies, ios: fails, windows: varies, linux: plays, by: notOverHTTP, gst: []string{"matroskademux", "av1dec"}},
 	// Media Foundation's MPEG-TS source, and GStreamer's MPEG-TS and
 	// MPEG-PS demuxers, land a seek elsewhere than asked, from a file too
 	// (#2371).
@@ -82,7 +88,7 @@ var matrixRows = []matrixRow{
 	// macOS 26 plays it to its end without a picture, and fails it then.
 	{file: "avi_mjpeg_pcm.avi", darwin: varies, ios: plays, windows: plays, linux: plays, gst: []string{"avidemux", "jpegdec"}},
 	{file: "mp4_hevc_aac.mp4", darwin: plays, ios: plays, windows: varies, linux: plays, gst: []string{"qtdemux", "avdec_h265"}},
-	{file: "mkv_hevc_aac.mkv", darwin: fails, ios: fails, windows: varies, linux: plays, gst: []string{"matroskademux", "avdec_h265"}},
+	{file: "mkv_hevc_aac.mkv", darwin: plays, ios: plays, windows: varies, linux: plays, by: notOverHTTP, gst: []string{"matroskademux", "avdec_h265"}},
 	// AVFoundation's MPEG-TS demuxer leaves out HEVC (#2377).
 	{file: "ts_hevc_aac.ts", darwin: fails, ios: fails, windows: varies | noSeek, linux: plays | noSeek, gst: []string{"tsdemux", "h265parse", "avdec_h265"}},
 	{file: "mp4_vp9_opus.mp4", darwin: fails, ios: fails, windows: varies | noSeek, linux: plays, gst: []string{"qtdemux", "vp9dec"}},

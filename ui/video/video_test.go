@@ -346,7 +346,7 @@ func TestSeeksBackToBack(t *testing.T) {
 	} {
 		t.Run(v.name, func(t *testing.T) {
 			if strings.HasSuffix(v.name, ".mkv") && (runtime.GOOS == "darwin" || runtime.GOOS == "ios") {
-				t.Skip("AVFoundation does not read Matroska")
+				t.Skip("AVFoundation does not read Matroska, and it is remuxed from files and memory alone")
 			}
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				http.ServeContent(w, r, v.name, time.Time{}, bytes.NewReader(v.data))
