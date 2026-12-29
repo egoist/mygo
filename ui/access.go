@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/egoist/mygo/internal/i18nlink"
 	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/internal/platform"
 )
@@ -455,6 +456,7 @@ func (e *engine) accessTreeIn(t *platform.AccessTree, tell bool) {
 		walk(l.root, -1, false, false, false, false, true, window)
 	}
 	e.gridChoice(t)
+	t.Words = e.accessTexts()
 	setPositions(t, e.accessDerivedNew)
 }
 
@@ -717,6 +719,25 @@ func (e *engine) cellSpan(id nodeID) (cols, rows int) {
 // included.
 func cellRole(r platform.AccessRole) bool {
 	return r == platform.RoleCell || r == platform.RoleColumnHeader || r == platform.RoleRowHeader
+}
+
+// accessTexts returns localized names for roles that lack a native platform
+// control type, cached by (locale, catalog version) for sameAccess pointer identity.
+func (e *engine) accessTexts() *platform.AccessWords {
+	locale, version := (&Context{e: e}).Locale(), i18nlink.CatalogVersion.Load()
+	if e.accessWords == nil || e.accessWordsAt.locale != locale || e.accessWordsAt.version != version {
+		tx := l10n.In(locale)
+		e.accessWords = &platform.AccessWords{
+			ToggleSwitch: tx.ToggleSwitch(), MenuButton: tx.MenuButton(), RadioGroup: tx.RadioGroup(),
+			Dialog: tx.Dialog(), AlertDialog: tx.AlertDialog(), Popup: tx.Popup(), Heading: tx.Heading(),
+			Region: tx.Region(), Log: tx.Log(), Timer: tx.Timer(), Alert: tx.Alert(), Article: tx.Article(),
+			Deletion: tx.Deletion(), Insertion: tx.Insertion(), RowHeader: tx.RowHeader(), TabPanel: tx.TabPanel(),
+			SearchBox: tx.SearchBox(), Main: tx.Main(), Banner: tx.Banner(), ContentInfo: tx.ContentInfo(),
+			Complementary: tx.Complementary(),
+		}
+		e.accessWordsAt.locale, e.accessWordsAt.version = locale, version
+	}
+	return e.accessWords
 }
 
 // platformChoice says the choice among rows, items, tabs and cells as the
@@ -1054,7 +1075,7 @@ func (e *engine) retellAccess() {
 // sameAccess reports whether tree b tells assistive technology what a
 // told: then nothing changed for it.
 func sameAccess(a, b *platform.AccessTree) bool {
-	if a.Focus != b.Focus || a.Selected != b.Selected || len(a.Nodes) != len(b.Nodes) ||
+	if a.Focus != b.Focus || a.Selected != b.Selected || a.Words != b.Words || len(a.Nodes) != len(b.Nodes) ||
 		len(b.Announcements) > 0 || len(b.Alerts) > 0 {
 		return false
 	}

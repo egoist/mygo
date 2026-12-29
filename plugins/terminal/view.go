@@ -33,7 +33,8 @@ import (
 // elsewhere), and to the program; the keys it leaves go on to the
 // window's shortcuts. Other Command keys on macOS never reach the program,
 // and go to the app's shortcuts, but for one a performable keybind leaves.
-// The Edit menu's roles copy, paste and select all too; its Copy is
+// The Edit menu's roles copy, paste and select all too, and the View menu's
+// zoom roles zoom as their keys do; Edit's Copy is
 // enabled only with a selection, or for Command+C bound as a performable
 // copy, which the menu takes on macOS. The wheel scrolls the scrollback unless the program
 // takes the mouse, and zooms with Control held (Command on macOS;
@@ -1389,13 +1390,19 @@ func (v *view) PointerCursor(x, y float32) style.CursorShape {
 	return v.pointerAt
 }
 
-// Command does what the Edit menu's copy, paste and select all ask
-// (ui.TextClient).
+// Command does what the Edit menu's copy, paste and select all, and the
+// View menu's zoom, ask (ui.TextClient).
 func (v *view) Command(name string, run bool) bool {
 	switch name {
 	case "copy":
 		return v.copyCommand(run)
 	case "paste", "selectAll":
+	case "zoomIn":
+		return v.zoomCommand(ui.KeyEqual, run)
+	case "zoomOut":
+		return v.zoomCommand(ui.KeyMinus, run)
+	case "resetZoom":
+		return v.zoomCommand(ui.Key0, run)
 	default:
 		return false
 	}
@@ -1407,6 +1414,32 @@ func (v *view) Command(name string, run bool) bool {
 		}
 	}
 	return true
+}
+
+// zoomCommand does, or tells whether it would act, what the keybinds give
+// the View menu's zoom key. On macOS the menu takes the key (and Command+Plus,
+// Command+Shift+=, for Zoom In) before the view sees it. A key not bound to a
+// zoom is left to the app's shortcuts.
+func (v *view) zoomCommand(key ui.Key, run bool) bool {
+	mods := ui.Cmd
+	if key == ui.KeyEqual && v.c.Modifiers() == ui.Cmd|ui.Shift {
+		mods = ui.Cmd | ui.Shift
+	}
+	b, ok := v.t.binding(mods, key)
+	if (!ok || !isZoomAction(b.Action)) && key == ui.KeyEqual && v.c.Modifiers()&ui.Cmd == 0 {
+		b, ok = v.t.binding(ui.Cmd|ui.Shift, key)
+	}
+	if !ok || !isZoomAction(b.Action) {
+		return false
+	}
+	if run {
+		v.perform(b.Action, b.Performable)
+	}
+	return true
+}
+
+func isZoomAction(a Action) bool {
+	return a == ActionIncreaseFontSize || a == ActionDecreaseFontSize || a == ActionResetFontSize
 }
 
 // copyCommand does, or tells whether it would act, the Edit menu's copy.
