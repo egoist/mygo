@@ -1591,13 +1591,22 @@ func registerSurfaceClass() {
 			// that changed the layer, as the first after an idle while.
 			// Drawn from the display link's tick, it shows.
 			//
+			// A window on its way out of full screen draws that frame at once,
+			// unless one drew in this pass: AppKit takes the picture of the
+			// window it animates right after it resized it, before the next
+			// refresh. The last frame, that of the full screen's size, is
+			// presented with the transaction when the content did not change
+			// since: the picture showed it, shrunk to the window, and the
+			// content jumped to its size as the animation ended.
+			//
 			// A frame for a new size after one presented at once, as
 			// those of the display link's ticks are, draws at once, or the
 			// layer would stretch the last one meanwhile. A window in a
 			// live resize, as zooming animates it, displays the view for
 			// each of its sizes within one pass of the run loop,
 			// committing each: those frames draw at once too.
-			if send(self, "inLiveResize") == 0 && (s.resized && s.presentsWithTransaction() || !s.resized && s.framePass == caPass) {
+			leaving := s.w.leavingFullScreen && s.framePass != caPass
+			if send(self, "inLiveResize") == 0 && (s.resized && !leaving && s.presentsWithTransaction() || !s.resized && s.framePass == caPass) {
 				s.lastFrame = time.Now()
 				s.RequestFrame()
 				return
