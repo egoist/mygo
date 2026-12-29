@@ -1756,13 +1756,11 @@ func (e *engine) revealRect(id nodeID, r Rect, pad float32) {
 		px := min(pad*k, max((box.W-r.W)/2, 0))
 		py := min(pad*k, max((box.H-r.H)/2, 0))
 		if x.scroll.virt != nil {
-			// A virtual container scrolls itself; where the row lands is
-			// known once it has placed its rows again.
-			x.scroll.virt.reveal((r.Y-py-box.Y)/k, (r.H+2*py)/k)
+			r.Y -= x.scroll.virt.reveal((r.Y-py-box.Y)/k, (r.H+2*py)/k) * k
 			if s, ok := x.scroll.virt.(sideRevealer); ok {
-				s.revealX((r.X-px-box.X)/k, (r.W+2*px)/k)
+				r.X -= s.revealX((r.X-px-box.X)/k, (r.W+2*px)/k) * k
 			}
-			return
+			continue
 		}
 		var dx, dy float32
 		if sx, sy := e.style(p).scrolls(); sx || sy {
