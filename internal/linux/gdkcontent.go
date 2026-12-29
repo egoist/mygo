@@ -481,6 +481,13 @@ func readStreamAsync(stream, cancellable ptr, done func([]byte)) {
 			if n == 0 {
 				gBytesUnref(chunk)
 				gObjectUnref(stream)
+				// A clean EOF is an empty representation, not a failed
+				// read: GTK 4 closes the stream of a failed clipboard
+				// provider as a whole one, so callers tell the two apart
+				// by nil.
+				if buf == nil {
+					buf = []byte{}
+				}
 				done(buf)
 				return
 			}
