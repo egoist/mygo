@@ -210,9 +210,8 @@ func TestDecoder(t *testing.T) {
 			c, pkts := loadPackets(t, name)
 			d := openDecoder(t, c)
 			errs := feed(d, pkts)
-			if name == "h264_hi10" && runtime.GOOS == "ios" {
-				// The simulator decodes none of it, which only the first
-				// packet tells.
+			if name == "h264_hi10" && noHi10 {
+				// Which only the first packet tells.
 				if _, err := d.Next(); err != nil && err != io.EOF {
 					t.Skip(err)
 				}
@@ -327,6 +326,50 @@ func TestDecoderWaits(t *testing.T) {
 	if s := shoot(t, p); s.frame != 0 {
 		t.Errorf("the picture kept is frame %d, want 0", s.frame)
 	}
+}
+
+// noHi10 says that the system does not decode 10-bit H.264, as
+// VideoToolbox in software and the iOS simulator do not.
+var noHi10 = runtime.GOOS == "ios"
+
+// A stuckDecoder is a system's decoder whose decode returns once told to.
+type stuckDecoder struct{ decoding, leave, closed chan struct{} }
+
+func (s *stuckDecoder) decode(Packet) error {
+	close(s.decoding)
+	<-s.leave
+	return nil
+}
+func (s *stuckDecoder) flush() error { return nil }
+func (s *stuckDecoder) abort()       {}
+func (s *stuckDecoder) close()       { close(s.closed) }
+
+// TestDecoderCloseStuck checks that Close does not wait for a system that
+// holds up a Decode, whose decoder is freed once it returns.
+func TestDecoderCloseStuck(t *testing.T) {
+	s := &stuckDecoder{make(chan struct{}), make(chan struct{}), make(chan struct{})}
+	d := &Decoder{cfg: StreamConfig{Codec: AV1}, sys: s}
+	d.cond.L = &d.mu
+	d.record = []byte{0x81, 0, 0, 0}
+	errs := make(chan error, 1)
+	go func() { errs <- d.Decode(Packet{Data: []byte{0}, Key: true}) }()
+	<-s.decoding
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Next(); !errors.Is(err, ErrClosed) {
+		t.Errorf("Next returned %v after Close, want ErrClosed", err)
+	}
+	select {
+	case <-s.closed:
+		t.Error("Close freed the system's decoder under a Decode")
+	default:
+	}
+	close(s.leave)
+	if err := <-errs; !errors.Is(err, ErrClosed) {
+		t.Errorf("Decode returned %v after Close, want ErrClosed", err)
+	}
+	<-s.closed
 }
 
 // TestDecoderCloseWakesNext closes a decoder that a Next waits on.

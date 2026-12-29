@@ -5,7 +5,10 @@ package video
 import (
 	"errors"
 	"io"
+	"os"
+	"runtime"
 	"slices"
+	"syscall"
 	"testing"
 
 	"github.com/egoist/mygo/internal/gpu/metal"
@@ -120,6 +123,15 @@ func TestPictureRelease(t *testing.T) {
 	}
 	if err := <-errs; err != nil {
 		t.Fatal(err)
+	}
+}
+
+// In a virtual machine, as GitHub's runners are, the hardware's decoder
+// fails at a sound packet now and then, and may not answer after: seen on
+// macOS 15 and 26. Software decodes there, which never did.
+func init() {
+	if vm, err := syscall.SysctlUint32("kern.hv_vmm_present"); runtime.GOOS == "darwin" && err == nil && vm == 1 || os.Getenv("MYGO_VIDEO_SOFTWARE") != "" {
+		vtSoftware, noHi10 = true, true
 	}
 }
 

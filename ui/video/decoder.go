@@ -210,7 +210,7 @@ func (d *Decoder) start() error {
 	closed := d.closed
 	d.mu.Unlock()
 	if closed {
-		return ErrClosed // Close, which waits for feeding, frees it
+		return ErrClosed // fed frees it
 	}
 	d.renew = false
 	return nil
@@ -239,7 +239,7 @@ func (d *Decoder) stop() error {
 // Next, and returns the error that stopped the decoder, if one did.
 func (d *Decoder) Decode(p Packet) error {
 	d.feeding.Lock()
-	defer d.feeding.Unlock()
+	defer d.fed()
 	if err := d.state(); err != nil {
 		return err
 	}
@@ -312,7 +312,7 @@ func (d *Decoder) lose(err error) error {
 // make another Decoder and give it packets from a keyframe.
 func (d *Decoder) Flush() error {
 	d.feeding.Lock()
-	defer d.feeding.Unlock()
+	defer d.fed()
 	if err := d.state(); err != nil {
 		return err
 	}
@@ -362,7 +362,8 @@ func (d *Decoder) Next() (*Picture, error) {
 
 // Close stops the decoder and frees what it holds. A Decode, a Flush or a
 // Next that waits returns ErrClosed. Pictures that Next returned stay as
-// they are. It may be called from any goroutine.
+// they are. It may be called from any goroutine, and does not wait for a
+// Decode or a Flush that the system holds up.
 func (d *Decoder) Close() error {
 	d.mu.Lock()
 	if d.closed {
@@ -371,24 +372,42 @@ func (d *Decoder) Close() error {
 	}
 	d.closed = true
 	sys := d.sys
+	for _, p := range append(d.held, d.ready...) {
+		p.Release()
+	}
+	d.held, d.ready = nil, nil
 	d.cond.Broadcast()
 	d.mu.Unlock()
 	if sys != nil {
 		sys.abort()
 	}
-	d.feeding.Lock()
-	defer d.feeding.Unlock()
-	if d.sys != nil {
-		d.sys.close()
-	}
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.sys = nil
-	for _, p := range append(d.held, d.ready...) {
-		p.Release()
-	}
-	d.held, d.ready = nil, nil
+	d.free()
 	return nil
+}
+
+// fed ends a Decode or a Flush, and frees the system's decoder if Close
+// left it to them.
+func (d *Decoder) fed() {
+	d.feeding.Unlock()
+	if errors.Is(d.state(), ErrClosed) {
+		d.free()
+	}
+}
+
+// free frees the system's decoder once closed, unless a Decode or a Flush
+// uses it, which does as it ends.
+func (d *Decoder) free() {
+	if !d.feeding.TryLock() {
+		return
+	}
+	defer d.feeding.Unlock()
+	d.mu.Lock()
+	sys := d.sys
+	d.sys = nil
+	d.mu.Unlock()
+	if sys != nil {
+		sys.close()
+	}
 }
 
 // state is why the decoder takes no more, if it does not.

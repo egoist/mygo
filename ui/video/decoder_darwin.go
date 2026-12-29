@@ -96,6 +96,10 @@ func loadDecoder() error {
 func decoderSupported() error { return loadDecoder() }
 
 // vtDecoder is a VTDecompressionSession.
+// vtSoftware has sessions decode in software: for tests in virtual
+// machines, whose hardware decoders fail at a sound packet now and then.
+var vtSoftware bool
+
 // A vtPacket is one a session decodes.
 type vtPacket struct {
 	pts time.Duration
@@ -148,8 +152,13 @@ func newPacketDecoder(c StreamConfig, d *Decoder) (packetDecoder, error) {
 			send(class("NSDictionary"), "dictionary"),
 		}),
 		unsafe.Pointer(&[3]uintptr{cvPixelFormatKey, cvMetalCompatibilityKey, cvIOSurfacePropKey}), uint(3))
+	var spec uintptr
+	if vtSoftware {
+		spec = uintptr(send(class("NSDictionary"), "dictionaryWithObject:forKey:",
+			send(class("NSNumber"), "numberWithBool:", false), nsString("EnableHardwareAcceleratedVideoDecoder")))
+	}
 	record, forget := vtRoute(v.output)
-	if st := vtSessionCreate(0, v.format, 0, uintptr(attrs), record, &v.session); st != 0 {
+	if st := vtSessionCreate(0, v.format, spec, uintptr(attrs), record, &v.session); st != 0 {
 		forget()
 		cfRelease(v.format)
 		if st == vtInvalidSession || st == vtNotAvailableNow {
@@ -206,7 +215,7 @@ func (v *vtDecoder) decode(p Packet) error {
 		most = 0 // a keyframe needs to know whether those before it failed
 	}
 	v.mu.Lock()
-	for len(v.inFlight) > most && !v.aborted && !v.lost {
+	for len(v.inFlight) > most && !v.aborted && !v.lost && !(v.failed && p.Key) {
 		v.cond.Wait()
 	}
 	if v.lost || v.aborted || v.failed && p.Key {
@@ -251,7 +260,10 @@ func (v *vtDecoder) submit(p Packet, id uintptr) int32 {
 }
 
 func (v *vtDecoder) flush() error {
-	vtSessionFinish(v.session)
+	if vtSessionFinish(v.session) != 0 {
+		// It failed so that it may never answer the packets in flight.
+		return errSessionLost
+	}
 	// VTDecompressionSessionWaitForAsynchronousFrames would wait too, but
 	// abort could not end it, were the system to never answer.
 	v.mu.Lock()
@@ -275,11 +287,21 @@ func (v *vtDecoder) abort() {
 func (v *vtDecoder) close() {
 	v.mu.Lock()
 	v.closed = true
+	failed := v.failed
 	v.mu.Unlock()
-	vtSessionInvalidate(v.session)
-	v.forget()
-	cfRelease(v.session)
-	cfRelease(v.format)
+	free := func() {
+		vtSessionInvalidate(v.session)
+		v.forget()
+		cfRelease(v.session)
+		cfRelease(v.format)
+	}
+	if failed {
+		// Invalidating a session that failed may never return: seen of
+		// the hardware's decoder in a virtual machine.
+		go free()
+		return
+	}
+	free()
 }
 
 // bufferPicture is the picture of a pixel buffer a decoder gave, which it
