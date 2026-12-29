@@ -4356,3 +4356,29 @@ func TestPerformableCommandC(t *testing.T) {
 		t.Errorf("Command+C in the legacy encoding sent %q", got)
 	}
 }
+
+// TestZoomMenuCommands: the View menu's zoom, which takes Command and =, -
+// and 0 before the view on macOS, zooms the terminal.
+func TestZoomMenuCommands(t *testing.T) {
+	loadLib(t)
+	var zooms []Zoom
+	term, err := New(Options{
+		Conn:   newPipe(),
+		OnZoom: func(z Zoom) bool { zooms = append(zooms, z); return true },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	tt := newTester(func() { show(term) }, 400, 200)
+	tt.Frame()
+	for _, name := range []string{"zoomIn", "zoomOut", "resetZoom"} {
+		if !tt.Command(name) {
+			t.Errorf("%s not taken", name)
+		}
+	}
+	want := []Zoom{{Steps: 1}, {Steps: -1}, {Reset: true}}
+	if !slices.Equal(zooms, want) {
+		t.Errorf("zooms = %v, want %v", zooms, want)
+	}
+}
