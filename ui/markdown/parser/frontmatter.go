@@ -135,7 +135,7 @@ func (d *Document) addFrontmatter(src string, fm fmInfo) {
 	i := len(d.blocks)
 	n := int32(len(d.segs))
 	root := &d.blocks[0]
-	d.blocks = append(d.blocks, Block{Kind: Frontmatter, Parent: 0, Start: fm.start, End: fm.closeEnd, Next: i + 1, textS: -1, segA: n, segB: n, segMark: n, info: fm.format})
+	d.blocks = append(d.blocks, Block{Kind: Frontmatter, Parent: 0, Start: fm.start, End: fm.closeEnd, Next: i + 1, segA: n, segB: n, segMark: n, info: fm.format})
 	b := &d.blocks[i]
 	b.parse.lastChild = -1
 	b.parse.prev = root.parse.lastChild

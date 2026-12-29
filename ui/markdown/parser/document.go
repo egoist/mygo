@@ -179,7 +179,39 @@ func alertOf(line string) Alert {
 // Block is a block of a document: blocks are in document order, a block's
 // children right after it, up to its Next.
 type Block struct {
-	Kind Kind
+	// Pointer-bearing fields are placed first so the GC stops scanning at
+	// offset 48 (ptrdata = 48 B, well within one cache line). Placing inl
+	// immediately before inlOK keeps both fields contiguous (25 B) for
+	// Document.Inlines.
+	// Align is the alignment of a table's columns.
+	Align []Align
+	// info is a fenced code block's info string or a footnote's label.
+	info string
+	inl  []Inline
+
+	// inlOK is placed immediately after inl so Document.Inlines stays tiny
+	// enough to inline and minimizes cache-line misses.
+	inlOK bool
+	Kind  Kind
+	// Task is an item's check box.
+	Task Task
+	// Alert is the kind of a block quote that is a GitHub alert, its
+	// [!NOTE] line not in its text (ExtAlerts): a marker alone in its
+	// paragraph leaves a paragraph without lines (LineCount 0), which
+	// shows nothing.
+	Alert Alert
+	// Marker is *, - or + for a bullet list, . or ) after an ordered
+	// list's numbers.
+	Marker byte
+	// Open reports that the block is still open at the end of the
+	// source, so that more text can continue it: a fence without its
+	// closing fence, or the paragraph being written.
+	Open bool
+	// Ordered and Tight (no blank lines between its items and their
+	// blocks) describe a list.
+	Ordered bool
+	Tight   bool
+
 	// Parent is the index of the block holding it, -1 for the root.
 	Parent int
 	// Next is the index after the block and its descendants.
@@ -187,51 +219,28 @@ type Block struct {
 	// Start and End are the offsets of the block's bytes in the source,
 	// from its first character to the end of its last line.
 	Start, End int
-	// Open reports that the block is still open at the end of the
-	// source, so that more text can continue it: a fence without its
-	// closing fence, or the paragraph being written.
-	Open bool
-
 	// Level is a heading's, from 1 to 6.
 	Level int
-	// Ordered, Number (an ordered list's first), Marker (*, - or + for
-	// a bullet list, . or ) after an ordered list's numbers) and Tight
-	// (no blank lines between its items and their blocks) describe a
-	// list.
-	Ordered bool
-	Number  int
-	Marker  byte
-	Tight   bool
-	// Task is an item's check box.
-	Task Task
-	// Fenced tells a fenced code block from an indented one.
-	Fenced bool
-	// Header tells a table's header row.
-	Header bool
-	// Alert is the kind of a block quote that is a GitHub alert, its
-	// [!NOTE] line not in its text (ExtAlerts): a marker alone in its
-	// paragraph leaves a paragraph without lines (LineCount 0), which
-	// shows nothing.
-	Alert Alert
-	// Align is the alignment of a table's columns.
-	Align []Align
-
-	// info is a fenced code block's info string or a footnote's label.
-	info string
+	// Number is an ordered list's first number.
+	Number int
 
 	// What the parser and the inline parser keep.
 	parse blockState
 	// segA and segB are the block's content lines in the document's
 	// segs, and segMark how many lines it held as the block began.
 	segA, segB, segMark int32
-	text                string
-	textS               int32 // the source offset of text[0] when text is a slice of the source, else -1
-	inl                 []Inline
-	inlOK               bool
-	// labels are those its inlines looked up as references, to parse
-	// them anew when a definition of one comes or goes.
-	labels []string
-	rev    uint32
+	rev                 uint32
+	// labelIdx is 0 when the block looked up no reference labels, or
+	// 1 + its index in Document.labels.
+	labelIdx uint32
+	// textIdx is 0 unless the block's content is non-contiguous in the
+	// source and cached at Document.texts[textIdx-1].
+	textIdx uint32
+
+	// Fenced tells a fenced code block from an indented one.
+	Fenced bool
+	// Header tells a table's header row.
+	Header bool
 	// healed tells inlines parsed completed, as the end of a streaming
 	// document's.
 	healed bool
@@ -334,6 +343,12 @@ type Document struct {
 	healedInl []Inline
 	// healedAt is the block whose inlines were parsed healed, or -1.
 	healedAt int
+	// labels holds the reference-label slices for blocks with labelIdx > 0,
+	// keeping the uncommon []string field out of every Block.
+	labels [][]string
+	// texts holds built content strings for non-contiguous blocks with
+	// textIdx > 0, avoiding a 16-byte string pointer on every Block.
+	texts []string
 	// revs counts the inlines parsed, to give each a Revision of its own.
 	revs uint32
 	inp  inlineParser
@@ -344,11 +359,11 @@ type Document struct {
 	steps int
 	// marks is the buffer of the last sourceMap.
 	marks []int
-	// editTail, editSegs and editDefs are scratch buffers reused by edit so
-	// repeated edits do not reallocate tail copies on every keystroke.
-	editTail []Block
-	editSegs []seg
-	editDefs []definition
+	// editBlocks, editSegs and editDefs are scratch buffers reused by edit
+	// so only the reparsed region is built and spliced into place.
+	editBlocks []Block
+	editSegs   []seg
+	editDefs   []definition
 	// fmScanned is, while the source opens with a fence that no line
 	// closes (see ExtFrontmatter), the offset of the first line not yet
 	// searched for the closing fence, so that appended text is searched
@@ -379,8 +394,49 @@ type definition struct {
 // it did.
 func (d *Document) define(df definition) {
 	d.defs = append(d.defs, df)
+	if d.refs == nil {
+		d.refs = map[string]linkRef{}
+	}
 	if _, ok := d.refs[df.key]; !ok {
 		d.refs[df.key] = df.linkRef
+	}
+}
+
+func (d *Document) setBlockLabels(b *Block, labels []string) {
+	if len(labels) == 0 {
+		if b.labelIdx != 0 {
+			idx := int(b.labelIdx - 1)
+			d.labels[idx] = nil
+			if idx == len(d.labels)-1 {
+				d.labels = d.labels[:idx]
+			}
+			b.labelIdx = 0
+		}
+		return
+	}
+	if b.labelIdx != 0 {
+		d.labels[b.labelIdx-1] = labels
+		return
+	}
+	d.labels = append(d.labels, labels)
+	b.labelIdx = uint32(len(d.labels))
+}
+
+func (d *Document) blockLabels(b *Block) []string {
+	if b.labelIdx == 0 {
+		return nil
+	}
+	return d.labels[b.labelIdx-1]
+}
+
+func (d *Document) clearBlockText(b *Block) {
+	if b.textIdx != 0 {
+		idx := int(b.textIdx - 1)
+		d.texts[idx] = ""
+		if idx == len(d.texts)-1 {
+			d.texts = d.texts[:idx]
+		}
+		b.textIdx = 0
 	}
 }
 
@@ -399,21 +455,26 @@ func Parse(src string) *Document {
 
 // New returns an empty document reading ext.
 func New(ext Extensions) *Document {
-	d := &Document{ext: ext, healedAt: -1}
+	d := &Document{ext: ext, tail: -1, healedAt: -1}
 	d.inp.d = d
 	d.reset()
 	return d
 }
 
 func (d *Document) reset() {
-	d.blocks = append(d.blocks[:0], Block{Kind: Root, Parent: -1, Next: 1, textS: -1})
+	d.blocks = append(d.blocks[:0], Block{Kind: Root, Parent: -1, Next: 1})
 	d.segs = d.segs[:0]
-	d.blocks[0].parse.open = true
+	d.blocks[0].parse.setOpen(true)
 	d.blocks[0].parse.lastChild = -1
-	d.refs = map[string]linkRef{}
+	clear(d.refs)
 	d.defs = d.defs[:0]
-	d.notes = map[string]int{}
+	clear(d.notes)
+	clear(d.labels)
+	d.labels = d.labels[:0]
+	clear(d.texts)
+	d.texts = d.texts[:0]
 	d.restart, d.restartAt = 0, 1
+	d.tail = -1
 	d.fmScanned = 0
 }
 
@@ -546,16 +607,17 @@ func (d *Document) reserve(text string) {
 		return
 	}
 	n := strings.Count(text, "\n")
-	extra := 0
 	if d.ext&ExtTables != 0 && n > 0 {
 		if pipes := strings.Count(text, "|"); pipes > n {
-			extra = min(pipes, n*16)
+			// A table row with c columns has c+1 pipes and adds 1 row + c cells.
+			want := min(pipes+n/4+8, n*17+8)
+			d.blocks = slices.Grow(d.blocks, want)
+			d.segs = slices.Grow(d.segs, want)
+			return
 		}
 	}
-	d.blocks = slices.Grow(d.blocks, n+n/4+8+extra)
-	if extra > 0 {
-		d.segs = slices.Grow(d.segs, n+extra)
-	}
+	d.blocks = slices.Grow(d.blocks, n+16)
+	d.segs = slices.Grow(d.segs, n+8)
 }
 
 const (

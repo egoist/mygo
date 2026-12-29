@@ -13,6 +13,7 @@ import (
 // only open blocks take children.
 
 // blockState is what the parser keeps of a block while it is open.
+// Kind-specific fields share aux1, aux2 and extra so every Block stays compact.
 type blockState struct {
 	// firstLine is the offset of the line the block began on, where
 	// parsing it anew starts, though definitions may move its Start; and
@@ -23,37 +24,52 @@ type blockState struct {
 	lastChild int32
 	prev      int32
 	startLine int32
-	// A list's and an item's.
-	markerOffset int32
-	padding      int32
-	// A fence's, and a table's columns.
-	fenceLength int32
-	fenceOffset int32
-	columns     int32
-
-	open          bool
-	lastLineBlank bool
-	lineChecked   bool
-	// quiet tells, for a top-level block, that no block was open as the
-	// line it starts on began: parsing from that line gives it anew.
-	quiet     bool
-	fenceChar byte
-	htmlType  int8
-	// tableTried notes that a paragraph was no table's header, as cmark
-	// tries a paragraph once.
-	tableTried bool
-	// mathBracket tells a math block ending with \] from one ending with
-	// $$, and mathDone one that ended.
-	mathBracket bool
-	mathDone    bool
-	// alert is a quote's alert whose marker is all its first paragraph
-	// holds: the quote is an alert if a block follows it (see
-	// alertQuote).
-	alert Alert
+	// aux1/aux2 hold markerOffset/padding for List and Item (padding <= 15),
+	// fenceLength/fenceOffset for CodeBlock (fenceOffset <= 3), or columns
+	// (aux1) for Table.
+	aux1  int32
+	aux2  uint8
+	flags uint8
+	// extra holds fenceChar for CodeBlock, htmlType for HTMLBlock, or
+	// pending alert for Quote.
+	extra byte
 }
 
+const (
+	bsOpen uint8 = 1 << iota
+	bsLastLineBlank
+	bsLineChecked
+	bsQuiet
+	bsTableTried
+	bsMathBracket
+	bsMathDone
+)
+
+func (s *blockState) open() bool          { return s.flags&bsOpen != 0 }
+func (s *blockState) lastLineBlank() bool { return s.flags&bsLastLineBlank != 0 }
+func (s *blockState) lineChecked() bool   { return s.flags&bsLineChecked != 0 }
+func (s *blockState) quiet() bool         { return s.flags&bsQuiet != 0 }
+func (s *blockState) tableTried() bool    { return s.flags&bsTableTried != 0 }
+func (s *blockState) mathDone() bool      { return s.flags&bsMathDone != 0 }
+
+func (s *blockState) setFlag(bit uint8, on bool) {
+	if on {
+		s.flags |= bit
+	} else {
+		s.flags &^= bit
+	}
+}
+
+func (s *blockState) setOpen(on bool)          { s.setFlag(bsOpen, on) }
+func (s *blockState) setLastLineBlank(on bool) { s.setFlag(bsLastLineBlank, on) }
+func (s *blockState) setLineChecked(on bool)   { s.setFlag(bsLineChecked, on) }
+func (s *blockState) setQuiet(on bool)         { s.setFlag(bsQuiet, on) }
+func (s *blockState) setTableTried(on bool)    { s.setFlag(bsTableTried, on) }
+func (s *blockState) setMathBracket(on bool)   { s.setFlag(bsMathBracket, on) }
+func (s *blockState) setMathDone(on bool)      { s.setFlag(bsMathDone, on) }
+
 func (s *blockState) mathClose() string {
-	if s.mathBracket {
+	if s.flags&bsMathBracket != 0 {
 		return `\]`
 	}
 	return "$$"
@@ -113,13 +129,286 @@ func (d *Document) parseTail() {
 	if at > 1 && d.frontmatterArrived() {
 		at, off = 1, 0
 		d.restart, d.restartAt = off, at
-	} else if d.resumeTable(at) {
+	} else if d.resumeTable(at) || d.resumeLeaf() {
 		return
 	}
 	removed := d.truncate(at, off, true)
 	d.parseShown(nil)
 	d.refsChanged(removed, at, off)
 	d.unheal()
+}
+
+// safeParaLine reports whether line, starting at its first non-space byte,
+// cannot turn into a block-level construct when non-newline bytes are appended.
+func safeParaLine(line string, ext Extensions) bool {
+	if len(line) == 0 {
+		return false
+	}
+	c := line[0]
+	if isASCIILetter(c) || c >= utf8.RuneSelf {
+		return true
+	}
+	switch c {
+	case ' ', '\t', '>', '#', '<', '=', '$', '\\', '[', '|':
+		return false
+	case '`', '~':
+		return len(line) >= 2 && line[1] != c || len(line) >= 3 && line[2] != c
+	case '+':
+		return len(line) >= 2 && line[1] != '+' && !isSpaceOrTab(line[1])
+	case '-':
+		return len(line) >= 2 && line[1] != '-' && line[1] != ':' && line[1] != '|' && !isSpaceOrTab(line[1])
+	case '*':
+		if len(line) < 2 || isSpaceOrTab(line[1]) {
+			return false
+		}
+		for i := 1; i < len(line); i++ {
+			if line[i] != '*' && !isSpaceOrTab(line[i]) {
+				return true
+			}
+		}
+		return false
+	case '_':
+		for i := 1; i < len(line); i++ {
+			if line[i] != '_' && !isSpaceOrTab(line[i]) {
+				return true
+			}
+		}
+		return false
+	case ':':
+		if ext&ExtTables == 0 {
+			return true
+		}
+		for i := 1; i < len(line); i++ {
+			switch line[i] {
+			case ':', '-', '|', ' ', '\t':
+			default:
+				return true
+			}
+		}
+		return false
+	}
+	if isASCIIDigit(c) {
+		j := 1
+		for j < len(line) && j < 9 && isASCIIDigit(line[j]) {
+			j++
+		}
+		if j >= len(line) {
+			return false
+		}
+		if line[j] != '.' && line[j] != ')' {
+			return true
+		}
+		return j+1 < len(line) && !isSpaceOrTab(line[j+1])
+	}
+	return true
+}
+
+// couldCloseFence reports whether src[start:end] starts with 0..3 spaces
+// followed by fenceChar, so it could be a closing code fence.
+func couldCloseFence(src string, start, end int, fenceChar byte) bool {
+	pos := start
+	indent := 0
+	for pos < end && src[pos] == ' ' {
+		pos++
+		indent++
+		if indent > 3 {
+			return false
+		}
+	}
+	return pos < end && src[pos] == fenceChar
+}
+
+// resumeLeaf extends an open trailing paragraph, ATX heading, or fenced code
+// block in place when appended bytes cannot alter block structure.
+func (d *Document) resumeLeaf() bool {
+	if len(d.blocks) <= 1 {
+		return false
+	}
+	cut := d.displayCut()
+	if cut <= d.cut {
+		return false
+	}
+	added := d.src[d.cut:cut]
+	if strings.IndexByte(added, '\r') >= 0 {
+		return false
+	}
+	last := len(d.blocks) - 1
+	b := &d.blocks[last]
+	if !b.Open {
+		return false
+	}
+	switch b.Kind {
+	case Paragraph:
+		if strings.IndexByte(added, '\n') >= 0 {
+			return false
+		}
+		if b.segB <= b.segA || int(d.segs[b.segB-1].end) != d.cut {
+			return false
+		}
+		if d.tail != last || d.healedAt >= 0 && d.healedAt != last {
+			return false
+		}
+		if d.ext&ExtTables != 0 && strings.IndexByte(added, '|') >= 0 {
+			return false
+		}
+		// A paragraph starting with '[' (or whose leading lines already yielded
+		// a link reference definition that a title line could extend) must
+		// reparse through resolveDefinitions / alertMarker.
+		if d.src[d.segs[b.segA].start] == '[' || len(d.defs) > 0 && d.defs[len(d.defs)-1].at >= int(b.parse.firstLine) {
+			return false
+		}
+		curStart := int(d.segs[b.segB-1].start)
+		if !safeParaLine(d.src[curStart:d.cut], d.ext) {
+			return false
+		}
+		d.segs[b.segB-1].end = int32(cut)
+		b.End = cut
+		d.clearBlockText(b)
+		b.inlOK, b.inl, b.healed, b.rev = false, nil, false, 0
+		d.setBlockLabels(b, nil)
+		for p := b.Parent; p >= 0; p = d.blocks[p].Parent {
+			if d.blocks[p].End < cut {
+				d.blocks[p].End = cut
+			}
+		}
+		d.cut = cut
+		if len(d.oldInl) > 0 {
+			clear(d.oldInl)
+			d.oldInl = d.oldInl[:0]
+			d.oldInlSegs = d.oldInlSegs[:0]
+		}
+		if d.healedAt == last {
+			clear(d.healedInl)
+			d.healedInl = d.healedInl[:0]
+			d.healedAt = -1
+		}
+		return true
+
+	case Heading:
+		if strings.IndexByte(added, '\n') >= 0 {
+			return false
+		}
+		if b.Parent != 0 || b.segB-b.segA != 1 || d.tail != last || d.healedAt >= 0 && d.healedAt != last {
+			return false
+		}
+		ls := int(b.parse.firstLine)
+		if b.Start < ls || lineStartOf(d.src, d.cut) != ls || b.Start+b.Level >= d.cut || d.src[b.Start] != '#' || !isSpaceOrTab(d.src[b.Start+b.Level]) {
+			return false
+		}
+		ln := d.src[ls:cut]
+		start := b.Start - ls + b.Level
+		for start < len(ln) && isSpaceOrTab(ln[start]) {
+			start++
+		}
+		end := len(ln)
+		for end > start && isSpaceOrTab(ln[end-1]) {
+			end--
+		}
+		k := end
+		for k > start && ln[k-1] == '#' {
+			k--
+		}
+		if k == start {
+			end = start
+		} else if k < end && isSpaceOrTab(ln[k-1]) {
+			end = k
+			for end > start && isSpaceOrTab(ln[end-1]) {
+				end--
+			}
+		}
+		segEnd := ls + end
+		d.segs[b.segA] = seg{start: int32(ls + start), end: int32(segEnd)}
+		b.End = segEnd
+		d.blocks[0].End = segEnd
+		if prev := b.parse.prev; prev > 0 && d.blocks[prev].End > d.blocks[0].End {
+			d.blocks[0].End = d.blocks[prev].End
+		}
+		d.clearBlockText(b)
+		b.inlOK, b.inl, b.healed, b.rev = false, nil, false, 0
+		d.setBlockLabels(b, nil)
+		d.cut = cut
+		if len(d.oldInl) > 0 {
+			clear(d.oldInl)
+			d.oldInl = d.oldInl[:0]
+			d.oldInlSegs = d.oldInlSegs[:0]
+		}
+		if d.healedAt == last {
+			clear(d.healedInl)
+			d.healedInl = d.healedInl[:0]
+			d.healedAt = -1
+		}
+		return true
+
+	case CodeBlock:
+		if !b.Fenced || b.Parent != 0 || b.parse.aux2 != 0 || d.healedAt >= 0 {
+			return false
+		}
+		fenceChar := b.parse.extra
+		midLine := b.segB > b.segA && int(d.segs[b.segB-1].end) == d.cut
+		atNewLine := !midLine && d.cut > 0 && d.src[d.cut-1] == '\n' &&
+			(b.segB == b.segA && b.End+1 == d.cut || b.segB > b.segA && int(d.segs[b.segB-1].end)+1 == d.cut)
+		if !midLine && !atNewLine {
+			return false
+		}
+		// Validate every line touched or added before mutating segs.
+		pos := d.cut
+		firstEnd := cut
+		if midLine {
+			if nl := strings.IndexByte(added, '\n'); nl >= 0 {
+				firstEnd = d.cut + nl
+				pos = firstEnd + 1
+			} else {
+				pos = cut
+			}
+			ls := lineStartOf(d.src, int(d.segs[b.segB-1].start))
+			if couldCloseFence(d.src, ls, firstEnd, fenceChar) {
+				return false
+			}
+		}
+		for p := pos; p < cut; {
+			le := cut
+			if nl := strings.IndexByte(d.src[p:cut], '\n'); nl >= 0 {
+				le = p + nl
+			}
+			if couldCloseFence(d.src, p, le, fenceChar) {
+				return false
+			}
+			if le == cut {
+				break
+			}
+			p = le + 1
+		}
+		if midLine {
+			d.segs[b.segB-1].end = int32(firstEnd)
+		}
+		for p := pos; p < cut; {
+			le := cut
+			if nl := strings.IndexByte(d.src[p:cut], '\n'); nl >= 0 {
+				le = p + nl
+			}
+			d.appendSeg(last, seg{start: int32(p), end: int32(le)})
+			if le == cut {
+				break
+			}
+			p = le + 1
+		}
+		b = &d.blocks[last]
+		if b.segB > b.segA {
+			b.End = int(d.segs[b.segB-1].end)
+		}
+		if d.blocks[0].End < b.End {
+			d.blocks[0].End = b.End
+		}
+		d.clearBlockText(b)
+		d.cut = cut
+		if len(d.oldInl) > 0 {
+			clear(d.oldInl)
+			d.oldInl = d.oldInl[:0]
+			d.oldInlSegs = d.oldInlSegs[:0]
+		}
+		return true
+	}
+	return false
 }
 
 // finishTable keeps a fully visible top-level table when streaming stops.
@@ -168,7 +457,9 @@ func (d *Document) finishTableCell(table, row int) bool {
 		} else {
 			d.segs[b.segA].end = int32(end)
 		}
-		b.inlOK, b.inl, b.labels, b.text, b.textS = false, nil, nil, "", -1
+		b.inlOK, b.inl = false, nil
+		d.clearBlockText(b)
+		d.setBlockLabels(b, nil)
 		// Any missing columns after this field have zero-length ranges.
 		mark := int32(len(d.segs))
 		for j := i + 1; j < len(d.blocks); j++ {
@@ -243,7 +534,8 @@ func (d *Document) resumeTable(table int) bool {
 	removed := d.truncate(row, off, true)
 	d.blocks[0].parse.lastChild = int32(table)
 	b = &d.blocks[table]
-	b.parse.lastChild, b.parse.open = prev, true
+	b.parse.lastChild = prev
+	b.parse.setOpen(true)
 	b.End = d.blocks[prev].End
 	d.inp.reset()
 	p := blockParser{d: d, src: src, ext: d.ext, current: table, lineNum: int(d.blocks[prev].parse.startLine)}
@@ -266,7 +558,8 @@ func (d *Document) parseAfterTableRow(table int, prev int32, row, off int) {
 	removed := d.truncate(row, off, true)
 	d.blocks[0].parse.lastChild = int32(table)
 	b := &d.blocks[table]
-	b.parse.lastChild, b.parse.open = prev, true
+	b.parse.lastChild = prev
+	b.parse.setOpen(true)
 	b.End, b.Open = d.blocks[prev].End, false
 	d.inp.reset()
 	d.tail = -1
@@ -289,7 +582,8 @@ func (d *Document) unheal() {
 	}
 	if h < len(d.blocks) {
 		if b := &d.blocks[h]; b.healed {
-			b.inlOK, b.inl, b.labels, b.healed = false, nil, nil, false
+			b.inlOK, b.inl, b.healed = false, nil, false
+			d.setBlockLabels(b, nil)
 			b.rev++
 		}
 	}
@@ -350,24 +644,36 @@ func (d *Document) edit(from, to int, text string) {
 	if at > 1 && d.frontmatterArrived() {
 		at, off = 1, 0
 	}
-	segBase := len(d.segs)
-	if at < len(d.blocks) {
-		segBase = int(d.blocks[at].segMark)
-	}
-	tail := append(d.editTail[:0], d.blocks[at:]...)
-	oldSegs := append(d.editSegs[:0], d.segs[segBase:]...)
-	oldDefs := append(d.editDefs[:0], d.defs...)
-	defer func() {
-		clear(tail)
-		d.editTail = tail[:0]
-		d.editSegs = oldSegs[:0]
-		clear(oldDefs)
-		d.editDefs = oldDefs[:0]
-	}()
+
+	// Parse only the changed region into scratch slices, then splice the
+	// result into d.blocks and d.segs in place without copying the kept tail.
+	origBlocks, origSegs := d.blocks, d.segs
+	origDefs, origRefs, origNotes := d.defs, d.refs, d.notes
 	oldRestart, oldRestartAt, oldTail, oldCut := d.restart, d.restartAt, d.tail, d.cut
-	removed := d.truncate(at, off, false)
-	d.restart, d.restartAt = off, at
+	oldRootLastChild := origBlocks[0].parse.lastChild
+	segBase := len(origSegs)
+	prevOfAt := oldRootLastChild
+	if at < len(origBlocks) {
+		segBase = int(origBlocks[at].segMark)
+		prevOfAt = origBlocks[at].parse.prev
+	}
+
+	clear(d.oldInl)
+	d.oldInl = d.oldInl[:0]
+	d.oldInlSegs = d.oldInlSegs[:0]
+	d.lastAlign = nil
+
+	d.blocks = append(d.editBlocks[:0], Block{Kind: Root, Parent: -1, Next: 1})
+	d.blocks[0].parse.setOpen(true)
+	d.blocks[0].parse.lastChild = -1
+	d.segs = d.editSegs[:0]
+	d.defs = d.editDefs[:0]
+	d.refs = nil
+	d.notes = nil
+	d.restart, d.restartAt = off, 1
+
 	editEnd := from + len(text)
+	tail := origBlocks[at:]
 	j, met := 0, -1
 	resync := func(line int) bool {
 		if line < editEnd {
@@ -376,74 +682,186 @@ func (d *Document) edit(from, to int, text string) {
 		for j < len(tail) && (tail[j].Parent != 0 || int(tail[j].parse.firstLine)+delta < line) {
 			j++
 		}
-		if j < len(tail) && tail[j].parse.quiet && tail[j].parse.joined == 0 && int(tail[j].parse.firstLine) >= to && int(tail[j].parse.firstLine)+delta == line {
+		if j < len(tail) && tail[j].parse.quiet() && tail[j].parse.joined == 0 && int(tail[j].parse.firstLine) >= to && int(tail[j].parse.firstLine)+delta == line {
 			met = j
 			return true
 		}
 		return false
 	}
+
+	synced := d.parseShown(resync)
+	nb, ns, newDefs, newNotes := d.blocks, d.segs, d.defs, d.notes
+	nbRestart, nbRestartAt, nbTail, nbCut := d.restart, d.restartAt, d.tail, d.cut
+	d.blocks, d.segs = origBlocks, origSegs
+	d.defs, d.refs, d.notes = origDefs, origRefs, origNotes
+	defer func() {
+		clear(nb)
+		d.editBlocks = nb[:0]
+		d.editSegs = ns[:0]
+		clear(newDefs)
+		d.editDefs = newDefs[:0]
+	}()
+
 	inlLimit := len(tail)
-	if d.parseShown(resync) {
+	if synced {
 		inlLimit = met
-		splitAt := int(tail[met].parse.firstLine)
-		shift := len(d.blocks) - (at + met)
-		for m := met; m < len(tail); m++ {
-			b := tail[m]
-			if b.Parent > 0 {
-				b.Parent += shift
+	}
+	for m := 0; m < inlLimit; m++ {
+		b := &d.blocks[at+m]
+		if b.inlOK && !b.healed && b.segB > b.segA && (b.Kind == Paragraph || b.Kind == Heading || b.Kind == TableCell) {
+			segs := d.segs[b.segA:b.segB]
+			sa := int32(len(d.oldInlSegs))
+			d.oldInlSegs = append(d.oldInlSegs, segs...)
+			d.oldInl = append(d.oldInl, oldInline{int(segs[0].start), b.rev, d.contentOfSrc(old, b, segs), sa, int32(len(d.oldInlSegs)), b.inl, d.blockLabels(b), b.healed})
+		}
+		d.setBlockLabels(b, nil)
+		d.clearBlockText(b)
+	}
+
+	newCount := len(nb) - 1
+	blockOff := at - 1
+	bo32, sb32 := int32(blockOff), int32(segBase)
+	for k := 1; k < len(nb); k++ {
+		b := &nb[k]
+		if b.Parent > 0 {
+			b.Parent += blockOff
+		}
+		b.Next += blockOff
+		b.segMark += sb32
+		b.segA += sb32
+		b.segB += sb32
+		if b.parse.joined > 0 {
+			b.parse.joined += bo32
+		}
+		if b.parse.lastChild >= 0 {
+			b.parse.lastChild += bo32
+		}
+		if b.parse.prev >= 0 {
+			b.parse.prev += bo32
+		}
+	}
+	if newCount > 0 {
+		nb[1].parse.prev = prevOfAt
+	}
+	lastNewTop := prevOfAt
+	if nb[0].parse.lastChild > 0 {
+		lastNewTop = nb[0].parse.lastChild + bo32
+	}
+
+	var removed map[string]linkRef
+	if synced {
+		splitAt := int(d.blocks[at+met].parse.firstLine)
+		oldSegCount := int(d.blocks[at+met].segMark) - segBase
+		newSegCount := len(ns)
+		segShift := newSegCount - oldSegCount
+		tailSegStart := segBase + oldSegCount
+		newTailSegStart := segBase + newSegCount
+		if segShift > 0 {
+			d.segs = slices.Grow(d.segs, segShift)
+			d.segs = d.segs[:len(d.segs)+segShift]
+		}
+		if segShift != 0 {
+			copy(d.segs[newTailSegStart:], d.segs[tailSegStart:])
+		}
+		if segShift < 0 {
+			d.segs = d.segs[:len(d.segs)+segShift]
+		}
+		copy(d.segs[segBase:], ns)
+		if delta != 0 {
+			d32 := int32(delta)
+			for s := newTailSegStart; s < len(d.segs); s++ {
+				d.segs[s].start += d32
+				d.segs[s].end += d32
 			}
-			b.Next += shift
-			b.Start += delta
-			b.End += delta
-			b.parse.firstLine += int32(delta)
-			if b.parse.joined > 0 {
-				b.parse.joined += int32(shift)
-			}
-			segs := oldSegs[int(b.segA)-segBase : int(b.segB)-segBase]
-			b.segMark = int32(len(d.segs))
-			b.segA = b.segMark
-			for _, sg := range segs {
-				sg.start += int32(delta)
-				sg.end += int32(delta)
-				d.segs = append(d.segs, sg)
-			}
-			b.segB = int32(len(d.segs))
-			if b.textS >= 0 {
-				b.textS += int32(delta)
-			}
-			if delta != 0 && b.inlOK && len(b.inl) > 0 {
-				for x := range b.inl {
-					b.inl[x].Start += delta
-					b.inl[x].End += delta
+		}
+
+		shift := newCount - met
+		oldTailStart := at + met
+		newTailStart := at + newCount
+		if shift > 0 {
+			d.blocks = slices.Grow(d.blocks, shift)
+			d.blocks = d.blocks[:len(d.blocks)+shift]
+		}
+		if shift != 0 {
+			copy(d.blocks[newTailStart:], d.blocks[oldTailStart:])
+		}
+		if shift < 0 {
+			newLen := len(d.blocks) + shift
+			clear(d.blocks[newLen:])
+			d.blocks = d.blocks[:newLen]
+		}
+		copy(d.blocks[at:], nb[1:])
+		d.blocks[newTailStart].parse.prev = lastNewTop
+		if shift == 0 && segShift == 0 {
+			if delta != 0 {
+				d32 := int32(delta)
+				for m := newTailStart; m < len(d.blocks); m++ {
+					b := &d.blocks[m]
+					b.Start += delta
+					b.End += delta
+					b.parse.firstLine += d32
+					for x := range b.inl {
+						b.inl[x].Start += delta
+						b.inl[x].End += delta
+					}
 				}
 			}
-			b.parse.lastChild, b.parse.prev = -1, -1
-			i := len(d.blocks)
-			d.blocks = append(d.blocks, b)
-			if b.Parent == 0 {
-				d.blocks[0].parse.lastChild = int32(i)
-			}
-			if b.Kind == FootnoteDefinition {
-				key := normalizeLabel(b.info)
-				if _, ok := d.notes[key]; !ok {
-					d.notes[key] = i
+		} else {
+			s32, seg32, d32 := int32(shift), int32(segShift), int32(delta)
+			for m := newTailStart; m < len(d.blocks); m++ {
+				b := &d.blocks[m]
+				if shift != 0 {
+					if b.Parent > 0 {
+						b.Parent += shift
+					}
+					b.Next += shift
+					if b.parse.joined > 0 {
+						b.parse.joined += s32
+					}
+					if b.parse.lastChild >= 0 {
+						b.parse.lastChild += s32
+					}
+					if m > newTailStart && b.parse.prev >= 0 {
+						b.parse.prev += s32
+					}
+				}
+				if segShift != 0 {
+					b.segMark += seg32
+					b.segA += seg32
+					b.segB += seg32
+				}
+				if delta != 0 {
+					b.Start += delta
+					b.End += delta
+					b.parse.firstLine += d32
+					for x := range b.inl {
+						b.inl[x].Start += delta
+						b.inl[x].End += delta
+					}
 				}
 			}
 		}
 		d.blocks[0].Next = len(d.blocks)
-		// The definitions of the blocks kept, duplicates included, which
-		// take over from those gone.
-		for _, df := range oldDefs {
-			if df.at >= splitAt {
-				df.at += delta
-				d.define(df)
-			}
+		d.blocks[0].parse.lastChild = oldRootLastChild + int32(shift)
+		if lc := d.blocks[0].parse.lastChild; lc > 0 {
+			d.blocks[0].End = d.blocks[lc].End
+		} else {
+			d.blocks[0].End = 0
 		}
+
+		removed = d.mergeEditDefsNotes(off, splitAt, at, met, newCount, shift, delta, newDefs, newNotes)
+
 		if oldRestart >= splitAt {
 			d.restart, d.restartAt = oldRestart+delta, oldRestartAt+shift
+		} else {
+			d.restart, d.restartAt = nbRestart, nbRestartAt+blockOff
 		}
 		if oldTail >= at+met {
 			d.tail = oldTail + shift
+		} else if nbTail > 0 {
+			d.tail = nbTail + blockOff
+		} else {
+			d.tail = -1
 		}
 		if d.healedAt >= at+met {
 			d.healedAt += shift
@@ -453,18 +871,191 @@ func (d *Document) edit(from, to int, text string) {
 			d.healedInl = d.healedInl[:0]
 		}
 		d.cut = oldCut + delta
+	} else {
+		d.segs = append(d.segs[:segBase], ns...)
+		if newLen := at + newCount; newLen < len(d.blocks) {
+			clear(d.blocks[newLen:])
+		}
+		d.blocks = append(d.blocks[:at], nb[1:]...)
+		d.blocks[0].Next = len(d.blocks)
+		d.blocks[0].parse.lastChild = lastNewTop
+		if lastNewTop > 0 {
+			d.blocks[0].End = d.blocks[lastNewTop].End
+		} else {
+			d.blocks[0].End = 0
+		}
+
+		removed = d.replaceTailDefsNotes(off, at, blockOff, newDefs, newNotes)
+
+		d.restart, d.restartAt = nbRestart, nbRestartAt+blockOff
+		if nbTail > 0 {
+			d.tail = nbTail + blockOff
+		} else {
+			d.tail = -1
+		}
+		if d.healedAt >= at {
+			d.healedAt = -1
+			clear(d.healedInl)
+			d.healedInl = d.healedInl[:0]
+		}
+		d.cut = nbCut
 	}
-	for m := 0; m < inlLimit; m++ {
-		b := &tail[m]
-		if b.inlOK && !b.healed && b.segB > b.segA && (b.Kind == Paragraph || b.Kind == Heading || b.Kind == TableCell) {
-			segs := oldSegs[int(b.segA)-segBase : int(b.segB)-segBase]
-			sa := int32(len(d.oldInlSegs))
-			d.oldInlSegs = append(d.oldInlSegs, segs...)
-			d.oldInl = append(d.oldInl, oldInline{int(segs[0].start), b.rev, b.text, sa, int32(len(d.oldInlSegs)), b.inl, b.labels, b.healed})
+	if len(removed) > 0 || len(newDefs) > 0 || len(newNotes) > 0 {
+		d.refsChanged(removed, at, off)
+	}
+	d.unheal()
+}
+
+// mergeEditDefsNotes updates link reference definitions and footnotes after a
+// resynced edit replaced blocks [at, at+met) covering offsets [off, splitAt).
+func (d *Document) mergeEditDefsNotes(off, splitAt, at, met, newCount, shift, delta int, newDefs []definition, newNotes map[string]int) map[string]linkRef {
+	var removed map[string]linkRef
+	defsAffected := len(newDefs) > 0
+	if !defsAffected {
+		for _, df := range d.defs {
+			if df.at >= off && df.at < splitAt {
+				defsAffected = true
+				break
+			}
 		}
 	}
-	d.refsChanged(removed, at, off)
-	d.unheal()
+	if !defsAffected {
+		if delta != 0 {
+			for i := range d.defs {
+				if d.defs[i].at >= splitAt {
+					d.defs[i].at += delta
+				}
+			}
+			for k, lr := range d.refs {
+				if lr.at >= splitAt {
+					lr.at += delta
+					d.refs[k] = lr
+				}
+			}
+		}
+	} else {
+		for k, r := range d.refs {
+			if r.at >= off {
+				if removed == nil {
+					removed = map[string]linkRef{}
+				}
+				removed[k] = r
+				delete(d.refs, k)
+			}
+		}
+		// Keep definitions before off, add new ones, then re-add those from splitAt on.
+		var tailDefs []definition
+		k := 0
+		for _, df := range d.defs {
+			if df.at < off {
+				d.defs[k] = df
+				k++
+			} else if df.at >= splitAt {
+				df.at += delta
+				tailDefs = append(tailDefs, df)
+			}
+		}
+		d.defs = d.defs[:k]
+		for _, df := range newDefs {
+			d.define(df)
+		}
+		for _, df := range tailDefs {
+			d.define(df)
+		}
+	}
+
+	notesAffected := len(newNotes) > 0
+	if !notesAffected {
+		for _, idx := range d.notes {
+			if idx >= at && idx < at+met {
+				notesAffected = true
+				break
+			}
+		}
+	}
+	if !notesAffected {
+		if shift != 0 {
+			for k, idx := range d.notes {
+				if idx >= at+met {
+					d.notes[k] = idx + shift
+				}
+			}
+		}
+	} else {
+		for k, idx := range d.notes {
+			if idx >= at {
+				if removed == nil {
+					removed = map[string]linkRef{}
+				}
+				removed["^"+k] = linkRef{at: -1}
+				delete(d.notes, k)
+			}
+		}
+		blockOff := at - 1
+		for k, idx := range newNotes {
+			if d.notes == nil {
+				d.notes = map[string]int{}
+			}
+			if _, ok := d.notes[k]; !ok {
+				d.notes[k] = idx + blockOff
+			}
+		}
+		for m := at + newCount; m < len(d.blocks); m++ {
+			if d.blocks[m].Kind == FootnoteDefinition {
+				key := normalizeLabel(d.blocks[m].info)
+				if d.notes == nil {
+					d.notes = map[string]int{}
+				}
+				if _, ok := d.notes[key]; !ok {
+					d.notes[key] = m
+				}
+			}
+		}
+	}
+	return removed
+}
+
+// replaceTailDefsNotes updates definitions and footnotes when edit parsed to EOF.
+func (d *Document) replaceTailDefsNotes(off, at, blockOff int, newDefs []definition, newNotes map[string]int) map[string]linkRef {
+	var removed map[string]linkRef
+	k := 0
+	for _, df := range d.defs {
+		if df.at < off {
+			d.defs[k] = df
+			k++
+		}
+	}
+	d.defs = d.defs[:k]
+	for key, r := range d.refs {
+		if r.at >= off {
+			if removed == nil {
+				removed = map[string]linkRef{}
+			}
+			removed[key] = r
+			delete(d.refs, key)
+		}
+	}
+	for _, df := range newDefs {
+		d.define(df)
+	}
+	for key, idx := range d.notes {
+		if idx >= at {
+			if removed == nil {
+				removed = map[string]linkRef{}
+			}
+			removed["^"+key] = linkRef{at: -1}
+			delete(d.notes, key)
+		}
+	}
+	for key, idx := range newNotes {
+		if d.notes == nil {
+			d.notes = map[string]int{}
+		}
+		if _, ok := d.notes[key]; !ok {
+			d.notes[key] = idx + blockOff
+		}
+	}
+	return removed
 }
 
 // tableBodyLineSafe reports whether line is guaranteed to continue a GFM
@@ -520,7 +1111,7 @@ func (d *Document) editTableRow(from, to int, text string) bool {
 	if tbl < 0 || d.blocks[tbl].Kind != Table || d.blocks[tbl].parse.joined != 0 {
 		return false
 	}
-	cols := int(d.blocks[tbl].parse.columns)
+	cols := int(d.blocks[tbl].parse.aux1)
 	stride := 1 + cols
 	numRows := (d.blocks[tbl].Next - (tbl + 1)) / stride
 	if cols <= 0 || numRows <= 1 || tbl+1+numRows*stride != d.blocks[tbl].Next {
@@ -591,12 +1182,10 @@ func (d *Document) editTableRow(from, to int, text string) bool {
 					cb.inl[x].End += cellDelta
 				}
 			}
-			if cb.textS >= 0 {
-				cb.text = d.src[at:newEnd]
-				cb.textS = int32(at)
-			}
 		} else {
-			cb.inlOK, cb.inl, cb.labels, cb.text, cb.textS = false, nil, nil, "", -1
+			cb.inlOK, cb.inl = false, nil
+			d.clearBlockText(cb)
+			d.setBlockLabels(cb, nil)
 		}
 		cb.Start, cb.End = at, newEnd
 		if cb.segB > cb.segA {
@@ -624,10 +1213,7 @@ func (d *Document) editTableRow(from, to int, text string) bool {
 			b.Start += delta
 			b.End += delta
 			b.parse.firstLine += int32(delta)
-			if b.textS >= 0 {
-				b.textS += int32(delta)
-			}
-			if b.inlOK && len(b.inl) > 0 {
+			if len(b.inl) > 0 {
 				for x := range b.inl {
 					b.inl[x].Start += delta
 					b.inl[x].End += delta
@@ -673,18 +1259,21 @@ func (d *Document) truncate(at, off int, saveOldInl bool) map[string]linkRef {
 	d.oldInl = d.oldInl[:0]
 	d.oldInlSegs = d.oldInlSegs[:0]
 	d.lastAlign = nil
-	if saveOldInl {
-		for i := at; i < len(d.blocks); i++ {
-			b := &d.blocks[i]
+	for i := at; i < len(d.blocks); i++ {
+		b := &d.blocks[i]
+		if saveOldInl {
 			if b.Kind == Table && len(b.Align) > 0 {
 				d.lastAlign = b.Align
 			}
 			if b.inlOK && !b.healed && b.segB > b.segA && (b.Kind == Paragraph || b.Kind == Heading || b.Kind == TableCell) {
+				text, _ := d.contentOf(i)
 				sa := int32(len(d.oldInlSegs))
 				d.oldInlSegs = append(d.oldInlSegs, d.segsOf(b)...)
-				d.oldInl = append(d.oldInl, oldInline{int(d.segs[b.segA].start), b.rev, b.text, sa, int32(len(d.oldInlSegs)), b.inl, b.labels, b.healed})
+				d.oldInl = append(d.oldInl, oldInline{int(d.segs[b.segA].start), b.rev, text, sa, int32(len(d.oldInlSegs)), b.inl, d.blockLabels(b), b.healed})
 			}
 		}
+		d.setBlockLabels(b, nil)
+		d.clearBlockText(b)
 	}
 	root := &d.blocks[0]
 	root.Next = at
@@ -765,12 +1354,13 @@ func (d *Document) refsChanged(removed map[string]linkRef, at, off int) {
 	}
 	for i := range d.blocks {
 		b := &d.blocks[i]
-		if !b.inlOK || len(b.labels) == 0 {
+		if !b.inlOK || b.labelIdx == 0 {
 			continue
 		}
-		for _, l := range b.labels {
+		for _, l := range d.blockLabels(b) {
 			if containsString(changed, l) {
-				b.inlOK, b.inl, b.labels = false, nil, nil
+				b.inlOK, b.inl = false, nil
+				d.setBlockLabels(b, nil)
 				b.rev++
 				break
 			}
@@ -919,7 +1509,7 @@ func (p *blockParser) parseLines(off int) bool {
 	last := p.current
 	for p.current > 0 {
 		b := &d.blocks[p.current]
-		b.Open = !(b.Kind == MathBlock && b.parse.mathDone)
+		b.Open = !(b.Kind == MathBlock && b.parse.mathDone())
 		p.current = p.finalize(p.current)
 	}
 	if last > 0 && last < len(d.blocks) {
@@ -942,7 +1532,7 @@ func (p *blockParser) parseLines(off int) bool {
 func (p *blockParser) noteRestart(next int) {
 	d := p.d
 	top := d.blocks[0].parse.lastChild
-	if top > 0 && d.blocks[top].parse.open {
+	if top > 0 && d.blocks[top].parse.open() {
 		d.restartAt, d.restart = d.restartOf(int(top))
 	} else {
 		d.restart = next
@@ -964,7 +1554,7 @@ func (d *Document) restartOf(i int) (int, int) {
 // or a heading, which no line continues.
 func (p *blockParser) quiet() bool {
 	top := p.d.blocks[0].parse.lastChild
-	if top <= 0 || !p.d.blocks[top].parse.open {
+	if top <= 0 || !p.d.blocks[top].parse.open() {
 		return true
 	}
 	b := &p.d.blocks[top]
@@ -1003,7 +1593,7 @@ func (p *blockParser) block(i int) *Block { return &p.d.blocks[i] }
 func (p *blockParser) addChild(parent int, kind Kind, start int) int {
 	// The blocks the line did not match close first, as a block starting
 	// leaves no lazy continuation: blocks stay in document order.
-	for p.current != parent && p.d.blocks[p.current].parse.open && p.isBelow(p.current, parent) {
+	for p.current != parent && p.d.blocks[p.current].parse.open() && p.isBelow(p.current, parent) {
 		p.current = p.finalize(p.current)
 	}
 	for !canContain(p.block(parent).Kind, kind) {
@@ -1012,9 +1602,9 @@ func (p *blockParser) addChild(parent int, kind Kind, start int) int {
 	d := p.d
 	i := len(d.blocks)
 	n := int32(len(d.segs))
-	d.blocks = append(d.blocks, Block{Kind: kind, Parent: parent, Start: start, End: start, Next: i + 1, textS: -1, segA: n, segB: n, segMark: n})
+	d.blocks = append(d.blocks, Block{Kind: kind, Parent: parent, Start: start, End: start, Next: i + 1, segA: n, segB: n, segMark: n})
 	b := &d.blocks[i]
-	b.parse.open = true
+	b.parse.setOpen(true)
 	b.parse.lastChild = -1
 	b.parse.startLine = int32(p.lineNum)
 	b.parse.firstLine = int32(p.lineStart)
@@ -1022,7 +1612,7 @@ func (p *blockParser) addChild(parent int, kind Kind, start int) int {
 	b.parse.prev = pb.parse.lastChild
 	pb.parse.lastChild = int32(i)
 	if parent == 0 {
-		b.parse.quiet = p.lineQuiet && lineStartOf(d.src, start) == p.lineStart
+		b.parse.setQuiet(p.lineQuiet && lineStartOf(d.src, start) == p.lineStart)
 	}
 	return i
 }
@@ -1062,6 +1652,8 @@ func (p *blockParser) removeLast(i int) {
 	d := p.d
 	b := &d.blocks[i]
 	d.blocks[b.Parent].parse.lastChild = b.parse.prev
+	d.clearBlockText(b)
+	d.blocks[i] = Block{}
 	d.blocks = d.blocks[:i]
 }
 
@@ -1072,10 +1664,10 @@ func (p *blockParser) finalize(i int) int {
 	d := p.d
 	b := &d.blocks[i]
 	parent := b.Parent
-	b.parse.open = false
+	b.parse.setOpen(false)
 	b.Next = len(d.blocks)
 	switch {
-	case b.Kind == MathBlock && b.parse.mathDone:
+	case b.Kind == MathBlock && b.parse.mathDone():
 	case b.segB > b.segA:
 		b.End = int(d.segs[b.segB-1].end)
 	case b.parse.lastChild >= 0:
@@ -1106,7 +1698,7 @@ func (p *blockParser) finalize(i int) int {
 	case List:
 		b.Tight = true
 		for item := p.firstChild(i); item >= 0 && b.Tight; item = p.nextSibling(item) {
-			if d.blocks[item].parse.lastLineBlank && p.nextSibling(item) >= 0 {
+			if d.blocks[item].parse.lastLineBlank() && p.nextSibling(item) >= 0 {
 				b.Tight = false
 				break
 			}
@@ -1124,7 +1716,7 @@ func (p *blockParser) finalize(i int) int {
 			b.End = max(b.End, lineEndFrom(p.src, b.Start))
 		}
 	case Quote:
-		if b.parse.alert != NoAlert {
+		if Alert(b.parse.extra) != NoAlert {
 			p.alertQuote(i)
 		}
 	}
@@ -1153,11 +1745,11 @@ func (p *blockParser) alertMarker(i int) {
 		return
 	}
 	if b.segB-b.segA == 1 {
-		d.blocks[q].parse.alert = a
+		d.blocks[q].parse.extra = byte(a)
 		return
 	}
 	b.segA++
-	b.text, b.textS = "", -1
+	d.clearBlockText(b)
 	b.Start = int(d.segs[b.segA].start)
 	d.blocks[q].Alert = a
 }
@@ -1180,10 +1772,10 @@ func (p *blockParser) alertQuote(i int) {
 	if !follows {
 		return
 	}
-	q.Alert = q.parse.alert
+	q.Alert = Alert(q.parse.extra)
 	mb := &d.blocks[m]
 	mb.segB = mb.segA
-	mb.text, mb.textS = "", -1
+	d.clearBlockText(mb)
 }
 
 func (p *blockParser) firstChild(i int) int {
@@ -1219,15 +1811,15 @@ func (p *blockParser) nextSibling(i int) int {
 func (p *blockParser) endsWithBlankLine(i int) bool {
 	for {
 		b := &p.d.blocks[i]
-		if b.parse.lineChecked {
-			return b.parse.lastLineBlank
+		if b.parse.lineChecked() {
+			return b.parse.lastLineBlank()
 		}
-		b.parse.lineChecked = true
+		b.parse.setLineChecked(true)
 		if (b.Kind == List || b.Kind == Item) && b.parse.lastChild >= 0 {
 			i = int(b.parse.lastChild)
 			continue
 		}
-		return b.parse.lastLineBlank
+		return b.parse.lastLineBlank()
 	}
 }
 
@@ -1242,8 +1834,8 @@ func (p *blockParser) resolveDefinitions(i int) bool {
 	if first := d.segs[b.segA]; d.src[first.start] != '[' || first.pad != 0 {
 		return true
 	}
-	text, _ := d.contentOf(i)
-	m := d.sourceMap(i)
+	text, textS := d.contentOf(i)
+	m := d.sourceMap(i, textS)
 	pos := 0
 	for pos < len(text) && text[pos] == '[' {
 		d.steps++
@@ -1274,7 +1866,7 @@ func (p *blockParser) resolveDefinitions(i int) bool {
 		s.pad = 0
 		s.start += int32(max(take, 0))
 	}
-	b.text, b.textS = "", -1
+	d.clearBlockText(b)
 	if !hasText(d, d.segsOf(b)) {
 		b.segA = b.segB
 		return false
@@ -1351,6 +1943,15 @@ func (p *blockParser) findFirstNonspace() {
 	p.blank = isLineEnd(p.peek(p.firstNonspace))
 }
 
+// advanceToEnd advances to the end of the current line when column is no
+// longer needed for the rest of this line.
+func (p *blockParser) advanceToEnd() {
+	p.offset = len(p.ln)
+	p.firstNonspace = len(p.ln)
+	p.firstNonspaceColumn = p.column
+	p.partiallyConsumedTab = false
+}
+
 // advanceOffset advances by count columns (with columns) or bytes. A tab
 // partly consumed sets partiallyConsumedTab.
 func (p *blockParser) advanceOffset(count int, columns bool) {
@@ -1390,7 +1991,7 @@ func (p *blockParser) checkOpenBlocks(allMatched *bool) (int, bool) {
 	for {
 		d.steps++
 		lc := d.blocks[container].parse.lastChild
-		if lc < 0 || !d.blocks[lc].parse.open {
+		if lc < 0 || !d.blocks[lc].parse.open() {
 			break
 		}
 		container = int(lc)
@@ -1401,7 +2002,7 @@ func (p *blockParser) checkOpenBlocks(allMatched *bool) (int, bool) {
 		case Quote:
 			matched = p.blockQuotePrefix()
 		case Item:
-			if w := int(b.parse.markerOffset + b.parse.padding); p.indent >= w {
+			if w := int(b.parse.aux1) + int(b.parse.aux2); p.indent >= w {
 				p.advanceOffset(w, true)
 			} else if p.blank && b.parse.lastChild >= 0 {
 				p.advanceOffset(p.firstNonspace-p.offset, false)
@@ -1425,10 +2026,10 @@ func (p *blockParser) checkOpenBlocks(allMatched *bool) (int, bool) {
 				}
 			} else {
 				n := 0
-				if p.indent <= 3 && p.peek(p.firstNonspace) == b.parse.fenceChar {
+				if p.indent <= 3 && p.peek(p.firstNonspace) == b.parse.extra {
 					n = scanCloseFence(p.ln, p.firstNonspace)
 				}
-				if n >= int(b.parse.fenceLength) {
+				if n >= int(b.parse.aux1) {
 					// The closing fence ends the block and the line.
 					p.advanceOffset(n, false)
 					b.End = p.lineStart + len(p.ln)
@@ -1436,7 +2037,7 @@ func (p *blockParser) checkOpenBlocks(allMatched *bool) (int, bool) {
 					d.blocks[container].End = p.lineStart + len(p.ln)
 					return 0, false
 				}
-				for k := b.parse.fenceOffset; k > 0 && isSpaceOrTab(p.peek(p.offset)); k-- {
+				for k := b.parse.aux2; k > 0 && isSpaceOrTab(p.peek(p.offset)); k-- {
 					p.advanceOffset(1, true)
 				}
 			}
@@ -1446,7 +2047,7 @@ func (p *blockParser) checkOpenBlocks(allMatched *bool) (int, bool) {
 		case Heading:
 			matched = false
 		case HTMLBlock:
-			if b.parse.htmlType >= 6 {
+			if int8(b.parse.extra) >= 6 {
 				matched = !p.blank
 			}
 		case Paragraph:
@@ -1510,12 +2111,12 @@ func (p *blockParser) openNewBlocks(container *int, allMatched bool) {
 			*container = p.addChild(cont, CodeBlock, start)
 			b := &d.blocks[*container]
 			b.Fenced = true
-			b.parse.fenceChar = c
-			b.parse.fenceLength = int32(n)
-			b.parse.fenceOffset = int32(p.firstNonspace - p.offset)
+			b.parse.extra = c
+			b.parse.aux1 = int32(n)
+			b.parse.aux2 = uint8(p.firstNonspace - p.offset)
 			b.info = unescapeString(strings.Trim(p.ln[p.firstNonspace+n:], " \t"))
 			b.End = p.lineStart + len(p.ln)
-			p.advanceOffset(len(p.ln)-p.offset, false)
+			p.advanceToEnd()
 
 		case !indented && c == '<' && func() bool {
 			n = scanHTMLBlockStart(p.ln, p.firstNonspace)
@@ -1525,7 +2126,7 @@ func (p *blockParser) openNewBlocks(container *int, allMatched bool) {
 			return n > 0
 		}():
 			*container = p.addChild(cont, HTMLBlock, p.lineStart+p.firstNonspace)
-			d.blocks[*container].parse.htmlType = int8(n)
+			d.blocks[*container].parse.extra = byte(n)
 
 		case !indented && contKind == Paragraph && (c == '=' || c == '-') && func() bool { n = scanSetextLine(p.ln, p.firstNonspace); return n > 0 }():
 			if p.resolveDefinitionsOpen(cont) {
@@ -1533,13 +2134,13 @@ func (p *blockParser) openNewBlocks(container *int, allMatched bool) {
 				b.Kind = Heading
 				b.Level = n
 				b.End = p.lineStart + len(p.ln)
-				p.advanceOffset(len(p.ln)-p.offset, false)
+				p.advanceToEnd()
 			}
 
 		case !indented && !(contKind == Paragraph && !allMatched) && p.thematicBreakKillPos <= p.firstNonspace && func() bool { n = p.scanThematicBreak(p.firstNonspace); return n > 0 }():
 			*container = p.addChild(cont, ThematicBreak, p.lineStart+p.firstNonspace)
 			d.blocks[*container].End = p.lineStart + len(p.ln)
-			p.advanceOffset(len(p.ln)-p.offset, false)
+			p.advanceToEnd()
 
 		case !indented && p.ext&ExtMath != 0 && (c == '$' || c == '\\') && p.mathStart(container):
 
@@ -1551,6 +2152,9 @@ func (p *blockParser) openNewBlocks(container *int, allMatched bool) {
 			*container = p.addChild(cont, FootnoteDefinition, start)
 			d.blocks[*container].info = label
 			if key := normalizeLabel(label); d.notes[key] == 0 {
+				if d.notes == nil {
+					d.notes = map[string]int{}
+				}
 				d.notes[key] = *container
 			}
 
@@ -1569,7 +2173,7 @@ func (p *blockParser) openNewBlocks(container *int, allMatched bool) {
 		default:
 			return
 		}
-		if b := &d.blocks[*container]; acceptsLines(b.Kind) && !b.parse.mathDone || b.Kind == Table {
+		if b := &d.blocks[*container]; acceptsLines(b.Kind) && !b.parse.mathDone() || b.Kind == Table {
 			return
 		}
 		maybeLazy = false
@@ -1584,7 +2188,7 @@ func (p *blockParser) takesBlocks(i int) bool {
 	case CodeBlock, HTMLBlock:
 		return false
 	case MathBlock:
-		return b.parse.mathDone
+		return b.parse.mathDone()
 	}
 	return true
 }
@@ -1683,12 +2287,12 @@ func (p *blockParser) listItemStart(container *int) bool {
 		cont = p.addChild(cont, List, start)
 		l := &d.blocks[cont]
 		l.Ordered, l.Marker, l.Number = ordered, marker, number
-		l.parse.markerOffset, l.parse.padding = int32(markerOffset), int32(padding)
+		l.parse.aux1, l.parse.aux2 = int32(markerOffset), uint8(padding)
 	}
 	item := p.addChild(cont, Item, start)
 	it := &d.blocks[item]
 	it.Ordered, it.Marker, it.Number = ordered, marker, number
-	it.parse.markerOffset, it.parse.padding = int32(markerOffset), int32(padding)
+	it.parse.aux1, it.parse.aux2 = int32(markerOffset), uint8(padding)
 	it.End = p.lineStart + p.offset
 	if p.ext&ExtTaskLists != 0 {
 		p.taskMarker(item)
@@ -1754,8 +2358,8 @@ func (p *blockParser) mathStart(container *int) bool {
 	start := p.lineStart + p.firstNonspace
 	m := p.addChild(*container, MathBlock, start)
 	b := &p.d.blocks[m]
-	b.parse.mathBracket = close == `\]`
-	b.parse.mathDone = done
+	b.parse.setMathBracket(close == `\]`)
+	b.parse.setMathDone(done)
 	bs := start + len(open)
 	for body != "" && (body[0] == ' ' || body[0] == '\t') {
 		body, bs = body[1:], bs+1
@@ -1766,7 +2370,7 @@ func (p *blockParser) mathStart(container *int) bool {
 		b = &p.d.blocks[m]
 	}
 	b.End = p.lineStart + len(p.ln)
-	p.advanceOffset(len(p.ln)-p.offset, false)
+	p.advanceToEnd()
 	*container = m
 	return true
 }
@@ -1777,7 +2381,7 @@ func (p *blockParser) tableStart(container *int) bool {
 	d := p.d
 	cont := *container
 	b := &d.blocks[cont]
-	if b.parse.tableTried || b.segB == b.segA {
+	if b.parse.tableTried() || b.segB == b.segA {
 		return false
 	}
 	line := p.ln[p.firstNonspace:]
@@ -1794,7 +2398,7 @@ func (p *blockParser) tableStart(container *int) bool {
 	cells := splitRowAppend(header, d.rowCells)
 	d.rowCells = cells
 	if len(cells) != len(aligns) {
-		b.parse.tableTried = true
+		b.parse.setTableTried(true)
 		return false
 	}
 	parent := b.Parent
@@ -1808,7 +2412,8 @@ func (p *blockParser) tableStart(container *int) bool {
 		// Its header was the paragraph's last line: parsing anew starts
 		// with the paragraph.
 		t := &d.blocks[table]
-		t.parse.firstLine, t.parse.quiet = first, false
+		t.parse.firstLine = first
+		t.parse.setQuiet(false)
 		if kept {
 			t.parse.joined = int32(cont)
 		}
@@ -1816,7 +2421,7 @@ func (p *blockParser) tableStart(container *int) bool {
 		table = cont
 		b.Kind = Table
 		b.segA = b.segB
-		b.text, b.textS = "", -1
+		d.clearBlockText(b)
 	}
 	t := &d.blocks[table]
 	if len(d.lastAlign) == len(aligns) && slices.Equal(d.lastAlign, aligns) {
@@ -1825,13 +2430,13 @@ func (p *blockParser) tableStart(container *int) bool {
 	} else {
 		t.Align = slices.Clone(aligns)
 	}
-	t.parse.columns = int32(len(aligns))
+	t.parse.aux1 = int32(len(aligns))
 	row := p.addChild(table, TableRow, int(h.start))
 	d.blocks[row].Header = true
 	p.addCells(row, int(h.start), header, cells, len(aligns))
 	p.finalize(row)
 	d.blocks[table].End = p.lineStart + len(p.ln)
-	p.advanceOffset(len(p.ln)-p.offset, false)
+	p.advanceToEnd()
 	p.current = table
 	p.lastMatchedContainer = table
 	*container = table
@@ -1844,27 +2449,101 @@ func (p *blockParser) tableRow(t int) {
 	line := p.ln[p.firstNonspace:]
 	cells := splitRowAppend(line, p.d.rowCells)
 	p.d.rowCells = cells
-	row := p.addChild(t, TableRow, start)
-	p.addCells(row, start, line, cells, int(p.d.blocks[t].parse.columns))
-	p.finalize(row)
-	p.advanceOffset(len(p.ln)-p.offset, false)
+	d := p.d
+	cols := int(d.blocks[t].parse.aux1)
+	for p.current != t && d.blocks[p.current].parse.open() && p.isBelow(p.current, t) {
+		p.current = p.finalize(p.current)
+	}
+	d.blocks = slices.Grow(d.blocks, 1+cols)
+	d.segs = slices.Grow(d.segs, cols)
+	row := len(d.blocks)
+	segMark := int32(len(d.segs))
+	tb := &d.blocks[t]
+	prevRow := tb.parse.lastChild
+	d.blocks = append(d.blocks, Block{
+		Kind:    TableRow,
+		Parent:  t,
+		Start:   start,
+		End:     start,
+		Next:    row + 1 + cols,
+		segA:    segMark,
+		segB:    segMark,
+		segMark: segMark,
+		parse: blockState{
+			firstLine: int32(p.lineStart),
+			lastChild: -1,
+			prev:      prevRow,
+			startLine: int32(p.lineNum),
+		},
+	})
+	tb.parse.lastChild = int32(row)
+	p.addCells(row, start, line, cells, cols)
+	d.blocks[row].Next = len(d.blocks)
+	if end := d.blocks[row].End; end > d.blocks[t].End {
+		d.blocks[t].End = end
+	}
+	p.advanceToEnd()
 }
 
 // addCells adds the cells of a row, as many as the table has columns,
 // those missing empty.
 func (p *blockParser) addCells(row, base int, line string, cells [][2]int, columns int) {
+	if columns <= 0 {
+		return
+	}
+	d := p.d
+	d.blocks = slices.Grow(d.blocks, columns)
+	d.segs = slices.Grow(d.segs, columns)
+	lineEnd := base + len(line)
+	lineNum := int32(p.lineNum)
+	firstLine := int32(p.lineStart)
+	prev := d.blocks[row].parse.lastChild
+	rowEnd := d.blocks[row].End
+	baseIdx := len(d.blocks)
+	d.blocks = d.blocks[:baseIdx+columns]
+	bs := d.blocks[baseIdx : baseIdx+columns]
 	for k := range columns {
-		at := base + len(line)
+		at := lineEnd
+		end := lineEnd
+		hasText := false
 		if k < len(cells) {
 			at = base + cells[k][0]
+			end = at
+			if cells[k][1] > cells[k][0] {
+				end = base + cells[k][1]
+				hasText = true
+			}
 		}
-		c := p.addChild(row, TableCell, at)
-		if k < len(cells) && cells[k][1] > cells[k][0] {
-			p.d.appendSeg(c, seg{start: int32(base + cells[k][0]), end: int32(base + cells[k][1]), cell: true})
-			p.d.blocks[c].End = base + cells[k][1]
+		c := baseIdx + k
+		segMark := int32(len(d.segs))
+		segB := segMark
+		if hasText {
+			d.segs = append(d.segs, seg{start: int32(at), end: int32(end), cell: true})
+			segB = segMark + 1
 		}
-		p.finalize(c)
+		bs[k] = Block{
+			Kind:    TableCell,
+			Parent:  row,
+			Start:   at,
+			End:     end,
+			Next:    c + 1,
+			segA:    segMark,
+			segB:    segB,
+			segMark: segMark,
+			parse: blockState{
+				firstLine: firstLine,
+				lastChild: -1,
+				prev:      prev,
+				startLine: lineNum,
+			},
+		}
+		prev = int32(c)
+		if end > rowEnd {
+			rowEnd = end
+		}
 	}
+	d.blocks[row].parse.lastChild = prev
+	d.blocks[row].End = rowEnd
 }
 
 // addTextToContainer adds what remains of the line to container, or to
@@ -1874,15 +2553,15 @@ func (p *blockParser) addTextToContainer(container int) {
 	p.findFirstNonspace()
 	cb := &d.blocks[container]
 	if p.blank && cb.parse.lastChild >= 0 {
-		d.blocks[cb.parse.lastChild].parse.lastLineBlank = true
+		d.blocks[cb.parse.lastChild].parse.setLastLineBlank(true)
 	}
 	ck := cb.Kind
 	lastLineBlank := p.blank && ck != Quote && ck != Heading && ck != ThematicBreak &&
 		!(ck == CodeBlock && cb.Fenced) && ck != MathBlock &&
 		!(ck == Item && cb.parse.lastChild < 0 && int(cb.parse.startLine) == p.lineNum)
-	cb.parse.lastLineBlank = lastLineBlank
+	cb.parse.setLastLineBlank(lastLineBlank)
 	for t := cb.Parent; t >= 0; t = d.blocks[t].Parent {
-		d.blocks[t].parse.lastLineBlank = false
+		d.blocks[t].parse.setLastLineBlank(false)
 	}
 
 	if p.current != p.lastMatchedContainer && container == p.lastMatchedContainer && !p.blank && d.blocks[p.current].Kind == Paragraph {
@@ -1902,7 +2581,7 @@ func (p *blockParser) addTextToContainer(container int) {
 		}
 	case cb.Kind == MathBlock && int(cb.parse.startLine) == p.lineNum:
 		// Its opening line, which mathStart took.
-	case cb.Kind == MathBlock && !cb.parse.mathDone:
+	case cb.Kind == MathBlock && !cb.parse.mathDone():
 		rest := p.ln[p.offset:]
 		if cl := cb.parse.mathClose(); true {
 			if j := strings.LastIndex(rest, cl); j >= 0 && strings.Trim(rest[j+len(cl):], " \t") == "" {
@@ -1911,7 +2590,7 @@ func (p *blockParser) addTextToContainer(container int) {
 					cb = &d.blocks[container]
 					d.segs[cb.segB-1].end = int32(p.lineStart + p.offset + j)
 				}
-				cb.parse.mathDone = true
+				cb.parse.setMathDone(true)
 				cb.End = p.lineStart + len(p.ln)
 			} else {
 				p.addLine(container)
@@ -1919,7 +2598,7 @@ func (p *blockParser) addTextToContainer(container int) {
 		}
 	case cb.Kind == HTMLBlock:
 		p.addLine(container)
-		if htmlBlockEnds(int(cb.parse.htmlType), p.ln[p.firstNonspace:]) {
+		if htmlBlockEnds(int(int8(cb.parse.extra)), p.ln[p.firstNonspace:]) {
 			container = p.finalize(container)
 		}
 	case p.blank:
@@ -1989,21 +2668,29 @@ func (p *blockParser) scanThematicBreak(i int) int {
 
 // contentOf returns the content of leaf block i, as one string, and the
 // source offset of its first byte when it is a slice of the source, else
-// -1.
+// -1. Contiguous slices are returned directly from d.src without caching on
+// the Block; only non-contiguous built strings are cached in Document.texts.
 func (d *Document) contentOf(i int) (string, int) {
 	b := &d.blocks[i]
-	if b.text != "" || b.segB == b.segA {
-		return b.text, int(b.textS)
+	if b.segB == b.segA {
+		return "", -1
+	}
+	if b.textIdx != 0 {
+		return d.texts[b.textIdx-1], -1
 	}
 	segs := d.segsOf(b)
 	if segs[0].cell {
 		s := d.src[segs[0].start:segs[0].end]
-		if strings.Contains(s, `\|`) {
-			b.text, b.textS = strings.ReplaceAll(s, `\|`, "|"), -1
-		} else {
-			b.text, b.textS = s, segs[0].start
+		if strings.IndexByte(s, '\\') < 0 || !strings.Contains(s, `\|`) {
+			return s, int(segs[0].start)
 		}
-		return b.text, int(b.textS)
+		built := strings.ReplaceAll(s, `\|`, "|")
+		d.texts = append(d.texts, built)
+		b.textIdx = uint32(len(d.texts))
+		return built, -1
+	}
+	if len(segs) == 1 && segs[0].pad == 0 {
+		return d.src[segs[0].start:segs[0].end], int(segs[0].start)
 	}
 	// A slice of the source when the lines follow each other with \n.
 	contiguous := true
@@ -2017,12 +2704,54 @@ func (d *Document) contentOf(i int) (string, int) {
 			break
 		}
 	}
-	last := segs[len(segs)-1]
 	if contiguous {
 		// Without the final newline, which nothing needs.
-		b.text, b.textS = d.src[segs[0].start:last.end], segs[0].start
-		return b.text, int(b.textS)
+		last := segs[len(segs)-1]
+		return d.src[segs[0].start:last.end], int(segs[0].start)
 	}
+	built := joinSegs(d.src, segs)
+	d.texts = append(d.texts, built)
+	b.textIdx = uint32(len(d.texts))
+	return built, -1
+}
+
+// contentOfSrc returns b's content using an earlier source string src and
+// its segs, used by edit to save oldInl after d.src has been updated.
+func (d *Document) contentOfSrc(src string, b *Block, segs []seg) string {
+	if len(segs) == 0 {
+		return ""
+	}
+	if b.textIdx != 0 {
+		return d.texts[b.textIdx-1]
+	}
+	if segs[0].cell {
+		s := src[segs[0].start:segs[0].end]
+		if strings.IndexByte(s, '\\') < 0 || !strings.Contains(s, `\|`) {
+			return s
+		}
+		return strings.ReplaceAll(s, `\|`, "|")
+	}
+	if len(segs) == 1 && segs[0].pad == 0 {
+		return src[segs[0].start:segs[0].end]
+	}
+	contiguous := true
+	for k, s := range segs {
+		if s.pad != 0 {
+			contiguous = false
+			break
+		}
+		if k < len(segs)-1 && (int(s.end) >= len(src) || src[s.end] != '\n' || segs[k+1].start != s.end+1) {
+			contiguous = false
+			break
+		}
+	}
+	if contiguous {
+		return src[segs[0].start:segs[len(segs)-1].end]
+	}
+	return joinSegs(src, segs)
+}
+
+func joinSegs(src string, segs []seg) string {
 	total := len(segs) - 1
 	for _, s := range segs {
 		total += int(s.pad) + int(s.end-s.start)
@@ -2033,19 +2762,19 @@ func (d *Document) contentOf(i int) (string, int) {
 		for range s.pad {
 			sb.WriteByte(' ')
 		}
-		sb.WriteString(d.src[s.start:s.end])
+		sb.WriteString(src[s.start:s.end])
 		if k < len(segs)-1 {
 			sb.WriteByte('\n')
 		}
 	}
-	b.text, b.textS = sb.String(), -1
-	return b.text, int(b.textS)
+	return sb.String()
 }
 
 // sourceMap maps offsets in the content of a block to the source.
 type sourceMap struct {
-	d *Document
-	i int
+	d     *Document
+	i     int
+	textS int
 	// marks are, for content that is not a slice of the source, the
 	// offset in it where each line starts, or in a table cell the offsets
 	// of the | written \|.
@@ -2056,12 +2785,12 @@ type sourceMap struct {
 // block or the next map changes. Maps of content joined from lines look
 // up an offset by binary search, so that the offsets of all the inlines
 // of a paragraph of many lines take n log n time, not quadratic.
-func (d *Document) sourceMap(i int) sourceMap {
-	b := &d.blocks[i]
-	m := sourceMap{d: d, i: i}
-	if b.textS >= 0 {
+func (d *Document) sourceMap(i, textS int) sourceMap {
+	m := sourceMap{d: d, i: i, textS: textS}
+	if textS >= 0 {
 		return m
 	}
+	b := &d.blocks[i]
 	marks := d.marks[:0]
 	segs := d.segsOf(b)
 	if len(segs) > 0 && segs[0].cell {
@@ -2089,11 +2818,11 @@ func (d *Document) sourceMap(i int) sourceMap {
 
 // source returns the source offset of byte off of the content.
 func (m sourceMap) source(off int) int {
-	b := &m.d.blocks[m.i]
 	m.d.steps++
-	if b.textS >= 0 {
-		return int(b.textS) + off
+	if m.textS >= 0 {
+		return m.textS + off
 	}
+	b := &m.d.blocks[m.i]
 	segs := m.d.segsOf(b)
 	if len(segs) == 0 {
 		return b.Start
