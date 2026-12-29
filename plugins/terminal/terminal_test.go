@@ -1871,6 +1871,81 @@ func TestOnClear(t *testing.T) {
 	}
 }
 
+// TestClearScreenKeepsTheLine: a clear keeps all the rows a command wrapped
+// onto, wherever the cursor is in it, and cuts nothing off that arrives in
+// parts around it.
+func TestClearScreenKeepsTheLine(t *testing.T) {
+	loadLib(t)
+	long := "$ " + strings.Repeat("abcdefghij", 5) // three rows of 20
+	kept := []string{long[:20], long[20:40], long[40:]}
+	for _, c := range []struct {
+		name, before, after string
+		rows                []string
+		x, y                int
+	}{
+		{"at its end", "old\r\n" + long, "", kept, 12, 2},
+		{"within it", "old\r\n" + long + "\x1b[3;5H", "", kept, 4, 1},
+		{"at the top already", long, "", kept, 12, 2},
+		{"after a full row of output", strings.Repeat("o", 20) + "\r\n$ ls", "", []string{"$ ls"}, 4, 0},
+		{"from the scrollback", strings.Repeat("old\r\n", 30) + long, "", kept, 12, 2},
+		{"in a color", "old\r\n$ \x1b[3", "1mred", []string{"$ red"}, 5, 0},
+		{"in a character", "old\r\n$ \xe4\xb8", "\xadx", []string{"$ 中x"}, 5, 0},
+		{"in a character at the top", "$ \xe4\xb8", "\xadx", []string{"$ 中x"}, 5, 0},
+		{"in a title", "old\r\n$ \x1b]2;ti", "tle\x07ls", []string{"$ ls"}, 4, 0},
+		{"in a notification", "old\r\n$ \x1b]9;hel", "lo\x07ls", []string{"$ ls"}, 4, 0},
+		{"in a clipboard write", "old\r\n$ \x1b]52;c;SGVs", "bG8=\x07ls", []string{"$ ls"}, 4, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var notes []string
+			term, err := New(Options{
+				Conn:     newPipe(),
+				OnNotify: func(_, body string) { notes = append(notes, body) },
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer term.Close()
+			term.Resize(20, 6)
+			term.Feed([]byte(c.before))
+			if !term.ClearScreen() {
+				t.Fatal("ClearScreen did not clear")
+			}
+			if c.name == "in a title" && term.Title() != "" {
+				t.Errorf("ClearScreen dispatched a partial title %q", term.Title())
+			}
+			term.Feed([]byte(c.after))
+			if got, want := strings.TrimSpace(term.Text()), strings.Join(c.rows, ""); strings.ReplaceAll(got, "\n", "") != want {
+				t.Errorf("the screen shows %q, want %q", got, want)
+			}
+			for i, want := range c.rows {
+				if got := strings.TrimRight(term.RowText(i), " "); got != want {
+					t.Errorf("row %d shows %q, want %q", i, got, want)
+				}
+			}
+			if x, y := term.term.Cursor(); x != c.x || y != c.y {
+				t.Errorf("the cursor is at %d,%d, want %d,%d", x, y, c.x, c.y)
+			}
+			if n := term.term.ScrollbackRows(); n != 0 {
+				t.Errorf("%d rows are left in the scrollback", n)
+			}
+			if c.name == "in a title" && term.Title() != "title" {
+				t.Errorf("the title is %q", term.Title())
+			}
+			if c.name == "in a notification" && (len(notes) != 1 || notes[0] != "hello") {
+				t.Errorf("notifications = %q, want [hello]", notes)
+			}
+			if c.name == "in a clipboard write" {
+				term.mu.Lock()
+				clips := append([]string(nil), term.clipOut...)
+				term.mu.Unlock()
+				if len(clips) != 1 || clips[0] != "Hello" {
+					t.Errorf("clipboard writes = %q, want [Hello]", clips)
+				}
+			}
+		})
+	}
+}
+
 func TestAppearance(t *testing.T) {
 	loadLib(t)
 	term, err := New(Options{Conn: newPipe()})
