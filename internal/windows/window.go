@@ -157,7 +157,18 @@ type window struct {
 	corners   uintptr
 	// effect fades the page itself, where the placement says it does not
 	// show whole, which the clip visual's sub-tree is composed by.
-	effect         uintptr
+	effect uintptr
+	// backVis covers the element with the web view's background color
+	// (webBG, from under WebView2's visuals in webVis) while they have not
+	// grown to a size put_Bounds was given, which they do a composition of
+	// their own later: a 2x2 swap chain backSC of that color, stretched
+	// over the element, on the shared device backDev, cut to the corners
+	// by backCorners as corners cuts webVis (#2870).
+	backVis        uintptr
+	backSC         uintptr
+	backDev        *composition
+	webBG, backBG  uint32
+	backCorners    uintptr
 	shown, focused bool
 	hidden         bool
 	// pageShown is what the window last told WebView2 of its page
@@ -1838,23 +1849,16 @@ func (w *window) SetBackgroundColor(c platform.Color) {
 // A transparent page shows the window's background color behind it, which
 // GDI paints; in a window without a redirection bitmap, the webview does.
 func (w *window) applyWebViewBackground() {
+	w.webBG = w.webViewBackgroundColor()
+	if w.host != nil && refreshBackingFn != nil {
+		refreshBackingFn(w)
+	}
 	ctl2 := queryInterface(w.controller, &iidICoreWebView2Controller2)
 	if ctl2 == 0 {
 		return
 	}
 	defer release(ctl2)
-	var c uint32 = 0xFFFFFFFF // opaque white: A, R, G, B bytes
-	switch {
-	case w.vibrancy != "":
-		c = 0
-	case w.opts.Transparent && (w.bg == nil || !w.noRedirect):
-		c = 0
-	case w.bg != nil && w.bg.A == 0:
-		c = 0
-	case w.bg != nil:
-		c = 0xFF | uint32(w.bg.R)<<8 | uint32(w.bg.G)<<16 | uint32(w.bg.B)<<24
-	}
-	comCall(ctl2, ctl2PutDefaultBackgroundColor, uintptr(c))
+	comCall(ctl2, ctl2PutDefaultBackgroundColor, uintptr(w.webBG))
 }
 
 func (w *window) SetOpacity(v float64) {

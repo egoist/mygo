@@ -246,11 +246,15 @@ type surface struct {
 	// (webview_embed.go): placed are where the content shows them, and
 	// stacked those shown, in the order of their visuals. webHover is the
 	// web view under the pointer, and webCapture the one a press went to,
-	// which gets the mouse until the buttons are let go.
+	// which gets the mouse until the buttons are let go. webDPI, webW and
+	// webH are the client area the web views' visuals were placed at, whose
+	// change a resizing stretches them by.
 	layer                *webLayer
 	placed               []platform.WebViewPlacement
 	stacked              []*window
 	webHover, webCapture *window
+	webDPI               int
+	webW, webH           int32
 }
 
 func registerSurfaceClass() {
@@ -1185,10 +1189,22 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 		return 1, true
 	case wmSize:
 		if s.layer != nil {
-			// The web views keep their place in DIPs, in other pixels after
-			// a change of DPI.
-			for _, v := range s.w.webViews {
-				v.placeEmbedded()
+			// The window's frame stretches over its client area as it
+			// resizes, and the hole in it with that: the web views'
+			// visuals take the stretch until the frame of the new size
+			// places them, from the area that frame's placement laid out
+			// at (#2870). After a change of DPI, they keep their place in
+			// DIPs, in other pixels.
+			nw, nh := int32(loword(lp)), int32(hiword(lp))
+			if sx, sy, ok := webStretch(s.dpi(), s.webDPI, s.webW, s.webH, nw, nh); ok && stretchWebViews != nil {
+				for _, v := range s.w.webViews {
+					stretchWebViews(v, sx, sy)
+				}
+			} else if nw > 0 && nh > 0 {
+				for _, v := range s.w.webViews {
+					v.placeEmbedded()
+				}
+				s.webDPI, s.webW, s.webH = s.dpi(), nw, nh
 			}
 			s.layer.commit()
 		}

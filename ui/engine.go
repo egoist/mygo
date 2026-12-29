@@ -499,8 +499,9 @@ type engine struct {
 	// engine's own, functions run after each frame, and what a press on a
 	// DragWindow handle does. Each is set by the feature's constructor,
 	// so that apps not using it link none of it.
-	events map[platform.SurfaceEventKind]func(platform.SurfaceEvent) bool
-	framed []func()
+	events        map[platform.SurfaceEventKind]func(platform.SurfaceEvent) bool
+	beforePresent []func()
+	framed        []func()
 	// tracks are the ScrollStates bound to containers of the window,
 	// which it scrolls once laid out and writes once presented
 	// (scrollstate.go): nil until TrackScroll, so that apps without it
@@ -1249,6 +1250,9 @@ func (e *engine) frame(now time.Time) {
 		// What the frame itself started moving, as an element that moved
 		// in the layout.
 		e.frameAhead()
+	}
+	for _, fn := range e.beforePresent {
+		fn()
 	}
 	e.host.present(e.prev)
 	e.fstats.lap(phasePresent)
