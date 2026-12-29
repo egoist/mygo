@@ -165,6 +165,8 @@ type surface struct {
 	inside    bool
 	swipe     swipeTrack
 	gesture   scrollGesture
+	// inFullScreen tells that the last frame drew in full screen.
+	inFullScreen bool
 	// capture gives the content every key pressed first (CaptureKeys).
 	capture bool
 	// secondaryClick is set while the primary button is down for a secondary
@@ -751,6 +753,7 @@ func (s *surface) FrameNow() {
 func (s *surface) frameNow(paced bool) {
 	s.resized = false
 	s.framePass = caPass
+	s.inFullScreen = s.w.hasStyle(styleFullScreen)
 	armPass()
 	s.lastFrame = time.Now()
 	s.deferred = s.send(platform.SurfaceEvent{Kind: platform.SurfaceFrame, Paced: paced}) && paced
@@ -1591,10 +1594,10 @@ func registerSurfaceClass() {
 			// that changed the layer, as the first after an idle while.
 			// Drawn from the display link's tick, it shows.
 			//
-			// A window on its way out of full screen draws that frame at once,
-			// unless one drew in this pass: AppKit takes the picture of the
-			// window it animates right after it resized it, before the next
-			// refresh. The last frame, that of the full screen's size, is
+			// The first frame of a window on its way out of full screen draws
+			// at once, unless one drew in this pass: AppKit takes the picture
+			// of the window it animates right after it resized it, before the
+			// next refresh. The last frame, that of the full screen's size, is
 			// presented with the transaction when the content did not change
 			// since: the picture showed it, shrunk to the window, and the
 			// content jumped to its size as the animation ended.
@@ -1605,7 +1608,7 @@ func registerSurfaceClass() {
 			// live resize, as zooming animates it, displays the view for
 			// each of its sizes within one pass of the run loop,
 			// committing each: those frames draw at once too.
-			leaving := s.w.leavingFullScreen && s.framePass != caPass
+			leaving := s.inFullScreen && !s.w.hasStyle(styleFullScreen) && s.framePass != caPass
 			if send(self, "inLiveResize") == 0 && (s.resized && !leaving && s.presentsWithTransaction() || !s.resized && s.framePass == caPass) {
 				s.lastFrame = time.Now()
 				s.RequestFrame()

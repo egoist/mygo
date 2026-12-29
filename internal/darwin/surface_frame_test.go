@@ -202,7 +202,7 @@ func TestUpdateLayerLeavingFullScreen(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				did = nil
-				w.leavingFullScreen = tc.leaving
+				s.inFullScreen = tc.leaving // the last frame drew there, where the window no longer is
 				s.resized = true
 				s.timing = true // keep RequestFrame from scheduling an NSTimer on mainRunLoop
 				if tc.samePass {
