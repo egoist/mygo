@@ -1622,7 +1622,12 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 			s.candidates &^= uint32(lp)
 		case imnSetOpenStatus:
 			if len(s.pendingIME) > 0 && imeIsOpen(hwnd) {
+				var r uintptr
+				if s.hwnd != 0 {
+					r, _, _ = procDefWindowProcW.Call(hwnd, uintptr(m), wp, lp)
+				}
 				s.flushPendingIME(hwnd)
+				return r, true
 			}
 		}
 		// DefWindowProc still opens and closes the candidate windows.
@@ -1675,9 +1680,9 @@ type tfInputProcessorProfile struct {
 }
 
 var (
-	clsidTFInputProcessorProfiles  = guid("33c53a50-f456-4884-b049-85fd643ecfed")
-	iidITfInputProcessorProfileMgr = guid("71c6e74c-0f28-11d8-a82a-00065b84435c")
-	guidTFCatTipKeyboard           = guid("34745c63-b2f0-4784-8b67-5e12c8701a31")
+	clsidTFInputProcessorProfiles  = GUID{0x33c53a50, 0xf456, 0x4884, [8]byte{0xb0, 0x49, 0x85, 0xfd, 0x64, 0x3e, 0xcf, 0xed}}
+	iidITfInputProcessorProfileMgr = GUID{0x71c6e74c, 0x0f28, 0x11d8, [8]byte{0xa8, 0x2a, 0x00, 0x06, 0x5b, 0x84, 0x43, 0x5c}}
+	guidTFCatTipKeyboard           = GUID{0x34745c63, 0xb2f0, 0x4784, [8]byte{0x8b, 0x67, 0x5e, 0x12, 0xc8, 0x70, 0x1a, 0x31}}
 )
 
 // imeDeferKey reports whether virtual key wp is a character-producing key that
@@ -1808,8 +1813,8 @@ func imeActiveProcessor() bool {
 	}
 	defer release(mgr)
 	var prof tfInputProcessorProfile
-	// ITfInputProcessorProfileMgr::GetActiveProfile is vtable index 7.
-	if failed(comCall(mgr, 7, uintptr(unsafe.Pointer(&guidTFCatTipKeyboard)), uintptr(unsafe.Pointer(&prof)))) {
+	// ITfInputProcessorProfileMgr::GetActiveProfile is vtable index 10.
+	if failed(comCall(mgr, 10, uintptr(unsafe.Pointer(&guidTFCatTipKeyboard)), uintptr(unsafe.Pointer(&prof)))) {
 		return false
 	}
 	return prof.ProfileType == tfProfileTypeInputProcessor
