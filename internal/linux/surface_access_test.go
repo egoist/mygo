@@ -793,12 +793,79 @@ func TestAccessUpdateInterleaved(t *testing.T) {
 func TestAccessUpdateKeptHeader(t *testing.T) {
 	f := newFakeGTK(t)
 	f.tree.update(flat(1, 1))
-	f.steps = 0
+	f.steps, f.log = 0, nil
 	tree := flat(1, 1001)
 	f.tree.update(tree)
 	f.checkTree(tree)
 	f.checkCache()
-	f.stepsAtMost(3*1000, "a header staying over 1000 rows anew")
+	f.stepsAtMost(2*1000, "a header staying over 1000 rows anew")
+	if slices.Contains(f.log, "hidden 1") {
+		t.Fatal("adding 1000 rows hid the kept header")
+	}
+	f.steps, f.log = 0, nil
+	next := make([]uint64, 1001)
+	next[0] = 1
+	for i := 1; i < len(next); i++ {
+		next[i] = uint64(5000 + i)
+	}
+	tree = flatOf(next)
+	f.tree.update(tree)
+	f.checkTree(tree)
+	f.checkCache()
+	f.stepsAtMost(4*1000, "a header staying while 1000 rows replace")
+	if slices.Contains(f.log, "hidden 1") {
+		t.Fatal("replacing 1000 rows hid the kept header")
+	}
+}
+
+func TestAccessUpdateNestedAppend(t *testing.T) {
+	f := newFakeGTK(t)
+	makeRow := func(id uint64) accessSpec {
+		kids := make([]accessSpec, 5)
+		for i := range kids {
+			kids[i] = group(id*10 + uint64(i+1))
+		}
+		return group(id, kids...)
+	}
+	rows := make([]accessSpec, 100)
+	for i := range rows {
+		rows[i] = makeRow(uint64(i + 1))
+	}
+	f.tree.update(accessTreeOf(rows...))
+	f.steps, f.log = 0, nil
+	for i := 101; i <= 103; i++ {
+		rows = append(rows, makeRow(uint64(i)))
+	}
+	tree := accessTreeOf(rows...)
+	f.tree.update(tree)
+	f.checkTree(tree)
+	f.checkCache()
+	f.stepsAtMost(3*101, "appending 3 nested rows to 100 kept rows")
+	if slices.Contains(f.log, "hidden 1") {
+		t.Fatal("appending 3 rows replayed 100 kept rows and their children")
+	}
+}
+
+func TestAccessUpdateTailNested(t *testing.T) {
+	f := newFakeGTK(t)
+	makeRow := func(id uint64) accessSpec {
+		return group(id, group(id*10+1), group(id*10+2))
+	}
+	const n = 2000
+	rows := make([]accessSpec, n)
+	for i := range rows {
+		rows[i] = makeRow(uint64(i + 1))
+	}
+	f.tree.update(accessTreeOf(rows...))
+	f.steps = 0
+	for i := n / 2; i < n; i++ {
+		rows[i] = makeRow(uint64(i + 1 + n))
+	}
+	tree := accessTreeOf(rows...)
+	f.tree.update(tree)
+	f.checkTree(tree)
+	f.checkCache()
+	f.stepsAtMost(4*n, "replacing the last half of 2000 nested rows")
 }
 
 func TestAccessUpdateRemade(t *testing.T) {

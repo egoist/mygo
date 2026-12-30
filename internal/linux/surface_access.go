@@ -845,6 +845,11 @@ func (t *accessTree) update(tree *platform.AccessTree) {
 		}
 		list[i] = an
 	}
+	for i := len(tree.Nodes) - 1; i >= 0; i-- {
+		if !list[i].fresh {
+			costs[tree.Nodes[i].Parent+1].keptSubtree += 1 + costs[i+1].keptSubtree
+		}
+	}
 
 	// What leaves the tree: assistive technology hears of the elements at
 	// the top of what goes, while the parents still list them.
@@ -944,8 +949,8 @@ func (t *accessTree) update(tree *platform.AccessTree) {
 }
 
 type siblingCost struct {
-	size, retained int
-	steps          int64
+	size, retained, keptSubtree int
+	steps                       int64
 }
 
 func (t *accessTree) hideGone(sib []*accessNode, kept map[*accessNode]int, costs []siblingCost, parent int, reorder bool) []*accessNode {
@@ -953,20 +958,25 @@ func (t *accessTree) hideGone(sib []*accessNode, kept map[*accessNode]int, costs
 		return sib
 	}
 	cost := costs[parent]
-	last, retained := 0, 0
-	for _, an := range sib {
-		if pos := kept[an]; pos != 0 {
-			if pos < last {
-				reorder = true
-				break
+	if !reorder {
+		last, retained := 0, 0
+		for _, an := range sib {
+			if pos := kept[an]; pos != 0 {
+				if pos < last {
+					reorder = true
+					break
+				}
+				last = pos
+				retained++
+			} else {
+				cost.steps += int64(retained + 1)
 			}
-			last = pos
-			retained++
-		} else {
-			cost.steps += int64(retained + 1)
+		}
+		if !reorder {
+			changed := int64(len(sib) + cost.size - 2*retained)
+			reorder = cost.steps > 16*changed+32*int64(cost.keptSubtree)
 		}
 	}
-	reorder = reorder || cost.steps > int64(len(sib)+cost.size)
 	stay := sib[:0]
 	var prev *accessNode
 	for _, an := range sib {

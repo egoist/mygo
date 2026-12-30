@@ -3868,7 +3868,7 @@ closed window is retained.
   from the last to the first: every index told is exact, and a list
   changing whole walks once for each of its elements, not the length of
   it. When retained siblings change order, or walking to each change
-  would take more steps than removing and adding the whole list, GTK
+  would outweigh replaying the kept elements and their subtrees, GTK
   hears the siblings leave from the head and return in reverse order.
   Their children leave before them and return after them so clients can
   rebuild their cached indices. Text changes are GTK's
