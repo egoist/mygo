@@ -19,11 +19,16 @@ import (
 
 // Item is an app command. ID must be nonempty and unique in a palette;
 // Title is its name, Detail optional secondary text, and Keywords search
-// aliases. Shortcut is the key that runs the item, drawn as a menu draws
-// one: the app owns the binding itself. A disabled item remains visible but
-// cannot be chosen.
+// aliases. Group places the item under a named section header; groups keep
+// their first-seen order in the items slice, with matches fuzzy-ranked inside
+// each group. GroupMax caps how many matching items are shown for that Group
+// (the first positive value seen for a group applies; <= 0 is unlimited).
+// Shortcut is the key that runs the item, drawn as a menu draws one: the app
+// owns the binding itself. A disabled item remains visible but cannot be chosen.
 type Item struct {
 	ID, Title, Detail, Keywords string
+	Group                       string
+	GroupMax                    int
 	Shortcut                    Shortcut
 	Disabled                    bool
 }
@@ -42,6 +47,11 @@ type State struct {
 	// Label names the dialog and input; Placeholder and EmptyText override
 	// their text. Empty strings use MyGo's localized Search and No results.
 	Label, Placeholder, EmptyText string
+	// MaxResults caps the total number of matching items shown across all
+	// groups (<= 0 is unlimited). OverflowText, when set and total matches
+	// exceed the shown count, formats a footer hint below the list.
+	MaxResults   int
+	OverflowText func(shown, total int) string
 	// Width and Height are DIPs: 560 and 320 by default, capped by the
 	// window. Height is the results list's height, not the whole dialog.
 	Width, Height float32
@@ -57,8 +67,11 @@ func NewState() *State {
 // it shows, and the keyboard's choice follows its ID unless the query
 // changes or the item goes. Typing searches titles and keywords by
 // case-insensitive subsequences, with exact/prefix and word-boundary
-// matches ranked first; whitespace separates search terms. Up/Down and
-// Page Up/Down move past disabled results, Enter or a click chooses, and
+// matches ranked first; whitespace separates search terms. When any item
+// sets Group, results are partitioned by Group in first-seen group order,
+// fuzzy-ranked within each group, capped by GroupMax and State.MaxResults,
+// and headed by non-selectable section headers. Up/Down and Page Up/Down
+// move past headers and disabled results, Enter or a click chooses, and
 // Escape or a click outside closes. Only the result rows in view are
 // made. The input keeps the focus.
 //
@@ -92,6 +105,14 @@ func reader[T any, V ui.ListValue[T]](v V) func() []T {
 	return func() []T { return nil }
 }
 
+type paletteRow struct {
+	key    string
+	header string
+	item   Item
+}
+
+type overflowCount struct{ shown, total int }
+
 // palette makes the content of an open palette.
 func palette(c *ui.Context, s *State, items func() []Item, panel ui.Element, choose func(id string)) {
 	texts := l10n.In(c.Locale())
@@ -114,21 +135,20 @@ func palette(c *ui.Context, s *State, items func() []Item, panel ui.Element, cho
 	}
 	panel.Label(label).Style(style.Width(width), style.MaxWidth(style.Percent(100)), style.MaxHeight(style.Percent(100)),
 		style.Padding(8), style.Gap(8), style.Radius(12))
-	// r searches the items; shown are the items matching the query, in
-	// order, and chosen the ID of the one the keys choose.
+	// r searches the items; shown are the rows (items and optional group
+	// headers) in order, and chosen the ID of the one the keys choose.
 	r := &results{}
 	// The palette writes these as the matches change.
-	shown := ui.NewSignalFunc[[]Item](nil, nil).OwnedWrite()
+	shown := ui.NewSignalFunc[[]paletteRow](nil, nil).OwnedWrite()
 	chosen := ui.NewSignal("").OwnedWrite()
-	var list *ui.ListElement[Item, string]
+	counts := ui.NewSignal(overflowCount{}).OwnedWrite()
+	var list *ui.ListElement[paletteRow, string]
 	first := true
 	sync := func() {
-		out := make([]Item, len(r.matches))
-		for i, m := range r.matches {
-			out[i] = r.items[m.index]
-		}
+		out := append([]paletteRow(nil), r.rows...)
 		shown.Set(out)
 		chosen.Set(r.chosenID())
+		counts.Set(overflowCount{shown: r.shownItems, total: r.totalMatches})
 		if r.focus && r.selected >= 0 && list != nil {
 			list.ScrollTo(r.selected, 0)
 		}
@@ -182,7 +202,14 @@ func palette(c *ui.Context, s *State, items func() []Item, panel ui.Element, cho
 		}
 		return true
 	})
-	list = ui.List(shown, func(it Item) string { return it.ID }, func(it Item, row ui.ListRow) {
+	list = ui.List(shown, func(row paletteRow) string { return row.key }, func(entry paletteRow, row ui.ListRow) {
+		if entry.header != "" {
+			row.Element().Role(ui.RoleHeading).Disabled(true)
+			ui.Text(entry.header).Style(style.FontSize(12), style.FontWeight(style.Medium),
+				style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			return
+		}
+		it := entry.item
 		row.Element().OnClick(func() { pick(it.ID) }).Disabled(it.Disabled)
 		if it.Detail != "" {
 			// Read after the title, which names the option.
@@ -210,7 +237,12 @@ func palette(c *ui.Context, s *State, items func() []Item, panel ui.Element, cho
 		if it.Shortcut.Key != ui.KeyUnknown {
 			ui.Text(ui.ShortcutText(it.Shortcut.Mods, it.Shortcut.Key)).Style(style.FontSize(12))
 		}
-	}).Select(chosen).RowLabel(func(it Item) string { return it.Title }).
+	}).Select(chosen).RowLabel(func(entry paletteRow) string {
+		if entry.header != "" {
+			return entry.header
+		}
+		return entry.item.Title
+	}).
 		RowStyle(style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(12), style.Padding(5, 10), style.Radius(6),
 			style.Hover(style.Background(style.Palette.SurfaceHover)),
 			style.Checked(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText))))
@@ -231,10 +263,24 @@ func palette(c *ui.Context, s *State, items func() []Item, panel ui.Element, cho
 	ui.Show(func() bool { return len(shown.Get()) == 0 }, func() {
 		ui.Text(empty).Role(ui.RoleStatus).Style(style.Padding(12), style.TextColor(style.Palette.TextMuted))
 	})
+	if s.OverflowText != nil {
+		ui.Show(func() bool {
+			c := counts.Get()
+			return c.total > c.shown
+		}, func() {
+			ui.Text(func() string {
+				c := counts.Get()
+				if c.total <= c.shown {
+					return ""
+				}
+				return s.OverflowText(c.shown, c.total)
+			}).Role(ui.RoleStatus).Style(style.FontSize(12), style.Padding(4, 10), style.TextColor(style.Palette.TextMuted))
+		})
+	}
 	ui.Effect(func() {
 		items, q := items(), s.Query.Get()
 		ui.Untrack(func() struct{} {
-			r.refresh(items, q, first)
+			r.refreshLimit(items, q, s.MaxResults, first)
 			first = false
 			sync()
 			return struct{}{}
@@ -251,10 +297,14 @@ func sign(n int) int {
 
 // results searches a palette's items.
 type results struct {
-	query    string
-	items    []Item
-	matches  []match
-	selected int
+	query        string
+	maxResults   int
+	items        []Item
+	matches      []match
+	rows         []paletteRow
+	totalMatches int
+	shownItems   int
+	selected     int
 	// focus says the choice moved, to scroll to it.
 	focus bool
 }
@@ -263,21 +313,26 @@ type match struct{ index, score int }
 
 // chosenID returns the ID of the item chosen, "" for none.
 func (s *results) chosenID() string {
-	if s.selected < 0 || s.selected >= len(s.matches) {
+	if s.selected < 0 || s.selected >= len(s.rows) || s.rows[s.selected].header != "" {
 		return ""
 	}
-	return s.items[s.matches[s.selected].index].ID
+	return s.rows[s.selected].item.ID
 }
 
 func (s *results) refresh(items []Item, query string, force bool) {
+	s.refreshLimit(items, query, s.maxResults, force)
+}
+
+func (s *results) refreshLimit(items []Item, query string, maxResults int, force bool) {
 	changed := !slices.Equal(s.items, items)
 	queryChanged := query != s.query
-	if !force && !changed && !queryChanged {
+	limitChanged := maxResults != s.maxResults
+	if !force && !changed && !queryChanged && !limitChanged {
 		return
 	}
 	selected := ""
-	if !force && !queryChanged && s.selected >= 0 && s.selected < len(s.matches) {
-		selected = s.items[s.matches[s.selected].index].ID
+	if !force && !queryChanged {
+		selected = s.chosenID()
 	}
 	if changed {
 		ids := make(map[string]bool, len(items))
@@ -294,44 +349,119 @@ func (s *results) refresh(items []Item, query string, force bool) {
 		}
 	}
 	s.query = query
+	s.maxResults = maxResults
 	s.matches = s.matches[:0]
+	s.rows = s.rows[:0]
+	s.totalMatches = 0
+	s.shownItems = 0
+
 	terms := strings.Fields(query)
 	queries := make([][]rune, len(terms))
 	for i, term := range terms {
 		queries[i] = []rune(term)
 	}
-	for i, it := range s.items {
-		score, ok := itemScore(it, queries)
-		if ok {
-			s.matches = append(s.matches, match{i, score})
+
+	grouped := false
+	for _, it := range s.items {
+		if it.Group != "" {
+			grouped = true
+			break
 		}
 	}
-	slices.SortStableFunc(s.matches, func(a, b match) int { return cmp.Compare(b.score, a.score) })
+
+	if !grouped {
+		for i, it := range s.items {
+			score, ok := itemScore(it, queries)
+			if ok {
+				s.matches = append(s.matches, match{i, score})
+			}
+		}
+		slices.SortStableFunc(s.matches, func(a, b match) int { return cmp.Compare(b.score, a.score) })
+		s.totalMatches = len(s.matches)
+		if maxResults > 0 && len(s.matches) > maxResults {
+			s.matches = s.matches[:maxResults]
+		}
+		s.shownItems = len(s.matches)
+		for _, m := range s.matches {
+			it := s.items[m.index]
+			s.rows = append(s.rows, paletteRow{key: it.ID, item: it})
+		}
+	} else {
+		var groupOrder []string
+		groupSeen := make(map[string]bool)
+		groupMax := make(map[string]int)
+		buckets := make(map[string][]match)
+		for i, it := range s.items {
+			if !groupSeen[it.Group] {
+				groupSeen[it.Group] = true
+				groupOrder = append(groupOrder, it.Group)
+			}
+			if it.GroupMax > 0 && groupMax[it.Group] == 0 {
+				groupMax[it.Group] = it.GroupMax
+			}
+			score, ok := itemScore(it, queries)
+			if ok {
+				buckets[it.Group] = append(buckets[it.Group], match{i, score})
+				s.totalMatches++
+			}
+		}
+		for _, g := range groupOrder {
+			list := buckets[g]
+			if len(list) == 0 {
+				continue
+			}
+			slices.SortStableFunc(list, func(a, b match) int { return cmp.Compare(b.score, a.score) })
+			if capG := groupMax[g]; capG > 0 && len(list) > capG {
+				list = list[:capG]
+			}
+			if maxResults > 0 {
+				rem := maxResults - s.shownItems
+				if rem <= 0 {
+					break
+				}
+				if len(list) > rem {
+					list = list[:rem]
+				}
+			}
+			if len(list) == 0 {
+				continue
+			}
+			if g != "" {
+				s.rows = append(s.rows, paletteRow{key: "\x00group:" + g, header: g})
+			}
+			for _, m := range list {
+				it := s.items[m.index]
+				s.matches = append(s.matches, m)
+				s.rows = append(s.rows, paletteRow{key: it.ID, item: it})
+				s.shownItems++
+			}
+		}
+	}
+
 	s.selected = -1
-	for i, m := range s.matches {
-		it := s.items[m.index]
-		if it.Disabled {
+	for i, row := range s.rows {
+		if row.header != "" || row.item.Disabled {
 			continue
 		}
-		if s.selected < 0 || it.ID == selected {
+		if s.selected < 0 || row.item.ID == selected {
 			s.selected = i
 		}
-		if it.ID == selected {
+		if row.item.ID == selected {
 			break
 		}
 	}
 	// Scroll only when the choice itself moves, not when items arrive while
 	// the user is reading another part of the list, nor when an item
 	// inserted or removed above it only moves its index.
-	if force || queryChanged || selected == "" || s.selected < 0 || s.items[s.matches[s.selected].index].ID != selected {
+	if force || queryChanged || selected == "" || s.selected < 0 || s.chosenID() != selected {
 		s.focus = true
 	}
 }
 
 func (s *results) step(delta int) {
 	// Stop at the ends; a held arrow must not wrap unexpectedly.
-	for i := s.selected + delta; i >= 0 && i < len(s.matches); i += delta {
-		if !s.items[s.matches[i].index].Disabled {
+	for i := s.selected + delta; i >= 0 && i < len(s.rows); i += delta {
+		if s.rows[i].header == "" && !s.rows[i].item.Disabled {
 			s.selected = i
 			return
 		}

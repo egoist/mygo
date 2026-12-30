@@ -502,3 +502,151 @@ func TestRowsFollowTheTheme(t *testing.T) {
 		t.Errorf("untracked reads: %v", u)
 	}
 }
+
+func TestGroupedRankingAndCaps(t *testing.T) {
+	items := []Item{
+		{ID: "cmd-new", Title: "New Request", Keywords: "create", Group: "Commands", GroupMax: 2},
+		{ID: "cmd-open", Title: "Open Collection", Keywords: "req", Group: "Commands"},
+		{ID: "cmd-del", Title: "Delete Request", Group: "Commands"},
+		// Exact title match "req" in Requests scores higher than Commands items,
+		// yet Commands must stay ahead of Requests and keep its own cap of 2.
+		{ID: "req-exact", Title: "req", Group: "Requests", GroupMax: 2},
+		{ID: "req-users", Title: "GET /users req", Group: "Requests"},
+		{ID: "req-posts", Title: "POST /posts req", Group: "Requests"},
+		{ID: "doc-guide", Title: "Request Guide", Group: "Docs"},
+	}
+
+	var s results
+	s.refreshLimit(items, "req", 0, true)
+
+	var gotKeys []string
+	for _, r := range s.rows {
+		if r.header != "" {
+			gotKeys = append(gotKeys, "H:"+r.header)
+		} else {
+			gotKeys = append(gotKeys, r.item.ID)
+		}
+	}
+	// Commands: 3 match ("New Request", "Open Collection" via keyword "req", "Delete Request"),
+	// capped to top 2; Requests: 3 match ("req-exact" exact match first), capped to 2; Docs: 1 match.
+	if s.totalMatches != 7 || s.shownItems != 5 {
+		t.Fatalf("counts: shown=%d total=%d, want 5/7", s.shownItems, s.totalMatches)
+	}
+	// Commands group must come first even though req-exact has a higher fuzzy score.
+	wantPrefix := []string{"H:Commands"}
+	if !slices.Equal(gotKeys[:1], wantPrefix) {
+		t.Fatalf("group order wrong: %v", gotKeys)
+	}
+	// Exactly 2 commands before Requests header, and req-exact is first under Requests.
+	reqHdr := slices.Index(gotKeys, "H:Requests")
+	if reqHdr != 3 {
+		t.Fatalf("expected 2 commands before H:Requests, got %v", gotKeys)
+	}
+	if gotKeys[reqHdr+1] != "req-exact" {
+		t.Fatalf("expected req-exact ranked first inside Requests, got %v", gotKeys)
+	}
+	docHdr := slices.Index(gotKeys, "H:Docs")
+	if docHdr != 6 || gotKeys[docHdr+1] != "doc-guide" {
+		t.Fatalf("expected 2 requests then H:Docs + doc-guide, got %v", gotKeys)
+	}
+
+	// Total MaxResults cap stops filling remaining groups and omits empty headers.
+	s.refreshLimit(items, "req", 3, true)
+	if s.shownItems != 3 || s.totalMatches != 7 {
+		t.Fatalf("maxResults=3: shown=%d total=%d, want 3/7", s.shownItems, s.totalMatches)
+	}
+	for _, r := range s.rows {
+		if r.header == "Docs" {
+			t.Fatalf("empty/overflowed group header should not be emitted: %+v", s.rows)
+		}
+	}
+
+	// Query matching only Docs omits Commands and Requests headers completely.
+	s.refreshLimit(items, "Guide", 0, true)
+	if len(s.rows) != 2 || s.rows[0].header != "Docs" || s.rows[1].item.ID != "doc-guide" {
+		t.Fatalf("single-group match: %+v", s.rows)
+	}
+}
+
+func TestGroupedPaletteInteraction(t *testing.T) {
+	items := itemsOf(
+		Item{ID: "c1", Title: "New Request", Group: "Commands", GroupMax: 2},
+		Item{ID: "c2", Title: "Save Request", Group: "Commands"},
+		Item{ID: "c3", Title: "Close Request", Group: "Commands"},
+		Item{ID: "r1", Title: "Request Alpha", Group: "Requests"},
+		Item{ID: "r2", Title: "Request Beta", Group: "Requests"},
+	)
+	s := NewState()
+	s.Label, s.Placeholder = "Palette", "Search commands"
+	s.MaxResults = 3
+	s.OverflowText = func(shown, total int) string {
+		return fmt.Sprintf("Showing %d of %d", shown, total)
+	}
+	var picked []string
+	tt := ui.NewTester(func() {
+		ui.Button("Open palette").OnClick(func() { s.Open.Set(true) })
+		Palette(s, items, func(id string) { picked = append(picked, id) })
+	}, 800, 600)
+
+	click(t, tt, "Open palette")
+
+	// Section headers render and carry RoleHeading rather than RoleListItem.
+	if !tt.HasText("Commands") || !tt.HasText("Requests") {
+		t.Fatalf("missing group headers: %v", tt.Texts())
+	}
+	if !tt.HasText("Showing 3 of 5") {
+		t.Fatalf("missing overflow footer: %v", tt.Texts())
+	}
+	headings, listItems := 0, 0
+	for _, n := range uihook.AccessTree(tt).Nodes {
+		switch n.Role {
+		case ui.RoleHeading:
+			if n.Label == "Commands" || n.Label == "Requests" {
+				headings++
+			}
+		case ui.RoleListItem:
+			listItems++
+		}
+	}
+	if headings != 2 || listItems != 3 {
+		t.Fatalf("accessibility roles: headings=%d listItems=%d, want 2/3", headings, listItems)
+	}
+
+	// Initial selection skips the Commands header and selects c1.
+	if got := chosen(tt); got != "New Request" {
+		t.Fatalf("initial chosen=%q, want New Request", got)
+	}
+	// Clicking a section header does nothing and keeps palette open.
+	click(t, tt, "Requests")
+	if !s.Open.Peek() || len(picked) != 0 {
+		t.Fatalf("clicking header closed palette or picked: open=%v picked=%v", s.Open.Peek(), picked)
+	}
+	// Down moves c1 -> c2 -> skips Requests header -> r1.
+	tt.Key(0, ui.KeyDown)
+	if got := chosen(tt); got != "Save Request" {
+		t.Fatalf("after 1st down: %q", got)
+	}
+	tt.Key(0, ui.KeyDown)
+	if got := chosen(tt); got != "Request Alpha" {
+		t.Fatalf("after 2nd down (should skip header): %q", got)
+	}
+	// Up skips Requests header back to c2.
+	tt.Key(0, ui.KeyUp)
+	if got := chosen(tt); got != "Save Request" {
+		t.Fatalf("after up (should skip header): %q", got)
+	}
+	// Filtering down below cap hides overflow footer and unused group header.
+	tt.Type("Alpha")
+	if tt.HasText("Showing") {
+		t.Fatalf("overflow footer should hide when all matches fit: %v", tt.Texts())
+	}
+	if tt.HasText("Commands") {
+		t.Fatalf("empty Commands header should hide: %v", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if s.Open.Peek() || !slices.Equal(picked, []string{"r1"}) {
+		t.Fatalf("enter choose: open=%v picked=%v", s.Open.Peek(), picked)
+	}
+}
+
