@@ -621,9 +621,10 @@ func (ed *editor) convertCase(cmd Command) bool {
 			sels[i].anchor, sels[i].head = a, z
 		}
 	}
-	// Carets in one word, or in a word with a selection, convert it once.
-	ed.sels = mergeSels(sels)
-	return ed.replaceEach(editOther, true, func(_ int, s sel) string {
+	// Carets in one word, or in a word with a selection, convert it once;
+	// leave ed.sels alone until apply so read-only calls keep it and Undo
+	// restores it.
+	return ed.replaceSels(mergeSels(sels), editOther, true, func(_ int, s sel) string {
 		return convertCase(r.Slice(s.start(), s.end()), cmd)
 	})
 }
@@ -638,10 +639,12 @@ func convertCase(s string, cmd Command) string {
 	case Lowercase:
 		return strings.ToLower(s)
 	case TitleCase:
-		prev := ' '
+		before, prev := ' ', ' '
 		return strings.Map(func(r rune) rune {
-			defer func() { prev = r }()
-			if !isWordRune(prev) {
+			defer func() { before, prev = prev, r }()
+			// An apostrophe inside a word, as in "don't", starts no other.
+			inside := (prev == '\'' || prev == '’') && isWordRune(before)
+			if !isWordRune(prev) && !inside {
 				return unicode.ToTitle(r)
 			}
 			return unicode.ToLower(r)
