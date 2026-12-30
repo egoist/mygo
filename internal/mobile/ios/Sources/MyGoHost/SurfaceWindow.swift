@@ -179,6 +179,7 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
         Go.send(Event.surfaceChanged(id: id, handle: Int(bitPattern: Unmanaged.passUnretained(drawHost).toOpaque()),
                                      width: Double(bounds.width), height: Double(bounds.height),
                                      scale: Double(w.screen.scale), refresh: hz))
+        if editing && !isFirstResponder { becomeFirstResponder() }
     }
 
     override func close() {

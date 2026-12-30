@@ -23,6 +23,7 @@ import (
 )
 
 func TestDownloadEvents(t *testing.T) {
+	needsPages(t)
 	dir := t.TempDir()
 	App.SetPath(PathDownloads, dir)
 	defer App.SetPath(PathDownloads, "")
@@ -274,6 +275,7 @@ func TestDownloadControlPrevented(t *testing.T) {
 }
 
 func TestDownloadSchemePanic(t *testing.T) {
+	needsPages(t)
 	dir := t.TempDir()
 	App.SetPath(PathDownloads, dir)
 	defer App.SetPath(PathDownloads, "")
@@ -330,6 +332,7 @@ func slowScheme(t *testing.T, proto string, size int) {
 }
 
 func TestSchemeDownloadCanceled(t *testing.T) {
+	needsPages(t)
 	dir := t.TempDir()
 	App.SetPath(PathDownloads, dir)
 	defer App.SetPath(PathDownloads, "")
@@ -404,6 +407,7 @@ func startPausedSchemeDownload(t *testing.T) (*Window, *fake.Window, chan struct
 }
 
 func TestSchemeDownloadPausedWindowDestroy(t *testing.T) {
+	needsPages(t)
 	w, _, closed := startPausedSchemeDownload(t)
 	// The handler is blocked in Write: destroying the window must let it go.
 	w.Destroy()
@@ -411,6 +415,7 @@ func TestSchemeDownloadPausedWindowDestroy(t *testing.T) {
 }
 
 func TestSchemeDownloadPausedUserClose(t *testing.T) {
+	needsPages(t)
 	_, fw, closed := startPausedSchemeDownload(t)
 	// Closing from the close button goes through the handler, not Destroy.
 	onMain(func() {
@@ -421,6 +426,7 @@ func TestSchemeDownloadPausedUserClose(t *testing.T) {
 }
 
 func TestSchemeDownloadControlsLater(t *testing.T) {
+	needsPages(t)
 	dir := t.TempDir()
 	App.SetPath(PathDownloads, dir)
 	defer App.SetPath(PathDownloads, "")
@@ -515,6 +521,7 @@ func TestDownloadWatchedFromListener(t *testing.T) {
 }
 
 func TestDownloadControlsNested(t *testing.T) {
+	needsPages(t)
 	dir := t.TempDir()
 	App.SetPath(PathDownloads, dir)
 	defer App.SetPath(PathDownloads, "")
@@ -579,6 +586,7 @@ func TestDownloadControlsNested(t *testing.T) {
 // A handler tells the page whose download it serves, as it does for the
 // page's other requests: that of a window, or of a web view in one.
 func TestDownloadSchemeCaller(t *testing.T) {
+	needsPages(t)
 	dir := t.TempDir()
 	App.SetPath(PathDownloads, dir)
 	defer App.SetPath(PathDownloads, "")
