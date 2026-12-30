@@ -1581,11 +1581,12 @@ func (p *Painter) child(c nodeID, ox, oy float32, clips bool, childPrev, start [
 // around its link with the focus.
 type ringOwner interface{ ownRing() bool }
 
-// focusRing rings the node with the focus, when the keyboard gave it, or
+// focusRing rings the node with the focus, when the keyboard gave it, in a
+// window drawn active, as AppKit rings that of the key window only, or
 // whose :focus-visible the inspector forces.
 func (p *Painter) focusRing(id nodeID, box Rect, st *cstyle) {
 	e := p.e
-	if (e.focused != id || !e.focusVisible) && !(inspectorBuilt && e.insp != nil && e.insp.forced(id)&stateFocusVisible != 0) ||
+	if (e.focused != id || !e.focusVisible || e.inactive) && !(inspectorBuilt && e.insp != nil && e.insp.forced(id)&stateFocusVisible != 0) ||
 		e.n(id).flags&flagTextInput != 0 {
 		return
 	}
@@ -2137,6 +2138,23 @@ func shapeStyle(st cstyle, fam string, size float32) text.Style {
 		ExactLineHeight: exact, LetterSpacing: st.LetterSpacing, Features: st.FontFeatures}
 }
 
+// shapeFont returns the font and size to shape text of st in: the theme's
+// where st names none, and the system's size where the theme names none
+// either, for shapeStyle to divide by.
+func (e *engine) shapeFont(st cstyle) (fam string, size float32) {
+	fam, size = st.Font, st.FontSize
+	if fam == "" {
+		fam = e.theme.Font
+	}
+	if size == 0 {
+		size = e.theme.FontSize
+	}
+	if size == 0 {
+		size = defaultFontSize()
+	}
+	return fam, size
+}
+
 // shapeParams returns the parameters of s laid out alone in st, as
 // ShapeText lays it out at width: cut as a text of that style is, to its
 // MaxLines (one for SingleLine) with its Ellipsis, kept on its lines by
@@ -2167,13 +2185,7 @@ func (c *Context) TextSystem() *text.System { return c.e.text }
 func (c *Context) ShapeText(s string, attrs style.Attr, width float32) *TextLayout {
 	e := c.e
 	st := e.styles.resolveAttrs(attrs)
-	fam, size := st.Font, st.FontSize
-	if fam == "" {
-		fam = e.theme.Font
-	}
-	if size == 0 {
-		size = e.theme.FontSize
-	}
+	fam, size := e.shapeFont(st)
 	return e.text.Layout(shapeParams(e.text, s, st, fam, size, width))
 }
 
@@ -2182,16 +2194,17 @@ func (c *Context) ShapeText(s string, attrs style.Attr, width float32) *TextLayo
 // over attrs', and attrs in the theme's font and size where it names
 // none. A table sizes its columns so, from what its cells show.
 func (c *Context) ShapeRichText(spans []Span, attrs style.Attr, width float32) *TextLayout {
+	return c.ShapeRichTextWith(spans, attrs, TextShape{Width: width})
+}
+
+// ShapeRichTextWith lays spans out as Context.ShapeRichText does, as shape
+// says, as the function ShapeRichTextWith.
+func (c *Context) ShapeRichTextWith(spans []Span, attrs style.Attr, shape TextShape) *TextLayout {
 	e := c.e
 	st := e.styles.resolveAttrs(attrs)
-	fam, size := st.Font, st.FontSize
-	if fam == "" {
-		fam = e.theme.Font
-	}
-	if size == 0 {
-		size = e.theme.FontSize
-	}
-	return shapeRich(e.text, spans, shapeStyle(st, fam, size), TextShape{Width: width, trim: st.TextBoxTrim, edges: st.TextBoxEdge})
+	fam, size := e.shapeFont(st)
+	shape.trim, shape.edges = st.TextBoxTrim, st.TextBoxEdge
+	return shapeRich(e.text, spans, shapeStyle(st, fam, size), shape)
 }
 
 // checkScene, with MYGO_CHECK_SCENE=1, verifies after incremental paints

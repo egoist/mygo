@@ -3,6 +3,7 @@ package mobile
 import (
 	"math"
 	"runtime"
+	"slices"
 	"strconv"
 	"unicode/utf8"
 
@@ -283,22 +284,25 @@ func (s *surface) UpdateAccessibility(tree *platform.AccessTree) {
 	if !s.accessOn {
 		return
 	}
-	changed := old == nil || len(old.Nodes) != len(tree.Nodes) || old.Focus != tree.Focus
-	if !changed {
-		for i := range tree.Nodes {
-			a, b := &old.Nodes[i], &tree.Nodes[i]
-			if a.ID != b.ID || a.Label != b.Label || a.Value != b.Value || a.Bounds != b.Bounds || a.States != b.States ||
-				a.Now != b.Now || a.Min != b.Min || a.Max != b.Max || a.Actions != b.Actions || a.Description != b.Description {
-				changed = true
-				break
-			}
+	layout := old == nil || len(old.Nodes) != len(tree.Nodes) || old.Focus != tree.Focus
+	changed := layout || !slices.Equal(old.HitOrder, tree.HitOrder)
+	for i := range tree.Nodes {
+		if layout {
+			break
 		}
+		a, b := &old.Nodes[i], &tree.Nodes[i]
+		layout = a.ID != b.ID || a.Bounds != b.Bounds
+		changed = changed || layout || a.Visible != b.Visible || a.Label != b.Label || a.Value != b.Value || a.States != b.States ||
+			a.Now != b.Now || a.Min != b.Min || a.Max != b.Max || a.Actions != b.Actions || a.Description != b.Description
 	}
 	if changed {
-		s.w.b.call(&wire.AccessibilityChanged{ID: s.w.id, Focus: int(tree.Focus)}, nil)
+		s.w.b.call(&wire.AccessibilityChanged{ID: s.w.id, Focus: int(tree.Focus), Layout: layout}, nil)
 	}
 	for _, a := range tree.Announcements {
 		s.w.b.call(&wire.Announce{Text: a}, nil)
+	}
+	for _, a := range tree.Alerts {
+		s.w.b.call(&wire.Announce{Text: a, Interrupt: true}, nil)
 	}
 }
 
@@ -697,6 +701,35 @@ func (s *surface) accessTree() []byte {
 		return w.Buf
 	}
 	nodes := s.access.Nodes
+	var rank []int
+	if len(s.access.HitOrder) == len(nodes) {
+		rank = make([]int, len(nodes))
+		for order, idx := range s.access.HitOrder {
+			if idx >= 0 && idx < len(nodes) {
+				rank[idx] = order
+			}
+		}
+	}
+	const scrollActions = platform.ActionScrollUp | platform.ActionScrollDown | platform.ActionScrollLeft | platform.ActionScrollRight
+	collectionSize := make([]int, len(nodes))
+	for i := range nodes {
+		n := &nodes[i]
+		if n.Parent < 0 || n.Parent >= i || !accessCollectionRole(nodes[n.Parent].Role) {
+			continue
+		}
+		pos := n.PosInSet
+		if pos == 0 {
+			pos = n.RowIndex
+		}
+		if pos <= 0 {
+			continue
+		}
+		if n.SetSize > collectionSize[n.Parent] {
+			collectionSize[n.Parent] = n.SetSize
+		} else if collectionSize[n.Parent] < pos {
+			collectionSize[n.Parent] = pos
+		}
+	}
 	covered := make([]bool, len(nodes))
 	emitted := make([]int, len(nodes))
 	for i := range nodes {
@@ -713,17 +746,32 @@ func (s *surface) accessTree() []byte {
 		if n.Role.Ranged() && value == "" && n.Max > n.Min && n.Now >= n.Min {
 			value = strconv.Itoa(int(math.Round(100*(n.Now-n.Min)/(n.Max-n.Min)))) + "%"
 		}
+		posInSet, setSize := n.PosInSet, n.SetSize
+		if posInSet == 0 && n.RowIndex > 0 {
+			posInSet = n.RowIndex
+		}
+		if setSize == 0 && n.RowCount > 0 {
+			setSize = n.RowCount
+		}
+		if setSize == 0 && collectionSize[i] > 0 {
+			setSize = collectionSize[i]
+		}
 		named := n.Label != "" || value != "" || n.Description != ""
 		control := accessControlRole(n.Role)
+		container := n.Actions&scrollActions != 0 || accessCollectionRole(n.Role) && setSize > 0
 		interactive := control || n.States&platform.AccessFocusable != 0 ||
 			n.Actions&^platform.ActionScrollIntoView != 0 || value != ""
-		if !named && !control || inCovered && !interactive {
+		if !named && !control && !container || inCovered && !interactive {
 			covered[i] = inCovered
 			emitted[i] = parent
 			continue
 		}
 		covered[i] = inCovered || n.Label != "" && accessCoversContent(n.Role)
 		emitted[i] = int(n.ID)
+		order := i
+		if rank != nil {
+			order = rank[i]
+		}
 		w.Int(int(n.ID))
 		w.Int(parent)
 		w.Int(int(n.Role))
@@ -734,11 +782,30 @@ func (s *surface) accessTree() []byte {
 		w.Float(n.Bounds.Y)
 		w.Float(n.Bounds.W)
 		w.Float(n.Bounds.H)
+		w.Float(n.Visible.X)
+		w.Float(n.Visible.Y)
+		w.Float(n.Visible.W)
+		w.Float(n.Visible.H)
 		w.Int(int(n.States))
 		w.Int(int(n.Actions))
 		w.Int(n.Level)
+		w.Int(order)
+		w.Int(posInSet)
+		w.Int(setSize)
 	}
 	return w.Buf
+}
+
+// accessCollectionRole reports whether nodes of role r are collection
+// containers whose item count and hierarchy screen readers (TalkBack's
+// CollectionInfo) read around their items.
+func accessCollectionRole(r platform.AccessRole) bool {
+	switch r {
+	case platform.RoleList, platform.RoleTabList, platform.RoleTable,
+		platform.RoleTree, platform.RoleMenu, platform.RoleGrid, platform.RoleTreeGrid:
+		return true
+	}
+	return false
 }
 
 // accessControlRole reports whether nodes of role r are controls or status
@@ -777,12 +844,21 @@ func (s *surface) accessAction(node int, action string) bool {
 		"press": platform.AccessPress, "focus": platform.AccessFocus, "increment": platform.AccessIncrement,
 		"decrement": platform.AccessDecrement, "scrollIntoView": platform.AccessScrollIntoView,
 		"expand": platform.AccessExpand, "collapse": platform.AccessCollapse,
+		"longPress": platform.AccessLongPress,
+		"scrollUp": platform.AccessScrollUp, "scrollDown": platform.AccessScrollDown,
+		"scrollLeft": platform.AccessScrollLeft, "scrollRight": platform.AccessScrollRight,
 	}
 	k, ok := kinds[action]
 	if !ok {
 		return false
 	}
-	s.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: uint64(node), Action: k})
+	did := s.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: uint64(node), Action: k})
+	// Scrolling alone says whether it did anything: the screen reader
+	// tells that an end is reached.
+	switch k {
+	case platform.AccessScrollUp, platform.AccessScrollDown, platform.AccessScrollLeft, platform.AccessScrollRight:
+		return did
+	}
 	return true
 }
 

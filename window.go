@@ -1123,6 +1123,7 @@ func (w *Window) show() {
 	}
 	w.native.Show()
 	w.shown = true
+	w.awaitFocus()
 	if !visible {
 		fire(&w.onShow)
 	}
@@ -1158,6 +1159,10 @@ func (w *Window) showInactive() {
 // until one of its windows takes the focus, as the user clicks it, or the
 // app becomes the active one. Main thread only.
 var backgroundShow = devBackground
+
+// focusWait is how long a window shown to take the keyboard may wait for it
+// before it is drawn as one without it (Window.awaitFocus). A var for tests.
+var focusWait = time.Second
 
 // fitShow sizes a hidden flyout of native UI that takes its content's
 // size to that content before it shows (fitContent.show). Main thread
@@ -1662,6 +1667,9 @@ type ProgressBar struct {
 // that set it last wins.
 func (w *Window) SetProgressBar(p ProgressBar) {
 	state, value := p.State, min(max(p.Value, 0), 1)
+	if math.IsNaN(value) {
+		value = 0 // done / total of a total not known yet, 0; AppKit traps on it
+	}
 	if state == ProgressNone && p.Value > 0 {
 		state = ProgressNormal
 	}
@@ -2482,7 +2490,10 @@ func (p *Page) OnDidFailLoad(fn func(err *LoadError)) (off func()) {
 }
 
 // OnRenderProcessGone is called when the web content process crashed or
-// was killed. Call Reload to recover.
+// was killed. Call Reload to recover. On Windows, the reason
+// "browser-exited" is the end of WebView2's browser process, which the
+// app's pages share: each of them reports it, and Reload or LoadURL gives
+// the page a new web view, without its back and forward history.
 func (p *Page) OnRenderProcessGone(fn func(reason string)) (off func()) {
 	return p.w.onRenderGone.add(fn, false)
 }

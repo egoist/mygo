@@ -357,6 +357,52 @@ func TestOverlayShortcut(t *testing.T) {
 	}
 }
 
+// TestOverlayShortcutAfterTheFocusedButton checks that a button with the
+// focus takes Enter and Space before an overlay's shortcut of them, as
+// before the window's, and that the shortcut gets them elsewhere: Enter on
+// a check box, or in a field.
+func TestOverlayShortcutAfterTheFocusedButton(t *testing.T) {
+	name, agree := NewSignal(""), NewSignal(false)
+	var got []string
+	log := func(s string) func() { return func() { got = append(got, s) } }
+	tt := NewTester(func() {
+		Overlay(func() {
+			Column().Modal().OverlayShortcut(0, KeyEnter, log("enter")).OverlayShortcut(0, KeySpace, log("space")).Children(func() {
+				TextInput(name).Label("Name")
+				Checkbox(agree, "Agree")
+				Button("Cancel").OnClick(log("cancel"))
+			})
+		})
+	}, 300, 200)
+	tt.Frame()
+	for _, c := range []struct {
+		focus string
+		key   Key
+		want  string
+	}{
+		{"Cancel", KeyEnter, "cancel"},
+		{"Cancel", KeySpace, "cancel"},
+		{"Agree", KeyEnter, "enter"},
+		{"Name", KeyEnter, "enter"},
+	} {
+		got = nil
+		if err := tt.Focus(c.focus); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, c.key)
+		tt.Frame()
+		if !slices.Equal(got, []string{c.want}) {
+			t.Errorf("key %v on %s ran %q, want %q alone", c.key, c.focus, got, c.want)
+		}
+	}
+	tt.Focus("Agree")
+	got = nil
+	tt.Key(0, KeySpace)
+	if !agree.Peek() || got != nil {
+		t.Errorf("Space on the check box: checked %v, ran %q", agree.Peek(), got)
+	}
+}
+
 // TestModal checks that an overlay's element of Modal takes the focus,
 // keeps Tab and the pointer, and hides what is behind it from assistive
 // technology, and the focus comes back as it goes.
@@ -450,6 +496,81 @@ func TestOpenURLThen(t *testing.T) {
 	}
 	if !slices.Equal(tt.OpenedURLs(), []string{"https://example.com", "https://example.org"}) {
 		t.Errorf("opened %q", tt.OpenedURLs())
+	}
+}
+
+// TestOpenURLValidation checks that Link, Context.OpenURL and
+// Context.OpenURLThen refuse schemeless paths/commands and script
+// schemes, while still opening valid external and custom-scheme URLs.
+func TestOpenURLValidation(t *testing.T) {
+	bad := []string{
+		"calc",
+		`\\host\x.exe`,
+		`C:\Windows\win.ini`,
+		"/details",
+		"javascript:alert(1)",
+		"JaVaScRiPt:alert(1)",
+		"vbscript:msgbox(1)",
+		"data:text/html,<script>alert(1)</script>",
+		"https://example.com\ncalc",
+		"https:",
+	}
+	var c *Context
+	tt := NewTester(func() {
+		c = Current()
+		Column().Children(func() {
+			for i, u := range bad {
+				Link("bad-"+string(rune('a'+i)), u)
+			}
+			Link("good-web", "https://example.com")
+			Link("good-mail", "mailto:hi@example.com")
+			Link("good-custom", "vscode://file/a.go")
+		})
+	}, 300, 400)
+	tt.Frame()
+	for i := range bad {
+		tt.Click("bad-" + string(rune('a'+i)))
+	}
+	for _, u := range bad {
+		c.OpenURL(u)
+	}
+	var thenErrs []error
+	for _, u := range append([]string{""}, bad...) {
+		c.OpenURLThen(u, func(err error) { thenErrs = append(thenErrs, err) })
+	}
+	tt.Frame()
+	if got := tt.OpenedURLs(); len(got) != 0 {
+		t.Fatalf("invalid URLs opened: %q", got)
+	}
+	if len(thenErrs) != len(bad)+1 {
+		t.Fatalf("OpenURLThen delivered %d callbacks, want %d", len(thenErrs), len(bad)+1)
+	}
+	for i, err := range thenErrs {
+		if err == nil {
+			t.Errorf("OpenURLThen invalid case %d got nil error", i)
+		}
+	}
+
+	tt.Click("good-web")
+	tt.Click("good-mail")
+	tt.Click("good-custom")
+	c.OpenURL("tel:+1-555-0100")
+	var okErr error
+	var okCalled bool
+	c.OpenURLThen("file:///tmp/report.html", func(err error) { okCalled, okErr = true, err })
+	tt.Frame()
+	want := []string{
+		"https://example.com",
+		"mailto:hi@example.com",
+		"vscode://file/a.go",
+		"tel:+1-555-0100",
+		"file:///tmp/report.html",
+	}
+	if got := tt.OpenedURLs(); !slices.Equal(got, want) {
+		t.Errorf("opened %q, want %q", got, want)
+	}
+	if !okCalled || okErr != nil {
+		t.Errorf("OpenURLThen valid URL: called=%v err=%v", okCalled, okErr)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -92,20 +93,32 @@ func (d dialogs) ShowMessageBox(_ platform.Window, o *platform.MessageBoxOptions
 // app copies of the files chosen, in its temporary directory: phones give
 // apps no paths of other apps' files.
 func (d dialogs) ShowOpenDialog(_ platform.Window, o *platform.OpenDialogOptions, cb func([]string, error)) {
-	var exts []string
-	for _, f := range o.Filters {
-		for _, e := range f.Extensions {
-			if e != "*" {
-				exts = append(exts, strings.TrimPrefix(e, "."))
-			}
-		}
-	}
+	exts, mimes := filterTypes(o.Filters)
 	req := d.b.request(func(r wire.Reader) {
 		var e wire.FilesResultEvent
 		e.Decode(&r)
 		cb(e.Paths, errorOf(e.Error))
 	})
-	d.b.call(&wire.OpenFiles{Req: req, Multiple: o.Multiple, Directories: o.OpenDirectories && !o.OpenFiles, Extensions: exts}, nil)
+	d.b.call(&wire.OpenFiles{Req: req, Multiple: o.Multiple, Directories: o.OpenDirectories && !o.OpenFiles, Extensions: exts, MIMETypes: mimes}, nil)
+}
+
+// filterTypes gives the extensions and the MIME types of a dialog's
+// filters, for the phones' pickers, which have no choice of filter: they
+// offer the files of all of them, and none given is every file, as one
+// filter that takes them all makes it.
+func filterTypes(filters []platform.FileFilter) (exts, mimes []string) {
+	for _, f := range filters {
+		if slices.Contains(f.Extensions, "*") || slices.Contains(f.MIMETypes, "*") || slices.Contains(f.MIMETypes, "*/*") {
+			return nil, nil
+		}
+		for _, e := range f.Extensions {
+			exts = append(exts, strings.TrimPrefix(e, "."))
+		}
+		for _, m := range f.MIMETypes {
+			mimes = append(mimes, strings.ToLower(m))
+		}
+	}
+	return exts, mimes
 }
 
 // ShowSaveDialog answers with a temporary file for the app to write, as phones
@@ -152,13 +165,22 @@ func (c clipboard) Clear() { c.WriteText("") }
 
 func (c clipboard) AvailableFormats() []string {
 	var out []string
-	if _, ok := c.text(); ok {
+	holds := c.holds()
+	if holds.Text {
 		out = append(out, "text/plain")
 	}
-	if len(c.ReadImage()) > 0 {
+	if holds.Image {
 		out = append(out, "image/png")
 	}
 	return out
+}
+
+// holds asks what there is without reading it, which the system would ask
+// the user about, or tell them of.
+func (c clipboard) holds() wire.ClipboardHoldsReply {
+	var r wire.ClipboardHoldsReply
+	c.b.call(&wire.ClipboardHolds{}, &r)
+	return r
 }
 
 func (c clipboard) text() (string, bool) {
@@ -169,10 +191,11 @@ func (c clipboard) text() (string, bool) {
 
 func (c clipboard) Formats() []transfer.Format {
 	var out []transfer.Format
-	if _, ok := c.text(); ok {
+	holds := c.holds()
+	if holds.Text {
 		out = append(out, transfer.Text)
 	}
-	if len(c.ReadImage()) > 0 {
+	if holds.Image {
 		out = append(out, transfer.PNG)
 	}
 	return out
@@ -336,10 +359,18 @@ func (p power) KeepRunning(reason string) func() {
 }
 
 // KeepAwake keeps the screen on, as phones keep apps running while their
-// screens show them.
+// screens show them, until the last of the app's holds is released.
 func (p power) KeepAwake(_ bool, _ string) func() {
-	p.b.call(&wire.KeepAwake{On: true}, nil)
-	return func() { p.b.call(&wire.KeepAwake{On: false}, nil) }
+	p.b.keepAwake++
+	if p.b.keepAwake == 1 {
+		p.b.call(&wire.KeepAwake{On: true}, nil)
+	}
+	return func() {
+		p.b.keepAwake--
+		if p.b.keepAwake == 0 {
+			p.b.call(&wire.KeepAwake{On: false}, nil)
+		}
+	}
 }
 
 func (p power) OnBattery() bool {
