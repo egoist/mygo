@@ -1534,6 +1534,40 @@ func TestCodeEditorWords(t *testing.T) {
 	ct.want("[FooBarBaz]")
 }
 
+func TestCodeEditorConvertCaseCaret(t *testing.T) {
+	// Read-only: leaves the caret where it is.
+	ct := newEditorTest(t, "", "he|llo")
+	ct.st.ReadOnly = true
+	ct.tt.Frame()
+	if ct.st.Run(Uppercase) {
+		t.Fatal("Uppercase changed a read-only editor")
+	}
+	ct.tt.Frame()
+	ct.want("he|llo")
+
+	// Undo restores the original caret rather than the expanded word.
+	ct = newEditorTest(t, "", "he|llo")
+	if !ct.st.Run(Uppercase) {
+		t.Fatal("Uppercase did nothing")
+	}
+	ct.tt.Frame()
+	ct.want("[HELLO]")
+	ct.run(Undo)
+	ct.want("he|llo")
+	ct.run(Redo)
+	ct.want("[HELLO]")
+
+	// Multiple carets, including two in the same word, convert once and undo back.
+	ct = newEditorTest(t, "", "h|el|lo w|orld")
+	if !ct.st.Run(Uppercase) {
+		t.Fatal("Uppercase did nothing")
+	}
+	ct.tt.Frame()
+	ct.want("[HELLO] [WORLD]")
+	ct.run(Undo)
+	ct.want("h|el|lo w|orld")
+}
+
 func TestCodeEditorBracketsFar(t *testing.T) {
 	// 70 KB in 71 lines: past the 64 KB bound, within the 1000 lines.
 	far := strings.Repeat(strings.Repeat("x", 1000)+"\n", 70)
@@ -1544,6 +1578,44 @@ func TestCodeEditorBracketsFar(t *testing.T) {
 		if got := ct.st.Selections()[0].Head; got != at {
 			t.Errorf("caret at %d moved to %d", at, got)
 		}
+	}
+}
+
+func TestCodeEditorBracketsUnlaidOutLine(t *testing.T) {
+	pad := strings.Repeat("x\n", 60)
+	for _, tc := range []struct {
+		name string
+		lang string
+		line string
+	}{
+		{"lua long string", "lua", "local s = [[ ) ]]"},
+		{"zig multiline string", "zig", `const s = \\ )`},
+		{"markdown link", "markdown", "[a]((b)"},
+		{"markdown escape", "markdown", `\)`},
+		{"diff comment", "diff", `\ )`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "f(\n" + pad + tc.line + "\n)"
+			st := &State{Buffer: NewBuffer(src)}
+			lang := *LanguageNamed(tc.lang)
+			if len(lang.Brackets) == 0 {
+				lang.Brackets = []BracketPair{{Open: "(", Close: ")"}}
+			}
+			st.Buffer.SetLanguage(&lang)
+			tt := newTester(func() {
+				focus(View(st).Style(fillStyle))
+			}, 600, 400)
+			st.Select(2, 2)
+			tt.Frame()
+			if _, ok := st.ed.view.lines.m[61]; ok {
+				t.Fatal("line 61 was laid out")
+			}
+			st.Run(MoveToBracket)
+			tt.Frame()
+			if got, want := st.Selections()[0].Head, len(src)-1; got != want {
+				t.Fatalf("caret moved to %d, want %d", got, want)
+			}
+		})
 	}
 }
 
