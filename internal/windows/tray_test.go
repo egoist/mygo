@@ -102,6 +102,159 @@ func TestTrayRefused(t *testing.T) {
 	tr.Destroy()
 }
 
+func TestTrayVisibleReportsRegistration(t *testing.T) {
+	h := &stubTrayHandler{}
+	b := &Backend{trays: map[uint32]*tray{}}
+	tr := &tray{b: b, h: h, id: 1}
+	b.trays[tr.id] = tr
+	addOK := false
+	stubNotifyIcon(t, func(msg uint32, _ *notifyIconData) (bool, error) {
+		switch msg {
+		case nimAdd, nimModify:
+			return addOK, nil
+		}
+		return true, nil
+	})
+
+	tr.add()
+	if tr.Visible() {
+		t.Fatal("refused tray is visible")
+	}
+	addOK = true
+	if !tr.Visible() {
+		t.Fatal("accepted retry is not visible")
+	}
+	if !slices.Equal(h.visible, []bool{true}) {
+		t.Fatalf("visibility transitions = %v, want [true]", h.visible)
+	}
+}
+
+func TestTrayVisibleDetectsLostRegistration(t *testing.T) {
+	h := &stubTrayHandler{}
+	b := &Backend{trays: map[uint32]*tray{}}
+	tr := &tray{b: b, h: h, id: 1, added: true}
+	b.trays[tr.id] = tr
+	modifyOK := false
+	addOK := false
+	stubNotifyIcon(t, func(msg uint32, _ *notifyIconData) (bool, error) {
+		switch msg {
+		case nimModify:
+			return modifyOK, nil
+		case nimAdd:
+			return addOK, nil
+		}
+		return true, nil
+	})
+
+	if tr.Visible() {
+		t.Fatal("tray with failed registration probe is visible")
+	}
+	if !slices.Equal(h.visible, []bool{false}) {
+		t.Fatalf("visibility transitions = %v, want [false]", h.visible)
+	}
+	modifyOK = true
+	addOK = true
+	if !tr.Visible() {
+		t.Fatal("tray did not retry registration after loss")
+	}
+	if !slices.Equal(h.visible, []bool{false, true}) {
+		t.Fatalf("visibility transitions = %v, want [false true]", h.visible)
+	}
+}
+
+func TestTrayVisibleRetriesAmbiguousModify(t *testing.T) {
+	h := &stubTrayHandler{}
+	b := &Backend{trays: map[uint32]*tray{}}
+	tr := &tray{b: b, h: h, id: 1, added: true}
+	b.trays[tr.id] = tr
+	var modifies int
+	stubNotifyIcon(t, func(msg uint32, _ *notifyIconData) (bool, error) {
+		switch msg {
+		case nimModify:
+			modifies++
+			return modifies > 1, nil
+		case nimAdd:
+			return false, nil
+		}
+		return true, nil
+	})
+
+	if !tr.Visible() {
+		t.Fatal("tray was marked unavailable after a transient modify failure")
+	}
+	if modifies != 2 || len(h.visible) != 0 {
+		t.Fatalf("modify retries=%d visibility=%v, want 2 and no transition", modifies, h.visible)
+	}
+}
+
+func TestTrayIDChangeKeepsAvailabilityContinuous(t *testing.T) {
+	h := &stubTrayHandler{}
+	b := &Backend{trays: map[uint32]*tray{}}
+	tr := &tray{b: b, h: h, id: 1, added: true}
+	b.trays[tr.id] = tr
+	addOK := true
+	stubNotifyIcon(t, func(msg uint32, _ *notifyIconData) (bool, error) {
+		return (msg != nimAdd && msg != nimModify) || addOK, nil
+	})
+
+	tr.SetID("main")
+	if !tr.Visible() || len(h.visible) != 0 {
+		t.Fatalf("successful ID change: visible=%v events=%v", tr.Visible(), h.visible)
+	}
+	addOK = false
+	tr.SetID("other")
+	if tr.Visible() || !slices.Equal(h.visible, []bool{false}) {
+		t.Fatalf("failed ID re-add: visible=%v events=%v", tr.Visible(), h.visible)
+	}
+	tr.Destroy()
+	if !slices.Equal(h.visible, []bool{false}) {
+		t.Fatalf("destroy of unavailable tray changed visibility: %v", h.visible)
+	}
+}
+
+func TestTrayDeleteFailureKeepsRegistration(t *testing.T) {
+	h := &stubTrayHandler{}
+	b := &Backend{trays: map[uint32]*tray{}}
+	tr := &tray{b: b, h: h, id: 1, added: true}
+	b.trays[tr.id] = tr
+	var deletes int
+	stubNotifyIcon(t, func(msg uint32, _ *notifyIconData) (bool, error) {
+		if msg == nimDelete {
+			deletes++
+			return false, nil
+		}
+		return true, nil
+	})
+
+	tr.SetVisible(false)
+	if tr.hidden || !tr.added || !tr.Visible() || deletes != 2 || len(h.visible) != 0 {
+		t.Fatalf("failed hide: hidden=%v added=%v visible=%v deletes=%d events=%v",
+			tr.hidden, tr.added, tr.Visible(), deletes, h.visible)
+	}
+	oldID := tr.id
+	tr.SetID("other")
+	if tr.id != oldID || deletes != 4 || len(h.visible) != 0 {
+		t.Fatalf("failed ID delete: id=%d deletes=%d events=%v", tr.id, deletes, h.visible)
+	}
+
+	tr.icon = 123
+	freed := stubDestroyIcon(t)
+	tr.Destroy()
+	if !tr.retired || b.trays[tr.id] != tr || !tr.added || !slices.Equal(*freed, nil) ||
+		deletes != 6 || len(h.visible) != 0 {
+		t.Fatalf("failed destroy: retired=%v tray=%+v freed=%v deletes=%d events=%v",
+			tr.retired, b.trays[tr.id], *freed, deletes, h.visible)
+	}
+	b.taskbarReset()
+	if b.trays[tr.id] != nil || !slices.Equal(*freed, []uintptr{123}) {
+		t.Fatalf("TaskbarCreated did not finish retired destroy: tray=%+v freed=%v",
+			b.trays[tr.id], *freed)
+	}
+	if !slices.Equal(h.visible, []bool{false}) {
+		t.Fatalf("retired tray TaskbarCreated visibility = %v, want [false]", h.visible)
+	}
+}
+
 // TestTrayNotificationIcon keeps a notification's temporary icon hidden on
 // Windows 11 23H2+ (where the XAML tray still shows its balloon) and visible
 // on earlier builds (where classic TrayNotify drops balloons for hidden
@@ -673,8 +826,8 @@ func TestTrayHiddenBoundsDoesNotReadd(t *testing.T) {
 	if adds != 2 || getRects != 3 {
 		t.Fatalf("after restored queries: adds=%d getRects=%d, want 2 3", adds, getRects)
 	}
-	if len(h.visible) != 2 || h.visible[0] != false || h.visible[1] != true {
-		t.Fatalf("VisibleChanged calls = %v, want [false true]", h.visible)
+	if !slices.Equal(h.visible, []bool{true, false, true}) {
+		t.Fatalf("VisibleChanged calls = %v, want [true false true]", h.visible)
 	}
 
 	// Destroying the icon deletes it; subsequent Bounds and SetVisible(true) do not re-add it.
@@ -706,4 +859,45 @@ func TestTrayHiddenBoundsDoesNotReadd(t *testing.T) {
 		t.Fatalf("after never-added hidden Bounds(): added=%v adds=%d deletes=%d getRects=%d, want false 2 2 3", tr2.added, adds, deletes, getRects)
 	}
 	tr2.Destroy()
+}
+
+func TestTrayTaskbarResetReportsAvailabilityTransition(t *testing.T) {
+	h := &stubTrayHandler{}
+	b := newNotificationTestBackend()
+	tr := &tray{b: b, h: h, id: 1, added: true}
+	b.trays[tr.id] = tr
+	addOK := true
+	stubNotifyIcon(t, func(msg uint32, _ *notifyIconData) (bool, error) {
+		return (msg != nimAdd && msg != nimModify) || addOK, nil
+	})
+
+	b.taskbarReset()
+	if !tr.Visible() || len(h.visible) != 0 {
+		t.Fatalf("successful TaskbarCreated transition: visible=%v events=%v", tr.Visible(), h.visible)
+	}
+	addOK = false
+	b.taskbarReset()
+	if tr.Visible() || !slices.Equal(h.visible, []bool{false}) {
+		t.Fatalf("failed TaskbarCreated transition: visible=%v events=%v", tr.Visible(), h.visible)
+	}
+	addOK = true
+	b.taskbarReset()
+	if !tr.Visible() || !slices.Equal(h.visible, []bool{false, true}) {
+		t.Fatalf("recovered TaskbarCreated transition: visible=%v events=%v", tr.Visible(), h.visible)
+	}
+}
+
+func TestTrayExitingDoesNotReportVisibility(t *testing.T) {
+	h := &stubTrayHandler{}
+	b := &Backend{trays: map[uint32]*tray{}, exiting: true}
+	tr := &tray{b: b, h: h, id: 1, added: true}
+	b.trays[tr.id] = tr
+	stubNotifyIcon(t, func(uint32, *notifyIconData) (bool, error) {
+		return true, nil
+	})
+
+	tr.Destroy()
+	if len(h.visible) != 0 {
+		t.Fatalf("Exiting reported visibility transitions: %v", h.visible)
+	}
 }

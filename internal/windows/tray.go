@@ -86,6 +86,9 @@ type tray struct {
 	// refused is whether the notification area refused the icon's last
 	// add, which the log told.
 	refused bool
+	// retired is an icon Destroy could not remove from the shell; the next
+	// TaskbarCreated drops its local resources after Explorer forgot it.
+	retired bool
 	// notification is the id of the notification the icon shows, if any.
 	notification string
 	temporary    bool // added only to show a notification
@@ -192,6 +195,12 @@ func (t *tray) data(flags uint32) notifyIconData {
 // never takes. An icon refused stays unadded, which the next add retries,
 // and the log says so once.
 func (t *tray) add() {
+	before := t.available()
+	t.addIcon()
+	t.visibilityChanged(before)
+}
+
+func (t *tray) addIcon() {
 	d := t.data(0)
 	ok, err := notifyIcon(nimAdd, &d)
 	if !ok {
@@ -206,12 +215,53 @@ func (t *tray) add() {
 	t.refused = !t.added
 }
 
+func (t *tray) deleteIcon() bool {
+	d := t.data(0)
+	ok, _ := notifyIcon(nimDelete, &d)
+	if !ok && !t.b.exiting {
+		ok, _ = notifyIcon(nimDelete, &d)
+	}
+	if ok {
+		t.added = false
+		return true
+	}
+	if !t.b.exiting {
+		// A failed delete may have taken effect. Keep registration pending:
+		// TaskbarCreated will confirm that Explorer forgot it, while a
+		// successful modify can still prove that it remains registered.
+		return false
+	}
+	return false
+}
+
+func (t *tray) available() bool {
+	return t.b.trays[t.id] == t && !t.hidden && t.added
+}
+
+func (t *tray) visibilityChanged(before bool) {
+	after := t.available()
+	if before != after && t.h != nil {
+		t.h.VisibleChanged(after)
+	}
+}
+
 func (t *tray) update() {
 	if !t.added {
 		return // NewTray adds it as it is
 	}
+	before := t.available()
 	d := t.data(0)
-	notifyIcon(nimModify, &d)
+	ok, _ := notifyIcon(nimModify, &d)
+	if !ok {
+		// A timed-out modify may have taken effect. Re-add and modify once
+		// more before treating the shell's response as loss of registration.
+		ok, _ = notifyIcon(nimAdd, &d)
+		if !ok {
+			ok, _ = notifyIcon(nimModify, &d)
+		}
+	}
+	t.added = ok
+	t.visibilityChanged(before)
 }
 
 func (t *tray) SetImage(data []byte, template bool) error {
@@ -299,19 +349,21 @@ func (t *tray) SetID(id string) {
 	if id == "" || n == t.id || t.b.trays[n] != nil {
 		return
 	}
+	before := t.available()
 	wasAdded := t.added
 	if wasAdded {
-		d := t.data(0)
-		notifyIcon(nimDelete, &d)
-		t.added = false
+		if !t.deleteIcon() {
+			return
+		}
 	}
 	t.clearNotification()
 	delete(t.b.trays, t.id)
 	t.id = n
 	t.b.trays[n] = t
 	if wasAdded {
-		t.add()
+		t.addIcon()
 	}
+	t.visibilityChanged(before)
 }
 
 // trayNumber is the number of an icon of an ID: its FNV-1a hash, with the
@@ -341,26 +393,34 @@ func (t *tray) SetActivatable(bool) {}
 // in Taskbar Settings rather than through ⌘-drag removal.
 func (t *tray) SetRemovable(bool) {}
 
-func (t *tray) Visible() bool { return t.b.trays[t.id] == t && !t.hidden }
+func (t *tray) Visible() bool {
+	if t.b.trays[t.id] != t || t.hidden {
+		return false
+	}
+	if t.added {
+		t.update()
+	} else if !t.temporary {
+		t.add()
+	}
+	return t.available()
+}
 
 func (t *tray) SetVisible(visible bool) {
 	if visible == !t.hidden || t.b.trays[t.id] != t {
 		return
 	}
+	before := t.available()
 	t.hidden = !visible
 	if t.hidden {
-		if t.added {
-			d := t.data(0)
-			notifyIcon(nimDelete, &d)
-			t.added = false
+		if t.added && !t.deleteIcon() {
+			t.hidden = false
+			return
 		}
 		t.clearNotification()
 	} else if !t.added && !t.temporary {
-		t.add()
+		t.addIcon()
 	}
-	if t.h != nil {
-		t.h.VisibleChanged(visible)
-	}
+	t.visibilityChanged(before)
 }
 
 func (t *tray) PopUpMenu(m *platform.Menu) {
@@ -489,18 +549,30 @@ func (t *tray) rect() (rect, bool) {
 }
 
 func (t *tray) Destroy() {
+	before := t.available()
 	t.clearNotification()
+	deleted := true
 	if t.added {
-		d := t.data(0)
-		notifyIcon(nimDelete, &d)
-		t.added = false
+		deleted = t.deleteIcon()
+		if !deleted {
+			if t.b.exiting {
+				deleted = true
+				t.added = false
+			} else {
+				t.retired = true
+				return
+			}
+		}
 	}
-	if t.icon != 0 && !t.temporary {
+	if deleted && t.icon != 0 && !t.temporary {
 		destroyIcon(t.icon)
 		t.icon = 0
 	}
 	if t.b.trays[t.id] == t {
 		delete(t.b.trays, t.id)
+	}
+	if before && !t.b.exiting {
+		t.visibilityChanged(true)
 	}
 }
 
@@ -530,15 +602,18 @@ func (t *tray) clearNotification() {
 // notification state, and visible persistent icons are added again.
 func (b *Backend) taskbarReset() {
 	for _, t := range b.trays {
+		before := t.available()
 		t.added = false // Explorer already forgot the icon
-		if t.temporary {
+		if t.temporary || t.retired {
 			t.Destroy()
+			t.visibilityChanged(before)
 			continue
 		}
 		t.clearNotification()
 		if !t.hidden {
-			t.add()
+			t.addIcon()
 		}
+		t.visibilityChanged(before)
 	}
 }
 
