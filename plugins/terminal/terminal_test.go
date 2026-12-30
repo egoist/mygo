@@ -4535,3 +4535,131 @@ func TestPerformableCommandC(t *testing.T) {
 		t.Errorf("Command+C in the legacy encoding sent %q", got)
 	}
 }
+
+// TestZoomMenuCommands: the View menu's zoom, which takes Command and =, +,
+// - and 0 before the view on macOS, zooms the terminal when bound and falls
+// through otherwise.
+func TestZoomMenuCommands(t *testing.T) {
+	loadLib(t)
+	var zooms []Zoom
+	term, err := New(Options{
+		Conn:   newPipe(),
+		OnZoom: func(z Zoom) bool { zooms = append(zooms, z); return true },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	tt := newTester(func() { show(term) }, 400, 200)
+	tt.Frame()
+	for _, name := range []string{"zoomIn", "zoomOut", "resetZoom"} {
+		if !term.v.Command(name, false) {
+			t.Errorf("%s reported disabled", name)
+		}
+	}
+	if zooms != nil {
+		t.Errorf("probing enabled zoomed %v", zooms)
+	}
+	for _, name := range []string{"zoomIn", "zoomOut", "resetZoom"} {
+		if !tt.Command(name) {
+			t.Errorf("%s not taken", name)
+		}
+	}
+	want := []Zoom{{Steps: 1}, {Steps: -1}, {Reset: true}}
+	if !slices.Equal(zooms, want) {
+		t.Errorf("zooms = %v, want %v", zooms, want)
+	}
+
+	// Without OnZoom, the menu commands resize the terminal's font.
+	plain, err := New(Options{Conn: newPipe(), Font: Font{Size: 14}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer plain.Close()
+	pt := newTester(func() { show(plain) }, 400, 200)
+	pt.Frame()
+	pt.Command("zoomIn")
+	if got := plain.v.font.size; got != 15 {
+		t.Errorf("zoomIn font size = %v, want 15", got)
+	}
+	pt.Command("zoomOut")
+	if got := plain.v.font.size; got != 14 {
+		t.Errorf("zoomOut font size = %v, want 14", got)
+	}
+	pt.Command("zoomIn")
+	pt.Command("resetZoom")
+	if got := plain.v.font.size; got != 14 {
+		t.Errorf("resetZoom font size = %v, want 14", got)
+	}
+
+	// Unbinding Cmd+= leaves Cmd+Shift+= (Cmd+Plus) and menu clicks zooming,
+	// while Cmd+= falls through.
+	zooms = nil
+	shifted, err := New(Options{
+		Conn:   newPipe(),
+		OnZoom: func(z Zoom) bool { zooms = append(zooms, z); return true },
+		Keybinds: []Keybind{
+			{Mods: ui.Cmd, Key: ui.KeyEqual, Action: ActionNone},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer shifted.Close()
+	st := newTester(func() { show(shifted) }, 400, 200)
+	st.Frame()
+	st.HoldModifiers(ui.Cmd)
+	if shifted.v.Command("zoomIn", false) || st.Command("zoomIn") {
+		t.Error("unbound Cmd+= took zoomIn")
+	}
+	st.HoldModifiers(ui.Cmd | ui.Shift)
+	if !shifted.v.Command("zoomIn", false) || !st.Command("zoomIn") {
+		t.Error("bound Cmd+Shift+= did not take zoomIn")
+	}
+	st.HoldModifiers(0)
+	if !shifted.v.Command("zoomIn", false) || !st.Command("zoomIn") {
+		t.Error("View › Zoom In click did not take zoomIn when Cmd+Shift+= is bound")
+	}
+	if !slices.Equal(zooms, []Zoom{{Steps: 1}, {Steps: 1}}) {
+		t.Errorf("shifted zooms = %v, want two +1 zooms", zooms)
+	}
+
+	// Unbound keys and non-zoom bindings are not taken, leaving them to
+	// window shortcuts.
+	zooms = nil
+	cleared := false
+	unbound, err := New(Options{
+		Conn:              newPipe(),
+		NoDefaultKeybinds: true,
+		OnZoom:            func(z Zoom) bool { zooms = append(zooms, z); return true },
+		OnClear:           func(Clear) bool { cleared = true; return true },
+		Keybinds: []Keybind{
+			{Mods: ui.Cmd, Key: ui.KeyEqual, Action: ActionClearScreen},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unbound.Close()
+	var shortcutIn int
+	ut := newTester(func() {
+		ui.Shortcut(ui.Cmd, ui.KeyEqual, func() { shortcutIn++ })
+		show(unbound)
+	}, 400, 200)
+	ut.Frame()
+	for _, name := range []string{"zoomIn", "zoomOut", "resetZoom"} {
+		if unbound.v.Command(name, false) {
+			t.Errorf("unbound %s reported enabled", name)
+		}
+	}
+	if ut.Command("zoomOut") || ut.Command("resetZoom") {
+		t.Error("unbound zoomOut/resetZoom taken")
+	}
+	tookIn := ut.Command("zoomIn")
+	if cleared || zooms != nil {
+		t.Errorf("non-zoom binding ran on zoomIn: cleared=%v zooms=%v", cleared, zooms)
+	}
+	if runtime.GOOS == "darwin" && (!tookIn || shortcutIn != 1) {
+		t.Errorf("macOS zoomIn did not fall through to window shortcut: took=%v shortcutIn=%d", tookIn, shortcutIn)
+	}
+}

@@ -5,6 +5,12 @@ package platform
 type AccessTree struct {
 	// Nodes are the elements in tree order: a parent before its children.
 	Nodes []AccessNode
+	// HitOrder holds the indices of Nodes in paint order, back to front,
+	// when z-ordering (ZIndex, Sticky) or lifted elements make paint order
+	// differ from Nodes' order; nil when Nodes is already in paint order.
+	// Hit tests walk it from the end, picking the last node whose Visible
+	// contains the point.
+	HitOrder []int
 	// Focus is the ID of the element with the keyboard focus, 0 for none.
 	Focus uint64
 	// Announcements are texts for assistive technology to read out once,

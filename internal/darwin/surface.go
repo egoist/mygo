@@ -165,6 +165,8 @@ type surface struct {
 	inside    bool
 	swipe     swipeTrack
 	gesture   scrollGesture
+	// inFullScreen tells that the last frame drew in full screen.
+	inFullScreen bool
 	// capture gives the content every key pressed first (CaptureKeys).
 	capture bool
 	// secondaryClick is set while the primary button is down for a secondary
@@ -751,6 +753,7 @@ func (s *surface) FrameNow() {
 func (s *surface) frameNow(paced bool) {
 	s.resized = false
 	s.framePass = caPass
+	s.inFullScreen = s.w.hasStyle(styleFullScreen)
 	armPass()
 	s.lastFrame = time.Now()
 	s.deferred = s.send(platform.SurfaceEvent{Kind: platform.SurfaceFrame, Paced: paced}) && paced
@@ -1591,13 +1594,23 @@ func registerSurfaceClass() {
 			// that changed the layer, as the first after an idle while.
 			// Drawn from the display link's tick, it shows.
 			//
+			// The first frame of a window on its way into full screen or out
+			// of it draws at once, unless one drew in this pass: AppKit takes
+			// the picture of the window it animates right after it resized
+			// it, before the next refresh. The last frame, that of the size
+			// before, is presented with the transaction when it was the first
+			// of that size and the content did not change since: the picture
+			// showed it, stretched to the new size, and the content jumped to
+			// its own as the animation ended.
+			//
 			// A frame for a new size after one presented at once, as
 			// those of the display link's ticks are, draws at once, or the
 			// layer would stretch the last one meanwhile. A window in a
 			// live resize, as zooming animates it, displays the view for
 			// each of its sizes within one pass of the run loop,
 			// committing each: those frames draw at once too.
-			if send(self, "inLiveResize") == 0 && (s.resized && s.presentsWithTransaction() || !s.resized && s.framePass == caPass) {
+			onTheWay := s.inFullScreen != s.w.hasStyle(styleFullScreen) && s.framePass != caPass
+			if send(self, "inLiveResize") == 0 && (s.resized && !onTheWay && s.presentsWithTransaction() || !s.resized && s.framePass == caPass) {
 				s.lastFrame = time.Now()
 				s.RequestFrame()
 				return
@@ -1721,59 +1734,8 @@ func registerSurfaceClass() {
 			if s == nil {
 				return
 			}
-			mods := eventMods(ev)
-			text := s.input.Active && mods&(platform.ModSuper|platform.ModCtrl) == 0
-			ime := text && !s.input.NoInputMethod
-			// A key typed while the input method composes is the input
-			// method's, as Enter choosing a candidate or Escape giving the
-			// composition up, as GTK's and IMM32's filtering keeps them on
-			// Linux and Windows, unless the input method passes it on
-			// (doCommandBySelector:). So is Backspace while an input
-			// method is on: the Korean one composes without marked text,
-			// replacing the syllable before the caret, and takes a jamo
-			// back with Backspace the same way (한 → 하).
-			handled := false
-			key := platform.SurfaceEvent{Kind: platform.KeyPressed, Key: eventKey(ev), PhysicalKey: physicalKey(ev), Code: eventKeyCode(ev), Mods: mods, Repeat: sendBool(ev, "isARepeat"), Handled: &handled}
-			withheld := ime && (s.hasMarkedText() || key.Key == platform.KeyBackspace)
-			if !withheld {
-				s.send(key)
-			}
-			// A key a handler acted on, as an editor's shortcut, types
-			// nothing as well, as AppKit's views leave interpretKeyEvents:
-			// the keys they handle: else Option+Shift+F both runs its
-			// shortcut and types Ï. A text input keeping a key to type it
-			// takes it too, but its text comes from the input method.
-			if handled {
-				return
-			}
-			// Input methods see the key while a text input has the focus;
-			// they answer with insertText: or setMarkedText:.
-			// A held key's repeats type it again where there is no text
-			// for press and hold's accents to replace, as a terminal's
-			// input, which takes text itself (no Client): the accents
-			// menu, holding the repeats back, would type nothing there.
-			if ime && s.input.Client == nil && sendBool(ev, "isARepeat") && !withheld {
-				if t := typedChars(stringOf(send(ev, "characters"))); t != "" {
-					s.insertText(t, nsRange{Location: nsNotFound})
-				}
-			} else if ime {
-				s.keyDown = true
-				if withheld {
-					s.withheld = &key
-				}
-				interpretKeys(self, ev)
-				s.keyDown, s.withheld = false, nil
-				if s.refused {
-					s.refused = false
-					s.discardComposition()
-				}
-			} else if text {
-				// Input methods off: the key types the characters of the
-				// layout, as winit's keys do without them.
-				if t := typedChars(stringOf(send(ev, "characters"))); t != "" {
-					s.insertText(t, nsRange{Location: nsNotFound})
-				}
-			}
+			key := platform.SurfaceEvent{Kind: platform.KeyPressed, Key: eventKey(ev), PhysicalKey: physicalKey(ev), Code: eventKeyCode(ev), Mods: eventMods(ev), Repeat: sendBool(ev, "isARepeat")}
+			s.handleKeyDown(self, ev, key, func() string { return stringOf(send(ev, "characters")) })
 		}),
 		method("keyUp:", func(self id, _ objc.SEL, ev id) {
 			if s := b().surfaceOf(self); s != nil {
@@ -1908,6 +1870,71 @@ func registerSurfaceClass() {
 			s.send(key)
 		}),
 	}...))
+}
+
+// handleKeyDown processes a keyDown: event for the surface view, routing the
+// key to the content and then to the input method (or raw typing) when a text
+// input is active and the key was not consumed.
+func (s *surface) handleKeyDown(self, ev id, key platform.SurfaceEvent, chars func() string) {
+	mods := key.Mods
+	text := s.input.Active && mods&(platform.ModSuper|platform.ModCtrl) == 0
+	ime := text && !s.input.NoInputMethod
+	// A key typed while the input method composes is the input
+	// method's, as Enter choosing a candidate or Escape giving the
+	// composition up, as GTK's and IMM32's filtering keeps them on
+	// Linux and Windows, unless the input method passes it on
+	// (doCommandBySelector:). So is Backspace while an input
+	// method is on: the Korean one composes without marked text,
+	// replacing the syllable before the caret, and takes a jamo
+	// back with Backspace the same way (한 → 하).
+	handled := false
+	key.Handled = &handled
+	withheld := ime && (s.hasMarkedText() || key.Key == platform.KeyBackspace)
+	if !withheld {
+		s.send(key)
+	}
+	// A key a handler acted on, as an editor's shortcut, types
+	// nothing as well, as AppKit's views leave interpretKeyEvents:
+	// the keys they handle: else Option+Shift+F both runs its
+	// shortcut and types Ï. A text input keeping a key to type it
+	// takes it too, but its text comes from the input method.
+	if handled || s.w.closed {
+		return
+	}
+	// A key handler may have moved focus into or out of a text input:
+	// re-read the input state so the first character typed into a newly
+	// focused field reaches the input method (or raw typing), and a field
+	// that just lost focus does not receive it (#4954).
+	text = s.input.Active && mods&(platform.ModSuper|platform.ModCtrl) == 0
+	ime = text && !s.input.NoInputMethod
+	// Input methods see the key while a text input has the focus;
+	// they answer with insertText: or setMarkedText:.
+	// A held key's repeats type it again where there is no text
+	// for press and hold's accents to replace, as a terminal's
+	// input, which takes text itself (no Client): the accents
+	// menu, holding the repeats back, would type nothing there.
+	if ime && s.input.Client == nil && key.Repeat && !withheld {
+		if t := typedChars(chars()); t != "" {
+			s.insertText(t, nsRange{Location: nsNotFound})
+		}
+	} else if ime {
+		s.keyDown = true
+		if withheld {
+			s.withheld = &key
+		}
+		interpretKeys(self, ev)
+		s.keyDown, s.withheld = false, nil
+		if s.refused {
+			s.refused = false
+			s.discardComposition()
+		}
+	} else if text {
+		// Input methods off: the key types the characters of the
+		// layout, as winit's keys do without them.
+		if t := typedChars(chars()); t != "" {
+			s.insertText(t, nsRange{Location: nsNotFound})
+		}
+	}
 }
 
 // dragPoint returns where a drag is, in the view's coordinates.
