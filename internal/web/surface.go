@@ -7,6 +7,7 @@ import (
 	"image"
 	"log"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall/js"
@@ -78,6 +79,20 @@ type surface struct {
 	// downX and downY place the last press, where a context menu opens.
 	downX, downY float64
 	clicks       platform.ClickCounter
+
+	// fingers are the fingers down on a touchscreen, in the order they
+	// landed; two pinch, and were pinchDist apart last. pinched tells that
+	// they ended the first one's press, which is no pointer until it lands
+	// again.
+	fingers   []finger
+	pinchDist float64
+	pinched   bool
+}
+
+// finger is a finger down, by its pointerId, in DIPs.
+type finger struct {
+	id   int
+	x, y float64
 }
 
 func newSurface(w *window) (*surface, error) {
@@ -196,13 +211,12 @@ func (s *surface) listen() {
 
 	// The pointer is the primary one of its kind (isPrimary): the mouse,
 	// or the first finger or pen down. The others, as a second finger on
-	// a touchscreen, neither press nor move it, as on Windows and Linux,
-	// where a second finger presses nothing either: it would take the
-	// press of the first, and end it as it lifts. Every finger comes as a
-	// touch of its own besides (touch).
+	// a touchscreen, neither press nor move it: a second finger ends the
+	// press of the first, and both pinch (pinch), as on phones. Every
+	// finger comes as a touch of its own besides (touch).
 	s.on(c, "pointermove", true, func(e js.Value) {
 		s.touch(e, platform.TouchMove)
-		if !primary(e) {
+		if !primary(e) || s.pinching(e) {
 			return
 		}
 		if samples := coalescedPointerEvents(e); samples.Truthy() {
@@ -255,7 +269,7 @@ func (s *surface) listen() {
 	})
 	s.on(c, "pointerup", true, func(e js.Value) {
 		s.touch(e, platform.TouchUp)
-		if !primary(e) {
+		if !primary(e) || s.pinching(e) {
 			return
 		}
 		button := e.Get("button").Int()
@@ -272,7 +286,7 @@ func (s *surface) listen() {
 	// release, and the press commits nothing.
 	s.on(c, "pointercancel", true, func(e js.Value) {
 		s.touch(e, platform.TouchCancel)
-		if !primary(e) {
+		if !primary(e) || s.pinching(e) {
 			return
 		}
 		x, y := s.point(e)
@@ -292,8 +306,10 @@ func (s *surface) listen() {
 	s.on(c, "mousedown", false, func(e js.Value) { e.Call("preventDefault") })
 	s.on(c, "contextmenu", false, func(e js.Value) { e.Call("preventDefault") })
 	s.on(c, "wheel", false, s.wheel)
-	// Safari sends pinches as gesture events instead, whose scale is from
-	// 1 as the pinch began; without preventDefault it zooms the page.
+	// Safari sends a touchpad's pinches as gesture events instead, whose
+	// scale is from 1 as the pinch began; without preventDefault it zooms
+	// the page. On iPhones it sends them of two fingers too, which pinch by
+	// themselves (pinch).
 	pinch := 1.0
 	gesture := func(e js.Value) {
 		e.Call("preventDefault")
@@ -301,7 +317,7 @@ func (s *surface) listen() {
 		if e.Get("type").String() == "gesturestart" {
 			pinch = 1
 		}
-		if scale > 0 && pinch > 0 && scale != pinch {
+		if scale > 0 && pinch > 0 && scale != pinch && len(s.fingers) < 2 {
 			x, y := s.point(e)
 			s.send(platform.SurfaceEvent{Kind: platform.PointerZoom, X: x, Y: y, Scale: scale / pinch, Mods: s.mods(e)})
 		}
@@ -736,6 +752,63 @@ func (s *surface) touch(e js.Value, kind platform.SurfaceEventKind) {
 	}
 	s.send(platform.SurfaceEvent{Kind: kind, ID: uint64(e.Get("pointerId").Int()), X: x, Y: y, Mods: s.mods(e), Pressure: pressure,
 		PressureKnown: pressureKnown, Width: w, Height: h, Time: time})
+	s.pinch(e, kind, x, y)
+}
+
+// pinch follows the fingers down for touch, and zooms by how two of them
+// part, between them, as phones do: browsers make a pinch of a touchpad's
+// fingers alone, but Safari on iPhones.
+func (s *surface) pinch(e js.Value, kind platform.SurfaceEventKind, x, y float64) {
+	id := e.Get("pointerId").Int()
+	i := slices.IndexFunc(s.fingers, func(f finger) bool { return f.id == id })
+	switch kind {
+	case platform.TouchDown:
+		if primary(e) {
+			// The first finger of new touches: no other is down,
+			// whatever ended unseen.
+			s.fingers, s.pinched, i = s.fingers[:0], false, -1
+		}
+		if i < 0 {
+			s.fingers = append(s.fingers, finger{id, x, y})
+		}
+		if len(s.fingers) == 2 && !s.pinched {
+			// Pinching, not pressing: the press ends without a click.
+			s.pinched, s.clicks = true, platform.ClickCounter{}
+			s.send(cancelEvent(platform.PointerTouch, x, y, s.mods(e)))
+			s.send(platform.SurfaceEvent{Kind: platform.PointerLeave, Pointer: platform.PointerTouch})
+		}
+	case platform.TouchMove:
+		if i < 0 {
+			return
+		}
+		s.fingers[i].x, s.fingers[i].y = x, y
+		if len(s.fingers) != 2 {
+			return
+		}
+		a, b := s.fingers[0], s.fingers[1]
+		if d := s.spread(); s.pinchDist > 0 && d > 0 && d != s.pinchDist {
+			s.send(platform.SurfaceEvent{Kind: platform.PointerZoom, X: (a.x + b.x) / 2, Y: (a.y + b.y) / 2, Scale: d / s.pinchDist, Mods: s.mods(e), Pointer: platform.PointerTouch})
+		}
+	default:
+		if i >= 0 {
+			s.fingers = slices.Delete(s.fingers, i, i+1)
+		}
+	}
+	s.pinchDist = s.spread() // from where the fingers down are now
+}
+
+// spread is how far apart two fingers are, 0 unless two are down.
+func (s *surface) spread() float64 {
+	if len(s.fingers) != 2 {
+		return 0
+	}
+	return math.Hypot(s.fingers[0].x-s.fingers[1].x, s.fingers[0].y-s.fingers[1].y)
+}
+
+// pinching reports whether e is of a finger whose press a pinch ended.
+func (s *surface) pinching(e js.Value) bool {
+	t := e.Get("pointerType")
+	return s.pinched && t.Type() == js.TypeString && t.String() == "touch"
 }
 
 // cancelEvent returns the event of a pointer the browser took (pointercancel)
