@@ -109,13 +109,12 @@ func TestSessionStateWebView(t *testing.T) {
 
 func TestSessionStateClosedInOnWindowCreated(t *testing.T) {
 	state := encodeSessionState(runtime.GOOS, "app://localhost/saved", []byte("fake session of app://localhost/saved"))
-	check := func(name string, closeFn func(parent, w *Window)) {
+	check := func(name string, parent *Window, closeFn func(w *Window)) {
 		t.Helper()
-		parent, _ := testWindow(t, WindowOptions{Hidden: true})
-		off := App.OnWindowCreated(func(w *Window) { closeFn(parent, w) })
+		off := App.OnWindowCreated(closeFn)
 		defer off()
 
-		w := NewWindow(WindowOptions{Hidden: true, Parent: parent, URL: "app://localhost/", Page: PageOptions{SessionState: state}})
+		w := NewWindow(WindowOptions{Parent: parent, URL: "app://localhost/", Page: PageOptions{SessionState: state}})
 		t.Cleanup(w.Destroy)
 		if !w.IsDestroyed() {
 			t.Errorf("%s: window survived OnWindowCreated", name)
@@ -123,8 +122,14 @@ func TestSessionStateClosedInOnWindowCreated(t *testing.T) {
 		if got, err := w.Page().SessionState(); !errors.Is(err, errDestroyed) || got != nil {
 			t.Errorf("%s: SessionState = %q, %v; want %v", name, got, err, errDestroyed)
 		}
+		onMain(func() {
+			if err := w.loadPage(state, "app://localhost/"); !errors.Is(err, errDestroyed) {
+				t.Errorf("%s: loadPage = %v; want %v", name, err, errDestroyed)
+			}
+		})
 	}
-	check("Close", func(_, w *Window) { w.Close() })
-	check("Destroy", func(_, w *Window) { w.Destroy() })
-	check("parent Close", func(parent, _ *Window) { parent.Close() })
+	check("Close", nil, func(w *Window) { w.Close() })
+	check("Destroy", nil, func(w *Window) { w.Destroy() })
+	parent, _ := testWindow(t, WindowOptions{Hidden: true})
+	check("parent Close", parent, func(*Window) { parent.Close() })
 }
