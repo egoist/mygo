@@ -36,8 +36,8 @@ type virtualLayout interface {
 	// making and dropping rows; full says the node itself laid out anew.
 	layout(full bool)
 	// reveal scrolls to show the part of the content at y, h high, in the
-	// node's box.
-	reveal(y, h float32)
+	// node's box, and returns how far it scrolled.
+	reveal(y, h float32) float32
 	// bar returns where the view is in the content, how high the content
 	// is, and how high the view, for the scroll bar.
 	bar() (off, content, view float64)
@@ -302,7 +302,7 @@ type virtual[T any, K comparable] struct {
 
 	// whileShown, when set, reports whether row i is made only while it
 	// shows inside the clips around the view, or nearly
-	// (ListElement.MadeWhileShown); shownH holds such rows' heights by
+	// (ListElement.MadeWhileShown); shownH holds their measured heights by
 	// key, as they were last made, for while they are not. cover, which
 	// coverFor sets as the rows are placed, is the part of the view whose
 	// such rows are made, from the top of its content.
@@ -719,13 +719,41 @@ func (v *virtual[T, K]) scrollFor(dy float32) {
 	v.scrollBy(float64(dy))
 }
 
-func (v *virtual[T, K]) reveal(y, h float32) {
+func (v *virtual[T, K]) reveal(y, h float32) float32 {
+	var dy float64
 	switch {
 	case y < 0:
-		v.scrollBy(float64(y))
+		dy = float64(y)
 	case y+h > v.h:
-		v.scrollBy(float64(min(y+h-v.h, y)))
+		dy = float64(min(y+h-v.h, y))
+	default:
+		return 0
 	}
+	if dy > 0 && v.following && v.lagFrom > 0 {
+		lag := v.lag(v.e.now)
+		v.scrollBy(dy)
+		return float32(min(dy, lag))
+	}
+	if v.n == 0 || dy == 0 || dy < 0 && v.anchor == 0 && v.off <= 0 || dy > 0 && v.atEnd {
+		return 0
+	}
+	if v.stale {
+		v.sync()
+	}
+	upLeft := v.upLeft
+	was, total, view := v.bar()
+	maxOff := max(total-view, 0)
+	wasClamped := min(max(was, 0), maxOff)
+	if !v.scrollBy(dy) {
+		return 0
+	}
+	now, total, view := v.bar()
+	maxOff = max(total-view, 0)
+	if dy > float64(v.h)*4 && was-upLeft+dy >= maxOff-0.5 {
+		// Far scroll to the end sets v.want instead of moving anchor/off.
+		now = maxOff
+	}
+	return float32(min(max(now, 0), maxOff) - wasClamped)
 }
 
 // glideTop returns where row i starts in the content for a smooth ScrollTo:
@@ -990,9 +1018,10 @@ func (v *virtual[T, K]) size(r *vrow[T, K]) float32 {
 	if f := v.e.collapsed(r.node); f < 1 {
 		h *= f
 	}
-	if v.fixed == 0 {
-		v.hs.setE(r.i, h, v.gen, v.rowWidth())
+	if v.fixed > 0 {
+		return h
 	}
+	v.hs.setE(r.i, h, v.gen, v.rowWidth())
 	if v.whileShown != nil && v.whileShown(r.i) {
 		old, ok := v.shownH[r.key]
 		if ok {
@@ -1020,17 +1049,16 @@ func (v *virtual[T, K]) outOfCover(i int, y float64, dir int) (float64, bool) {
 		// focus, it is kept.
 		return 0, false
 	}
-	// Its height as last made, or as the rows like it made were, which
-	// the heights the list forgets as the items change keep.
-	h, set := v.height(i), true
-	if known, ok := v.shownH[k]; ok {
-		h = float64(known)
-	} else if v.shownCount > 0 {
-		h = v.shownSum / float64(v.shownCount)
-	} else {
-		set = false
-	}
-	if set && v.fixed == 0 {
+	// A fixed height applies even to rows last made at a different
+	// height. For measured rows, use the last measurement by key or
+	// the average of the rows made while shown.
+	h := v.height(i)
+	if v.fixed == 0 && v.shownCount > 0 {
+		if known, ok := v.shownH[k]; ok {
+			h = float64(known)
+		} else {
+			h = v.shownSum / float64(v.shownCount)
+		}
 		v.hs.set(i, float32(h))
 	}
 	top := y

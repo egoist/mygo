@@ -630,6 +630,9 @@ type System struct {
 	// runs holds joined glyphs (GlyphRun).
 	runs  map[runKey]*atlasEntry
 	masks map[uint64]*atlasEntry
+	// entrySlab batches atlasEntry allocations so caching new glyphs
+	// allocates once per slab instead of once per glyph.
+	entrySlab []atlasEntry
 	// transient holds the masks drawn for the frame being painted alone,
 	// recent a frame each was requested in (failed requests too), and
 	// transientUses counts the times Mask returned one of them (TransientUses).
@@ -886,6 +889,7 @@ func (s *System) forgetAtlased() {
 	s.clearFastGlyphs()
 	clear(s.runs)
 	clear(s.masks)
+	s.entrySlab = nil
 	clear(s.transient)
 	s.transientSizes = nil
 	clear(s.recent)

@@ -338,20 +338,40 @@ func reportOwnedWrite() {
 }
 
 // untrackedAt returns where the app read a signal outside any binding, or
-// wrote one where writes are reported:
-// the first caller outside internal/reactive and package ui, or in the
-// tests of package ui.
+// wrote one where writes are reported (appPlace).
 func untrackedAt() string {
 	pcs := make([]uintptr, 16)
 	n := runtime.Callers(4, pcs)
-	frames := runtime.CallersFrames(pcs[:n])
+	return appPlace(runtime.CallersFrames(pcs[:n]).Next)
+}
+
+// appPlace returns the file and line of the call that next, which gives
+// the frames of a stack from the innermost, comes to first outside
+// internal/reactive and package ui, or in the tests of package ui. A call
+// in a package made of ui (ui/markdown, a plugin) stands for the app's
+// that called the package, as a hook reading a signal through what the
+// package gave it: all apps' reads would be that one place otherwise. When
+// package ui called the package instead, as a component of its own, the
+// place is the package's.
+func appPlace(next func() (runtime.Frame, bool)) string {
+	library := ""
 	for {
-		f, more := frames.Next()
-		if !strings.Contains(f.Function, "internal/reactive.") && (!strings.Contains(f.Function, "mygo/ui.") || strings.HasSuffix(f.File, "_test.go")) {
+		f, more := next()
+		test := strings.HasSuffix(f.File, "_test.go")
+		switch {
+		case strings.Contains(f.Function, "internal/reactive.") || strings.Contains(f.Function, "mygo/ui.") && !test:
+			if library != "" {
+				return library
+			}
+		case !test && (strings.Contains(f.Function, "egoist/mygo/ui/") || strings.Contains(f.Function, "egoist/mygo/plugins/")):
+			if library == "" {
+				library = fmt.Sprintf("%s:%d", f.File, f.Line)
+			}
+		default:
 			return fmt.Sprintf("%s:%d", f.File, f.Line)
 		}
 		if !more {
-			return ""
+			return library
 		}
 	}
 }

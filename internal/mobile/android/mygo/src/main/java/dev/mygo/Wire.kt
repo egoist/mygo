@@ -647,12 +647,14 @@ class OpenFilesCall(
     @JvmField var multiple: Boolean = false,
     @JvmField var directories: Boolean = false,
     @JvmField var extensions: List<String> = emptyList(),
+    @JvmField var mimeTypes: List<String> = emptyList(),
 ) {
     constructor(r: WireReader) : this() {
         req = r.int()
         multiple = r.bool()
         directories = r.bool()
         extensions = r.strings()
+        mimeTypes = r.strings()
     }
 }
 
@@ -1090,18 +1092,22 @@ class SetCursorCall(
 class AccessibilityChangedCall(
     @JvmField var id: Long = 0L,
     @JvmField var focus: Long = 0L,
+    @JvmField var layout: Boolean = false,
 ) {
     constructor(r: WireReader) : this() {
         id = r.int()
         focus = r.int()
+        layout = r.bool()
     }
 }
 
 class AnnounceCall(
     @JvmField var text: String = "",
+    @JvmField var interrupt: Boolean = false,
 ) {
     constructor(r: WireReader) : this() {
         text = r.string()
+        interrupt = r.bool()
     }
 }
 
@@ -1574,6 +1580,16 @@ class ClearSiteDataCall(
     }
 }
 
+class ClipboardHoldsReply(
+    @JvmField var text: Boolean = false,
+    @JvmField var image: Boolean = false,
+) {
+    fun encode(w: WireWriter) {
+        w.bool(text)
+        w.bool(image)
+    }
+}
+
 /** The calls Go makes of the host, on the UI thread. */
 interface HostCalls {
     /** the app's bundle and the system's settings, asked once at start */
@@ -1693,8 +1709,9 @@ interface HostCalls {
     fun setTextInput(c: SetTextInputCall)
     /** the pointer's shape, for a mouse or a trackpad */
     fun setCursor(c: SetCursorCall)
-    /** the tree of accessible elements changed; Focus names the one with the focus */
+    /** the tree of accessible elements changed; Focus names the one with the focus, and Layout is whether elements came, went or moved, or the focus did, rather than only what they say */
     fun accessibilityChanged(c: AccessibilityChangedCall)
+    /** a text for the screen reader to read out: after what it is reading, or at once with Interrupt, as an alert's */
     fun announce(c: AnnounceCall)
     /** the system's edit menu at a point, with the actions given (cut, copy, paste, selectAll); TextCommand answers */
     fun showMenu(c: ShowMenuCall)
@@ -1751,6 +1768,8 @@ interface HostCalls {
     fun deleteCookie(c: DeleteCookieCall)
     /** the data of Types (platform.SiteData) to delete from the store, whatever its age */
     fun clearSiteData(c: ClearSiteDataCall)
+    /** what the clipboard holds, without reading it: a read has iOS ask the user, and Android tell them */
+    fun clipboardHolds(): ClipboardHoldsReply
 }
 
 /** Runs a call on h and encodes its reply, null for a call not waited for. */
@@ -1864,6 +1883,7 @@ fun dispatchCall(h: HostCalls, buf: ByteArray): ByteArray? {
         104 -> h.setCookie(SetCookieCall(r))
         105 -> h.deleteCookie(DeleteCookieCall(r))
         106 -> h.clearSiteData(ClearSiteDataCall(r))
+        107 -> { h.clipboardHolds().encode(w); return w.toByteArray() }
     }
     return null
 }
@@ -2399,7 +2419,7 @@ object Event {
         w.int(id)
         return w.toByteArray()
     }
-    /** an assistive technology's action on an element: "press", "increment", "decrement", "focus", "scrollForward", … */
+    /** an assistive technology's action on an element: "press", "increment", "decrement", "focus", "scrollIntoView", "scrollDown", … */
     @JvmStatic fun accessibilityAction(id: Long, node: Long, action: String): ByteArray {
         val w = WireWriter()
         w.uvarint(64)
