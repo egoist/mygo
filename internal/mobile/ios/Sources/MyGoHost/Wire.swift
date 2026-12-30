@@ -629,12 +629,14 @@ public struct OpenFilesCall {
     public var multiple: Bool = false
     public var directories: Bool = false
     public var extensions: [String] = []
+    public var mimeTypes: [String] = []
     public init() {}
     init(_ r: inout WireReader) {
         req = r.int()
         multiple = r.bool()
         directories = r.bool()
         extensions = r.strings()
+        mimeTypes = r.strings()
     }
 }
 
@@ -1084,9 +1086,11 @@ public struct AccessibilityChangedCall {
 
 public struct AnnounceCall {
     public var text: String = ""
+    public var interrupt: Bool = false
     public init() {}
     init(_ r: inout WireReader) {
         text = r.string()
+        interrupt = r.bool()
     }
 }
 
@@ -1560,6 +1564,16 @@ public struct ClearSiteDataCall {
     }
 }
 
+public struct ClipboardHoldsReply {
+    public var text: Bool = false
+    public var image: Bool = false
+    public init() {}
+    func encode(_ w: inout WireWriter) {
+        w.bool(text)
+        w.bool(image)
+    }
+}
+
 /// The calls Go makes of the host, on the main thread.
 public protocol HostCalls: AnyObject {
     /// the app's bundle and the system's settings, asked once at start
@@ -1681,6 +1695,7 @@ public protocol HostCalls: AnyObject {
     func setCursor(_ c: SetCursorCall)
     /// the tree of accessible elements changed; Focus names the one with the focus, and Layout is whether elements came, went or moved, or the focus did, rather than only what they say
     func accessibilityChanged(_ c: AccessibilityChangedCall)
+    /// a text for the screen reader to read out: after what it is reading, or at once with Interrupt, as an alert's
     func announce(_ c: AnnounceCall)
     /// the system's edit menu at a point, with the actions given (cut, copy, paste, selectAll); TextCommand answers
     func showMenu(_ c: ShowMenuCall)
@@ -1737,6 +1752,8 @@ public protocol HostCalls: AnyObject {
     func deleteCookie(_ c: DeleteCookieCall)
     /// the data of Types (platform.SiteData) to delete from the store, whatever its age
     func clearSiteData(_ c: ClearSiteDataCall)
+    /// what the clipboard holds, without reading it: a read has iOS ask the user, and Android tell them
+    func clipboardHolds() -> ClipboardHoldsReply
 }
 
 /// Runs a call on h and encodes its reply, nil for a call not waited for.
@@ -2062,6 +2079,9 @@ public func dispatchCall(_ h: HostCalls, _ buf: UnsafeRawBufferPointer) -> [UInt
     case 106:
         h.clearSiteData(ClearSiteDataCall(&r))
         return nil
+    case 107:
+        h.clipboardHolds().encode(&w)
+        return w.buf
     default:
         return nil
     }
@@ -2598,7 +2618,7 @@ public enum Event {
         w.int(id)
         return w.buf
     }
-    /// an assistive technology's action on an element: "press", "increment", "decrement", "focus", "scrollForward", …
+    /// an assistive technology's action on an element: "press", "increment", "decrement", "focus", "scrollIntoView", "scrollDown", …
     public static func accessibilityAction(id: Int, node: Int, action: String) -> [UInt8] {
         var w = WireWriter()
         w.uvarint(64)
