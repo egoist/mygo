@@ -235,7 +235,12 @@ about what it shows at, so a list of thumbnails does not hold full-size
 photos. `netimage.Load` returns a `ui.Reader[ui.ImageSource]` to draw it
 another way, `netimage.Preload` downloads ahead, `netimage.Forget` and
 `netimage.Clear` evict cached entries, and `netimage.SetClient` sets the
-HTTP client.
+HTTP client. By default `ui/netimage` fetches only `http` and `https`
+URLs on public addresses (refusing loopback, private, link-local,
+multicast, unspecified and CGNAT addresses, as well as `https`-to-`http`
+redirects) through the system's proxy; call `netimage.SetClient` to
+reach a local or private server or to customize authentication and
+redirect handling.
 
 ## Accessibility
 

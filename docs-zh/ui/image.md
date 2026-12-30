@@ -146,7 +146,7 @@ if missing := svg.Unsupported(); len(missing) > 0 {
 netimage.Image(url, netimage.Options{MaxSide: 240}).Style(s.Width(80), s.Height(80), s.Radius(8))
 ```
 
-图片在内存有空间时留在内存中，并按服务器的缓存头在各次运行之间保存在磁盘上。`MaxSide` 限制保留的位图大小：取大约显示时的尺寸，这样缩略图列表就不会持有原尺寸的照片。`netimage.Load` 返回一个 `ui.Reader[ui.ImageSource]`，用于以其他方式绘制；`netimage.Preload` 提前下载，`netimage.Forget` 和 `netimage.Clear` 清除缓存的条目，`netimage.SetClient` 设置 HTTP 客户端。
+图片在内存有空间时留在内存中，并按服务器的缓存头在各次运行之间保存在磁盘上。`MaxSide` 限制保留的位图大小：取大约显示时的尺寸，这样缩略图列表就不会持有原尺寸的照片。`netimage.Load` 返回一个 `ui.Reader[ui.ImageSource]`，用于以其他方式绘制；`netimage.Preload` 提前下载，`netimage.Forget` 和 `netimage.Clear` 清除缓存的条目，`netimage.SetClient` 设置 HTTP 客户端。默认情况下，`ui/netimage` 仅通过系统代理请求公网地址的 `http`/`https` URL（拒绝回环、私网、链路本地、多播、未指定和 CGNAT 地址，并拒绝 `https` 到 `http` 的降级重定向）；如需访问本地或内网服务，或自定义认证与重定向策略，请调用 `netimage.SetClient`。
 
 ## 辅助功能
 
