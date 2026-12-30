@@ -347,9 +347,11 @@ opts.LinkIcon = func(dest string, size float32) (markdown.InlineObject, bool) {
 
 Images show their description until `LoadImage` loads them on a background
 goroutine; without `LoadImage`, views load nothing from the network or disk.
-`markdown.FileImages(dir)` loads PNG, JPEG, GIF, and SVG files relative to
-`dir`. A paragraph containing only images displays them at their natural size,
-up to the width of the view, keeping their shape as they shrink:
+`markdown.FileImages(dir)` loads PNG, JPEG, GIF, and SVG files inside `dir`
+from relative paths, rejecting URLs with a scheme, absolute paths, and paths
+or symbolic links that leave `dir`. A paragraph containing only images displays
+them at their natural size, up to the width of the view, keeping their shape as
+they shrink:
 
 ```go
 opts.LoadImage = markdown.FileImages(filepath.Dir(docPath))
