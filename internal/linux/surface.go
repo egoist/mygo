@@ -274,6 +274,7 @@ type surface struct {
 	// points numbers the fingers, for the views that follow each.
 	points touchPoints
 
+	focused   bool // the focus controller has entered the area
 	textInput bool
 	caret     platform.RectF
 	input     platform.TextInputState
@@ -850,6 +851,26 @@ func (s *surface) SetCursor(c platform.Cursor) {
 	gtkWidgetSetCursor(s.w.contentWidget(), cur)
 }
 
+func (s *surface) focusIn() {
+	// GTK can send enter before gtk_widget_has_focus becomes true.
+	// SurfaceFocus can call SetTextInput to reactivate an editor
+	// that lost the input method on blur.
+	s.focused = true
+	if s.imFocused() {
+		gtkIMContextFocusIn(s.im)
+	}
+	s.send(platform.SurfaceEvent{Kind: platform.SurfaceFocus})
+}
+
+func (s *surface) focusOut() {
+	s.focused = false
+	if s.imFocused() {
+		gtkIMContextFocusOut(s.im)
+	}
+	s.down.clear()
+	s.send(platform.SurfaceEvent{Kind: platform.SurfaceBlur})
+}
+
 func (s *surface) SetTextInput(t platform.TextInputState) {
 	active, caret := t.Active, t.Caret
 	if s.textInput && (!active || s.input.Client != t.Client || t.NoInputMethod) {
@@ -864,11 +885,11 @@ func (s *surface) SetTextInput(t platform.TextInputState) {
 	// then takes the keyboard as text input, and delivers a held key's
 	// auto-repeat as a release and a press each, where it comes as presses
 	// with no release between otherwise (keysDown tells a repeat by that).
-	if was, want := s.imFocused(), active && !t.NoInputMethod; want != was {
-		if !want {
-			gtkIMContextFocusOut(s.im)
-		} else if gtkWidgetHasFocus(s.area) {
+	if was, want := s.imFocused(), active && !t.NoInputMethod; s.focused && want != was {
+		if want {
 			gtkIMContextFocusIn(s.im)
+		} else {
+			gtkIMContextFocusOut(s.im)
 		}
 	}
 	s.input = t
@@ -1465,6 +1486,7 @@ func (s *surface) keyEvent(typ int32, event ptr) bool {
 		s.pressing = event
 		defer func() { s.pressing = 0 }()
 	}
+	wasTextInput := s.textInput
 	if s.rawInput() {
 		if kind == platform.KeyPressed {
 			defer s.typed(keyval, state)
@@ -1480,12 +1502,25 @@ func (s *surface) keyEvent(typ int32, event ptr) bool {
 		}
 		return true
 	}
-	return s.key(kind, keyval, keycode, state, repeat)
+	stop, handled := s.key(kind, keyval, keycode, state, repeat)
+	// A key handler that moved focus into a text input and left the key
+	// unhandled activated the input context after the filter check above:
+	// hand the press to the input method (or raw typing) now so the first
+	// character is not dropped (#4954).
+	if kind == platform.KeyPressed && !wasTextInput && s.textInput && !handled && !s.w.closed &&
+		modifierKeyval(keyval) == 0 && gdkMods(state)&(platform.ModCtrl|platform.ModAlt|platform.ModSuper) == 0 {
+		if s.rawInput() {
+			s.typed(keyval, state)
+		} else {
+			gtkIMContextFilterKeypress(s.im, event)
+		}
+	}
+	return stop
 }
 
 // key sends a key's press or release, not taken by an input method, and
-// reports whether the content took it.
-func (s *surface) key(kind platform.SurfaceEventKind, keyval, keycode, state uint32, repeat bool) bool {
+// reports whether the content took it and whether a handler acted on it.
+func (s *surface) key(kind platform.SurfaceEventKind, keyval, keycode, state uint32, repeat bool) (stop, handled bool) {
 	// A modifier key on its own: the state is the one before the
 	// event, so the key's own bit goes in or out, unless the same
 	// modifier of the other side stays held.
@@ -1497,7 +1532,8 @@ func (s *surface) key(kind platform.SurfaceEventKind, keyval, keycode, state uin
 			mods &^= bit
 		}
 		s.send(platform.SurfaceEvent{Kind: platform.ModifiersChanged, Mods: mods})
-		return s.rawKey(kind, keycode, mods, repeat)
+		taken := s.rawKey(kind, keycode, mods, repeat)
+		return taken, taken
 	}
 	k := keyvalKey(keyval)
 	mods := gdkMods(state)
@@ -1511,19 +1547,22 @@ func (s *surface) key(kind platform.SurfaceEventKind, keyval, keycode, state uin
 		switch {
 		case kind == platform.KeyReleased && physical != platform.KeyUnknown:
 			s.send(platform.SurfaceEvent{Kind: kind, PhysicalKey: physical, Code: code, Mods: mods})
-			return false
+			return false, false
 		case !platform.KeyByPosition(k, physical, mods):
-			return s.rawKey(kind, keycode, mods, repeat)
+			taken := s.rawKey(kind, keycode, mods, repeat)
+			return taken, taken
 		}
 	}
-	taken := s.send(platform.SurfaceEvent{Kind: kind, Key: k, PhysicalKey: physical, Code: code, Mods: mods, Repeat: repeat})
+	taken := s.send(platform.SurfaceEvent{Kind: kind, Key: k, PhysicalKey: physical, Code: code, Mods: mods, Repeat: repeat, Handled: &handled})
 	if !taken && kind == platform.KeyPressed && len(s.w.roleKeys) > 0 {
 		// The key stops here, so the shortcuts of items with a role,
 		// which are in the bubble phase, never see it: a key the content
 		// leaves runs its item, as under a web view (cbWebViewKey).
-		s.w.roleKey(keyval, keycode, state)
+		if s.w.roleKey(keyval, keycode, state) {
+			handled = true
+		}
 	}
-	return true
+	return true, handled
 }
 
 // rawKey sends a key shortcuts have no name for, whose keyval tells nothing
@@ -1757,23 +1796,12 @@ func initSurfaceCallbacks() {
 	})
 	cbSurfaceFocusIn = purego.NewCallback(func(controller, data ptr) {
 		if s := b().surfaceOf(data); s != nil {
-			s.handleInput(func() {
-				// The input context takes the focus with a text input
-				// only (SetTextInput).
-				if s.imFocused() {
-					gtkIMContextFocusIn(s.im)
-				}
-				s.send(platform.SurfaceEvent{Kind: platform.SurfaceFocus})
-			})
+			s.handleInput(s.focusIn)
 		}
 	})
 	cbSurfaceFocusOut = purego.NewCallback(func(controller, data ptr) {
 		if s := b().surfaceOf(data); s != nil {
-			s.handleInput(func() {
-				gtkIMContextFocusOut(s.im)
-				s.down.clear()
-				s.send(platform.SurfaceEvent{Kind: platform.SurfaceBlur})
-			})
+			s.handleInput(s.focusOut)
 		}
 	})
 	cbIMCommit = purego.NewCallback(func(im, str, data ptr) {

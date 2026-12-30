@@ -31,6 +31,10 @@ func TestProgramName() string {
 	return goStr(prgname())
 }
 
+// TestDesktopEntryID returns the file name of the desktop entry the desktop
+// knows the app by.
+func TestDesktopEntryID() string { return desktopEntryID() }
+
 // TestSetProgramName names the program (g_set_prgname) before Run, as an
 // app does that gives its windows the ID of its desktop entry. It loads
 // GLib itself, since Run has not loaded it yet.

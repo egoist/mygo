@@ -28,15 +28,25 @@ final class Host: NSObject, HostCalls, UNUserNotificationCenterDelegate, UIDocum
         return vc
     }
 
-    /// Presents over what shows, once what shows stops going away: UIKit only
-    /// logs a presentation it refuses, whose answer would never come.
-    func present(_ vc: UIViewController, tries: Int = 20, then done: (() -> Void)? = nil) {
+    /// Whether a presentation is on its way. A picker drawn by another process
+    /// is nobody's presentedViewController until that process is ready, which
+    /// may take seconds.
+    private(set) var presenting = false
+
+    /// Presents over what shows, once what shows stops coming or going (ten
+    /// seconds at most): UIKit only logs a presentation it refuses, whose
+    /// answer would never come.
+    func present(_ vc: UIViewController, tries: Int = 200, then done: (() -> Void)? = nil) {
         let top = presenter
-        if (top.isBeingDismissed || top.isBeingPresented) && tries > 0 {
+        if (presenting || top.isBeingDismissed || top.isBeingPresented) && tries > 0 {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.present(vc, tries: tries - 1, then: done) }
             return
         }
-        top.present(vc, animated: true, completion: done)
+        presenting = top.viewIfLoaded?.window != nil // or UIKit refuses it
+        top.present(vc, animated: true) {
+            self.presenting = false
+            done?()
+        }
     }
 
     func timeZone() -> TimeZoneReply {
@@ -348,6 +358,13 @@ final class Host: NSObject, HostCalls, UNUserNotificationCenterDelegate, UIDocum
             r.text = pb.string ?? ""
             r.ok = true
         }
+        return r
+    }
+
+    func clipboardHolds() -> ClipboardHoldsReply {
+        var r = ClipboardHoldsReply()
+        r.text = UIPasteboard.general.hasStrings
+        r.image = UIPasteboard.general.hasImages
         return r
     }
 
@@ -846,21 +863,7 @@ final class Host: NSObject, HostCalls, UNUserNotificationCenterDelegate, UIDocum
     }
 
     func setBarItems(_ c: SetBarItemsCall) {
-        guard let w = windows[c.id] else { return }
-        var items: [UIBarButtonItem] = []
-        for (i, title) in c.titles.enumerated() {
-            let id = c.id
-            let action = UIAction(title: title) { _ in Go.send(Event.barItemClicked(id: id, index: i)) }
-            var image = c.symbols[i].isEmpty ? nil : UIImage(systemName: c.symbols[i])
-            if image == nil, let d = Data(base64Encoded: c.icons[i]), !d.isEmpty {
-                image = UIImage(data: d, scale: 3)?.withRenderingMode(.alwaysTemplate)
-            }
-            let item = UIBarButtonItem(primaryAction: action)
-            item.image = image
-            item.accessibilityLabel = title
-            items.append(item)
-        }
-        Navigation.shared.controller(w).navigationItem.rightBarButtonItems = items.reversed()
+        if let w = windows[c.id] { Navigation.shared.setBarItems(w, c) }
     }
 
     func pluginCall(_ c: PluginCallCall) { PluginHost.call(c) }
