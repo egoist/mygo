@@ -980,12 +980,19 @@ func (s *surface) followVisible() {
 	if s.w.embedded || !v.Truthy() {
 		return
 	}
+	var lastHeight string
 	fit := func(js.Value) {
 		page := js.Global().Get("document").Get("documentElement").Get("clientHeight").Float()
 		top, height := visiblePart(page, v.Get("offsetTop").Float(), v.Get("height").Float(), v.Get("scale").Float())
 		style := s.w.el.Get("style")
 		style.Set("top", top)
 		style.Set("height", height)
+		if height != lastHeight {
+			lastHeight = height
+			if s.w.visible && s.measure() {
+				s.RequestFrame()
+			}
+		}
 	}
 	fit(js.Undefined()) // the keyboard may be up already
 	s.on(v, "resize", true, fit)
@@ -998,7 +1005,7 @@ func (s *surface) followVisible() {
 // fingers shows a part of itself too, which windows do not follow.
 func visiblePart(page, offsetTop, height, scale float64) (string, string) {
 	// The page's height is rounded, that of what shows is not.
-	if scale != 1 || page-height < 1 {
+	if scale != 1 || height <= 0 || page-height < 1 {
 		return "", ""
 	}
 	return ftoa(offsetTop) + "px", ftoa(height) + "px"

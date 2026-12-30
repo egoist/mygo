@@ -5,6 +5,8 @@ package web
 import (
 	"syscall/js"
 	"testing"
+
+	"github.com/egoist/mygo/internal/platform"
 )
 
 // A window that fills the page keeps to the part of it that shows, over the
@@ -59,6 +61,7 @@ func TestWindowFollowsVisiblePage(t *testing.T) {
 		{"the keyboard goes", "resize", 0, 753, 1, "", ""},
 		{"the page's height is rounded", "resize", 0, 752.6, 1, "", ""},
 		{"the page is made larger", "resize", 200, 376.5, 2, "", ""},
+		{"zero visible height is ignored", "resize", 0, 0, 1, "", ""},
 	} {
 		show(tc.offsetTop, tc.height, tc.scale)
 		f, ok := listeners[tc.event]
@@ -86,6 +89,50 @@ func TestWindowFollowsVisiblePage(t *testing.T) {
 		t.Errorf("opened with the keyboard up: height %q, want 400px", h)
 	}
 	for _, f := range s.funcs {
+		f.Release()
+	}
+
+	// A visible window measures and requests a frame right away when its
+	// height changes, rather than waiting a frame for ResizeObserver, and
+	// does not re-measure when only offsetTop scrolls.
+	var measures, frames int
+	oldRAF := js.Global().Get("requestAnimationFrame")
+	raf := js.FuncOf(func(js.Value, []js.Value) any {
+		frames++
+		return frames
+	})
+	defer raf.Release()
+	js.Global().Set("requestAnimationFrame", raf)
+	defer js.Global().Set("requestAnimationFrame", oldRAF)
+	canvasH := 753.0
+	canvas := object()
+	getRect := js.FuncOf(func(js.Value, []js.Value) any {
+		measures++
+		r := object()
+		r.Set("width", 390)
+		r.Set("height", canvasH)
+		return r
+	})
+	defer getRect.Release()
+	canvas.Set("getBoundingClientRect", getRect)
+	show(0, 753, 1)
+	el, visStyle := object(), object()
+	el.Set("style", visStyle)
+	rec := &pointerEventRecorder{}
+	vis := &surface{w: &window{b: b, h: rec, el: el, visible: true}, canvas: canvas, width: 390, height: 753, scale: 1}
+	vis.followVisible()
+	canvasH = 436.5
+	show(0, 436.5, 1)
+	listeners["resize"].Invoke(object())
+	if measures != 1 || frames != 1 || rec.event.Kind != platform.SurfaceResize || vis.height != 436.5 {
+		t.Errorf("keyboard resize: measures=%d frames=%d event=%v height=%v, want 1, 1, SurfaceResize, 436.5", measures, frames, rec.event.Kind, vis.height)
+	}
+	show(120, 436.5, 1)
+	listeners["scroll"].Invoke(object())
+	if measures != 1 || frames != 1 {
+		t.Errorf("scroll without height change: measures=%d frames=%d, want 1, 1", measures, frames)
+	}
+	for _, f := range vis.funcs {
 		f.Release()
 	}
 
