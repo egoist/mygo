@@ -2275,6 +2275,7 @@ func TestPaths(t *testing.T) {
 		{"/opt/my-app/my-app", "/opt/my-app"},
 		{`/tmp/go-build123/b001/exe/app`, "/work/resources"},
 		{`/tmp/go-build123/b001/app.test`, "/work/resources"},
+		{"/cache/ab/" + strings.Repeat("ab", 32) + "-d/app", "/work/resources"},
 	} {
 		exe, want := filepath.FromSlash(c.exe), filepath.FromSlash(c.want)
 		if got := resourcesDir(exe, filepath.FromSlash("/work")); got != want {
