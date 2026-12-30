@@ -1600,7 +1600,27 @@ func (l *lineLayout) dispSpan(a, b int) (int, int) {
 		return d, d
 	}
 	da, db := l.toDisp(a, false), l.toDisp(b, true)
-	for i, s := range l.segs {
+	if len(l.segs) > 16 {
+		// Only hints at the two source boundaries can affect the range.
+		i := sort.Search(len(l.segs), func(i int) bool { return l.segs[i].from >= a })
+		for ; i < len(l.segs) && l.segs[i].from == a; i++ {
+			if s := l.segs[i]; s.kind == segInlay {
+				da = max(da, s.disp+segLen(l, i))
+			}
+		}
+		i += sort.Search(len(l.segs)-i, func(j int) bool { return l.segs[i+j].from >= b })
+		for ; i < len(l.segs) && l.segs[i].from == b; i++ {
+			if s := l.segs[i]; s.kind == segInlay {
+				db = min(db, s.disp)
+			}
+		}
+		return da, max(da, db)
+	}
+	for i := len(l.segs) - 1; i >= 0; i-- {
+		s := l.segs[i]
+		if s.from < a {
+			break
+		}
 		if s.kind != segInlay {
 			continue
 		}
@@ -1676,6 +1696,18 @@ func (l *lineLayout) toDisp(col int, after bool) int {
 		}
 		if s.from < col {
 			break
+		}
+		// Segments starting later cannot map col. Skip them cheaply on
+		// short lines, and seek by halves past a long suffix.
+		if i > 0 && l.segs[i-1].from > col {
+			if i >= 16 && col < l.segs[i-7].from {
+				i = sort.Search(i-7, func(j int) bool { return l.segs[j].from > col })
+			} else {
+				i--
+				for i > 0 && l.segs[i-1].from > col {
+					i--
+				}
+			}
 		}
 	}
 	return out
