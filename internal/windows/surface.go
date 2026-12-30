@@ -30,6 +30,7 @@ var (
 	procRedrawWindow          = user32.NewProc("RedrawWindow")
 	procSystemParametersInfoW = user32.NewProc("SystemParametersInfoW")
 	procGetDoubleClickTime    = user32.NewProc("GetDoubleClickTime")
+	procGetKeyboardLayout     = user32.NewProc("GetKeyboardLayout")
 	procGetMessageTime        = user32.NewProc("GetMessageTime")
 	procGetSystemMetrics      = user32.NewProc("GetSystemMetrics")
 	procSetDIBitsToDevice     = gdi32.NewProc("SetDIBitsToDevice")
@@ -43,6 +44,8 @@ var (
 	procImmSetCandidateWindow = imm32.NewProc("ImmSetCandidateWindow")
 	procImmAssociateContextEx = imm32.NewProc("ImmAssociateContextEx")
 	procImmNotifyIME          = imm32.NewProc("ImmNotifyIME")
+	procImmProcessKey         = imm32.NewProc("ImmProcessKey")
+	procImmTranslateMessage   = imm32.NewProc("ImmTranslateMessage")
 	surfaceClassRegistered    bool
 	surfaceCursors            = map[platform.Cursor]uintptr{}
 	surfaceWheelLines         = 0
@@ -98,6 +101,8 @@ const (
 	niCompositionStr     = 0x0015
 	cpsComplete          = 0x0001
 	cpsCancel            = 0x0004
+	iphkProcessByIME     = 0x0002
+	imeInvalidHotkey     = 0xFFFFFFFF
 	rdwInvalidate        = 0x0001
 	rdwUpdateNow         = 0x0100
 	spiGetWheelScrollLns = 0x0068
@@ -1434,6 +1439,7 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 		if !captured && s.menuShortcut(wp, false) {
 			return 0, true
 		}
+		wasIME := s.ime
 		rawTaken := false
 		k, physical, ok := keyAndPosition(wp, lp, false, modifiers)
 		if ok {
@@ -1444,6 +1450,19 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 		}
 		if !s.keyTaken && !captured && !s.capture && s.menuShortcut(wp, true) {
 			return 0, true
+		}
+		// A key handler that moved focus into a text input and left the key
+		// unhandled associated the IMM context after GetMessageW and
+		// TranslateMessage already ran for this WM_KEYDOWN. Feed the key to
+		// the newly associated context so an active IME composes from the
+		// first character instead of letting the queued WM_CHAR through as
+		// raw text (#4954).
+		if m == wmKeyDown && !wasIME && s.ime && !s.acted && !rawTaken && !s.menuRan && !captured && !s.capture &&
+			!s.w.closed && !s.input.Traits.Keyboard.ASCII() && modifiers&(platform.ModCtrl|platform.ModAlt|platform.ModSuper) == 0 &&
+			wp != vkProcessKey && wp != vkPacket && !modifierKey(wp) {
+			if imeProcessKey(hwnd, m, wp, lp) {
+				s.acted = true
+			}
 		}
 		// Alt+F4, Alt+Space and F10 keep working, and Alt the menu bar, unless
 		// the content took it as a key of its own, or records the keys.
@@ -1582,6 +1601,23 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 		return 0, true
 	}
 	return 0, false
+}
+
+// imeProcessKey hands a WM_KEYDOWN that just enabled the window's input
+// context to the active input method, as GetMessageW and TranslateMessage
+// would have had the context already been associated, and reports whether
+// the input method took the key. Tests replace it.
+var imeProcessKey = func(hwnd uintptr, m uint32, wp, lp uintptr) bool {
+	if hwnd == 0 || !has(procImmProcessKey) || !has(procImmTranslateMessage) {
+		return false
+	}
+	hkl, _, _ := procGetKeyboardLayout.Call(0)
+	flags, _, _ := procImmProcessKey.Call(hwnd, hkl, wp, lp, imeInvalidHotkey)
+	if flags&iphkProcessByIME == 0 {
+		return false
+	}
+	procImmTranslateMessage.Call(hwnd, uintptr(m), vkProcessKey, lp)
+	return true
 }
 
 // imeString reads a composition string of an input context.
