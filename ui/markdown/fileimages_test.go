@@ -41,8 +41,9 @@ func TestFileImagesLoadsInsideDir(t *testing.T) {
 
 	load := FileImages(dir)
 
+	ctx := t.Context()
 	for _, ref := range []string{"logo.png", "./logo.png", "sub/../logo.png"} {
-		src, err := load(ref)
+		src, err := load(ctx, ref)
 		if err != nil {
 			t.Fatalf("load(%q) failed: %v", ref, err)
 		}
@@ -51,7 +52,7 @@ func TestFileImagesLoadsInsideDir(t *testing.T) {
 		}
 	}
 
-	src, err := load("sub/icon.svg")
+	src, err := load(ctx, "sub/icon.svg")
 	if err != nil {
 		t.Fatalf("load(%q) failed: %v", "sub/icon.svg", err)
 	}
@@ -60,7 +61,7 @@ func TestFileImagesLoadsInsideDir(t *testing.T) {
 	}
 
 	if err := os.Symlink(filepath.Join("sub", "icon.svg"), filepath.Join(dir, "in-dir-link.svg")); err == nil {
-		src, err := load("in-dir-link.svg")
+		src, err := load(ctx, "in-dir-link.svg")
 		if err != nil {
 			t.Fatalf("load(%q) failed: %v", "in-dir-link.svg", err)
 		}
@@ -111,30 +112,31 @@ func TestFileImagesConfinesToDir(t *testing.T) {
 		rejects = append(rejects, `..\secret.png`, `sub\..\..\secret.png`, `\secret.png`, `C:secret.png`)
 	}
 
+	ctx := t.Context()
 	for _, ref := range rejects {
-		src, err := load(ref)
+		src, err := load(ctx, ref)
 		if err == nil || src != nil {
 			t.Errorf("load(%q) = (%v, %v), want error and nil image", ref, src, err)
 		}
 	}
 
-	if src, err := FileImages("")("inside.png"); err == nil || src != nil {
+	if src, err := FileImages("")(ctx, "inside.png"); err == nil || src != nil {
 		t.Errorf("FileImages(\"\")(\"inside.png\") = (%v, %v), want error", src, err)
 	}
 
 	// Symlink pointing outside dir (relative and absolute) and directory symlink escaping dir.
 	if err := os.Symlink(filepath.Join("..", "secret.png"), filepath.Join(docs, "rel-escape.png")); err == nil {
-		if src, err := load("rel-escape.png"); err == nil || src != nil {
+		if src, err := load(ctx, "rel-escape.png"); err == nil || src != nil {
 			t.Errorf("load(%q) = (%v, %v), want error for escaping relative symlink", "rel-escape.png", src, err)
 		}
 	}
 	if err := os.Symlink(secret, filepath.Join(docs, "abs-escape.png")); err == nil {
-		if src, err := load("abs-escape.png"); err == nil || src != nil {
+		if src, err := load(ctx, "abs-escape.png"); err == nil || src != nil {
 			t.Errorf("load(%q) = (%v, %v), want error for escaping absolute symlink", "abs-escape.png", src, err)
 		}
 	}
 	if err := os.Symlink("..", filepath.Join(docs, "dir-escape")); err == nil {
-		if src, err := load("dir-escape/secret.png"); err == nil || src != nil {
+		if src, err := load(ctx, "dir-escape/secret.png"); err == nil || src != nil {
 			t.Errorf("load(%q) = (%v, %v), want error for escaping directory symlink", "dir-escape/secret.png", src, err)
 		}
 	}
