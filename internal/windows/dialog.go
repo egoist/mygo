@@ -595,20 +595,26 @@ func normalizedMnemonics(s string, keep int) []rune {
 	src := []rune(s)
 	out := make([]rune, 0, len(src))
 	for i := 0; i < len(src); i++ {
-		if src[i] == '&' && i+1 < len(src) {
-			if src[i+1] == '&' {
-				out = append(out, '&', '&')
-				i++
-				continue
-			}
-			if unicode.IsLetter(src[i+1]) || unicode.IsDigit(src[i+1]) {
-				if i == keep {
-					out = append(out, '&')
+		if src[i] == '&' {
+			if i+1 < len(src) {
+				if src[i+1] == '&' {
+					out = append(out, '&', '&')
+					i++
+					continue
 				}
-				out = append(out, src[i+1])
-				i++
-				continue
+				if unicode.IsLetter(src[i+1]) || unicode.IsDigit(src[i+1]) {
+					if i == keep {
+						out = append(out, '&')
+					}
+					out = append(out, src[i+1])
+					i++
+					continue
+				}
 			}
+			// Escape stray ampersands (e.g. "Save & Quit" or trailing "&") so
+			// Windows renders them literally instead of treating them as mnemonics.
+			out = append(out, '&', '&')
+			continue
 		}
 		out = append(out, src[i])
 	}
