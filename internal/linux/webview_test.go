@@ -51,3 +51,63 @@ func TestWebViewAt(t *testing.T) {
 		}
 	}
 }
+
+// TestPlaceWebViewsShowsBeforeSizing checks that placeWebViews makes a hidden
+// clip visible before calling gtk_widget_set_size_request: GTK ignores resize
+// queues on hidden widgets, which otherwise leaves the clip at its old size.
+func TestPlaceWebViewsShowsBeforeSizing(t *testing.T) {
+	savedGetVisible := gtkWidgetGetVisible
+	savedSetVisible := gtkWidgetSetVisible
+	savedFixedMove := gtkFixedMove
+	savedSizeRequest := gtkWidgetSetSizeRequest
+	savedOpacity := gtkWidgetSetOpacity
+	savedQueueDraw := gtkWidgetQueueDraw
+	t.Cleanup(func() {
+		gtkWidgetGetVisible = savedGetVisible
+		gtkWidgetSetVisible = savedSetVisible
+		gtkFixedMove = savedFixedMove
+		gtkWidgetSetSizeRequest = savedSizeRequest
+		gtkWidgetSetOpacity = savedOpacity
+		gtkWidgetQueueDraw = savedQueueDraw
+	})
+
+	visible := false
+	var sizedWhileHidden bool
+	var gotW, gotH int32
+	gtkWidgetGetVisible = func(ptr) bool { return visible }
+	gtkWidgetSetVisible = func(_ ptr, v bool) { visible = v }
+	gtkFixedMove = func(ptr, ptr, float64, float64) {}
+	gtkWidgetSetSizeRequest = func(_ ptr, w, h int32) {
+		if !visible {
+			sizedWhileHidden = true
+		}
+		gotW, gotH = w, h
+	}
+	gtkWidgetSetOpacity = func(ptr, float64) {}
+	gtkWidgetQueueDraw = func(ptr) {}
+
+	host := &window{}
+	v := &window{host: host, clip: 1, web: 2}
+	host.webViews = []*window{v}
+	s := &surface{
+		w:    host,
+		web:  3,
+		area: 4,
+		placed: []platform.WebViewPlacement{{
+			WebView: v,
+			Frame:   platform.RectF{X: 20, Y: 20, W: 800, H: 600},
+			Clip:    platform.RectF{X: 20, Y: 20, W: 800, H: 600},
+			Opacity: 1,
+		}},
+	}
+	s.placeWebViews()
+	if !visible {
+		t.Error("clip was not shown")
+	}
+	if sizedWhileHidden {
+		t.Error("gtk_widget_set_size_request was called while clip was still hidden")
+	}
+	if gotW != 800 || gotH != 600 {
+		t.Errorf("size request = %dx%d, want 800x600", gotW, gotH)
+	}
+}
