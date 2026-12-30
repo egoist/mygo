@@ -427,13 +427,13 @@ func nsisUninstallEntry(c *Config, uninstallKey, exe string) string {
 }
 
 // closeAppPS1 is the PowerShell that quits the processes of the app,
-// those whose executables are in the folder $env:MYGO_APP_DIR: it asks
-// their windows to close and, after 10 s, stops those still running, as an
-// app in the tray or menu bar keeps running without windows. With
-// $env:MYGO_APP_CHECK=1, it only tells whether any runs: exit code 2 when
-// one does. Exit code 1 is for processes that did not stop. It finds the
-// processes with CIM, which sees the paths of 64-bit processes from a
-// 32-bit PowerShell too.
+// those whose executables are in the folder $env:MYGO_APP_DIR, once
+// CloseApp has asked MyGo apps to quit: it asks their windows to close,
+// for other programs in the folder, and, after 10 s, stops those still
+// running. With $env:MYGO_APP_CHECK=1, it only tells whether any runs:
+// exit code 2 when one does. Exit code 1 is for processes that did not
+// stop. It finds the processes with CIM, which sees the paths of 64-bit
+// processes from a 32-bit PowerShell too.
 const closeAppPS1 = `$ErrorActionPreference = 'SilentlyContinue'
 $dir = $env:MYGO_APP_DIR.TrimEnd('\') + '\'
 # Not the installer, which starts this.
@@ -468,10 +468,13 @@ exit 0
 
 // nsisCloseApp returns the installer and uninstaller functions CloseApp,
 // which quit the app running from the folder on the stack before its
-// files are replaced or deleted (closeAppPS1). A silent install or
-// uninstall (/S), as an update runs, quits it without asking; the others
-// ask first and quit cleanly with exit code 1 when the user cancels.
-// Windows without PowerShell go on as before.
+// files are replaced or deleted. They send its hidden application window
+// what Restart Manager does when an installer closes an app, so that it
+// runs its quit listeners, also in the tray without windows, and wait for
+// it to exit (closeAppPS1). A silent install or uninstall (/S), as an
+// update runs, quits it without asking; the others ask first and quit
+// cleanly with exit code 1 when the user cancels. Windows without
+// PowerShell go on as before.
 func nsisCloseApp() string {
 	// NSIS strings hold 1024 characters, too few for the script on the
 	// command line: the installer writes it to a file, line by line, which
@@ -515,6 +518,37 @@ Function ` + prefix + `CloseApp
   SetErrorLevel 1
   Quit
   close:
+  Push $3
+  Push $4
+  Push $5
+  Push $6
+  Push $7
+  Push $8
+  StrLen $7 "$0\"
+  FindWindow $3 "MyGoApp"
+  nextApp:
+  StrCmp $3 0 asked
+  StrCpy $2 $3
+  ; Before the app quits: nothing follows a window that is gone.
+  FindWindow $3 "MyGoApp" "" 0 $2
+  System::Call 'user32::GetWindowThreadProcessId(p r2, *i .r4) i .r8'
+  System::Call 'kernel32::OpenProcess(i 0x1000, i 0, i r4) p .r5' ; PROCESS_QUERY_LIMITED_INFORMATION
+  StrCmp $5 0 nextApp
+  System::Call 'kernel32::QueryFullProcessImageNameW(p r5, i 0, w .r6, *i ${NSIS_MAX_STRLEN})'
+  System::Call 'kernel32::CloseHandle(p r5)'
+  StrCpy $6 $6 $7
+  StrCmp $6 "$0\" 0 nextApp
+  System::Call 'user32::SendNotifyMessageW(p r2, i 0x16, p 1, p 1)' ; WM_ENDSESSION, ENDSESSION_CLOSEAPP
+  ; Apps of MyGo before 1.0.0-beta.18 close their windows then, but run on.
+  System::Call 'user32::PostThreadMessageW(i r8, i 0x12, p 0, p 0)' ; WM_QUIT
+  Goto nextApp
+  asked:
+  Pop $8
+  Pop $7
+  Pop $6
+  Pop $5
+  Pop $4
+  Pop $3
   nsExec::Exec ` + command + `
   Pop $2
   StrCmp $2 "1" 0 done

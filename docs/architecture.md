@@ -6838,7 +6838,11 @@ make it work, and phones a fourth:
   last: the folder is gone once the uninstall is done. It tries deleting
   each shortcut again for up to 5 s, as Explorer opens a new shortcut a
   few seconds after it appears, not sharing it for deletion, and `Delete`
-  fails meanwhile. `windows.installerInclude` names a script of the
+  fails meanwhile. Both quit the app that runs from the folder first
+  (`nsisCloseApp`): they send its hidden `MyGoApp` window `WM_ENDSESSION`
+  with `ENDSESSION_CLOSEAPP`, as Restart Manager does, since closing its
+  windows leaves an app in the tray running, and end what still runs after
+  10 s. `windows.installerInclude` names a script of the
   app's own that the generated one `!include`s after MUI2.nsh and the
   languages (`nsisHooks`); its `customInit`, `customInstall` and
   `customUnInstall` macros, each inserted only under `!ifmacrodef`, run
