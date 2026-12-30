@@ -427,6 +427,10 @@ func TestDecodedPNG(t *testing.T) {
 func TestClipboardOffersHGlobal(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+	if hr, _, _ := procOleInitialize.Call(0); failed(hr) {
+		t.Fatal(hresultError("OleInitialize", hr))
+	}
+	defer ole32.NewProc("OleUninitialize").Call()
 	dropOnce.Do(initDropTarget)
 
 	procOleGetClipboard := ole32.NewProc("OleGetClipboard")
