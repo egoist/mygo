@@ -317,7 +317,7 @@ func (s *surface) listen() {
 		if e.Get("type").String() == "gesturestart" {
 			pinch = 1
 		}
-		if scale > 0 && pinch > 0 && scale != pinch && len(s.fingers) < 2 {
+		if scale > 0 && pinch > 0 && scale != pinch && len(s.fingers) == 0 {
 			x, y := s.point(e)
 			s.send(platform.SurfaceEvent{Kind: platform.PointerZoom, X: x, Y: y, Scale: scale / pinch, Mods: s.mods(e)})
 		}
