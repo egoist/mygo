@@ -3859,7 +3859,19 @@ closed window is retained.
   reference of the parent it does not hold, up to GTK 4.24); GTK tells
   of an element added or removed as its hidden state changes, which the
   first of an added subtree turns off as it is linked and the first of a
-  removed one turns on as it goes. Text changes are GTK's
+  removed one turns on as it goes. As GTK hears of one it walks its
+  parent's children from the first for its place among them
+  (`get_index_in`, a purego callback a step), so an element going is
+  taken off the list as GTK hears it hidden, and an element coming is
+  linked right after the kept sibling before it — at the head when none
+  precedes — as GTK hears it shown, the fresh siblings of a place linked
+  from the last to the first: every index told is exact, and a list
+  changing whole walks once for each of its elements, not the length of
+  it. When retained siblings change order, or walking to each change
+  would take more steps than removing and adding the whole list, GTK
+  hears the siblings leave from the head and return in reverse order.
+  Their children leave before them and return after them so clients can
+  rebuild their cached indices. Text changes are GTK's
   `update_contents`, read before and after the text changes, caret and
   selection moves `update_caret_position` and `update_selection_bound`;
   a range of text's place on screen comes from GTK 4.16; the focus is
