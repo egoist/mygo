@@ -3,6 +3,7 @@ package editor
 import (
 	"hash/maphash"
 	"math"
+	"math/bits"
 	"slices"
 	"strconv"
 	"time"
@@ -43,8 +44,14 @@ type rowNode struct {
 	pass int
 }
 
-// hashSeed seeds the hashes of what rows paint.
-var hashSeed = maphash.MakeSeed()
+// hashSeed seeds per-process paint keys; odd hashMul avoids low-bit
+// loss in u64's multiply-fold, and odd hashAdd prevents a zero fixed point.
+var (
+	hashSeed = maphash.MakeSeed()
+	hashInit = maphash.String(hashSeed, "mygo/ui/editor/init")
+	hashMul  = maphash.String(hashSeed, "mygo/ui/editor/mul") | 1
+	hashAdd  = maphash.String(hashSeed, "mygo/ui/editor/add") | 1
+)
 
 // mountHook, in tests, hears of the States mounted.
 var mountHook func(st *State)
@@ -662,13 +669,8 @@ func (ed *editor) followOptions() {
 
 // optionsKey hashes the options that change how every row looks.
 func (ed *editor) optionsKey() uint64 {
-	h := ed.hash
-	if h == nil {
-		h = newHasher()
-		ed.hash = h
-	}
+	h := newHasher()
 	o := &ed.o
-	h.h.Reset()
 	h.bool(o.readOnly)
 	h.str(o.font.Family)
 	h.f32(o.font.Size)
@@ -742,42 +744,53 @@ func (ed *editor) optionsKey() uint64 {
 	return h.sum()
 }
 
-// hasher hashes what a row or the overlay paints.
-type hasher struct{ h maphash.Hash }
+// hasher builds 64-bit paint keys on the stack instead of a shared
+// maphash.Hash so nested key calls cannot clobber state without heap allocations.
+type hasher struct{ s uint64 }
 
-func newHasher() *hasher {
-	h := &hasher{}
-	h.h.SetSeed(hashSeed)
-	return h
+func newHasher() hasher { return hasher{s: hashInit} }
+
+func (h *hasher) u64(v uint64) {
+	hi, lo := bits.Mul64(h.s^v, hashMul)
+	h.s = (hi ^ lo) + hashAdd
 }
 
-func (h *hasher) int(v int) {
-	var b [8]byte
-	for i := range b {
-		b[i] = byte(v >> (8 * i))
-	}
-	h.h.Write(b[:])
-}
-
-func (h *hasher) f32(v float32) { h.int(int(math.Float32bits(v))) }
-func (h *hasher) f64(v float64) { h.int(int(math.Float64bits(v))) }
-func (h *hasher) str(s string)  { h.int(len(s)); h.h.WriteString(s) }
+func (h *hasher) int(v int)     { h.u64(uint64(v)) }
+func (h *hasher) f32(v float32) { h.u64(uint64(math.Float32bits(v))) }
+func (h *hasher) f64(v float64) { h.u64(math.Float64bits(v)) }
+func (h *hasher) str(s string)  { h.u64(maphash.String(hashSeed, s)) }
 func (h *hasher) bool(b bool) {
 	if b {
-		h.int(1)
+		h.u64(1)
 	} else {
-		h.int(0)
+		h.u64(0)
 	}
 }
-func (h *hasher) color(c style.Color) { h.int(int(c.R) | int(c.G)<<8 | int(c.B)<<16 | int(c.A)<<24) }
-func (h *hasher) sum() uint64         { return h.h.Sum64() }
-
-// hashInlayColors adds the colors of l's inlays to h: a color set
-// alone repaints the same displayed text.
-func (v *view) hashInlayColors(h *hasher, l *lineLayout) {
-	for _, in := range v.inlaysIn(l.start, l.start+len(l.text)) {
-		h.color(in.color)
+func (h *hasher) color(c style.Color) {
+	if !c.Themed() && !c.IsWide() {
+		v := uint64(c.R) | uint64(c.G)<<8 | uint64(c.B)<<16 | uint64(c.A)<<24
+		if c.IsSet() {
+			v |= 1 << 32
+		}
+		h.u64(v)
+		return
 	}
+	// Disjoint tag (1<<33) separates themed/wide colors from RGBA+IsSet;
+	// maphash.Comparable avoids exponential recursion on nested LightDark DAGs.
+	h.u64(1 << 33)
+	h.u64(maphash.Comparable(hashSeed, c))
+}
+
+// sum applies the SplitMix64 finalizer so trailing low-entropy inputs
+// still avalanche across all 64 bits.
+func (h *hasher) sum() uint64 {
+	x := h.s
+	x ^= x >> 30
+	x *= 0xbf58476d1ce4e5b9
+	x ^= x >> 27
+	x *= 0x94d049bb133111eb
+	x ^= x >> 31
+	return x
 }
 
 // rowKey hashes what the row of line paints: its text and tokens, the
@@ -787,12 +800,7 @@ func (v *view) hashInlayColors(h *hasher, l *lineLayout) {
 func (ed *editor) rowKey(line int, g lineGeometry) uint64 {
 	v := &ed.view
 	f := &ed.frame
-	h := ed.hash
-	if h == nil {
-		h = newHasher()
-		ed.hash = h
-	}
-	h.h.Reset()
+	h := newHasher()
 	h.int(ed.lookGen)
 	h.f32(ed.r.W)
 	h.f32(ed.textX)
@@ -800,7 +808,10 @@ func (ed *editor) rowKey(line int, g lineGeometry) uint64 {
 	h.f32(ed.scrollX)
 	h.f64(g.below - g.top)
 	h.f64(g.rows - g.top)
-	if g.bottom-g.top > float64(ed.r.H) {
+	// Without branch flags and loop counts, skipped sections could shift later fields into the same stream.
+	tall := g.bottom-g.top > float64(ed.r.H)
+	h.bool(tall)
+	if tall {
 		// Taller than the view: it paints what of it shows.
 		h.f64(max(g.top, ed.scrollY) - g.top)
 		h.f64(min(g.bottom, ed.scrollY+float64(ed.r.H)) - g.top)
@@ -809,25 +820,13 @@ func (ed *editor) rowKey(line int, g lineGeometry) uint64 {
 	h.bool(ed.focused)
 	h.int(int(ed.o.whitespace))
 	l := v.line(line)
-	h.str(l.disp)
-	// What its spaces show: a tab, an invisible character in its box or
-	// plain ones can show the same text.
-	for _, s := range l.segs {
-		h.int(s.disp)
-		h.int(int(s.kind))
+	h.u64(l.layoutKey())
+	// layoutKey covers inlay text, not color, which still repaints the row.
+	inlays := v.inlaysIn(l.start, l.start+len(l.text))
+	h.int(len(inlays))
+	for _, in := range inlays {
+		h.color(in.color)
 	}
-	h.int(len(l.rows))
-	for _, r := range l.rows {
-		h.int(r.from)
-		h.int(r.to)
-		h.f32(r.indent)
-	}
-	for _, t := range l.toks {
-		h.int(t.End)
-		h.int(int(t.Kind))
-	}
-	v.hashInlayColors(h, l)
-	h.f32(l.rowHeight)
 	if v.bracketColors {
 		depth, known := ed.bracketDepth(line)
 		h.int(depth)
@@ -835,13 +834,16 @@ func (ed *editor) rowKey(line int, g lineGeometry) uint64 {
 	}
 	// Offsets relative to the line's start, which an edit above moves.
 	a, z := l.start, l.start+len(l.text)
+	semN := 0
 	for _, t := range v.semantic.between(a, z) {
 		if t.Start < z && t.End > a {
 			h.int(max(t.Start, a) - a)
 			h.int(min(t.End, z) - a)
 			h.int(int(t.Kind))
+			semN++
 		}
 	}
+	h.int(semN)
 	// The gutter: the number, the caret's line, marks, folds, changes.
 	cur := f.primaryLine
 	n := line + 1
@@ -853,17 +855,20 @@ func (ed *editor) rowKey(line int, g lineGeometry) uint64 {
 	}
 	h.int(n)
 	h.bool(f.activeLines[line])
+	gmN := 0
 	for _, m := range ed.o.gutterMarks {
 		if m.Line == line {
 			h.color(m.Color)
 			h.int(int(m.Icon))
+			gmN++
 		}
 	}
+	h.int(gmN)
 	h.bool(ed.markHintLine(line))
-	folded, visible := ed.foldMarker(line)
+	h.bool(ed.isFolded(line))
+	_, visible := ed.foldMarker(line)
 	h.bool(visible)
 	if visible {
-		h.bool(folded)
 		h.bool(line == ed.hoverLine)
 	}
 	if ed.gitDiff != nil {
@@ -879,13 +884,16 @@ func (ed *editor) rowKey(line int, g lineGeometry) uint64 {
 		h.str(s.sign)
 		h.color(s.edgeTop)
 		h.color(s.edgeBottom)
-		for _, w := range ed.o.decor.words(line) {
+		words := ed.o.decor.words(line)
+		h.int(len(words))
+		for _, w := range words {
 			h.int(w.start)
 			h.int(w.end)
 		}
 		if ds, ok := ed.o.decor.(*diffSide); ok {
 			above, below := v.heights.blocksOf(line)
 			for _, blks := range [][]block{above, below} {
+				h.int(len(blks))
 				for i := range blks {
 					b := &blks[i]
 					h.int(int(b.kind))
@@ -895,7 +903,7 @@ func (ed *editor) rowKey(line int, g lineGeometry) uint64 {
 						// Blank or hatched.
 						h.int(b.from)
 					case blockDeleted:
-						ds.hashDeleted(h, b)
+						ds.hashDeleted(&h, b)
 					}
 				}
 			}
@@ -903,102 +911,110 @@ func (ed *editor) rowKey(line int, g lineGeometry) uint64 {
 	}
 	// The selections, compositions, matches, brackets, diagnostics and the
 	// link on the line.
+	selN := 0
 	for _, s := range selectionsIn(ed.sels, a, z) {
 		if !s.empty() && s.end() >= a && s.start() <= z {
 			h.int(max(s.start(), a-1) - a)
 			h.int(min(s.end(), z+1) - a)
 			// The selected rows of the lines above and below, which
 			// round the corners they leave uncovered (paintLine).
-			if len(l.rows) > 0 {
-				left, right, ok := ed.selectionNeighbor(line, 0, s, f, false)
-				h.bool(ok)
-				h.f32(left)
-				h.f32(right)
-				left, right, ok = ed.selectionNeighbor(line, len(l.rows)-1, s, f, true)
-				h.bool(ok)
-				h.f32(left)
-				h.f32(right)
-			}
+			left, right, ok := ed.selectionNeighbor(line, 0, s, f, false)
+			h.bool(ok)
+			h.f32(left)
+			h.f32(right)
+			left, right, ok = ed.selectionNeighbor(line, len(l.rows)-1, s, f, true)
+			h.bool(ok)
+			h.f32(left)
+			h.f32(right)
+			selN++
 		}
 	}
+	h.int(selN)
+	markedN := 0
 	if ed.markedActive {
 		for _, m := range ed.marked {
 			if m.End > a && m.Start < z {
 				h.int(m.Start - a)
 				h.int(m.End - a)
+				markedN++
 			}
 		}
 	}
+	h.int(markedN)
+	matchN := 0
 	for _, m := range f.matches {
 		if m.end >= a && m.start <= z {
 			h.int(m.start - a)
 			h.int(m.end - a)
 			h.bool(m == f.current)
+			matchN++
 		}
 	}
+	h.int(matchN)
 	h.str(f.occurrence)
+	bracketN := 0
 	if f.bracketsOK {
 		for _, b := range f.brackets {
 			if b.Start >= a && b.Start < z {
 				h.int(b.Start - a)
 				h.int(b.End - a)
+				bracketN++
 			}
 		}
 	}
+	h.int(bracketN)
+	diagN := 0
 	for _, d := range ed.diags {
 		if d.End >= a && d.Start <= z {
 			h.int(d.Start - a)
 			h.int(d.End - a)
 			h.int(int(d.Severity))
+			diagN++
 		}
 	}
+	h.int(diagN)
+	textN := 0
 	for _, b := range f.texts {
 		if b.End > a && b.Start < z {
 			h.int(b.Start - a)
 			h.int(b.End - a)
 			h.color(b.Color)
+			textN++
 		}
 	}
-	if ed.link[1] > ed.link[0] && ed.link[0] >= a && ed.link[1] <= z {
+	h.int(textN)
+	hasLink := ed.link[1] > ed.link[0] && ed.link[0] >= a && ed.link[1] <= z
+	h.bool(hasLink)
+	if hasLink {
 		h.int(ed.link[0] - a)
 		h.int(ed.link[1] - a)
 	}
 	if ed.o.indentGuides {
 		h.int(ed.lineIndent(line))
-		if ag := f.activeGuide; ag.level >= 0 && line >= ag.from && line <= ag.to {
+		ag := f.activeGuide
+		hasAG := ag.level >= 0 && line >= ag.from && line <= ag.to
+		h.bool(hasAG)
+		if hasAG {
 			h.int(ag.level)
 		}
 	}
-	if ed.view.text.Len() == 0 {
+	emptyBuf := ed.view.text.Len() == 0
+	h.bool(emptyBuf)
+	if emptyBuf {
 		h.str(ed.o.placeholder)
 	}
 	return h.sum()
 }
 
-// resolveColor resolves a theme or adaptive color for hashing so changes
-// between Palette tokens or LightDark colors produce distinct overlay keys.
-func (ed *editor) resolveColor(c style.Color) style.Color {
-	if ed.uiTheme != nil {
-		return ed.uiTheme.Resolve(c)
-	}
-	return c
-}
-
 // overlayKey hashes what the overlay paints: the carets and the scroll bars.
 func (ed *editor) overlayKey() uint64 {
-	h := ed.hash
-	if h == nil {
-		h = newHasher()
-		ed.hash = h
-	}
-	sticky := ed.stickyKeys()
-	h.h.Reset()
+	h := newHasher()
 	h.int(ed.lookGen)
 	h.bool(ed.caretsOn)
 	h.bool(ed.focused)
 	h.int(int(ed.o.cursorShape))
+	h.bool(ed.o.smoothCaret)
 	if ed.o.smoothCaret {
-		h.bool(true)
 		h.bool(ed.gesture.active)
 		h.bool(ed.markedActive)
 	}
@@ -1013,6 +1029,7 @@ func (ed *editor) overlayKey() uint64 {
 		if visibleOnly {
 			a, z = ed.view.text.LineStart(ed.shown[0]), ed.view.text.LineEnd(ed.shown[1])
 		}
+		emitted := 0
 		for _, s := range ed.sels {
 			if visibleOnly && (s.head < a || s.head > z) {
 				// These carets neither paint nor mark the scrollbar.
@@ -1030,14 +1047,19 @@ func (ed *editor) overlayKey() uint64 {
 			h.bool(ok)
 			h.f32(cr.X)
 			h.f32(cr.Y)
+			h.f32(cr.W)
 			h.f32(cr.H)
 			h.bool(s.head > s.anchor)
+			emitted++
 		}
+		h.int(emitted)
 	}
 	h.f64(ed.scrollMax())
 	h.f32(ed.contentWidth())
-	for i := range ed.sticky {
-		h.int(int(sticky[i]))
+	// h.int would truncate 64-bit keys and versions on 32-bit targets.
+	h.int(len(ed.sticky))
+	for _, line := range ed.sticky {
+		h.u64(ed.rowKey(line, ed.view.heights.geometry(line)))
 	}
 	h.bool(ed.pointerIn)
 	h.bool(ed.barsHovered())
@@ -1047,17 +1069,16 @@ func (ed *editor) overlayKey() uint64 {
 	h.bool(ed.find.open)
 	h.int(len(ed.find.matches))
 	h.int(len(ed.sels))
-	if ed.view.buf != nil {
-		h.int(int(ed.view.version))
-	}
+	h.u64(ed.view.version)
 	vBar, hBar := ed.scrollbars()
 	h.bool(vBar)
 	h.bool(hBar)
 	if vBar {
-		h.int(int(ed.view.heights.version))
-		h.int(int(ed.view.heights.wraps.version))
+		h.u64(ed.view.heights.version)
+		h.u64(ed.view.heights.wraps.version)
 		if ds, isDiff := ed.o.decor.(*diffSide); isDiff {
-			h.int(int(ds.d.model.version))
+			h.int(2)
+			h.u64(ds.d.model.version)
 			h.int(ds.d.blocksV)
 			h.int(int(ds.d.Layout))
 			h.bool(ds.d.Connectors)
@@ -1066,28 +1087,28 @@ func (ed *editor) overlayKey() uint64 {
 			if ds.d.Layout == DiffUnified {
 				oldH = &ds.d.oldView.heights
 			}
-			h.int(int(oldH.version))
-			h.int(int(oldH.wraps.version))
+			h.u64(oldH.version)
+			h.u64(oldH.wraps.version)
 			marks := ds.d.ScrollMarks[:min(len(ds.d.ScrollMarks), maxScrollMarks)]
 			h.int(len(marks))
 			for _, m := range marks {
 				h.int(int(m.Side))
 				h.int(m.Start)
 				h.int(m.End)
-				h.color(ed.resolveColor(m.Color))
+				h.color(ed.uiTheme.Resolve(m.Color))
 			}
 		} else if gd := ed.gitDiff; gd != nil {
-			h.bool(true)
-			h.int(int(gd.d.version))
+			h.int(1)
+			h.u64(gd.d.version)
 		} else {
-			h.bool(false)
+			h.int(0)
 		}
 		marks := ed.o.scrollMarks[:min(len(ed.o.scrollMarks), maxScrollMarks)]
 		h.int(len(marks))
 		for _, m := range marks {
 			h.int(m.Start)
 			h.int(m.End)
-			h.color(ed.resolveColor(m.Color))
+			h.color(ed.uiTheme.Resolve(m.Color))
 		}
 		diags := ed.diags[:min(len(ed.diags), 2001)]
 		h.int(len(diags))
@@ -1101,8 +1122,7 @@ func (ed *editor) overlayKey() uint64 {
 
 // backgroundKey hashes the background and gutter border under the lines.
 func (ed *editor) backgroundKey(w, h float32) uint64 {
-	hs := ed.hash
-	hs.h.Reset()
+	hs := newHasher()
 	hs.int(ed.lookGen)
 	hs.f32(w)
 	hs.f32(h)

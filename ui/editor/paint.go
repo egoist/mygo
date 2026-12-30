@@ -384,14 +384,25 @@ func (ed *editor) activeGuide(f *frame, line int) {
 	f.activeGuide.level, f.activeGuide.from, f.activeGuide.to = level, from, to
 }
 
+func indentAndNonBlank(s string, tab int) (int, bool) {
+	return indentWidthFrom(s, tab, 0), strings.TrimSpace(s) != ""
+}
+
 // lineIndent returns the columns of a line's indentation, a blank line
 // taking the larger of the lines around it.
 func (ed *editor) lineIndent(line int) int {
 	t := &ed.view.text
 	tab := ed.tabSize()
-	// Read only through the first nonblank chunk. A line of compact JSON
-	// can span thousands of chunks even when it has no indentation.
 	indent := func(i int) (width int, nonblank bool) {
+		if l := ed.view.lines.m[i]; l != nil {
+			if int(l.indentTab) != tab {
+				l.indentWidth, l.indentNonBlank = indentAndNonBlank(l.text, tab)
+				l.indentTab = uint8(tab)
+			}
+			return l.indentWidth, l.indentNonBlank
+		}
+		// Read only through the first nonblank chunk. A line of compact JSON
+		// can span thousands of chunks even when it has no indentation.
 		start, end := t.LineRange(i)
 		leading := true
 		t.Chunks(start, end, func(s string) bool {

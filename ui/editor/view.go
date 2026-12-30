@@ -175,23 +175,59 @@ type lineLayout struct {
 	segs  []dispSeg
 	// reps are the replacements meeting the line as it was laid out,
 	// which its segments of kind segReplace show (dispSeg.rep).
-	reps  []Replacement
-	rows  []rowLayout
-	toks  []Token
-	exact bool      // toks from a confirmed state
-	faces []faceRun // the faces of toks, none when all are regular
+	reps           []Replacement
+	rows           []rowLayout
+	toks           []Token
+	exact          bool // toks from a confirmed state
+	keyOK          bool // 0 is a valid hash, so validity needs its own flag; cleared on in-place toks refinement
+	indentNonBlank bool
+	indentTab      uint8     // 0 = unset; tabSize clamps to 1..16
+	faces          []faceRun // the faces of toks, none when all are regular
 	// rainbow keeps the colors of the line's brackets, which a long line
 	// has too many of to find each time it paints.
 	rainbow rainbowSpans
-	width   float32
 	used    uint64
 	// owner is the view that laid it out: the editor's, or for a styled
 	// line its style's (styledView), whose metrics its rows have.
-	owner                      *view
-	rowHeight, ascent, descent float32
+	owner                             *view
+	width, rowHeight, ascent, descent float32
+	indentWidth                       int
 	// spaces are the bytes of the line where spaces other than U+0020
 	// start, in order, which are outlined with the view's invisibles.
 	spaces []int
+	key    uint64
+}
+
+// layoutKey returns the cached hash of l's layout so rowKey skips
+// rehashing unchanged text, wraps, and tokens on every frame.
+func (l *lineLayout) layoutKey() uint64 {
+	if l.keyOK {
+		return l.key
+	}
+	h := newHasher()
+	h.str(l.disp)
+	// What its spaces show: a tab, an invisible character in its box or
+	// plain ones can show the same text.
+	h.int(len(l.segs))
+	for _, s := range l.segs {
+		h.int(s.disp)
+		h.int(int(s.kind))
+	}
+	h.int(len(l.rows))
+	for _, r := range l.rows {
+		h.int(r.from)
+		h.int(r.to)
+		h.f32(r.indent)
+	}
+	h.int(len(l.toks))
+	for _, t := range l.toks {
+		h.int(t.End)
+		h.int(int(t.Kind))
+	}
+	h.f32(l.rowHeight)
+	l.key = h.sum()
+	l.keyOK = true
+	return l.key
 }
 
 // dispSeg maps a run of the displayed text to the line's: text, a tab
@@ -1194,6 +1230,7 @@ func (v *view) line(n int) *lineLayout {
 			v.tokScratch, l.exact = v.tokens(n, l.text, v.tokScratch[:0])
 			if !slices.Equal(l.toks, v.tokScratch) {
 				l.toks = append(l.toks[:0], v.tokScratch...)
+				l.keyOK = false
 				l.rainbow.ok = false
 				v.depths.invalidate(n)
 				if v.styled {
