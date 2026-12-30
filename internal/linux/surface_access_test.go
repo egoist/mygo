@@ -823,7 +823,7 @@ func TestAccessUpdateNestedAppend(t *testing.T) {
 	makeRow := func(id uint64) accessSpec {
 		kids := make([]accessSpec, 5)
 		for i := range kids {
-			kids[i] = group(id*10 + uint64(i+1))
+			kids[i] = group(id<<32 | uint64(i+1))
 		}
 		return group(id, kids...)
 	}
@@ -832,6 +832,7 @@ func TestAccessUpdateNestedAppend(t *testing.T) {
 		rows[i] = makeRow(uint64(i + 1))
 	}
 	f.tree.update(accessTreeOf(rows...))
+	f.checkCache()
 	f.steps, f.log = 0, nil
 	for i := 101; i <= 103; i++ {
 		rows = append(rows, makeRow(uint64(i)))
@@ -849,7 +850,7 @@ func TestAccessUpdateNestedAppend(t *testing.T) {
 func TestAccessUpdateTailNested(t *testing.T) {
 	f := newFakeGTK(t)
 	makeRow := func(id uint64) accessSpec {
-		return group(id, group(id*10+1), group(id*10+2))
+		return group(id, group(id<<32|1), group(id<<32|2))
 	}
 	const n = 2000
 	rows := make([]accessSpec, n)
@@ -857,6 +858,7 @@ func TestAccessUpdateTailNested(t *testing.T) {
 		rows[i] = makeRow(uint64(i + 1))
 	}
 	f.tree.update(accessTreeOf(rows...))
+	f.checkCache()
 	f.steps = 0
 	for i := n / 2; i < n; i++ {
 		rows[i] = makeRow(uint64(i + 1 + n))
