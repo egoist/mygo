@@ -1547,6 +1547,44 @@ func TestCodeEditorBracketsFar(t *testing.T) {
 	}
 }
 
+func TestCodeEditorBracketsUnlaidOutLine(t *testing.T) {
+	pad := strings.Repeat("x\n", 60)
+	for _, tc := range []struct {
+		name string
+		lang string
+		line string
+	}{
+		{"lua long string", "lua", "local s = [[ ) ]]"},
+		{"zig multiline string", "zig", `const s = \\ )`},
+		{"markdown link", "markdown", "[a]((b)"},
+		{"markdown escape", "markdown", `\)`},
+		{"diff comment", "diff", `\ )`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "f(\n" + pad + tc.line + "\n)"
+			st := &State{Buffer: NewBuffer(src)}
+			lang := *LanguageNamed(tc.lang)
+			if len(lang.Brackets) == 0 {
+				lang.Brackets = []BracketPair{{Open: "(", Close: ")"}}
+			}
+			st.Buffer.SetLanguage(&lang)
+			tt := newTester(func() {
+				focus(View(st).Style(fillStyle))
+			}, 600, 400)
+			st.Select(2, 2)
+			tt.Frame()
+			if _, ok := st.ed.view.lines.m[61]; ok {
+				t.Fatal("line 61 was laid out")
+			}
+			st.Run(MoveToBracket)
+			tt.Frame()
+			if got, want := st.Selections()[0].Head, len(src)-1; got != want {
+				t.Fatalf("caret moved to %d, want %d", got, want)
+			}
+		})
+	}
+}
+
 // Two editors of one buffer follow each other's edits.
 func TestCodeEditorSharedBuffer(t *testing.T) {
 	buf := NewBuffer("hello world")

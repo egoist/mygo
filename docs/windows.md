@@ -944,7 +944,7 @@ Page events, on `win.Page()`:
 | `OnDidFailLoad(func(err *mygo.LoadError))` | the page failed to load |
 | `OnPageTitleUpdated(func(e *mygo.TitleEvent))` | the page's `<title>` changed; preventing the event keeps the window title as it is |
 | `OnThemeColorChanged(func(c color.NRGBA, ok bool))` | the page's [theme color](#the-theme-color) changed; `ok` is false when it has none any more |
-| `OnRenderProcessGone(func(reason string))` | the web content process crashed or was killed; `Reload` recovers |
+| `OnRenderProcessGone(func(reason string))` | the web content process crashed or was killed; `Reload` recovers. On Windows, `browser-exited` is the end of WebView2's browser process, which the app's pages share: each of them reports it, and `Reload` or `LoadURL` gives the page a new web view, without its back and forward history |
 | `OnAudibleChanged(func(audible bool))` | the page started or stopped [making sound](#sound) |
 | `OnCaptureStateChanged(func(kind mygo.CaptureKind, s mygo.CaptureState))` | the page started or stopped [capturing](#camera-and-microphone) the camera, the microphone or the display, or the capture was muted or unmuted |
 | `OnConsoleMessage(func(m mygo.ConsoleMessage))` | the page [logged](#the-pages-console) with its console, or did not catch an error |
@@ -1355,10 +1355,14 @@ radicals.
 ### Downloads
 
 A page downloads a file when it follows a link with the `download`
-attribute, or gets a response it cannot show, such as an attachment. By
-default the file goes to the Downloads directory, under the name the page
-or the server suggests. `OnWillDownload` chooses another path or cancels
-the download, and `OnDownloadDone` reports how it ended:
+attribute, or gets a response it cannot show, such as an attachment, and
+when the user chooses to in its context menu. By default the file goes to
+the Downloads directory, under the name the page or the server suggests. A
+download of what the app itself serves (`app://` and other custom schemes)
+is named by the response's `Content-Disposition`, or else its URL: the name
+in the link's `download` attribute does not reach the app. `OnWillDownload`
+chooses another path or cancels the download, and `OnDownloadDone` reports
+how it ended:
 
 ```go
 win.Page().OnWillDownload(func(e *mygo.DownloadEvent) {

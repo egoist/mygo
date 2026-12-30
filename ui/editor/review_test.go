@@ -278,6 +278,34 @@ func TestSingleLineSelection(t *testing.T) {
 	}
 }
 
+// With a caret alone, the commands take all lines, and a final newline
+// stays at the end, as it does with all the text selected.
+func TestWholeTextKeepsFinalNewline(t *testing.T) {
+	for _, tc := range []struct {
+		cmd        Command
+		text, want string
+	}{
+		{SortLines, "b\na\n", "a\nb\n"},
+		{SortLinesCaseInsensitive, "B\na\n", "a\nB\n"},
+		{ReverseLines, "a\nb\n", "b\na\n"},
+		{UniqueLines, "a\n\na\nb\n", "a\n\nb\n"},
+		{SortLines, "b\na\n\n", "\na\nb\n"}, // a blank line is a line
+		{SortLines, "b\na", "a\nb"},
+		{SortLines, "\n", "\n"},
+	} {
+		for _, all := range []bool{false, true} {
+			ct := newEditorTest(t, "", "|"+tc.text)
+			if all {
+				ct.run(SelectAll)
+			}
+			ct.run(tc.cmd)
+			if got := ct.st.Buffer.String(); got != tc.want {
+				t.Errorf("%s of %q, all selected %v: got %q, want %q", tc.cmd, tc.text, all, got, tc.want)
+			}
+		}
+	}
+}
+
 // Line commands with whole-line selections, as Cmd+L makes, and with
 // adjacent carets.
 func TestReviewLineCommands(t *testing.T) {
@@ -321,9 +349,9 @@ func TestReviewLineCommands(t *testing.T) {
 	ct = newEditorTest(t, "", "語\n|a")
 	ct.run(SortLines)
 	ct.want("a\n|語")
-	ct = newEditorTest(t, "", "é|\n")
+	ct = newEditorTest(t, "", "é|\n\n")
 	ct.run(ReverseLines)
-	ct.want("\n|é")
+	ct.want("\n|é\n")
 	ct = newEditorTest(t, "", "\n\n|é ")
 	ct.run(UniqueLines)
 	ct.want("\n|é ")

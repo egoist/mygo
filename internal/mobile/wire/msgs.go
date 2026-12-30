@@ -110,6 +110,7 @@ const (
 	CallSetCookie                = 104
 	CallDeleteCookie             = 105
 	CallClearSiteData            = 106
+	CallClipboardHolds           = 107
 )
 
 // Numbers of events.
@@ -1616,13 +1617,16 @@ func (m *AccessibilityChanged) Encode(w *Writer) {
 // Wait reports whether the caller waits for the host to run it.
 func (*AccessibilityChanged) Wait() bool { return false }
 
+// Announce is a text for the screen reader to read out: after what it is reading, or at once with Interrupt, as an alert's.
 type Announce struct {
-	Text string
+	Text      string
+	Interrupt bool
 }
 
 func (m *Announce) Encode(w *Writer) {
 	w.Uvarint(CallAnnounce)
 	w.String(m.Text)
+	w.Bool(m.Interrupt)
 }
 
 // Wait reports whether the caller waits for the host to run it.
@@ -2236,6 +2240,27 @@ func (m *ClearSiteData) Encode(w *Writer) {
 
 // Wait reports whether the caller waits for the host to run it.
 func (*ClearSiteData) Wait() bool { return false }
+
+// ClipboardHolds is what the clipboard holds, without reading it: a read has iOS ask the user, and Android tell them.
+type ClipboardHolds struct {
+}
+
+func (m *ClipboardHolds) Encode(w *Writer) {
+	w.Uvarint(CallClipboardHolds)
+}
+
+// Wait reports whether the caller waits for the host to run it.
+func (*ClipboardHolds) Wait() bool { return true }
+
+type ClipboardHoldsReply struct {
+	Text  bool
+	Image bool
+}
+
+func (m *ClipboardHoldsReply) Decode(r *Reader) {
+	m.Text = r.Bool()
+	m.Image = r.Bool()
+}
 
 // ReadyEvent is the app finished launching.
 type ReadyEvent struct {

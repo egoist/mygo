@@ -545,7 +545,13 @@ func (ed *editor) manipulateLines(cmd Command) bool {
 		if len(ed.sels) != 1 || !ed.sels[0].empty() {
 			return false
 		}
-		spans = []lineSpan{{0, r.LineCount() - 1}}
+		// All but the empty line after a final newline, as with all the
+		// text selected.
+		last := r.LineCount() - 1
+		if last > 0 && r.LineStart(last) == r.Len() {
+			last--
+		}
+		spans = []lineSpan{{0, last}}
 	}
 	var edits []Edit
 	for _, sp := range spans {

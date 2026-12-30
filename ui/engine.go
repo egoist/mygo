@@ -107,6 +107,9 @@ type engine struct {
 	// byFinger says a finger pressed last, not the mouse, and no key was
 	// typed since: what it focuses shows an on-screen keyboard.
 	byFinger bool
+	// tapped says the click being handled is a finger's tap, not a key's,
+	// the mouse's or assistive technology's.
+	tapped bool
 	// liftFocus defers moving focus out of a text input until pointerUp
 	// (before click) so the keyboard stays put while the finger is down.
 	liftFocus struct {
@@ -292,6 +295,12 @@ type engine struct {
 	// focusLost says the node with the focus went (retire), which the
 	// next frame tells.
 	focusLost bool
+	// focusSeq counts focus transitions so a re-entrant setFocus supersedes
+	// an outer one; focusDepth and focusOrigin keep the outermost transition's
+	// starting node for wakeFocus and focusMoved.
+	focusSeq    uint64
+	focusDepth  int
+	focusOrigin nodeID
 	// scopeFocus is the Selectable container whose text has the focus,
 	// which a press on the text gave it (selScope.pointer): the focus
 	// goes back to it as the text goes, is disabled or hidden.
@@ -493,8 +502,9 @@ type engine struct {
 	// engine's own, functions run after each frame, and what a press on a
 	// DragWindow handle does. Each is set by the feature's constructor,
 	// so that apps not using it link none of it.
-	events map[platform.SurfaceEventKind]func(platform.SurfaceEvent) bool
-	framed []func()
+	events        map[platform.SurfaceEventKind]func(platform.SurfaceEvent) bool
+	beforePresent []func()
+	framed        []func()
 	// tracks are the ScrollStates bound to containers of the window,
 	// which it scrolls once laid out and writes once presented
 	// (scrollstate.go): nil until TrackScroll, so that apps without it
@@ -651,6 +661,14 @@ type engine struct {
 	accessWalks                         uint32
 	accessKey                           accessKey
 	accessDerivedTold, accessDerivedNew []bool
+	// accessWords are the role words the trees tell (accessTexts), made
+	// anew as the language or the catalogs change: accessWordsAt is the
+	// language and the catalog version they were made in.
+	accessWords   *platform.AccessWords
+	accessWordsAt struct {
+		locale  string
+		version uint64
+	}
 	asked                               bool
 	// inner is innerText's memory.
 	inner innerTexts
@@ -692,9 +710,6 @@ type engine struct {
 	// announcing are the texts for screen readers to read out once, which
 	// the next frame's access tree carries (Context.Announce).
 	announcing []string
-	// accessShown, while a Tester reads the tree, is what shows of each of
-	// its nodes, clipped, in the window's DIPs (AccessInfo.Bounds).
-	accessShown *[]Rect
 	// live is what the live regions of the last tree sent held
 	// (access_live.go).
 	live *liveState
@@ -754,8 +769,10 @@ type pointerGesture interface {
 	escape() bool
 	// lifts reports whether id is a source of what the gesture drags,
 	// which a finger held on it lifts (touch.go), and dragging whether
-	// the gesture drags now.
+	// the gesture drags now. lift tells that the finger did: before, its
+	// moves drag nothing.
 	lifts(id nodeID) bool
+	lift()
 	dragging() bool
 	// paint paints over the frame, and beforePaint tells of a frame about
 	// to paint.
@@ -1244,6 +1261,9 @@ func (e *engine) frame(now time.Time) {
 		// What the frame itself started moving, as an element that moved
 		// in the layout.
 		e.frameAhead()
+	}
+	for _, fn := range e.beforePresent {
+		fn()
 	}
 	e.host.present(e.prev)
 	e.fstats.lap(phasePresent)

@@ -139,16 +139,23 @@ func (b *Backend) Init(h platform.AppHandler, opts platform.AppOptions) error {
 		_ = os.Setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
 	}
 	chooseRenderer()
-	// The program is its executable, by whichever name started it, as a
-	// link in /usr/bin of another name (linux.command): GTK names the class
-	// of the windows and the app id after the program, which the desktop
-	// entry names too (StartupWMClass), and WebKitGTK the directories of
-	// the pages' data. An app that named the program itself before Run
-	// (g_set_prgname), as one does to give its windows the reverse-DNS ID
-	// of its desktop entry, keeps its name: GLib leaves the name unset until
-	// gtk_init_check sets it, so a name here is the app's own.
-	if exe, err := os.Executable(); err == nil && gGetPrgname() == 0 {
-		gSetPrgname(cs(filepath.Base(exe)))
+	// The program is its slug, else its executable, by whichever name
+	// started it, as a link in /usr/bin of another name (linux.command): GTK
+	// names the class of the windows and the app id after the program, which
+	// the desktop entry names too (StartupWMClass), and WebKitGTK the
+	// directories of the pages' data. The CLI names the executable after the
+	// slug, but the one that runs may be another: a package's wrapper renames
+	// it, as Nix's to .my-app-wrapped, or runs the dynamic loader with it.
+	// An app that named the program itself before Run (g_set_prgname), as
+	// one does to give its windows the reverse-DNS ID of its desktop entry,
+	// keeps its name: GLib leaves the name unset until gtk_init_check sets
+	// it, so a name here is the app's own.
+	if gGetPrgname() == 0 {
+		if opts.Slug != "" {
+			gSetPrgname(cs(opts.Slug))
+		} else if exe, err := os.Executable(); err == nil {
+			gSetPrgname(cs(filepath.Base(exe)))
+		}
 	}
 	if !gtkInitCheck() {
 		return errors.New("mygo: cannot open display (is DISPLAY or WAYLAND_DISPLAY set?)")
@@ -164,6 +171,9 @@ func (b *Backend) Init(h platform.AppHandler, opts platform.AppOptions) error {
 	// the portal during gtk_init_check, so skip the synchronous D-Bus round-trip
 	// when GTK already knows the scheme (or is already dark).
 	settings := gtkSettingsGetDefault()
+	if b.onX11 {
+		normalizeX11DPI(settings)
+	}
 	if scheme := interfaceColorScheme(settings); scheme != colorSchemeDark && !(b.onWayland && scheme != 0) {
 		followSystemScheme(settings)
 	}
@@ -372,7 +382,7 @@ func (a appController) SetDockIcon(png []byte) error {
 
 func (a appController) ShowAboutPanel(o platform.AboutPanelOptions) {
 	d := gtkAboutDialogNew()
-	gtkAboutDialogSetProgramName(d, cs(o.ApplicationName))
+	gtkAboutDialogSetProgramName(d, textCS(o.ApplicationName))
 	version := o.ApplicationVersion
 	if o.Version != "" {
 		version += " (" + o.Version + ")"
