@@ -338,6 +338,7 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
 
     override fun close() {
         if (framePending) Choreographer.getInstance().removeFrameCallback(frame)
+        imeFocus.close()
         listenToDisplay(false)
         finishRedraws()
         releaseNative()
@@ -355,6 +356,31 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
     /** The virtual view that stands for the input in focus, to autofill. */
     private val autofillNode = 1
 
+    private val imeFocus = ImeFocus(
+        isFocused = { surface.isFocused },
+        hasWindowFocus = { surface.hasWindowFocus() },
+        isAttached = { surface.isAttachedToWindow },
+        isImeActive = {
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.isActive(surface)
+        },
+        requestFocus = { surface.requestFocus() },
+        restartInput = {
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.restartInput(surface)
+        },
+        showSoftInput = {
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.showSoftInput(surface, 0)
+        },
+        hideSoftInput = {
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.hideSoftInputFromWindow(surface.windowToken, 0)
+        },
+        post = { surface.post(it) },
+        removeCallbacks = { surface.removeCallbacks(it) },
+    )
+
     fun setTextInput(c: SetTextInputCall) {
         val was = input
         input = c
@@ -364,16 +390,13 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             was.capitalize != c.capitalize || was.autocorrect != c.autocorrect || was.autofill != c.autofill
         when {
             c.active && (!was.active || traits || c.serial != was.serial) -> {
-                surface.requestFocus()
-                imm.restartInput(surface)
-                imm.showSoftInput(surface, 0)
+                imeFocus.show(restart = true)
             }
-            !c.active && was.active -> {
-                imm.hideSoftInputFromWindow(surface.windowToken, 0)
-                imm.restartInput(surface)
+            !c.active -> {
+                imeFocus.hide(wasActive = was.active)
             }
             c.active -> {
-                if (c.show != was.show) imm.showSoftInput(surface, 0)
+                if (c.show != was.show) imeFocus.show(restart = false)
                 if (c.selStart != was.selStart || c.selEnd != was.selEnd || c.markStart != was.markStart || c.markEnd != was.markEnd) {
                     imm.updateSelection(surface, c.selStart.toInt(), c.selEnd.toInt(), c.markStart.toInt(), c.markEnd.toInt())
                 }
@@ -510,6 +533,16 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             // from the start, wherever a remote or a keyboard is used.
             defaultFocusHighlightEnabled = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            imeFocus.onAttachedToWindow()
+        }
+
+        override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+            super.onWindowFocusChanged(hasWindowFocus)
+            imeFocus.onWindowFocusChanged(hasWindowFocus)
         }
 
         override fun surfaceCreated(h: SurfaceHolder) {

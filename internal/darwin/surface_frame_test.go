@@ -5,6 +5,7 @@ package darwin
 import (
 	"runtime"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/ebitengine/purego/objc"
@@ -159,6 +160,101 @@ func TestTickCommitsTransaction(t *testing.T) {
 			if !slices.Equal(did, tc.want) {
 				t.Errorf("presentsWithTransaction %d: the tick did %v, want %v", tc.transaction, did, tc.want)
 			}
+		}
+	})
+}
+
+var (
+	testStyleWindowOnce  sync.Once
+	testStyleWindowClass id
+	testStyleMask        uint
+)
+
+func testStyleWindow() id {
+	testStyleWindowOnce.Do(func() {
+		testStyleWindowClass = classDef("MyGoTestStyleWindow", "NSObject", nil, []objc.MethodDef{
+			method("styleMask", func(id, objc.SEL) uint { return testStyleMask }),
+		})
+	})
+	return send(testStyleWindowClass, "new")
+}
+
+// TestUpdateLayerFullScreen checks that updateLayer draws a resize frame at
+// once while entering or leaving full screen even after one presented with
+// the transaction, unless a frame already drew in the same run-loop pass, and
+// still defers resizes outside full-screen transitions (#1044).
+func TestUpdateLayerFullScreen(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	load()
+	if objc.GetClass("MyGoSurfaceView") == 0 {
+		registerSurfaceClass()
+	}
+	backend := theBackend
+	defer func() { theBackend = backend }()
+	withPool(func() {
+		view := send(send(class("MyGoSurfaceView"), "alloc"), "init")
+		defer release(view)
+		root, layer := send(class("CALayer"), "layer"), send(class("CAMetalLayer"), "layer")
+		send(root, "addSublayer:", uintptr(layer))
+		send(view, "setLayer:", uintptr(root))
+		send(layer, "setPresentsWithTransaction:", 1)
+
+		win := testStyleWindow()
+		defer release(win)
+		defer func() { testStyleMask = 0 }()
+
+		var did []string
+		b := &Backend{bySurface: map[id]*surface{}}
+		w := &window{b: b, win: win, h: &tickHandler{did: &did}}
+		s := &surface{w: w, view: view}
+		b.bySurface[view], theBackend = s, b
+
+		for _, tc := range []struct {
+			name      string
+			lastFS    bool
+			nowFS     bool
+			samePass  bool
+			wantFrame bool
+		}{
+			{"normal resize defers", false, false, false, false},
+			{"full screen resize defers", true, true, false, false},
+			{"entering full screen draws", false, true, false, true},
+			{"entering full screen same pass defers", false, true, true, false},
+			{"leaving full screen draws", true, false, false, true},
+			{"leaving full screen same pass defers", true, false, true, false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				did = nil
+				s.inFullScreen = tc.lastFS
+				if tc.nowFS {
+					testStyleMask = styleFullScreen
+				} else {
+					testStyleMask = 0
+				}
+				s.resized = true
+				s.timing = true // keep RequestFrame from scheduling an NSTimer on mainRunLoop
+				if tc.samePass {
+					s.framePass = caPass
+				} else {
+					s.framePass = caPass - 1
+				}
+				send(view, "updateLayer")
+				drew := slices.Equal(did, []string{"frame"})
+				if drew != tc.wantFrame {
+					t.Errorf("updateLayer drew=%v (did=%v), want %v", drew, did, tc.wantFrame)
+				}
+				if s.resized == tc.wantFrame {
+					t.Errorf("after updateLayer, s.resized=%v, want %v", s.resized, !tc.wantFrame)
+				}
+				wantFS := tc.lastFS
+				if tc.wantFrame {
+					wantFS = tc.nowFS
+				}
+				if s.inFullScreen != wantFS {
+					t.Errorf("after updateLayer, s.inFullScreen=%v, want %v", s.inFullScreen, wantFS)
+				}
+			})
 		}
 	})
 }
