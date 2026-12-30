@@ -408,7 +408,7 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
 
 ### Linux (`internal/linux`)
 
-- `ffi.go` `dlopen`s GLib, GObject, GIO, GTK 4 (4.14 or later, which
+- `ffi.go` `dlopen`s GLib, GObject, GIO, GTK 4 (4.6 or later, which
   holds GDK), cairo and GdkPixbuf. WebKitGTK 6.0, JavaScriptCore 6.0 and
   libsoup 3, which only windows showing web pages need, load with the
   first such window (`webKit`), or to clear browsing data: an app that
@@ -419,7 +419,18 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   `errBuiltWithoutWebView` and the code that loads and binds them is
   left out. Symbols of later GTK
   versions (`gtkMinor`) and WebKitGTK releases are bound optionally and
-  feature-detected (`gdkMemoryBuilderNew != nil`).
+  feature-detected (`gdkMemoryBuilderNew != nil`). GTK 4.6 (Ubuntu 22.04)
+  and 4.8 (Debian 12) run with what they have: without
+  `GtkGraphicsOffload` and `GdkDmabufTexture` (4.14), the surface widget
+  sits directly in the window and native UI draws in memory, with GTK's
+  default renderer rather than the experimental pre-4.14 Vulkan renderer;
+  without `GtkFileDialog` (4.10), file dialogs use
+  `GtkFileChooserNative`; without fractional scale getters (4.12/4.14),
+  the scale factor falls back to whole integers; and without
+  `GtkAccessibleText` (4.14), the accessibility tree stays off. GTK 4.6
+  lacks `gdk_scroll_event_get_unit` (4.8), so smooth scrolls use the
+  wheel's unit, and `GtkAccessibleInterface`'s child getters (4.10) are
+  not installed.
   `cs` passes a Go string's bytes as they are, such as a path's; `textCS`,
   for text people read, and `gVariantNewString` put U+FFFD where they
   aren't UTF-8, which D-Bus has no strings of.
@@ -804,14 +815,22 @@ What GTK 4 dropped the backend does itself:
 - **Menus.** `GtkMenu` and `GtkMenuBar` are gone: menus are `GMenu`
   models in popovers, items actions.
 
-What it costs, for now: GTK 4.14 or later (Ubuntu 24.04, Debian 13,
-Fedora 40), no fallback to the WebKitGTK 4.0 of older distributions, and,
+What it costs, for now: GTK 4.6 or later (Ubuntu 22.04, Debian 12,
+Fedora), no fallback to the WebKitGTK 4.0 of older distributions, and,
 in native
 UI, no actions of assistive technology but setting a range's value and,
 from GTK 4.22, moving a text's caret and selection: GTK gives objects
 that are not widgets no AT-SPI Action, EditableText nor Selection. Tray
 icons need no GTK: the backend
 serves StatusNotifierItem and dbusmenu over D-Bus itself.
+
+On GTK before 4.14 the backend degrades gracefully: GTK's default
+renderer stays, native UI draws in memory (no `GtkGraphicsOffload` nor
+`GdkDmabufTexture`), and on GTK before 4.10 file dialogs use
+`GtkFileChooserNative` and the accessibility tree is off (it also needs
+GTK 4.14's `GtkAccessibleText`). WebKitGTK 6.0 (`libwebkitgtk-6.0-4`)
+is packaged on Debian 12+, Ubuntu 24.04+, and Ubuntu 22.04 via
+`jammy-updates` (availability varies by distribution and architecture).
 
 ### Windows (`internal/windows`)
 
