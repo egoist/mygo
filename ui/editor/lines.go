@@ -634,10 +634,12 @@ func convertCase(s string, cmd Command) string {
 	case Lowercase:
 		return strings.ToLower(s)
 	case TitleCase:
-		prev := ' '
+		before, prev := ' ', ' '
 		return strings.Map(func(r rune) rune {
-			defer func() { prev = r }()
-			if !isWordRune(prev) {
+			defer func() { before, prev = prev, r }()
+			// An apostrophe inside a word, as in "don't", starts no other.
+			inside := (prev == '\'' || prev == '’') && isWordRune(before)
+			if !isWordRune(prev) && !inside {
 				return unicode.ToTitle(r)
 			}
 			return unicode.ToLower(r)
