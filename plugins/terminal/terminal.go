@@ -1487,12 +1487,7 @@ func (t *Terminal) Send(data []byte) {
 // something after typed input without racing the input queue, as a tmux
 // client key that must follow the bytes typed before it.
 func (t *Terminal) SyncInput() {
-	done := make(chan struct{})
-	t.in.pushDone(nil, func() { close(done) })
-	select {
-	case <-done:
-	case <-t.done:
-	}
+	t.in.sync(t.done)
 }
 
 // Feed shows data as if the program wrote it: text and escape sequences.
@@ -1976,10 +1971,11 @@ func unhex(c byte) (byte, bool) {
 // goroutine of its own: a program that does not read its input must not
 // block the reader, which answers its queries.
 type inputQueue struct {
-	mu     sync.Mutex
-	cond   *sync.Cond
-	queue  []queued
-	closed bool
+	mu       sync.Mutex
+	cond     *sync.Cond
+	closedCh chan struct{}
+	queue    []queued
+	closed   bool
 }
 
 // queued is input to write, and what to run once it is written.
@@ -1991,6 +1987,9 @@ type queued struct {
 func (q *inputQueue) init() {
 	if q.cond == nil {
 		q.cond = sync.NewCond(&q.mu)
+	}
+	if q.closedCh == nil {
+		q.closedCh = make(chan struct{})
 	}
 }
 
@@ -2004,21 +2003,40 @@ func (q *inputQueue) pushDone(p []byte, done func()) {
 	if !q.closed {
 		q.queue = append(q.queue, queued{p, done})
 		q.cond.Signal()
+	}
+	q.mu.Unlock()
+}
+
+// sync waits until every item queued before it has been written, or until
+// the queue closes or stop is closed.
+func (q *inputQueue) sync(stop <-chan struct{}) {
+	done := make(chan struct{})
+	q.mu.Lock()
+	q.init()
+	if q.closed {
 		q.mu.Unlock()
 		return
 	}
+	closedCh := q.closedCh
+	q.queue = append(q.queue, queued{done: func() { close(done) }})
+	q.cond.Signal()
 	q.mu.Unlock()
-	if done != nil {
-		done()
+	select {
+	case <-done:
+	case <-closedCh:
+	case <-stop:
 	}
 }
 
 func (q *inputQueue) close() {
 	q.mu.Lock()
 	q.init()
-	q.closed = true
-	q.queue = nil
-	q.cond.Broadcast()
+	if !q.closed {
+		q.closed = true
+		q.queue = nil
+		close(q.closedCh)
+		q.cond.Broadcast()
+	}
 	q.mu.Unlock()
 }
 

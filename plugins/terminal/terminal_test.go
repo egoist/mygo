@@ -2867,7 +2867,8 @@ func TestSetKeybinds(t *testing.T) {
 	}
 }
 
-// TestSyncInput: SyncInput returns only after queued input reached Conn.
+// TestSyncInput: SyncInput returns only after queued input reached Conn,
+// and does not block after a write error or Close.
 func TestSyncInput(t *testing.T) {
 	loadLib(t)
 	conn := newPipe()
@@ -2875,12 +2876,50 @@ func TestSyncInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer term.Close()
 	term.Send([]byte("abc"))
 	term.SyncInput()
-	if got := conn.take(term); got != "abc" {
+	conn.mu.Lock()
+	got := string(conn.sent)
+	conn.mu.Unlock()
+	if got != "abc" {
 		t.Fatalf("after SyncInput Conn has %q, want abc", got)
 	}
+	term.Close()
+	// SyncInput on a closed terminal returns without blocking, and pushDone
+	// does not invoke callbacks synchronously on a closed queue.
+	term.SyncInput()
+	called := false
+	term.in.pushDone(nil, func() { called = true })
+	if called {
+		t.Fatal("pushDone ran callback on closed queue")
+	}
+
+	// SyncInput unblocks if an earlier Write fails and closes the queue while
+	// Read stays open.
+	fc := &failWritePipe{pipe: newPipe(), gate: make(chan struct{})}
+	term2, err := New(Options{Conn: fc})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term2.Close()
+	term2.Send([]byte("x"))
+	done := make(chan struct{})
+	go func() {
+		term2.SyncInput()
+		close(done)
+	}()
+	close(fc.gate)
+	<-done
+}
+
+type failWritePipe struct {
+	*pipe
+	gate chan struct{}
+}
+
+func (p *failWritePipe) Write([]byte) (int, error) {
+	<-p.gate
+	return 0, os.ErrClosed
 }
 
 // TestOnScrollTakesTheWheel: Options.OnScroll sees the wheel's whole rows

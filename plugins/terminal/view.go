@@ -528,6 +528,7 @@ func (v *view) focus(in bool) {
 	v.focused = in
 	v.blinkStart = v.now()
 	v.pending = nil
+	v.textTakenKey = 0
 	if !in {
 		// Input methods drop their composition with the focus; the
 		// primary button stops selecting.
@@ -1718,10 +1719,12 @@ func (v *view) typed(text string) {
 		if on := v.t.opts.OnText; on != nil && on(text) {
 			// Keep the release of a key that only typed this text from
 			// reaching the program, without keeping the next text from
-			// coming.
-			if r, size := utf8.DecodeRuneInString(text); size == len(text) && r != utf8.RuneError {
-				if k, _, _ := keyOfRune(r); k != vt.KeyUnidentified {
-					v.textTakenKey = k
+			// coming. Where OnText moved the focus, the release goes there.
+			if v.focused {
+				if r, size := utf8.DecodeRuneInString(text); size == len(text) && r != utf8.RuneError {
+					if k, _, _ := keyOfRune(r); k != vt.KeyUnidentified {
+						v.textTakenKey = k
+					}
 				}
 			}
 			v.invalidate()
