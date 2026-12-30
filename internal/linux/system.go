@@ -769,7 +769,6 @@ const colorSchemeDark, colorSchemeLight = 2, 3
 
 var (
 	gObjectClassFindProperty func(class ptr, name *byte) ptr
-	gObjectSetInt            func(obj ptr, name *byte, v int32, end ptr) // g_object_set
 	gObjectNotify            func(obj ptr, name *byte)
 )
 
@@ -785,8 +784,7 @@ func hasColorScheme(settings ptr) bool {
 // which hears of gtk-application-prefer-dark-theme alone. WebKitGTK
 // before 2.54 also reads that alone, which then takes the scheme too.
 func setColorScheme(settings ptr, scheme int32) bool {
-	if gObjectSetInt == nil && (!bind(libGObject, &gObjectSetInt, "g_object_set") || !bind(libGObject, &gObjectNotify, "g_object_notify")) {
-		gObjectSetInt = nil
+	if gObjectNotify == nil && !bind(libGObject, &gObjectNotify, "g_object_notify") {
 		return false
 	}
 	if webKitReadsPreferDark() {
@@ -952,16 +950,15 @@ func (b *Backend) updateLauncherEntry() {
 }
 
 // desktopEntryID is the file name of the app's desktop entry: the one it
-// was launched from, else the one `mygo build` writes, named after the
-// executable.
+// was launched from, else the one named after the program (Init), as `mygo
+// build` names its own.
 func desktopEntryID() string {
 	for _, env := range []string{"GIO_LAUNCHED_DESKTOP_FILE", "BAMF_DESKTOP_FILE_HINT"} {
 		if p := os.Getenv(env); p != "" {
 			return filepath.Base(p)
 		}
 	}
-	exe, _ := os.Executable()
-	return filepath.Base(exe) + ".desktop"
+	return goStr(gGetPrgname()) + ".desktop"
 }
 
 // Notifications (org.freedesktop.Notifications).

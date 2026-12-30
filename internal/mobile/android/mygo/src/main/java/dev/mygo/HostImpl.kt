@@ -37,6 +37,7 @@ import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityManager
 import android.webkit.MimeTypeMap
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -704,7 +705,8 @@ object HostImpl : HostCalls {
             }
             Thread {
                 try {
-                    app.contentResolver.openOutputStream(uri)!!.use { out -> File(from).inputStream().use { it.copyTo(out) } }
+                    // Truncated: "w", the default, keeps the rest of a longer file from Android 10 on.
+                    app.contentResolver.openOutputStream(uri, "wt")!!.use { out -> File(from).inputStream().use { it.copyTo(out) } }
                     Go.send(Event.filesResult(req, listOf(uri.toString()), ""))
                 } catch (e: Exception) {
                     Go.send(Event.filesResult(req, emptyList(), e.toString()))
@@ -841,6 +843,14 @@ object HostImpl : HostCalls {
             r.text = clip.getItemAt(0).coerceToText(app).toString()
             r.ok = true
         }
+        return r
+    }
+
+    override fun clipboardHolds(): ClipboardHoldsReply {
+        val r = ClipboardHoldsReply()
+        val about = clipboard.primaryClipDescription ?: return r
+        r.text = about.hasMimeType("text/*")
+        r.image = about.hasMimeType("image/*")
         return r
     }
 
@@ -1289,7 +1299,13 @@ object HostImpl : HostCalls {
     override fun setTextInput(c: SetTextInputCall) { surface(c.id)?.setTextInput(c) }
     override fun setCursor(c: SetCursorCall) { surface(c.id)?.setCursor(c.cursor) }
     override fun accessibilityChanged(c: AccessibilityChangedCall) { surface(c.id)?.accessibilityChanged(c.focus) }
-    override fun announce(c: AnnounceCall) { (front()?.view ?: root).announceForAccessibility(c.text) }
+    override fun announce(c: AnnounceCall) {
+        val view = front()?.view ?: root
+        // TalkBack reads what a view announces after what it is reading.
+        val manager = view.context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+        if (c.interrupt && manager?.isEnabled == true) manager.interrupt()
+        view.announceForAccessibility(c.text)
+    }
     override fun showMenu(c: ShowMenuCall) { surface(c.id)?.showMenu(c) }
     override fun hideMenu(c: HideMenuCall) { surface(c.id)?.hideMenu() }
     override fun setBackAvailable(c: SetBackAvailableCall) {

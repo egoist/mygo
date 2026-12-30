@@ -110,7 +110,13 @@ func (p *popupBase) triggeredBy(el Element) {
 	e, id := p.e, el.id
 	p.trigger, p.l.anchor = id, id
 	expands(el, p.open.Get)
-	el.OnClick(func() { p.toggle(1) })
+	el.OnClick(func() {
+		if e.tapped {
+			p.toggle(0)
+			return
+		}
+		p.toggle(1)
+	})
 	x := e.x(id)
 	x.moreOf().onPointer, x.fingerPans = beforePointer(func(ev PointerEvent) {
 		if ev.Kind != PointerPress || ev.Button != 0 || e.pressed != id || e.byFinger {

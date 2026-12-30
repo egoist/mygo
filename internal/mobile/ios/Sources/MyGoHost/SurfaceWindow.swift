@@ -179,6 +179,7 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
         Go.send(Event.surfaceChanged(id: id, handle: Int(bitPattern: Unmanaged.passUnretained(drawHost).toOpaque()),
                                      width: Double(bounds.width), height: Double(bounds.height),
                                      scale: Double(w.screen.scale), refresh: hz))
+        if editing && !isFirstResponder { becomeFirstResponder() }
     }
 
     override func close() {
@@ -775,6 +776,25 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
         set {}
     }
 
+    // VoiceOver's explore-by-touch: UIKit's default hit test takes the first
+    // element in accessibilityElements whose frame holds the point, which is
+    // an enclosing named group, list or row rather than what is under the
+    // finger. Pick the frontmost element whose visible area holds the point so
+    // controls inside containers win, rows scrolled under a bar count only
+    // where their scroll container shows them, and controls painted over a
+    // scroll container (ZIndex, Sticky) win over the rows behind them.
+    @available(iOS 18.0, *)
+    override func accessibilityHitTest(_ point: CGPoint, event: UIEvent?) -> Any? {
+        guard self.point(inside: point, with: event) else { return nil }
+        for h in held.reversed() where h.takes(point) {
+            if let hit = h.window.accessibilityHitTest(convert(point, to: h.window), event: event) {
+                return hit
+            }
+        }
+        if elements == nil { readElements() }
+        return AccessElement.hitTest(elements ?? [], at: point)
+    }
+
     // VoiceOver's two-finger scrub goes back, as Android's back does.
     override func accessibilityPerformEscape() -> Bool {
         Go.answer(Event.backPressed(id: id)) { BackPressedReply(&$0).handled } ?? false
@@ -899,6 +919,8 @@ final class AccessElement: UIAccessibilityElement {
     var node = 0
     var actions = 0
     var box = CGRect.zero
+    var visible = CGRect.zero
+    var order = 0
     weak var surface: SurfaceWindow?
 
     /// What makes VoiceOver say "text field", which UIKit's text fields have
@@ -929,9 +951,11 @@ final class AccessElement: UIAccessibilityElement {
                 let role = r.int()
                 let label = r.string(), value = r.string(), hint = r.string()
                 e.box = CGRect(x: r.float(), y: r.float(), width: r.float(), height: r.float())
+                e.visible = CGRect(x: r.float(), y: r.float(), width: r.float(), height: r.float())
                 let states = r.int()
                 e.actions = r.int()
                 let level = r.int()
+                e.order = r.int()
                 e.accessibilityLabel = label
                 e.accessibilityValue = value.isEmpty ? nil : value
                 e.accessibilityHint = hint.isEmpty ? nil : hint
@@ -973,6 +997,19 @@ final class AccessElement: UIAccessibilityElement {
             }
         }
         return out
+    }
+
+    /// The frontmost element whose visible area holds point, in the surface's
+    /// bounds.
+    static func hitTest(_ elements: [AccessElement], at point: CGPoint) -> AccessElement? {
+        var best: AccessElement?
+        for e in elements {
+            guard e.visible.width > 0, e.visible.height > 0, e.visible.contains(point) else { continue }
+            if best == nil || e.order >= best!.order {
+                best = e
+            }
+        }
+        return best
     }
 
     override func accessibilityActivate() -> Bool { surface?.accessAction(node, "press") ?? false }

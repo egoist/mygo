@@ -161,7 +161,8 @@ var calls = []msg{
 	{name: "SetCursor", doc: "the pointer's shape, for a mouse or a trackpad", args: []field{f("ID", "int"), f("Cursor", "string")}},
 	{name: "AccessibilityChanged", doc: "the tree of accessible elements changed; Focus names the one with the focus, and Layout is whether elements came, went or moved, or the focus did, rather than only what they say",
 		args: []field{f("ID", "int"), f("Focus", "int"), f("Layout", "bool")}},
-	{name: "Announce", args: []field{f("Text", "string")}},
+	{name: "Announce", doc: "a text for the screen reader to read out: after what it is reading, or at once with Interrupt, as an alert's",
+		args: []field{f("Text", "string"), f("Interrupt", "bool")}},
 	{name: "ShowMenu", doc: "the system's edit menu at a point, with the actions given (cut, copy, paste, selectAll); TextCommand answers",
 		args: []field{f("ID", "int"), f("X", "float"), f("Y", "float"), f("Actions", "strings")}},
 	{name: "HideMenu", doc: "takes the edit menu of ShowMenu away", args: []field{f("ID", "int")}},
@@ -224,6 +225,8 @@ var calls = []msg{
 		args: []field{f("Req", "int"), f("Store", "int"), f("URL", "string"), f("Name", "string"), f("Domain", "string"), f("Path", "string"), f("Attributes", "string")}},
 	{name: "ClearSiteData", doc: "the data of Types (platform.SiteData) to delete from the store, whatever its age",
 		args: []field{f("Req", "int"), f("Store", "int"), f("Types", "int")}},
+
+	{name: "ClipboardHolds", doc: "what the clipboard holds, without reading it: a read has iOS ask the user, and Android tell them", wait: true, reply: []field{f("Text", "bool"), f("Image", "bool")}},
 }
 
 // events go from the host to Go.

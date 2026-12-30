@@ -338,6 +338,7 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
 
     override fun close() {
         if (framePending) Choreographer.getInstance().removeFrameCallback(frame)
+        imeFocus.close()
         listenToDisplay(false)
         finishRedraws()
         releaseNative()
@@ -355,6 +356,31 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
     /** The virtual view that stands for the input in focus, to autofill. */
     private val autofillNode = 1
 
+    private val imeFocus = ImeFocus(
+        isFocused = { surface.isFocused },
+        hasWindowFocus = { surface.hasWindowFocus() },
+        isAttached = { surface.isAttachedToWindow },
+        isImeActive = {
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.isActive(surface)
+        },
+        requestFocus = { surface.requestFocus() },
+        restartInput = {
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.restartInput(surface)
+        },
+        showSoftInput = {
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.showSoftInput(surface, 0)
+        },
+        hideSoftInput = {
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.hideSoftInputFromWindow(surface.windowToken, 0)
+        },
+        post = { surface.post(it) },
+        removeCallbacks = { surface.removeCallbacks(it) },
+    )
+
     fun setTextInput(c: SetTextInputCall) {
         val was = input
         input = c
@@ -364,16 +390,13 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             was.capitalize != c.capitalize || was.autocorrect != c.autocorrect || was.autofill != c.autofill
         when {
             c.active && (!was.active || traits || c.serial != was.serial) -> {
-                surface.requestFocus()
-                imm.restartInput(surface)
-                imm.showSoftInput(surface, 0)
+                imeFocus.show(restart = true)
             }
-            !c.active && was.active -> {
-                imm.hideSoftInputFromWindow(surface.windowToken, 0)
-                imm.restartInput(surface)
+            !c.active -> {
+                imeFocus.hide(wasActive = was.active)
             }
             c.active -> {
-                if (c.show != was.show) imm.showSoftInput(surface, 0)
+                if (c.show != was.show) imeFocus.show(restart = false)
                 if (c.selStart != was.selStart || c.selEnd != was.selEnd || c.markStart != was.markStart || c.markEnd != was.markEnd) {
                     imm.updateSelection(surface, c.selStart.toInt(), c.selEnd.toInt(), c.markStart.toInt(), c.markEnd.toInt())
                 }
@@ -510,6 +533,16 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             // from the start, wherever a remote or a keyboard is used.
             defaultFocusHighlightEnabled = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            imeFocus.onAttachedToWindow()
+        }
+
+        override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+            super.onWindowFocusChanged(hasWindowFocus)
+            imeFocus.onWindowFocusChanged(hasWindowFocus)
         }
 
         override fun surfaceCreated(h: SurfaceHolder) {
@@ -1264,7 +1297,9 @@ internal inline fun notifyAccessibilityContentChanged(
 /** An element of native UI, as Go encodes it (AccessibilityTree). */
 class Node(
     val id: Long, val parent: Long, val role: Long, val label: String, val value: String, val hint: String,
-    val x: Double, val y: Double, val w: Double, val h: Double, val states: Long, val actions: Long,
+    val x: Double, val y: Double, val w: Double, val h: Double,
+    val vx: Double, val vy: Double, val vw: Double, val vh: Double,
+    val states: Long, val actions: Long, val order: Long = 0L,
 ) {
     val className: String
         get() = when (role) {
@@ -1312,27 +1347,43 @@ class Node(
             else -> null
         }
 
-        /** The innermost visible node containing (x, y) in DIPs, or View.NO_ID (-1). */
+        /** The frontmost visible node containing (x, y) in DIPs, or View.NO_ID (-1). */
         fun hitTest(nodes: List<Node>, x: Double, y: Double): Int {
-            for (i in nodes.lastIndex downTo 0) {
-                val n = nodes[i]
+            var best: Node? = null
+            for (n in nodes) {
                 if (n.states and 1024L != 0L) continue
-                if (n.w <= 0.0 || n.h <= 0.0) continue
-                if (x >= n.x && x < n.x + n.w && y >= n.y && y < n.y + n.h) {
-                    return n.id.toInt()
+                if (n.vw <= 0.0 || n.vh <= 0.0) continue
+                if (x >= n.vx && x < n.vx + n.vw && y >= n.vy && y < n.vy + n.vh) {
+                    if (best == null || n.order >= best.order) best = n
                 }
             }
-            return View.NO_ID
+            return best?.id?.toInt() ?: View.NO_ID
         }
 
         fun decode(b: ByteArray): List<Node> {
             val r = WireReader(b)
             val out = ArrayList<Node>()
             while (true) {
-                val n = Node(r.int(), r.int(), r.int(), r.string(), r.string(), r.string(),
-                    r.float(), r.float(), r.float(), r.float(), r.int(), r.int())
+                val id = r.int()
+                if (id == 0L) break
+                val parent = r.int()
+                val role = r.int()
+                val label = r.string()
+                val value = r.string()
+                val hint = r.string()
+                val x = r.float()
+                val y = r.float()
+                val w = r.float()
+                val h = r.float()
+                val vx = r.float()
+                val vy = r.float()
+                val vw = r.float()
+                val vh = r.float()
+                val states = r.int()
+                val actions = r.int()
                 r.int() // the level
-                if (n.id == 0L) break
+                val order = r.int()
+                val n = Node(id, parent, role, label, value, hint, x, y, w, h, vx, vy, vw, vh, states, actions, order)
                 // Groups without a name hold others, which TalkBack reads.
                 if (n.role == 0L && n.label.isEmpty() && n.value.isEmpty()) continue
                 out.add(n)

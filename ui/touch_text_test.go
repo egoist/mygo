@@ -1666,3 +1666,39 @@ func TestTouchQueuedCancelDoesNotShowKeyboard(t *testing.T) {
 		})
 	}
 }
+
+// TestEditMenuLeavesTheClipboardUnread: the menu offers to paste by what
+// the clipboard holds, and only pasting reads it, as a phone asks the user
+// about a read, or tells them.
+func TestEditMenuLeavesTheClipboardUnread(t *testing.T) {
+	for _, c := range []struct {
+		clip string
+		want bool
+	}{{"copied", true}, {"", false}} {
+		tt, v := textTester(t)
+		tt.SetClipboard(c.clip)
+		reads := 0
+		tt.h.clip.reading = func() { reads++ }
+		r := box(t, tt, "Note")
+		at := Point{r.X + r.W*0.75 - 100, r.Y + r.H/2}
+		tt.FingerDown(at)
+		tt.Advance(600 * time.Millisecond)
+		tt.FingerUp(at)
+		tt.Frame()
+		menu, _ := tt.EditMenu()
+		if got := slices.Contains(menu, "paste"); got != c.want {
+			t.Errorf("with %q on the clipboard the menu shows %q", c.clip, menu)
+		}
+		if reads != 0 {
+			t.Errorf("the menu read the clipboard %d times", reads)
+		}
+		if !c.want {
+			continue
+		}
+		tt.e.command("paste", true)
+		tt.Frame()
+		if v.Get() != "hello copied" || reads != 1 {
+			t.Errorf("pasted: %q, after %d reads", v.Get(), reads)
+		}
+	}
+}

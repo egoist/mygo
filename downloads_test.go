@@ -23,6 +23,7 @@ import (
 )
 
 func TestDownloadEvents(t *testing.T) {
+	needsPages(t)
 	dir := t.TempDir()
 	App.SetPath(PathDownloads, dir)
 	defer App.SetPath(PathDownloads, "")
@@ -123,6 +124,66 @@ func TestDownloadNames(t *testing.T) {
 	}
 }
 
+// A download keeps its name from others until it ends, also while its file
+// is not there yet.
+func TestDownloadsOfOneName(t *testing.T) {
+	dir := t.TempDir()
+	App.SetPath(PathDownloads, dir)
+	defer App.SetPath(PathDownloads, "")
+	w, fw := testWindow(t, WindowOptions{})
+	other, fother := testWindow(t, WindowOptions{})
+	start := func(fw *fake.Window, name, want string) string {
+		t.Helper()
+		path := onMainValue(func() string { return fw.H.DownloadStarted("https://x/"+name, name) })
+		if path != filepath.Join(dir, want) {
+			t.Errorf("%s is saved at %q, want %s", name, path, want)
+		}
+		return path
+	}
+	finish := func(fw *fake.Window, path string) {
+		onMain(func() { fw.H.DownloadFinished("https://x/", path, errors.New("no network")) })
+	}
+
+	first := start(fw, "a.txt", "a.txt")
+	start(fw, "a.txt", "a (2).txt")
+	start(fother, "a.txt", "a (3).txt") // of another window
+	start(fw, "b.txt", "b.txt")
+	finish(fw, first)
+	first = start(fw, "a.txt", "a.txt")
+
+	// Where a listener saves it counts, and the name it gave up is free.
+	saved := filepath.Join(dir, "c.txt")
+	off := w.Page().OnWillDownload(func(e *DownloadEvent) { e.Path = saved })
+	start(fw, "d.txt", "c.txt")
+	off()
+	start(fw, "c.txt", "c (2).txt")
+	start(fw, "d.txt", "d.txt")
+
+	// So is that of a download a listener prevented.
+	off = w.Page().OnWillDownload(func(e *DownloadEvent) { e.PreventDefault() })
+	onMain(func() { fw.H.DownloadStarted("https://x/e.txt", "e.txt") })
+	off()
+
+	// A listener that runs the event loop, as for a dialog, may see others
+	// start.
+	nested := false
+	off = w.Page().OnWillDownload(func(e *DownloadEvent) {
+		if !nested {
+			nested = true
+			if got := fw.H.DownloadStarted("https://x/e.txt", "e.txt"); got != filepath.Join(dir, "e (2).txt") {
+				t.Errorf("a download that started within another's listener is saved at %q", got)
+			}
+		}
+	})
+	start(fw, "e.txt", "e.txt")
+	off()
+
+	// A window that closes reports no end of its downloads.
+	other.Destroy()
+	start(fw, "a.txt", "a (3).txt")
+	finish(fw, first)
+}
+
 func TestDownloadProgressAndControl(t *testing.T) {
 	dir := t.TempDir()
 	App.SetPath(PathDownloads, dir)
@@ -214,6 +275,7 @@ func TestDownloadControlPrevented(t *testing.T) {
 }
 
 func TestDownloadSchemePanic(t *testing.T) {
+	needsPages(t)
 	dir := t.TempDir()
 	App.SetPath(PathDownloads, dir)
 	defer App.SetPath(PathDownloads, "")
@@ -270,6 +332,7 @@ func slowScheme(t *testing.T, proto string, size int) {
 }
 
 func TestSchemeDownloadCanceled(t *testing.T) {
+	needsPages(t)
 	dir := t.TempDir()
 	App.SetPath(PathDownloads, dir)
 	defer App.SetPath(PathDownloads, "")
@@ -344,6 +407,7 @@ func startPausedSchemeDownload(t *testing.T) (*Window, *fake.Window, chan struct
 }
 
 func TestSchemeDownloadPausedWindowDestroy(t *testing.T) {
+	needsPages(t)
 	w, _, closed := startPausedSchemeDownload(t)
 	// The handler is blocked in Write: destroying the window must let it go.
 	w.Destroy()
@@ -351,6 +415,7 @@ func TestSchemeDownloadPausedWindowDestroy(t *testing.T) {
 }
 
 func TestSchemeDownloadPausedUserClose(t *testing.T) {
+	needsPages(t)
 	_, fw, closed := startPausedSchemeDownload(t)
 	// Closing from the close button goes through the handler, not Destroy.
 	onMain(func() {
@@ -361,6 +426,7 @@ func TestSchemeDownloadPausedUserClose(t *testing.T) {
 }
 
 func TestSchemeDownloadControlsLater(t *testing.T) {
+	needsPages(t)
 	dir := t.TempDir()
 	App.SetPath(PathDownloads, dir)
 	defer App.SetPath(PathDownloads, "")
@@ -455,6 +521,7 @@ func TestDownloadWatchedFromListener(t *testing.T) {
 }
 
 func TestDownloadControlsNested(t *testing.T) {
+	needsPages(t)
 	dir := t.TempDir()
 	App.SetPath(PathDownloads, dir)
 	defer App.SetPath(PathDownloads, "")
@@ -519,6 +586,7 @@ func TestDownloadControlsNested(t *testing.T) {
 // A handler tells the page whose download it serves, as it does for the
 // page's other requests: that of a window, or of a web view in one.
 func TestDownloadSchemeCaller(t *testing.T) {
+	needsPages(t)
 	dir := t.TempDir()
 	App.SetPath(PathDownloads, dir)
 	defer App.SetPath(PathDownloads, "")

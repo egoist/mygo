@@ -25,6 +25,11 @@ func (e *engine) contextMenu(id nodeID, p Point, keys bool) bool {
 		}
 		if x := e.ext[at]; x != nil && x.more.onMenu != nil {
 			fn := x.more.onMenu
+			if c, ok := x.widget.(*clientEditor); ok {
+				if v := e.ext[c.viewer()]; v != nil && v.more.onMenu != nil {
+					fn = v.more.onMenu
+				}
+			}
 			e.handle(func() {
 				if !keys && e.tips != nil {
 					e.tips.menuAsked()
@@ -982,9 +987,15 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 	e.countAt = noCount
 	e.menuRelease = nil
 	e.liftFocus.on = false
-	if e.tips != nil {
+	hadTips := e.tips != nil
+	if hadTips {
 		e.tips.pressed()
 	}
+	defer func() {
+		if !hadTips && e.tips != nil {
+			e.tips.clicked()
+		}
+	}()
 	// A press outside the layers dismisses them, and a modal one or a
 	// menu takes it.
 	if e.pressOutside(p) {
@@ -1175,6 +1186,9 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 		e.menuRelease = nil
 	}
 	if e.gesture != nil && e.gesture.release(p, canceled) {
+		if !canceled && e.tips != nil {
+			e.tips.clicked()
+		}
 		e.rehover()
 		return
 	}
@@ -1189,6 +1203,9 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 		if f := e.menuRelease; f != nil {
 			e.menuRelease = nil
 			e.handle(func() { f(p) })
+			if e.tips != nil {
+				e.tips.clicked()
+			}
 			e.rehover()
 		}
 		return
@@ -1210,8 +1227,13 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 	e.pointerTo(id, kind, p, button, clicks)
 	if !canceled && button == 0 && !e.pressTaken && (e.absRect(id).Contains(e.unpose(id, p)) || e.holdsAt(id, p)) {
 		if x := e.ext[id]; x != nil && x.onClick != nil && !e.disabledIn(id, 0) && e.shown(id) {
+			e.tapped = e.byFinger
 			e.click(x, e.pressMods)
+			e.tapped = false
 		}
+	}
+	if !canceled && e.tips != nil {
+		e.tips.clicked()
 	}
 	e.rehover()
 }
@@ -1337,49 +1359,95 @@ func (e *engine) setFocus(id nodeID, keyboard bool) {
 	if id == e.focused {
 		if keyboard != e.focusVisible && id != 0 {
 			e.focusVisible = keyboard
-			e.setState(id, stateFocusVisible, keyboard)
-			e.mark(id, dirtyPaint)
-			if e.wakeFocus != nil {
-				e.wakeFocus(id, id)
+			if e.n(id).state&stateFocused != 0 {
+				e.setState(id, stateFocusVisible, keyboard)
+				e.mark(id, dirtyPaint)
+				if e.wakeFocus != nil {
+					e.wakeFocus(id, id)
+				}
 			}
 		}
 		return
 	}
 	old := e.focused
+	var oldGen, idGen uint32
+	if old != 0 {
+		oldGen = e.n(old).gen
+	}
+	if id != 0 {
+		idGen = e.n(id).gen
+	}
+	if e.focusDepth == 0 {
+		e.focusOrigin = old
+	}
+	e.focusDepth++
+	defer func() {
+		e.focusDepth--
+		if e.focusDepth == 0 {
+			e.focusOrigin = 0
+		}
+	}()
+	e.focusSeq++
+	seq := e.focusSeq
 	e.focused, e.focusVisible = id, keyboard
 	// The button Space holds down clicks no more as it goes up, though
 	// the focus may come back before it does.
 	e.spaceUp(false)
-	if old != 0 && e.n(old).flags&flagRemoved == 0 {
+	if old != 0 && e.alive(old, oldGen) && e.n(old).state&stateFocused != 0 {
+		e.setState(old, stateFocused|stateFocusVisible, false)
+		e.mark(old, dirtyPaint)
 		if x := e.ext[old]; x != nil {
 			if ed, ok := x.widget.(textEditor); ok {
 				e.handle(ed.blur)
 			}
 		}
-		e.setState(old, stateFocused|stateFocusVisible, false)
-		e.mark(old, dirtyPaint)
-		if x := e.ext[old]; x != nil && x.more.onFocus != nil {
-			e.handle(func() { x.more.onFocus(false) })
+		if e.alive(old, oldGen) && e.focused != old {
+			if x := e.ext[old]; x != nil && x.more.onFocus != nil {
+				e.handle(func() { x.more.onFocus(false) })
+			}
 		}
+	}
+	if e.focusSeq != seq {
+		return
+	}
+	if id != 0 && (e.focused != id || !e.alive(id, idGen) || e.disabledIn(id, 0) || !e.shown(id) || e.inert(id)) {
+		id = 0
+		e.focused, e.focusVisible, e.focusLost = 0, false, false
 	}
 	if id != 0 {
 		e.setState(id, stateFocused, true)
-		e.setState(id, stateFocusVisible, keyboard)
+		e.setState(id, stateFocusVisible, e.focusVisible)
 		e.mark(id, dirtyPaint)
 		if x := e.ext[id]; x != nil && x.more.onFocus != nil {
 			e.handle(func() { x.more.onFocus(true) })
 		}
+		if e.focusSeq != seq {
+			return
+		}
+		if e.focused == id && e.alive(id, idGen) && (e.disabledIn(id, 0) || !e.shown(id) || e.inert(id)) {
+			e.setFocus(0, false)
+			return
+		}
+		if e.focused != id || !e.alive(id, idGen) {
+			id = 0
+			e.focused, e.focusVisible, e.focusLost = 0, false, false
+		}
 	}
+	from := e.focusOrigin
+	e.focusOrigin = id
 	e.moveWithin(id)
 	e.mark(e.root, dirtyAccess)
 	if e.wakeFocus != nil {
-		e.wakeFocus(old, id)
+		e.wakeFocus(from, id)
 	}
 	if e.tips != nil {
 		e.tips.update()
 	}
 	for _, fn := range e.focusMoved {
-		fn(old, id)
+		fn(from, id)
+		if e.focusSeq != seq {
+			return
+		}
 	}
 }
 
@@ -1427,9 +1495,20 @@ func (e *engine) key(k KeyEvent) bool {
 		return true
 	}
 	// The arrows that move the focus by where the elements are
-	// (SetSpatialFocus) or among a focus group's (FocusGroup), and the
-	// keys of overlays (OverlayShortcut).
-	if e.spatial != nil && e.spatial.key(k, false) || e.groupKeys != nil && e.groupKeys(k) || e.overlayKeys != nil && e.overlayKeys(k) {
+	// (SetSpatialFocus) or among a focus group's (FocusGroup).
+	if e.spatial != nil && e.spatial.key(k, false) || e.groupKeys != nil && e.groupKeys(k) {
+		return true
+	}
+	// A focused button takes Space and Enter before the shortcuts of
+	// overlays and the window's, as a dialog's default button's Enter; a
+	// toggle takes Space before them and Enter after, as a form's Enter
+	// submits.
+	if (k.Key == KeySpace || k.Key == KeyEnter) && k.Mods == 0 && e.focused != 0 && !(k.Key == KeyEnter && e.isToggle(e.focused)) &&
+		e.activateKey(k) {
+		return true
+	}
+	// The keys of overlays (OverlayShortcut).
+	if e.overlayKeys != nil && e.overlayKeys(k) {
 		return true
 	}
 	// Escape closes the layer on top, the menu key or Shift+F10 opens the
@@ -1454,13 +1533,6 @@ func (e *engine) key(k KeyEvent) bool {
 		if e.contextMenu(e.focused, Point{x, r.Y + min(r.H, 32)}, true) {
 			return true
 		}
-	}
-	// A focused button takes Space and Enter before the window's
-	// shortcuts, as a dialog's default button's Enter; a toggle takes
-	// Space before them and Enter after, as a form's Enter submits.
-	if (k.Key == KeySpace || k.Key == KeyEnter) && k.Mods == 0 && e.focused != 0 && !(k.Key == KeyEnter && e.isToggle(e.focused)) &&
-		e.activateKey(k) {
-		return true
 	}
 	if s := e.shortcutFor(k.Mods, k.Key); s != nil && !e.leavesToText(k) {
 		e.repeat = k.Repeat
@@ -1604,7 +1676,15 @@ func (e *engine) moveFocus(back bool) {
 // focusTab moves focus to id as a Tab / Shift+Tab navigation, reveals it,
 // and notifies its onTabIn hook if any.
 func (e *engine) focusTab(id nodeID, back bool) {
+	if id == 0 {
+		e.setFocus(0, true)
+		return
+	}
+	idGen := e.n(id).gen
 	e.setFocus(id, true)
+	if e.focused != id || !e.alive(id, idGen) {
+		return
+	}
 	e.reveal(id)
 	if x := e.ext[id]; x != nil && x.more.onTabIn != nil {
 		x.more.onTabIn(back)
@@ -1678,13 +1758,11 @@ func (e *engine) revealRect(id nodeID, r Rect, pad float32) {
 		px := min(pad*k, max((box.W-r.W)/2, 0))
 		py := min(pad*k, max((box.H-r.H)/2, 0))
 		if x.scroll.virt != nil {
-			// A virtual container scrolls itself; where the row lands is
-			// known once it has placed its rows again.
-			x.scroll.virt.reveal((r.Y-py-box.Y)/k, (r.H+2*py)/k)
+			r.Y -= x.scroll.virt.reveal((r.Y-py-box.Y)/k, (r.H+2*py)/k) * k
 			if s, ok := x.scroll.virt.(sideRevealer); ok {
-				s.revealX((r.X-px-box.X)/k, (r.W+2*px)/k)
+				r.X -= s.revealX((r.X-px-box.X)/k, (r.W+2*px)/k) * k
 			}
-			return
+			continue
 		}
 		var dx, dy float32
 		if sx, sy := e.style(p).scrolls(); sx || sy {
@@ -1732,8 +1810,28 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 	if e.mods&Shift != 0 && dx == 0 {
 		dx, dy = dy, 0
 	}
-	// What is disabled takes none of it; what is around it does.
-	hit := e.aroundDisabled(e.deepHit(p))
+	for i := len(e.layers) - 1; i >= 0; i-- {
+		l := e.layers[i]
+		if l.flags&layerNoInput != 0 {
+			continue
+		}
+		if h := e.hitWalk(l.root, p, 0, 0, hitScrollNeed); h != 0 {
+			if took, sideways := e.scrollFrom(e.aroundDisabled(h), dx, dy, hdx, hdy, precise); took {
+				return true, sideways
+			}
+			if l.flags&layerModal != 0 || e.inPanel(l, p) || e.hasScroller(h) {
+				return false, false
+			}
+		} else if l.flags&layerModal != 0 || e.inPanel(l, p) {
+			return false, false
+		}
+	}
+	return e.scrollFrom(e.aroundDisabled(e.hitWalk(e.root, p, 0, 0, hitScrollNeed)), dx, dy, hdx, hdy, precise)
+}
+
+// scrollFrom delivers a wheel scroll starting at hit and walking up its
+// ancestors.
+func (e *engine) scrollFrom(hit nodeID, dx, dy, hdx, hdy float32, precise bool) (took, sideways bool) {
 	// From the innermost element out, the first handler to take it: one
 	// leaving it passes it on to the handlers around it, as an editor
 	// scrolls under what it shows over its text. The scroll containers
@@ -1836,12 +1934,52 @@ func (e *engine) tipsScrolled(id nodeID) {
 	}
 }
 
+type hitMode uint8
+
+const (
+	hitAnyNormal hitMode = iota
+	hitAnyInert
+	hitScrollNeed
+	hitScrollHave
+)
+
+// takesScroll reports whether id handles the wheel or scrolls its content.
+func (e *engine) takesScroll(id nodeID) bool {
+	if xe := e.ext[id]; xe != nil && xe.scroll.onScroll != nil {
+		return true
+	}
+	sx, sy := e.style(id).scrolls()
+	return sx || sy
+}
+
+// hasScroller reports whether id or an ancestor is a scroll container
+// (Overflow Scroll/ScrollX/ScrollBoth or a virtual list).
+func (e *engine) hasScroller(id nodeID) bool {
+	for ; id != 0; id = e.n(id).parent {
+		if x := e.ext[id]; x != nil && x.scroll.virt != nil && x.scroll.onScroll != nil {
+			return true
+		}
+		if sx, sy := e.style(id).scrolls(); sx || sy {
+			return true
+		}
+	}
+	return false
+}
+
 // hitAny returns the innermost node at p that shows there, whatever it
 // takes; inert, those of inert elements too (inertRoots), as the
 // inspector picks them.
 func (e *engine) hitAny(id nodeID, p Point, ox, oy float32, inert bool) nodeID {
+	mode := hitAnyNormal
+	if inert {
+		mode = hitAnyInert
+	}
+	return e.hitWalk(id, p, ox, oy, mode)
+}
+
+func (e *engine) hitWalk(id nodeID, p Point, ox, oy float32, mode hitMode) nodeID {
 	n := e.n(id)
-	if n.flags&(flagHidden|flagRemoved|flagExiting) != 0 || !inert && len(e.inertRoots) > 0 && slices.Contains(e.inertRoots, id) {
+	if n.flags&(flagHidden|flagRemoved|flagExiting) != 0 || mode != hitAnyInert && len(e.inertRoots) > 0 && slices.Contains(e.inertRoots, id) {
 		return 0
 	}
 	if x := e.ext[id]; x != nil && x.ignore {
@@ -1882,6 +2020,10 @@ func (e *engine) hitAny(id nodeID, p Point, ox, oy float32, inert bool) nodeID {
 			return 0
 		}
 	}
+	childMode := mode
+	if childMode == hitScrollNeed && !group && e.takesScroll(id) {
+		childMode = hitScrollHave
+	}
 	cx, cy := x, y
 	if xe := e.ext[id]; xe != nil && !group {
 		cx -= xe.scroll.scrollX + xe.scroll.overX
@@ -1890,7 +2032,7 @@ func (e *engine) hitAny(id nodeID, p Point, ox, oy float32, inert bool) nodeID {
 	if e.zUsed && !group && e.zOrdered(id) {
 		base := e.zKids(id)
 		for i := len(e.zBuf) - 1; i >= base; i-- {
-			if h := e.hitAny(e.zBuf[i], p, cx, cy, inert); h != 0 {
+			if h := e.hitWalk(e.zBuf[i], p, cx, cy, childMode); h != 0 {
 				e.zBuf = e.zBuf[:base]
 				return h
 			}
@@ -1898,12 +2040,12 @@ func (e *engine) hitAny(id nodeID, p Point, ox, oy float32, inert bool) nodeID {
 		e.zBuf = e.zBuf[:base]
 	} else {
 		for c := n.last; c != 0; c = e.n(c).prev {
-			if h := e.hitAny(c, p, cx, cy, inert); h != 0 {
+			if h := e.hitWalk(c, p, cx, cy, childMode); h != 0 {
 				return h
 			}
 		}
 	}
-	if group || !in || !e.takesAt(id, p, Rect{x, y, n.w, n.h}) {
+	if group || !in || childMode == hitScrollNeed || !e.takesAt(id, p, Rect{x, y, n.w, n.h}) {
 		return 0
 	}
 	return id
