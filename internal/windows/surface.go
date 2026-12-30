@@ -1792,14 +1792,10 @@ var imeOpening = func(hwnd uintptr) bool {
 }
 
 // imeActiveProcessor reports whether the thread's active keyboard input profile
-// is an IME rather than a plain keyboard layout.
+// is an IME (a TSF text input processor or legacy IMM32 IME) rather than a
+// plain keyboard layout. Under CUAS, ImmIsIME returns true even for plain
+// layouts such as en-US, so query TSF's active profile first.
 func imeActiveProcessor() bool {
-	if has(procImmIsIME) {
-		hkl, _, _ := procGetKeyboardLayout.Call(0)
-		if r, _, _ := procImmIsIME.Call(hkl); r != 0 {
-			return true
-		}
-	}
 	var mgr uintptr
 	hr, _, _ := procCoCreateInstance.Call(
 		uintptr(unsafe.Pointer(&clsidTFInputProcessorProfiles)),
@@ -1808,16 +1804,23 @@ func imeActiveProcessor() bool {
 		uintptr(unsafe.Pointer(&iidITfInputProcessorProfileMgr)),
 		uintptr(unsafe.Pointer(&mgr)),
 	)
-	if failed(hr) || mgr == 0 {
-		return false
+	if !failed(hr) && mgr != 0 {
+		defer release(mgr)
+		var prof tfInputProcessorProfile
+		// ITfInputProcessorProfileMgr::GetActiveProfile is vtable index 10.
+		if !failed(comCall(mgr, 10, uintptr(unsafe.Pointer(&guidTFCatTipKeyboard)), uintptr(unsafe.Pointer(&prof)))) {
+			if prof.ProfileType == tfProfileTypeInputProcessor {
+				return true
+			}
+			return uint32(prof.HKL)&0xF0000000 == 0xE0000000
+		}
 	}
-	defer release(mgr)
-	var prof tfInputProcessorProfile
-	// ITfInputProcessorProfileMgr::GetActiveProfile is vtable index 10.
-	if failed(comCall(mgr, 10, uintptr(unsafe.Pointer(&guidTFCatTipKeyboard)), uintptr(unsafe.Pointer(&prof)))) {
-		return false
+	if has(procImmIsIME) {
+		hkl, _, _ := procGetKeyboardLayout.Call(0)
+		r, _, _ := procImmIsIME.Call(hkl)
+		return r != 0
 	}
-	return prof.ProfileType == tfProfileTypeInputProcessor
+	return false
 }
 
 // imeProcessKey hands a WM_KEYDOWN that just enabled the window's input
