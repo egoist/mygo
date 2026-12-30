@@ -130,14 +130,21 @@ func followSels(b *Buffer, sels []sel, made uint64, madeText rope.Text, to uint6
 // replaceEach replaces each selection with the text of fn and puts the
 // caret after it, or selects it.
 func (ed *editor) replaceEach(kind editKind, selectInserted bool, fn func(i int, s sel) string) bool {
-	edits := make([]Edit, len(ed.sels))
-	texts := make([]string, len(ed.sels))
-	for i, s := range ed.sels {
+	return ed.replaceSels(ed.sels, kind, selectInserted, fn)
+}
+
+// replaceSels replaces each selection in sels with the text of fn and
+// puts the caret after it, or selects it, without changing ed.sels
+// before apply.
+func (ed *editor) replaceSels(sels []sel, kind editKind, selectInserted bool, fn func(i int, s sel) string) bool {
+	edits := make([]Edit, len(sels))
+	texts := make([]string, len(sels))
+	for i, s := range sels {
 		// As the buffer takes it, for the caret to go after what went in.
 		texts[i] = lf(fn(i, s))
 		edits[i] = Edit{Start: s.start(), End: s.end(), Text: texts[i]}
 	}
-	sels := slices.Clone(ed.sels)
+	sels = slices.Clone(sels)
 	return ed.apply(edits, kind, func(move func(int, bias) int) []sel {
 		delta := 0
 		for i := range sels {
