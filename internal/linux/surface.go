@@ -286,8 +286,14 @@ type surface struct {
 
 	focused   bool // the focus controller has entered the area
 	textInput bool
-	caret     platform.RectF
-	input     platform.TextInputState
+	// imActive tells that the GtkIMContext has the focus (FocusIn was
+	// called and FocusOut not yet). It is separate from imFocused, the
+	// focused element's wish, and focused, the controller's enter/leave:
+	// GTK reports a widget as unfocused inside its focus-in signal, where
+	// SetTextInput may run before the widget's focus is set.
+	imActive bool
+	caret    platform.RectF
+	input    platform.TextInputState
 	// down are the keys held, which tell a press's auto-repeat.
 	down keysDown
 	// lastPointer is the last press of the first button, or the motion
@@ -879,20 +885,17 @@ func (s *surface) SetCursor(c platform.Cursor) {
 
 func (s *surface) focusIn() {
 	// GTK can send enter before gtk_widget_has_focus becomes true.
-	// SurfaceFocus can call SetTextInput to reactivate an editor
-	// that lost the input method on blur.
+	// SurfaceFocus can call SetTextInput to reactivate an editor that
+	// lost the input method on blur, so the content hears the focus first
+	// and the input context follows the state it leaves.
 	s.focused = true
-	if s.imFocused() {
-		gtkIMContextFocusIn(s.im)
-	}
 	s.send(platform.SurfaceEvent{Kind: platform.SurfaceFocus})
+	s.focusIM(s.imFocused())
 }
 
 func (s *surface) focusOut() {
 	s.focused = false
-	if s.imFocused() {
-		gtkIMContextFocusOut(s.im)
-	}
+	s.focusIM(false)
 	s.down.clear()
 	s.send(platform.SurfaceEvent{Kind: platform.SurfaceBlur})
 }
@@ -911,18 +914,30 @@ func (s *surface) SetTextInput(t platform.TextInputState) {
 	// then takes the keyboard as text input, and delivers a held key's
 	// auto-repeat as a release and a press each, where it comes as presses
 	// with no release between otherwise (keysDown tells a repeat by that).
-	if was, want := s.imFocused(), active && !t.NoInputMethod; s.focused && want != was {
-		if want {
-			gtkIMContextFocusIn(s.im)
-		} else {
-			gtkIMContextFocusOut(s.im)
-		}
-	}
 	s.input = t
 	s.textInput, s.caret = active, caret
+	s.focusIM(s.imFocused())
 	if active {
 		r := gdkRectangle{X: int32(caret.X), Y: int32(caret.Y), Width: max(int32(caret.W), 1), Height: int32(caret.H + 0.5)}
 		gtkIMContextSetCursorLoc(s.im, &r)
+	}
+}
+
+// focusIM gives the input context its focus when want and the surface has
+// it, or takes it away otherwise. It tracks the context's own focus state
+// (imActive) separately from imFocused, the focused element's wish, and
+// focused, the controller's enter/leave, because GTK reports a widget as
+// unfocused inside its focus-in signal, where SetTextInput may run before
+// the widget's focus is set.
+func (s *surface) focusIM(want bool) {
+	if want && s.focused {
+		if !s.imActive {
+			gtkIMContextFocusIn(s.im)
+			s.imActive = true
+		}
+	} else if s.imActive {
+		gtkIMContextFocusOut(s.im)
+		s.imActive = false
 	}
 }
 

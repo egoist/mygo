@@ -222,6 +222,7 @@ func (ed *editor) joinLines() bool {
 		if to >= r.LineCount() {
 			continue
 		}
+		prev := "" // the last line joined that is not blank
 		for line := sp.from; line < to; line++ {
 			end := r.LineEnd(line)
 			next := r.Line(line + 1)
@@ -232,9 +233,13 @@ func (ed *editor) joinLines() bool {
 				rest = strings.TrimLeft(rest[len(comment):], " \t")
 			}
 			trail := len(text) - len(cur)
-			// No space before closing brackets, nor after opening ones.
+			if cur != "" {
+				prev = cur
+			}
+			// No space after blank lines alone, before closing brackets,
+			// nor after opening ones.
 			sep := " "
-			if rest == "" || strings.HasPrefix(rest, ")") || strings.HasPrefix(rest, "]") || strings.HasSuffix(cur, "(") || strings.HasSuffix(cur, "[") {
+			if prev == "" || rest == "" || strings.HasPrefix(rest, ")") || strings.HasPrefix(rest, "]") || strings.HasSuffix(prev, "(") || strings.HasSuffix(prev, "[") {
 				sep = ""
 			}
 			edits = append(edits, Edit{Start: end - trail, End: end + 1 + len(next) - len(rest), Text: sep})
