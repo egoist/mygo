@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,6 +47,10 @@ type proxyURLKey struct{}
 // proxies configured by the user work) and direct requests through direct
 // (whose dialer validates the resolved IP right before connect, preventing
 // SSRF and DNS rebinding). Every request is validated by validateURL first.
+// In browsers (GOOS=js), direct leaves DialContext unset so Go's net/http uses
+// the browser's Fetch API instead of attempting to dial a socket; validateURL
+// still checks the initial URL and checkBrowserRedirect checks the final URL
+// when Fetch followed a redirect.
 type safeTransport struct {
 	proxy  func(*http.Request) (*url.URL, error)
 	direct *http.Transport
@@ -58,12 +63,14 @@ func newDefaultClient(proxy func(*http.Request) (*url.URL, error)) *http.Client 
 	}
 	direct := http.DefaultTransport.(*http.Transport).Clone()
 	direct.Proxy = nil
-	dialer := &net.Dialer{
-		Timeout:   30 * time.Second,
-		KeepAlive: 30 * time.Second,
-		Control:   checkPublicAddr,
+	if runtime.GOOS != "js" {
+		dialer := &net.Dialer{
+			Timeout:   30 * time.Second,
+			KeepAlive: 30 * time.Second,
+			Control:   checkPublicAddr,
+		}
+		direct.DialContext = dialer.DialContext
 	}
-	direct.DialContext = dialer.DialContext
 
 	via := http.DefaultTransport.(*http.Transport).Clone()
 	via.Proxy = func(req *http.Request) (*url.URL, error) {
@@ -88,11 +95,38 @@ func (t *safeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
+	var res *http.Response
 	if proxyURL != nil {
 		r := req.Clone(context.WithValue(req.Context(), proxyURLKey{}, proxyURL))
-		return t.via.RoundTrip(r)
+		res, err = t.via.RoundTrip(r)
+	} else {
+		res, err = t.direct.RoundTrip(req)
 	}
-	return t.direct.RoundTrip(req)
+	if err != nil {
+		return nil, err
+	}
+	if runtime.GOOS == "js" {
+		if err := checkBrowserRedirect(req, res); err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+// checkBrowserRedirect validates the final URL reported by Go's Fetch-backed
+// RoundTripper when the browser followed a redirect transparently (bypassing
+// http.Client.CheckRedirect).
+func checkBrowserRedirect(orig *http.Request, res *http.Response) error {
+	if res.Request == nil || res.Request.URL == nil || res.Request.URL == orig.URL {
+		return nil
+	}
+	if err := checkRedirect(res.Request, []*http.Request{orig}); err != nil {
+		if res.Body != nil {
+			res.Body.Close()
+		}
+		return err
+	}
+	return nil
 }
 
 func checkRedirect(req *http.Request, via []*http.Request) error {

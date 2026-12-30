@@ -2,10 +2,12 @@ package netimage
 
 import (
 	"context"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -317,6 +319,82 @@ func TestCustomClientRefusesNonHTTPScheme(t *testing.T) {
 	for _, bad := range []string{"file:///etc/passwd", "data:image/png;base64,AA==", "ftp://example.com/a.png"} {
 		if _, err := m.fetch(bad); err == nil {
 			t.Errorf("custom client accepted %q", bad)
+		}
+	}
+}
+
+func TestDefaultClientTransportDialer(t *testing.T) {
+	c := newDefaultClient(nil)
+	st, ok := c.Transport.(*safeTransport)
+	if !ok {
+		t.Fatalf("Transport = %T, want *safeTransport", c.Transport)
+	}
+	if runtime.GOOS == "js" {
+		// Go's net/http/roundtrip_js.go bypasses the browser Fetch API
+		// whenever any dial hook is set on http.Transport.
+		for name, tr := range map[string]*http.Transport{"direct": st.direct, "via": st.via} {
+			if tr.Dial != nil || tr.DialContext != nil || tr.DialTLS != nil || tr.DialTLSContext != nil {
+				t.Errorf("%s transport sets a dial hook on js/wasm, which disables Fetch", name)
+			}
+		}
+		return
+	}
+	if st.direct.DialContext == nil {
+		t.Fatal("direct transport has nil DialContext on non-js platform")
+	}
+}
+
+type closeTrackBody struct {
+	io.Reader
+	closed bool
+}
+
+func (b *closeTrackBody) Close() error {
+	b.closed = true
+	return nil
+}
+
+func TestCheckBrowserRedirect(t *testing.T) {
+	mustReq := func(raw string) *http.Request {
+		r, err := http.NewRequest("GET", raw, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+
+	// No redirect (same URL pointer as original request).
+	orig := mustReq("https://example.com/a.png")
+	body := &closeTrackBody{Reader: strings.NewReader("ok")}
+	if err := checkBrowserRedirect(orig, &http.Response{Request: orig, Body: body}); err != nil {
+		t.Errorf("unredirected response failed: %v", err)
+	}
+	if body.closed {
+		t.Error("unredirected response body was closed")
+	}
+
+	// Allowed public redirect.
+	body = &closeTrackBody{Reader: strings.NewReader("ok")}
+	if err := checkBrowserRedirect(orig, &http.Response{Request: mustReq("https://cdn.example.com/b.png"), Body: body}); err != nil {
+		t.Errorf("public redirect failed: %v", err)
+	}
+	if body.closed {
+		t.Error("allowed redirect body was closed")
+	}
+
+	// Refused redirects close the body.
+	for _, target := range []string{
+		"http://example.com/b.png",
+		"http://127.0.0.1/secret.png",
+		"https://localhost/secret.png",
+		"https://10.0.0.1/secret.png",
+	} {
+		body := &closeTrackBody{Reader: strings.NewReader("secret")}
+		if err := checkBrowserRedirect(orig, &http.Response{Request: mustReq(target), Body: body}); err == nil {
+			t.Errorf("checkBrowserRedirect allowed redirect to %s", target)
+		}
+		if !body.closed {
+			t.Errorf("checkBrowserRedirect did not close body on refused redirect to %s", target)
 		}
 	}
 }
