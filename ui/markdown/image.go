@@ -389,22 +389,26 @@ type imageRef struct {
 	pending          bool
 }
 
-// FileImages returns a LoadImage for the files of directory dir, which
-// paths without a scheme are relative to: PNG, JPEG, GIF and SVG. Other
-// addresses do not load.
+// FileImages returns a LoadImage for the files inside directory dir:
+// relative paths to PNG, JPEG, GIF and SVG files. URLs with a scheme,
+// absolute paths, and paths or symbolic links that leave dir do not
+// load.
 func FileImages(dir string) func(ctx context.Context, url string) (ui.ImageSource, error) {
 	return func(ctx context.Context, url string) (ui.ImageSource, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if strings.Contains(url, "://") || strings.HasPrefix(url, "data:") {
+		if url == "" || strings.Contains(url, "://") ||
+			hasPrefixFold(url, "data:") || hasPrefixFold(url, "file:") {
 			return nil, os.ErrNotExist
 		}
-		path := strings.TrimPrefix(url, "file:")
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(dir, filepath.FromSlash(path))
+		path := filepath.FromSlash(url)
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			return nil, err
 		}
-		data, err := os.ReadFile(path)
+		defer root.Close()
+		data, err := root.ReadFile(path)
 		if err != nil {
 			return nil, err
 		}
@@ -416,6 +420,10 @@ func FileImages(dir string) func(ctx context.Context, url string) (ui.ImageSourc
 		}
 		return ui.DecodeBitmap(data)
 	}
+}
+
+func hasPrefixFold(s, prefix string) bool {
+	return len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix)
 }
 
 // imageOf returns the image that inline k of in is.

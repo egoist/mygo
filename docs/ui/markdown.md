@@ -350,9 +350,10 @@ without `LoadImage`, views load nothing from the network or disk. At most a
 few loads run at once, the context passed to `LoadImage` is canceled if no
 mounted view still waits for that URL or `SetImage` replaces it, and loaded
 images stay in a bounded cache. `markdown.FileImages(dir)` loads PNG, JPEG,
-GIF, and SVG files relative to `dir`. A paragraph containing only images
-displays them at their natural size, up to the width of the view, keeping
-their shape as they shrink:
+GIF, and SVG files inside `dir` from relative paths, rejecting URLs with a
+scheme, absolute paths, and paths or symbolic links that leave `dir`. A
+paragraph containing only images displays them at their natural size, up to
+the width of the view, keeping their shape as they shrink:
 
 ```go
 opts.LoadImage = markdown.FileImages(filepath.Dir(docPath))
