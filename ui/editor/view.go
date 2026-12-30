@@ -2561,15 +2561,64 @@ func (v *view) colorsOf(l *lineLayout, out *runColors) {
 	if v.bracketColors {
 		v.rainbowBrackets(l, out)
 	}
+	if len(v.semantic.sorted) == 0 && len(l.segs) == 0 {
+		return
+	}
 	lineEnd := l.start + len(l.text)
-	for _, token := range v.semantic.between(l.start, lineEnd) {
-		start, end := max(token.Start, l.start), min(token.End, lineEnd)
-		if start < end {
-			out.overlay(l.toDisp(start-l.start, false), l.toDisp(end-l.start, false), v.theme.TokenColor(token.Kind))
+	var tokens []SemanticToken
+	if len(v.semantic.sorted) != 0 {
+		tokens = v.semantic.between(l.start, lineEnd)
+	}
+	firstSeg := 0
+	if len(tokens) == 0 {
+		// Tabs and invisible characters need no color overlays.
+		for firstSeg < len(l.segs) {
+			kind := l.segs[firstSeg].kind
+			if kind == segInlay || kind == segReplace {
+				break
+			}
+			firstSeg++
+		}
+		if firstSeg == len(l.segs) {
+			return
 		}
 	}
+	v.overlayColorsOf(l, out, tokens, firstSeg)
+}
+
+// overlayColorsOf applies only the spans of lines that have annotations,
+// leaving the scratch for batching off the ordinary text-painting path.
+func (v *view) overlayColorsOf(l *lineLayout, out *runColors, tokens []SemanticToken, firstSeg int) {
+	lineEnd := l.start + len(l.text)
+	// Batch ordered, disjoint semantic spans. Flush before overlaps to
+	// preserve the precedence of the token starting later.
+	var buf [8]colorSpan
+	spans := buf[:0]
+	for _, token := range tokens {
+		start, end := max(token.Start, l.start), min(token.End, lineEnd)
+		if start >= end {
+			continue
+		}
+		a, b := l.toDisp(start-l.start, false), l.toDisp(end-l.start, false)
+		c := v.theme.TokenColor(token.Kind)
+		if a >= b {
+			continue
+		}
+		if n := len(spans); n > 0 && a < spans[n-1].b {
+			out.overlayAll(spans)
+			spans = spans[:0]
+		}
+		spans = append(spans, colorSpan{a, b, c})
+	}
+	// Inlays and replacements are disjoint displayed segments and take
+	// precedence over the semantic tokens.
+	if len(spans) > 0 {
+		out.overlayAll(spans)
+		spans = spans[:0]
+	}
 	var inlays []inlay
-	for i, sg := range l.segs {
+	for i, sg := range l.segs[firstSeg:] {
+		i += firstSeg
 		switch sg.kind {
 		case segInlay:
 			if inlays == nil {
@@ -2579,16 +2628,21 @@ func (v *view) colorsOf(l *lineLayout, out *runColors) {
 			if sg.inlay < len(inlays) && inlays[sg.inlay].color.A != 0 {
 				color = inlays[sg.inlay].color
 			}
-			out.overlay(sg.disp, sg.disp+segLen(l, i), color)
+			if n := segLen(l, i); n > 0 {
+				spans = append(spans, colorSpan{sg.disp, sg.disp + n, color})
+			}
 		case segReplace:
 			if n := segLen(l, i); n > 0 && l.reps[sg.rep].Content == nil {
 				c := l.reps[sg.rep].Color
 				if c.A == 0 {
 					c = v.theme.TokenColor(kindAt(l.toks, sg.from))
 				}
-				out.overlay(sg.disp, sg.disp+n, c)
+				spans = append(spans, colorSpan{sg.disp, sg.disp + n, c})
 			}
 		}
+	}
+	if len(spans) > 0 {
+		out.overlayAll(spans)
 	}
 }
 
@@ -2612,8 +2666,24 @@ func (cc *runColors) overlayAll(spans []colorSpan) {
 	if len(spans) == 0 {
 		return
 	}
-	ends := make([]int, 0, len(cc.ends)+2*len(spans))
-	colors := make([]style.Color, 0, cap(ends))
+	oldEnds, oldColors := cc.ends, cc.colors
+	var ends []int
+	var colors []style.Color
+	extra := 2 * len(spans)
+	if cap(oldEnds)-len(oldEnds) >= extra && cap(oldColors)-len(oldColors) >= extra {
+		// Each span adds at most two boundaries. Shift the old runs
+		// ahead so the merge can reuse the caller's scratch without
+		// overwriting a run it has yet to read.
+		ends = oldEnds[:len(oldEnds)+extra]
+		colors = oldColors[:len(oldColors)+extra]
+		copy(ends[extra:], oldEnds)
+		copy(colors[extra:], oldColors)
+		oldEnds, oldColors = ends[extra:], colors[extra:]
+		ends, colors = ends[:0], colors[:0]
+	} else {
+		ends = make([]int, 0, len(oldEnds)+extra)
+		colors = make([]style.Color, 0, cap(ends))
+	}
 	add := func(e int, c style.Color) {
 		if n := len(ends); n > 0 && ends[n-1] >= e || e <= 0 {
 			return
@@ -2621,8 +2691,8 @@ func (cc *runColors) overlayAll(spans []colorSpan) {
 		ends, colors = append(ends, e), append(colors, c)
 	}
 	k, prev := 0, 0
-	for i, e := range cc.ends {
-		col := cc.colors[i]
+	for i, e := range oldEnds {
+		col := oldColors[i]
 		for k < len(spans) && spans[k].a < e {
 			span := spans[k]
 			add(max(span.a, prev), col)
