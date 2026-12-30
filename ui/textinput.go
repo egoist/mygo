@@ -77,6 +77,9 @@ func (e *engine) updateTextInput() {
 		}
 	}
 	state := ed.inputState()
+	if state.Active && e.touch != nil {
+		state.ShowKeyboard += e.touch.keyboardShows()
+	}
 	e.tellTextInput(e.windowInput(state))
 	e.updatePrimary(ed, state)
 }
@@ -95,7 +98,7 @@ func (e *engine) tellTextInput(t platform.TextInputState) {
 // inputStyle is the look of text inputs and text areas.
 var inputStyle = &lazyStyle{make: func() style.Attr {
 	return style.Of(
-		style.Padding(6, 10), style.MinHeight(28), style.MinWidth(80), themedRadius(6), style.Overflow(style.Clip),
+		style.Padding(6, 10), style.MinWidth(80), themedRadius(6), style.Overflow(style.ClipX),
 		style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Cursor(style.CursorText),
 		style.Hover(style.BorderColor(style.Palette.BorderStrong)),
 		style.Focused(style.BorderColor(style.Palette.Accent)),

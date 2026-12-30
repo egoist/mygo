@@ -182,15 +182,17 @@ func (s *surface) placeWebViews() {
 		f := p.Frame
 		x, y := math.Round(f.X), math.Round(f.Y)
 		width, height := int32(math.Round(f.X+f.W)-x), int32(math.Round(f.Y+f.H)-y)
+		// Show the clip before sizing it: GTK drops gtk_widget_queue_resize
+		// on a hidden widget, leaving its previous cached size request.
+		if !gtkWidgetGetVisible(v.clip) {
+			gtkWidgetSetVisible(v.clip, true)
+		}
 		gtkFixedMove(s.web, v.clip, x, y)
 		gtkWidgetSetSizeRequest(v.clip, width, height)
 		// The placement's opacity fades the page itself, over what is
 		// behind the window too, as a flyout over a parent left live.
 		gtkWidgetSetOpacity(v.clip, p.Opacity)
 		v.present(p, width)
-		if !gtkWidgetGetVisible(v.clip) {
-			gtkWidgetSetVisible(v.clip, true)
-		}
 		shown = append(shown, v)
 	}
 	// The views in the content's paint order: GTK draws the fixed's

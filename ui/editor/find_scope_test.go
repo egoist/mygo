@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"slices"
 	"testing"
 )
 
@@ -178,6 +179,234 @@ func TestFindInSelectionScopeAcrossReplaceAndUndo(t *testing.T) {
 		ct.tt.Frame()
 		if n, _ := ct.st.FindMatches(); n != 2 {
 			t.Fatalf("matches after undo with reversed selection = %d (scope=%v), want 2", n, f.scope)
+		}
+	})
+}
+
+func TestFindRejectedCandidateDoesNotSkipValidMatch(t *testing.T) {
+	t.Run("find in selection with boundary-crossing prefix", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			text  string
+			start int
+			end   int
+			query FindQuery
+			want  []diffRange
+		}{
+			{
+				name:  "ascii folded",
+				text:  "aaa",
+				start: 1, end: 3,
+				query: FindQuery{Text: "aa"},
+				want:  []diffRange{{1, 3}},
+			},
+			{
+				name:  "ascii case sensitive",
+				text:  "aaa",
+				start: 1, end: 3,
+				query: FindQuery{Text: "aa", CaseSensitive: true},
+				want:  []diffRange{{1, 3}},
+			},
+			{
+				name:  "ascii surrounded",
+				text:  "aaaa",
+				start: 1, end: 3,
+				query: FindQuery{Text: "aa"},
+				want:  []diffRange{{1, 3}},
+			},
+			{
+				name:  "unicode folded",
+				text:  "äää",
+				start: 2, end: 6,
+				query: FindQuery{Text: "ää"},
+				want:  []diffRange{{2, 6}},
+			},
+			{
+				name:  "unicode folded mixed case",
+				text:  "ÄäÄ",
+				start: 2, end: 6,
+				query: FindQuery{Text: "ää"},
+				want:  []diffRange{{2, 6}},
+			},
+			{
+				name:  "regex fixed",
+				text:  "aaa",
+				start: 1, end: 3,
+				query: FindQuery{Text: "aa", Regexp: true},
+				want:  []diffRange{{1, 3}},
+			},
+			{
+				name:  "regex greedy right boundary",
+				text:  "aaa",
+				start: 0, end: 2,
+				query: FindQuery{Text: "a+", Regexp: true},
+				want:  []diffRange{{0, 2}},
+			},
+			{
+				name:  "regex greedy left boundary",
+				text:  "aaa",
+				start: 1, end: 3,
+				query: FindQuery{Text: "a+", Regexp: true},
+				want:  []diffRange{{1, 3}},
+			},
+			{
+				name:  "whole word respects text outside selection",
+				text:  "xfoo foo foo",
+				start: 1, end: 12,
+				query: FindQuery{Text: "foo foo", WholeWord: true},
+				want:  []diffRange{{5, 12}},
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				s := &State{Buffer: NewBuffer(tc.text)}
+				s.Select(tc.start, tc.end)
+				s.Run(FindInSelection)
+				s.SetFindQuery(tc.query)
+				n, cur := s.FindMatches()
+				if n != len(tc.want) || cur != 0 {
+					t.Fatalf("FindMatches() = (%d, %d), want (%d, 0)", n, cur, len(tc.want))
+				}
+				if got := s.ed.find.matches; !slices.Equal(got, tc.want) {
+					t.Fatalf("matches = %v, want %v", got, tc.want)
+				}
+			})
+		}
+	})
+
+	t.Run("whole word repeated phrase", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			text  string
+			query FindQuery
+			want  []diffRange
+		}{
+			{
+				name:  "ascii folded",
+				text:  "xfoo foo foo",
+				query: FindQuery{Text: "foo foo", WholeWord: true},
+				want:  []diffRange{{5, 12}},
+			},
+			{
+				name:  "ascii case sensitive",
+				text:  "xfoo foo foo",
+				query: FindQuery{Text: "foo foo", CaseSensitive: true, WholeWord: true},
+				want:  []diffRange{{5, 12}},
+			},
+			{
+				name:  "leading non-word character",
+				text:  "x   ",
+				query: FindQuery{Text: "  ", WholeWord: true},
+				want:  []diffRange{{2, 4}},
+			},
+			{
+				name:  "unicode folded",
+				text:  "xäö äö äö",
+				query: FindQuery{Text: "äö äö", WholeWord: true},
+				want:  []diffRange{{6, 15}},
+			},
+			{
+				name:  "unicode folded mixed case",
+				text:  "xÄÖ äö ÄÖ",
+				query: FindQuery{Text: "äö äö", WholeWord: true},
+				want:  []diffRange{{6, 15}},
+			},
+			{
+				name:  "regex",
+				text:  "xfoo foo foo",
+				query: FindQuery{Text: "foo foo", WholeWord: true, Regexp: true},
+				want:  []diffRange{{5, 12}},
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				s := &State{Buffer: NewBuffer(tc.text)}
+				s.Find(tc.query.Text)
+				s.SetFindQuery(tc.query)
+				n, cur := s.FindMatches()
+				if n != len(tc.want) || cur != 0 {
+					t.Fatalf("FindMatches() = (%d, %d), want (%d, 0)", n, cur, len(tc.want))
+				}
+				if got := s.ed.find.matches; !slices.Equal(got, tc.want) {
+					t.Fatalf("matches = %v, want %v", got, tc.want)
+				}
+			})
+		}
+	})
+
+	t.Run("regex anchors respect full text context in selection", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			text  string
+			start int
+			end   int
+			query string
+			want  []diffRange
+		}{
+			{"caret mid-line", "xfoo", 1, 4, "^foo", nil},
+			{"caret after newline", "x\nfoo", 2, 5, "^foo", []diffRange{{2, 5}}},
+			{"begin text mid-text", "x\nfoo", 2, 5, `\Afoo`, nil},
+			{"word boundary mid-word start", "xfoo", 1, 4, `\bfoo`, nil},
+			{"non-word boundary mid-word start", "xfoo", 1, 4, `\Bfoo`, []diffRange{{1, 4}}},
+			{"dollar mid-line", "foobar", 0, 3, "foo$", nil},
+			{"dollar before newline", "foo\nbar", 0, 3, "foo$", []diffRange{{0, 3}}},
+			{"word boundary mid-word end", "foobar", 0, 3, `foo\b`, nil},
+			{"end text before newline", "foo\nbar", 0, 3, `foo\z`, nil},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				s := &State{Buffer: NewBuffer(tc.text)}
+				s.Select(tc.start, tc.end)
+				s.Run(FindInSelection)
+				s.SetFindQuery(FindQuery{Text: tc.query, Regexp: true})
+				s.FindMatches()
+				if got := s.ed.find.matches; !slices.Equal(got, tc.want) {
+					t.Fatalf("matches = %v, want %v", got, tc.want)
+				}
+			})
+		}
+	})
+
+	t.Run("regex capture replace after rejected overlapping whole-word match", func(t *testing.T) {
+		ct := newEditorTest(t, "", "|xfoo foo bar")
+		ct.st.Find("(foo) (foo|bar)")
+		ct.st.SetFindQuery(FindQuery{Text: "(foo) (foo|bar)", WholeWord: true, Regexp: true})
+		f := &ct.st.ed.find
+		f.replace = "$2-$1"
+		f.replaceAll(&ct.st.ed)
+		ct.tt.Frame()
+		if got, want := ct.st.Buffer.String(), "xfoo bar-foo"; got != want {
+			t.Fatalf("after replaceAll: %q, want %q", got, want)
+		}
+	})
+
+	t.Run("multi-selection variable-length regex", func(t *testing.T) {
+		ct := newEditorTest(t, "", "[aab][aab]")
+		ct.run(FindInSelection)
+		ct.st.SetFindQuery(FindQuery{Text: "aabaa|ab", Regexp: true})
+		ct.st.FindMatches()
+		want := []diffRange{{1, 3}, {4, 6}}
+		if got := ct.st.ed.find.matches; !slices.Equal(got, want) {
+			t.Fatalf("matches = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("whole word incremental edit and undo", func(t *testing.T) {
+		ct := newEditorTest(t, "", "|xfoo foo foo")
+		ct.st.Find("foo foo")
+		ct.st.SetFindQuery(FindQuery{Text: "foo foo", WholeWord: true})
+		ct.tt.Frame()
+		if got, want := ct.st.ed.find.matches, []diffRange{{5, 12}}; !slices.Equal(got, want) {
+			t.Fatalf("initial matches = %v, want %v", got, want)
+		}
+		ct.st.Buffer.Edit(Edit{Start: 0, End: 1, Text: ""})
+		ct.tt.Frame()
+		ct.st.FindMatches()
+		if got, want := ct.st.ed.find.matches, []diffRange{{0, 7}}; !slices.Equal(got, want) {
+			t.Fatalf("after edit matches = %v, want %v", got, want)
+		}
+		ct.run(Undo)
+		ct.tt.Frame()
+		ct.st.FindMatches()
+		if got, want := ct.st.ed.find.matches, []diffRange{{5, 12}}; !slices.Equal(got, want) {
+			t.Fatalf("after undo matches = %v, want %v", got, want)
 		}
 	})
 }

@@ -756,6 +756,54 @@ func TestThemeChangedInBackground(t *testing.T) {
 	}
 }
 
+// A phone's primary pointer is a finger, which does not hover, also with a
+// mouse connected, which is then the most accurate of all and hovers.
+func TestPointerPreferences(t *testing.T) {
+	const none, coarse, fine = platform.PointerNone, platform.PointerCoarse, platform.PointerFine
+	b, h, _ := startBackendApp(t)
+	var touchscreen, mouse bool
+	h.answer = func(op uint64, _ *wire.Reader) []byte {
+		if op != wire.CallTheme {
+			return nil
+		}
+		var w wire.Writer
+		w.Bool(false)
+		w.Int(0)
+		w.Bool(false)
+		w.Bool(false)
+		w.Bool(false)
+		w.Float(1)
+		w.Float(0)
+		w.Float(0)
+		w.Int(0)
+		w.Float(0)
+		w.Float(0)
+		w.Bool(touchscreen)
+		w.Bool(mouse)
+		return w.Buf
+	}
+	for _, tc := range []struct {
+		name                string
+		touchscreen, mouse  bool
+		pointer, any        platform.PointerAccuracy
+		noHover, noAnyHover bool
+	}{
+		{"finger", true, false, coarse, coarse, true, true},
+		{"finger and mouse", true, true, coarse, fine, true, false},
+		{"mouse", false, true, fine, fine, false, false},
+		{"nothing", false, false, none, none, true, true},
+	} {
+		var p platform.Preferences
+		onMain(b, func() {
+			touchscreen, mouse = tc.touchscreen, tc.mouse
+			p = b.Theme().Preferences()
+		})
+		if p.Pointer != tc.pointer || p.AnyPointer != tc.any || p.NoHover != tc.noHover || p.NoAnyHover != tc.noAnyHover {
+			t.Errorf("%s: pointer %d, any %d, no hover %v, none hovers %v", tc.name, p.Pointer, p.AnyPointer, p.NoHover, p.NoAnyHover)
+		}
+	}
+}
+
 // Frame requests made in the background, such as after a memory warning, do
 // not wake the host's display loop until the app returns to the foreground.
 func TestRequestFrameDeferredInBackground(t *testing.T) {

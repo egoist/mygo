@@ -23,10 +23,88 @@ import (
 	"github.com/egoist/mygo/transfer"
 )
 
-type fullscreenTestHandler struct{ platform.WindowHandler }
+type fullscreenTestHandler struct {
+	platform.WindowHandler
+	entered, left int
+}
 
-func (fullscreenTestHandler) EnteredFullScreen() {}
-func (fullscreenTestHandler) LeftFullScreen()    {}
+func (h *fullscreenTestHandler) EnteredFullScreen() { h.entered++ }
+func (h *fullscreenTestHandler) LeftFullScreen()    { h.left++ }
+
+// TestFullScreenAsTheBrowserSays: a window is in full screen while the
+// browser shows it there, which may refuse what the app asks, and which
+// the user leaves without asking the app.
+func TestFullScreenAsTheBrowserSays(t *testing.T) {
+	g := js.Global()
+	if !g.Get("document").IsUndefined() {
+		t.Skip("the page has a document")
+	}
+	asked, exited := 0, 0
+	promise := func(n *int) js.Func {
+		return js.FuncOf(func(js.Value, []js.Value) any {
+			*n++
+			return g.Get("Promise").Call("resolve")
+		})
+	}
+	request, exit := promise(&asked), promise(&exited)
+	defer request.Release()
+	defer exit.Release()
+	el := js.ValueOf(map[string]any{"requestFullscreen": request})
+	doc := js.ValueOf(map[string]any{"fullscreenElement": nil, "exitFullscreen": exit})
+	g.Set("document", doc)
+	defer g.Delete("document")
+	h := &fullscreenTestHandler{}
+	w := window{h: h, el: el}
+	check := func(when string, full bool, a, x, entered, left int) {
+		t.Helper()
+		if w.IsFullScreen() != full || asked != a || exited != x || h.entered != entered || h.left != left {
+			t.Errorf("%s: full screen %v, asked %d, exited %d, entered %d, left %d; want %v, %d, %d, %d, %d",
+				when, w.IsFullScreen(), asked, exited, h.entered, h.left, full, a, x, entered, left)
+		}
+	}
+	browser := func(full js.Value) {
+		doc.Set("fullscreenElement", full)
+		w.fullScreenChanged()
+	}
+
+	w.SetFullScreen(true)
+	check("asked", false, 1, 0, 0, 0)
+	w.SetFullScreen(true)
+	check("refused, asked again", false, 2, 0, 0, 0)
+	browser(el)
+	check("entered", true, 2, 0, 1, 0)
+	browser(js.Null())
+	check("left by the user", false, 2, 0, 1, 1)
+	w.SetFullScreen(true)
+	browser(el)
+	check("entered again", true, 3, 0, 2, 1)
+	w.SetFullScreen(false)
+	check("asked to leave", true, 3, 1, 2, 1)
+	browser(js.Null())
+	check("left", false, 3, 1, 2, 2)
+	browser(js.ValueOf(map[string]any{}))
+	check("another element of the page entered", false, 3, 1, 2, 2)
+}
+
+// TestFullScreenOnIPhones: a browser without full screen, as Safari there,
+// which has none of its functions but says that no element is in it, or one
+// without that property too.
+func TestFullScreenOnIPhones(t *testing.T) {
+	g := js.Global()
+	if !g.Get("document").IsUndefined() {
+		t.Skip("the page has a document")
+	}
+	defer g.Delete("document")
+	for _, doc := range []map[string]any{{"fullscreenElement": nil}, {}} {
+		g.Set("document", doc)
+		w := window{h: &fullscreenTestHandler{}, el: js.ValueOf(map[string]any{})}
+		w.SetFullScreen(true)
+		if w.IsFullScreen() {
+			t.Errorf("in full screen where there is none, document %v", doc)
+		}
+		w.SetFullScreen(false)
+	}
+}
 
 func TestFullscreenWithoutEval(t *testing.T) {
 	// A page's content security policy can forbid new Function even for
@@ -68,13 +146,14 @@ func TestFullscreenWithoutEval(t *testing.T) {
 	}
 
 	el := js.ValueOf(map[string]any{"requestFullscreen": promise})
-	w := window{h: fullscreenTestHandler{}, el: el}
+	w := window{h: &fullscreenTestHandler{}, el: el}
 	w.SetFullScreen(true)
 	checkHandler("requestFullscreen")
 
 	if g.Get("document").IsUndefined() {
 		g.Set("document", map[string]any{"fullscreenElement": el, "exitFullscreen": promise})
 		defer g.Delete("document")
+		w.full = true
 		w.SetFullScreen(false)
 		checkHandler("exitFullscreen")
 	}
@@ -740,12 +819,60 @@ func TestToStraightRGBA(t *testing.T) {
 	}
 }
 
+// TestStorageDenied: a page may not use its storage in a sandboxed frame, or
+// where the user blocks cookies: reading window.localStorage throws there.
+// The app starts all the same, in the page's language.
+func TestStorageDenied(t *testing.T) {
+	global, object := js.Global(), js.Global().Get("Object")
+	before := object.Call("getOwnPropertyDescriptor", global, "localStorage")
+	t.Cleanup(func() {
+		if before.IsUndefined() {
+			global.Delete("localStorage")
+		} else {
+			object.Call("defineProperty", global, "localStorage", before)
+		}
+	})
+	object.Call("defineProperty", global, "localStorage", map[string]any{
+		"configurable": true,
+		"get":          global.Get("Function").New(`throw new DOMException("denied", "SecurityError")`),
+	})
+	if tag, kept := (app{}).SavedLocale(); tag != "" || kept {
+		t.Errorf("SavedLocale is %q, %v without storage", tag, kept)
+	}
+	if (app{}).SaveLocale("fr") {
+		t.Error("SaveLocale kept a language without storage")
+	}
+}
+
 // TestMainBeforeInit checks that before Init only the goroutine main runs
 // on, which initializes packages, passes for the main thread: a test runs
 // on another (#3678).
 func TestMainBeforeInit(t *testing.T) {
 	if New().IsMainThread() {
 		t.Error("a goroutine other than main passes for the main thread before Init")
+	}
+}
+
+// TestOpenExternal: what window.open throws, for a URL the browser can't
+// parse, is the error, not the end of the app.
+func TestOpenExternal(t *testing.T) {
+	g := js.Global()
+	before := g.Get("open")
+	defer g.Set("open", before)
+	// Browsers parse the URL first, against the page's.
+	g.Set("open", g.Get("Function").New("url", "target", "features", "globalThis.opened = [new URL(url, 'https://app.example/').href, target, features].join(' ')"))
+	defer g.Delete("opened")
+
+	if err := (shell{}).OpenExternal("https://example.com/a"); err != nil {
+		t.Error(err)
+	}
+	if got := g.Get("opened").String(); got != "https://example.com/a _blank noopener" {
+		t.Errorf("opened %q", got)
+	}
+	for _, url := range []string{"http://localhost:80800/", "http://[::1/", "http://"} {
+		if err := (shell{}).OpenExternal(url); err == nil {
+			t.Errorf("%s: no error", url)
+		}
 	}
 }
 

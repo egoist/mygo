@@ -404,7 +404,10 @@ func (c Clipboard) SetData(data transfer.Data) {
 	}
 }
 
-// OpenURL opens url in the system's browser.
+// OpenURL opens url in the system's browser, or the app registered for
+// its scheme. Strings without a URL scheme and script schemes (such as
+// javascript:) are ignored. For URLs from untrusted content, check
+// SafeToOpen first so only http, https and mailto URLs open.
 func (c *Context) OpenURL(url string) { c.e.openURL(url) }
 
 // TextColored paints a text laid out with ShapeText at (x, y), each glyph
@@ -492,6 +495,7 @@ func (el Element) OnScroll(fn func(ScrollEvent) bool) Element {
 		e := el.c.e
 		x := e.x(id)
 		x.scrollOf().appScroll = true
+		e.hitDirty = true
 		x.scrollOf().onScroll = func(dx, dy float32) bool {
 			ev := e.wheel
 			r := e.absRect(id)
