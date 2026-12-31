@@ -1,4 +1,7 @@
 {
+  "taskChecked": "Checked",
+  "taskUnchecked": "Not checked",
+  "toggleChecklistItem": "Toggle checklist item",
   "paragraphStyle": "{kind, select, heading {Heading level {level}} bullets {Bulleted list} numbers {Numbered list} tasks {{checked, select, checked {Checked checklist item} other {Checklist item}}} quote {Quotation} code {Code block} other {Body paragraph}}",
   "inlineStyle": "{kind, select, bold {Bold} italic {Italic} code {Inline code} strikethrough {Strikethrough} other {Formatted text}}",
   "formatState": "{format, select, bold {Bold} italic {Italic} underline {Underline} strikethrough {Strikethrough} code {Inline code} other {Format}} {state, select, on {on} off {off} other {mixed}}",

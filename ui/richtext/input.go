@@ -846,6 +846,8 @@ func shortcut(key ui.Key, mods ui.Modifiers) (string, bool) {
 		}
 	case ui.Cmd | ui.Shift:
 		switch key {
+		case ui.KeySpace:
+			return "toggleTaskChecked", true
 		case ui.KeyX:
 			return "strikethrough", true
 		case ui.Key7:
@@ -881,11 +883,15 @@ func shortcut(key ui.Key, mods ui.Modifiers) (string, bool) {
 
 // menu builds the editor's context menu.
 func (ed *editor) menu(m *ui.Menu) {
+	ed.sync()
 	a, z := ed.selection()
 	ro := ed.opts.ReadOnly
 	m.Item(l10n.Cut()).Shortcut(ui.Cmd, ui.KeyX).Disabled(ro || a == z).OnClick(func() { ed.editCommand("cut") })
 	m.Item(l10n.Copy()).Shortcut(ui.Cmd, ui.KeyC).Disabled(a == z).OnClick(func() { ed.editCommand("copy") })
 	m.Item(l10n.Paste()).Shortcut(ui.Cmd, ui.KeyV).Disabled(ro).OnClick(func() { ed.editCommand("paste") })
 	m.Separator()
+	m.Item(l10n.In(ed.c.Locale()).ToggleChecklistItem()).Shortcut(ui.Cmd|ui.Shift, ui.KeySpace).
+		Disabled(ro || ed.text.ParagraphStyleAt(ed.caret).List != Tasks).
+		OnClick(func() { ed.run("toggleTaskChecked") })
 	m.Item(l10n.SelectAll()).Shortcut(ui.Cmd, ui.KeyA).OnClick(func() { ed.editCommand("selectAll") })
 }

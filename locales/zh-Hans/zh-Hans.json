@@ -1,5 +1,8 @@
 {
   "@@locale": "zh-Hans",
+  "taskChecked": "已选中",
+  "taskUnchecked": "未选中",
+  "toggleChecklistItem": "切换任务项",
   "paragraphStyle": "{kind, select, heading {{level}级标题} bullets {项目符号列表} numbers {编号列表} tasks {{checked, select, checked {已选中任务项} other {任务项}}} quote {引用} code {代码块} other {正文段落}}",
   "inlineStyle": "{kind, select, bold {粗体} italic {斜体} code {行内代码} strikethrough {删除线} other {格式化文本}}",
   "formatState": "{format, select, bold {粗体} italic {斜体} underline {下划线} strikethrough {删除线} code {行内代码} other {格式}}{state, select, on {已开启} off {已关闭} other {混合}}",

@@ -1,5 +1,17 @@
 {
   "@@locale": "en",
+  "taskChecked": "Checked",
+  "@taskChecked": {
+    "description": "Announced after a keyboard command checks a checklist item."
+  },
+  "taskUnchecked": "Not checked",
+  "@taskUnchecked": {
+    "description": "Announced after a keyboard command unchecks a checklist item."
+  },
+  "toggleChecklistItem": "Toggle checklist item",
+  "@toggleChecklistItem": {
+    "description": "Context menu item in the rich text editor that toggles the checklist item at the caret."
+  },
   "paragraphStyle": "{kind, select, heading {Heading level {level}} bullets {Bulleted list} numbers {Numbered list} tasks {{checked, select, checked {Checked checklist item} other {Checklist item}}} quote {Quotation} code {Code block} other {Body paragraph}}",
   "@paragraphStyle": {
     "description": "Announces the paragraph structure created by a rich text command or Markdown shortcut.",

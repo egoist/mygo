@@ -244,6 +244,7 @@ func newTester(setup func(h *testHost), view func(), width, height float32, o Te
 	treeHook.Do(func() {
 		// The module's own tests read the nodes the backends get.
 		uihook.Tree = func(t any) *platform.AccessTree { return t.(*Tester).accessTree() }
+		uihook.Send = func(t any, ev platform.SurfaceEvent) bool { return t.(*Tester).send(ev) }
 	})
 	// The language of the Tester before, which the app's catalogs said.
 	i18nlink.TesterLocale.Store(nil)

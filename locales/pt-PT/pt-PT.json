@@ -1,5 +1,8 @@
 {
   "@@locale": "pt-PT",
+  "taskChecked": "Marcado",
+  "taskUnchecked": "Desmarcado",
+  "toggleChecklistItem": "Alternar item da lista de tarefas",
   "paragraphStyle": "{kind, select, heading {Título de nível {level}} bullets {Lista com marcas} numbers {Lista numerada} tasks {{checked, select, checked {Item de tarefa marcado} other {Item de tarefa}}} quote {Citação} code {Bloco de código} other {Parágrafo de corpo}}",
   "inlineStyle": "{kind, select, bold {Negrito} italic {Itálico} code {Código incorporado} strikethrough {Rasurado} other {Texto formatado}}",
   "formatState": "{format, select, bold {Negrito} italic {Itálico} underline {Sublinhado} strikethrough {Rasurado} code {Código incorporado} other {Formato}} {state, select, on {ativado} off {desativado} other {misto}}",

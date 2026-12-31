@@ -5,6 +5,7 @@ package windows
 import (
 	"math"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -166,7 +167,13 @@ func textProviderMethods() []uintptr {
 			if e == nil {
 				return hr
 			}
-			return outRange(p, newTextRange(e, 0, 0))
+			*(*uintptr)(native(p)) = 0
+			for _, c := range e.children {
+				if c.ptr(ifaceSimple) == child && validChildRange(e, c) {
+					return outRange(p, newTextRange(e, c.n.TextStart, c.n.TextEnd))
+				}
+			}
+			return eInvalidArg
 		}),
 		// RangeFromPoint(UiaPoint, out): the point, two doubles, comes by
 		// reference on x64 and in floating point registers on ARM64,
@@ -197,6 +204,41 @@ func textProviderMethods() []uintptr {
 			return sOK
 		}),
 	}
+}
+
+// validChildRange reports whether c's offsets describe text in e.
+func validChildRange(e, c *uiaElement) bool {
+	return !c.dead && c.parent == e && c.n.HasTextRange &&
+		c.n.TextStart >= 0 && c.n.TextStart <= c.n.TextEnd && c.n.TextEnd <= len(e.runes())
+}
+
+func (r *textRange) children() []*uiaElement {
+	if r.enclosing() != r.e {
+		// Text-ranged children are synthetic leaves, not their own children.
+		return nil
+	}
+	var children []*uiaElement
+	for _, c := range r.e.children {
+		if !validChildRange(r.e, c) {
+			continue
+		}
+		a, z := c.n.TextStart, c.n.TextEnd
+		if a == z && r.start <= a && a <= r.end || a < r.end && r.start < z {
+			children = append(children, c)
+		}
+	}
+	slices.SortStableFunc(children, func(a, b *uiaElement) int { return a.n.TextStart - b.n.TextStart })
+	return children
+}
+
+func (r *textRange) enclosing() *uiaElement {
+	for _, c := range r.e.children {
+		if validChildRange(r.e, c) && c.n.TextStart <= r.start && r.end <= c.n.TextEnd &&
+			(r.start < c.n.TextEnd || c.n.TextStart == c.n.TextEnd && r.start == c.n.TextStart) {
+			return c
+		}
+	}
+	return r.e
 }
 
 // isBoundary reports whether rune i of text starts a unit: a word, a
@@ -278,7 +320,7 @@ func (r *textRange) expand(unit int) {
 		return
 	}
 	s := r.start
-	if s >= n && n > 0 {
+	if s >= n && n > 0 && !((unit == unitLine || unit == unitParagraph) && text[n-1] == '\n') {
 		s = n - 1
 	}
 	if !isBoundary(text, runs, s, unit) {
@@ -614,7 +656,12 @@ func initTextRanges() {
 			return sOK
 		}),
 		cb(func(this, p uintptr) uintptr { // GetEnclosingElement
-			return out(p, rangeOf(this).e, ifaceSimple)
+			r, hr := live(this)
+			if r == nil {
+				*(*uintptr)(native(p)) = 0
+				return hr
+			}
+			return out(p, r.enclosing(), ifaceSimple)
 		}),
 		cb(func(this, maxLength, p uintptr) uintptr { // GetText
 			r, hr := live(this)
@@ -707,8 +754,12 @@ func initTextRanges() {
 			return r.e.act(platform.AccessScrollIntoView, "")
 		}),
 		cb(func(this, p uintptr) uintptr { // GetChildren
-			arr, _, _ := procSafeArrayCreateVector.Call(vtUnknown, 0, 0)
-			*(*uintptr)(native(p)) = arr
+			r, hr := live(this)
+			if r == nil {
+				*(*uintptr)(native(p)) = 0
+				return hr
+			}
+			*(*uintptr)(native(p)) = elementArray(r.children())
 			return sOK
 		}),
 	}
