@@ -183,6 +183,14 @@ type surface struct {
 	// messages are suppressed even if a synthetic VK_PROCESSKEY WM_KEYDOWN
 	// intervenes before the posted WM_CHAR is dequeued (#4954).
 	imeDropLP uintptr
+	// imeProcessingLP holds the lParam of a WM_KEYDOWN while ImmProcessKey,
+	// ImmTranslateMessage, or imeOpening is on the stack (any of which can
+	// pump messages on the STA thread). Matching WM_CHAR messages dispatched
+	// re-entrantly are held here until we know whether the IME claimed or
+	// deferred the key (#4954).
+	imeProcessingLP      uintptr
+	imeProcessingChars   string
+	imeProcessingGotChar bool
 
 	// touch follows the fingers on the surface (fingerMessage).
 	touch touchTracker
@@ -1447,17 +1455,22 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 	case wmKillFocus:
 		s.flushPendingIME(hwnd)
 		s.imeDropLP = 0
+		s.imeProcessingLP, s.imeProcessingChars, s.imeProcessingGotChar = 0, "", false
 		s.setIMEASCII(false)
 		s.send(platform.SurfaceEvent{Kind: platform.SurfaceBlur})
 		return 0, true
 	case wmKeyDown, wmSysKeyDown:
-		if wp != vkProcessKey && !modifierKey(wp) || (wp == vkProcessKey && lp != s.imeDropLP) {
+		if wp != vkProcessKey && !modifierKey(wp) {
 			s.imeDropLP = 0
 		}
 		modifiers := mods()
-		if len(s.pendingIME) > 0 && !modifierKey(wp) &&
-			(m != wmKeyDown || modifiers&(platform.ModCtrl|platform.ModAlt|platform.ModSuper) != 0 || !imeDeferKey(wp) || imeIsOpen(hwnd)) {
-			s.flushPendingIME(hwnd)
+		flushedOpen := false
+		if len(s.pendingIME) > 0 && !modifierKey(wp) {
+			deferrable := m == wmKeyDown && modifiers&(platform.ModCtrl|platform.ModAlt|platform.ModSuper) == 0 && imeDeferKey(wp)
+			if !deferrable || imeIsOpen(hwnd) {
+				flushedOpen = deferrable
+				s.flushPendingIME(hwnd)
+			}
 		}
 		s.clientComposition.Reset()
 		s.keyTaken, s.menuRan, s.acted = false, false, false
@@ -1498,19 +1511,32 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 		canFeedIME := m == wmKeyDown && s.ime && !s.acted && !rawTaken && !s.menuRan && !captured && !s.capture &&
 			!s.w.closed && !s.input.Traits.Keyboard.ASCII() && modifiers&(platform.ModCtrl|platform.ModAlt|platform.ModSuper) == 0 &&
 			wp != vkProcessKey && wp != vkPacket && !modifierKey(wp)
-		if canFeedIME && !wasIME {
-			if imeProcessKey(hwnd, m, wp, lp) {
-				s.acted = true
-				s.imeDropLP = lp
-			} else if imeDeferKey(wp) && imeOpening(hwnd) {
+		if canFeedIME && (!wasIME || flushedOpen) {
+			prevLP, prevChars, prevGot := s.imeProcessingLP, s.imeProcessingChars, s.imeProcessingGotChar
+			s.imeProcessingLP, s.imeProcessingChars, s.imeProcessingGotChar = lp, "", false
+			claimed := imeProcessKey(hwnd, m, wp, lp)
+			deferred := false
+			if !claimed && imeDeferKey(wp) && imeOpening(hwnd) {
 				if imeIsOpen(hwnd) {
-					if imeProcessKey(hwnd, m, wp, lp) {
-						s.acted = true
-						s.imeDropLP = lp
-					}
+					claimed = imeProcessKey(hwnd, m, wp, lp)
 				} else {
 					s.deferIMEKey(hwnd, m, wp, lp)
+					if s.imeProcessingGotChar {
+						last := &s.pendingIME[len(s.pendingIME)-1]
+						last.chars += s.imeProcessingChars
+						last.gotChar = true
+					}
+					deferred = true
 				}
+			}
+			reChars, reGot := s.imeProcessingChars, s.imeProcessingGotChar
+			s.imeProcessingLP, s.imeProcessingChars, s.imeProcessingGotChar = prevLP, prevChars, prevGot
+			if claimed {
+				s.acted = true
+				s.imeDropLP = lp
+				s.high = 0
+			} else if !deferred && reGot && reChars != "" {
+				s.send(platform.SurfaceEvent{Kind: platform.TextInput, Text: reChars})
 			}
 		} else if len(s.pendingIME) > 0 && !modifierKey(wp) {
 			if canFeedIME && imeDeferKey(wp) {
@@ -1660,6 +1686,7 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 			s.pendingIME = nil
 		}
 		s.imeDropLP = 0
+		s.imeProcessingLP, s.imeProcessingChars, s.imeProcessingGotChar = 0, "", false
 		s.setIMEASCII(false)
 		s.CancelDataDrag()
 		s.destroyAccess()
@@ -1726,6 +1753,11 @@ func (s *surface) deferIMEKey(hwnd uintptr, m uint32, wp, lp uintptr) {
 }
 
 func (s *surface) deliverChar(text string, lp uintptr) {
+	if s.imeProcessingLP != 0 && lp == s.imeProcessingLP {
+		s.imeProcessingChars += text
+		s.imeProcessingGotChar = true
+		return
+	}
 	if n := len(s.pendingIME); n > 0 {
 		for i := n - 1; i >= 0; i-- {
 			if s.pendingIME[i].lp == lp {
@@ -1754,20 +1786,30 @@ func (s *surface) flushPendingIME(hwnd uintptr) {
 		return
 	}
 	for i, k := range pending {
-		if s.ime && !s.input.Traits.Keyboard.ASCII() &&
-			imeProcessKeyWithState(hwnd, k.m, k.wp, k.lp, k.keyState, k.hasKeyState) {
-			if i == len(pending)-1 {
-				// IMN_SETOPENSTATUS is a sent message and can preempt the
-				// posted WM_CHAR that TranslateMessage queued for this
-				// WM_KEYDOWN; suppress that WM_CHAR so it does not leak as
-				// literal ASCII alongside the IME composition (#4954).
-				s.imeDropLP = k.lp
-				if !k.gotChar {
-					s.acted = true
-					s.high = 0
-				}
+		if s.ime && !s.input.Traits.Keyboard.ASCII() {
+			prevLP, prevChars, prevGot := s.imeProcessingLP, s.imeProcessingChars, s.imeProcessingGotChar
+			s.imeProcessingLP, s.imeProcessingChars, s.imeProcessingGotChar = k.lp, "", false
+			claimed := imeProcessKeyWithState(hwnd, k.m, k.wp, k.lp, k.keyState, k.hasKeyState)
+			reChars, reGot := s.imeProcessingChars, s.imeProcessingGotChar
+			s.imeProcessingLP, s.imeProcessingChars, s.imeProcessingGotChar = prevLP, prevChars, prevGot
+			if reGot {
+				k.chars += reChars
+				k.gotChar = true
 			}
-			continue
+			if claimed {
+				if i == len(pending)-1 {
+					// IMN_SETOPENSTATUS is a sent message and can preempt the
+					// posted WM_CHAR that TranslateMessage queued for this
+					// WM_KEYDOWN; suppress that WM_CHAR so it does not leak as
+					// literal ASCII alongside the IME composition (#4954).
+					s.imeDropLP = k.lp
+					if !k.gotChar {
+						s.acted = true
+						s.high = 0
+					}
+				}
+				continue
+			}
 		}
 		if k.chars != "" {
 			s.send(platform.SurfaceEvent{Kind: platform.TextInput, Text: k.chars})
