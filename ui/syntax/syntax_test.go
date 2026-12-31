@@ -133,6 +133,12 @@ func TestTokenizers(t *testing.T) {
 			`punct({)var(pkgs)op(?)fn(import)op(<)var(nixpkgs)op(>)punct({})punct(})op(:)kw(let)prop(s)op(=)str("a)esc(${)var(pkgs)punct(.)prop(hello-world)esc(}\n)str(")punct(;)comment(# c) / ` +
 				`kw(in)kw(rec)punct({)prop(x)op(=)str('' echo)esc(${)var(s)esc(}) / str('')punct(;)prop(y)op(=)var(s)op(//)punct({)prop(z)op(=)const(true)punct(;)punct(};)comment(/* d */)punct(}) / ` +
 				`prop(inputs)punct(.)prop(x)punct(.)str("y")punct(.)text($)punct({)var(s)punct(})op(=)var(a)punct(.)prop(b)op(==)var(c)punct(;)`},
+		{"csharp", []string{`var s = @"a ""b""`, `c";`},
+			`kw(var)var(s)op(=)str(@"a ""b"") / str(c")punct(;)`},
+		{"csharp", []string{`var s = @"a ""b\" + x; var q = @"""\";`},
+			`kw(var)var(s)op(=)str(@"a ""b\")op(+)var(x)punct(;)kw(var)var(q)op(=)str(@"""\")punct(;)`},
+		{"csharp", []string{`var s = $@"a ""{x}""`, `b"; var t = @$"c ""{y}""";`},
+			`kw(var)var(s)op(=)str($@"a "")esc({)var(x)esc(})str("") / str(b")punct(;)kw(var)var(t)op(=)str(@$"c "")esc({)var(y)esc(})str(""")punct(;)`},
 	} {
 		l := LanguageNamed(c.lang)
 		if l == nil {
