@@ -593,7 +593,8 @@ func (lx *lexer) code(st *lexState, i int) int {
 		}
 		out.add(j, kind)
 		st.prevDot = false
-		st.regexOK = kind == TokenKeyword
+		// Receiver keywords end an operand or precede ., [, (; / after them divides, never starts a regexp.
+		st.regexOK = kind == TokenKeyword && key != "this" && key != "super"
 		return j
 	}
 	if lx.regexps && c == '/' && st.regexOK && i+1 < n && line[i+1] != '/' && line[i+1] != '*' {

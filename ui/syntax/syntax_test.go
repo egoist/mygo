@@ -55,6 +55,12 @@ func TestTokenizers(t *testing.T) {
 			"kw(const)var(s)op(=)str(`a)esc(${)var(b)op(+)str(`c)esc(${)var(d)esc(})str(`)esc(})str(e`)"},
 		{"js", []string{"x = /a[/]b/g.test(y)"},
 			"var(x)op(=)re(/a[/]b/g)punct(.)fn(test)punct(()var(y)punct())"},
+		{"js", []string{"return (this / a) + (this / b);"},
+			"kw(return)punct(()kw(this)op(/)var(a)punct())op(+)punct(()kw(this)op(/)var(b)punct();)"},
+		{"ts", []string{"return (this / a) + (this / b);"},
+			"kw(return)punct(()kw(this)op(/)var(a)punct())op(+)punct(()kw(this)op(/)var(b)punct();)"},
+		{"js", []string{"return (super / a) + (null / b) + (true / c) + (false / d);"},
+			"kw(return)punct(()kw(super)op(/)var(a)punct())op(+)punct(()const(null)op(/)var(b)punct())op(+)punct(()const(true)op(/)var(c)punct())op(+)punct(()const(false)op(/)var(d)punct();)"},
 		{"python", []string{`@app.route("/")`, `def f(x): return f"{x!r}" + r'\d'  # c`},
 			`meta(@app.route)punct(()str("/")punct()) / kw(def)fn(f)punct(()var(x)punct())op(:)kw(return)str(f")esc({)var(x)op(!)var(r)esc(})str(")op(+)str(r'\d')comment(# c)`},
 		// Each of Python's f-strings, the single-quoted ones last of all.
