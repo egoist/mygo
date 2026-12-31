@@ -327,4 +327,162 @@ func TestKeyFocusTextInputAsyncIMEOpen(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("IMN_SETOPENSTATUS before queued WM_CHAR suppresses raw char", func(t *testing.T) {
+		open := false
+		var replayed []uintptr
+		imeOpening = func(uintptr) bool { return !open }
+		imeIsOpen = func(uintptr) bool { return open }
+		imeProcessKey = func(_ uintptr, _ uint32, wp, _ uintptr) bool {
+			if !open {
+				return false
+			}
+			replayed = append(replayed, wp)
+			return true
+		}
+
+		s, events := newFixture()
+		const lpC = uintptr(0x2E<<16 | 1)
+		s.message(1, wmKeyDown, 'C', lpC)
+		// Sent IMN_SETOPENSTATUS arrives before the posted WM_CHAR for 'C'.
+		open = true
+		s.message(1, wmImeNotify, imnSetOpenStatus, 0)
+		s.message(1, wmChar, 'c', lpC)
+
+		if len(s.pendingIME) != 0 {
+			t.Fatalf("pendingIME = %d, want 0", len(s.pendingIME))
+		}
+		if len(replayed) != 1 || replayed[0] != 'C' {
+			t.Fatalf("replayed = %v, want ['C']", replayed)
+		}
+		for _, ev := range *events {
+			if len(ev) >= 5 && ev[:5] == "text:" {
+				t.Errorf("unexpected raw TextInput event %q (would duplicate first char before composition)", ev)
+			}
+		}
+	})
+
+	t.Run("IMN_SETOPENSTATUS before second WM_CHAR suppresses it too", func(t *testing.T) {
+		open := false
+		var replayed []uintptr
+		imeOpening = func(uintptr) bool { return !open }
+		imeIsOpen = func(uintptr) bool { return open }
+		imeProcessKey = func(_ uintptr, _ uint32, wp, _ uintptr) bool {
+			if !open {
+				return false
+			}
+			replayed = append(replayed, wp)
+			return true
+		}
+
+		s, events := newFixture()
+		const (
+			lpC = uintptr(0x2E<<16 | 1)
+			lpE = uintptr(0x12<<16 | 1)
+		)
+		s.message(1, wmKeyDown, 'C', lpC)
+		s.message(1, wmChar, 'c', lpC)
+		s.message(1, wmKeyDown, 'E', lpE)
+		open = true
+		s.message(1, wmImeNotify, imnSetOpenStatus, 0)
+		s.message(1, wmChar, 'e', lpE)
+
+		if len(replayed) != 2 || replayed[0] != 'C' || replayed[1] != 'E' {
+			t.Fatalf("replayed = %v, want ['C', 'E']", replayed)
+		}
+		for _, ev := range *events {
+			if len(ev) >= 5 && ev[:5] == "text:" {
+				t.Errorf("unexpected raw TextInput event %q", ev)
+			}
+		}
+	})
+
+	t.Run("IMN_SETOPENSTATUS before WM_CHAR delivers char once if IME declines", func(t *testing.T) {
+		open := false
+		imeOpening = func(uintptr) bool { return !open }
+		imeIsOpen = func(uintptr) bool { return open }
+		imeProcessKey = func(uintptr, uint32, uintptr, uintptr) bool { return false }
+
+		s, events := newFixture()
+		const lpC = uintptr(0x2E<<16 | 1)
+		s.message(1, wmKeyDown, 'C', lpC)
+		open = true
+		s.message(1, wmImeNotify, imnSetOpenStatus, 0)
+		s.message(1, wmChar, 'c', lpC)
+
+		want := []string{fmt.Sprintf("key:%d", platform.KeyC), "text:c"}
+		if len(*events) != len(want) || (*events)[0] != want[0] || (*events)[1] != want[1] {
+			t.Fatalf("events = %v, want %v", *events, want)
+		}
+	})
+
+	t.Run("IME opening during imeOpening check processes key immediately", func(t *testing.T) {
+		open := false
+		var replayed []uintptr
+		imeOpening = func(uintptr) bool {
+			// Simulate IMN_SETOPENSTATUS arriving while COM STA call runs.
+			open = true
+			return true
+		}
+		imeIsOpen = func(uintptr) bool { return open }
+		imeProcessKey = func(_ uintptr, _ uint32, wp, _ uintptr) bool {
+			if !open {
+				return false
+			}
+			replayed = append(replayed, wp)
+			return true
+		}
+
+		s, events := newFixture()
+		const lpC = uintptr(0x2E<<16 | 1)
+		s.message(1, wmKeyDown, 'C', lpC)
+		s.message(1, wmChar, 'c', lpC)
+
+		if len(s.pendingIME) != 0 {
+			t.Fatalf("pendingIME = %d, want 0 (must not strand key after IME opened)", len(s.pendingIME))
+		}
+		if len(replayed) != 1 || replayed[0] != 'C' {
+			t.Fatalf("replayed = %v, want ['C']", replayed)
+		}
+		for _, ev := range *events {
+			if len(ev) >= 5 && ev[:5] == "text:" {
+				t.Errorf("unexpected raw TextInput event %q", ev)
+			}
+		}
+	})
+
+	t.Run("intervening VK_PROCESSKEY before queued WM_CHAR still suppresses it", func(t *testing.T) {
+		open := false
+		imeOpening = func(uintptr) bool { return !open }
+		imeIsOpen = func(uintptr) bool { return open }
+		imeProcessKey = func(_ uintptr, _ uint32, _ uintptr, _ uintptr) bool { return open }
+
+		s, events := newFixture()
+		const lpC = uintptr(0x2E<<16 | 1)
+		s.message(1, wmKeyDown, 'C', lpC)
+		open = true
+		s.message(1, wmImeNotify, imnSetOpenStatus, 0)
+		// Some IMEs/bridges send a VK_PROCESSKEY WM_KEYDOWN before the
+		// posted WM_CHAR from the original TranslateMessage is dequeued.
+		s.message(1, wmKeyDown, vkProcessKey, lpC)
+		s.message(1, wmChar, 'c', lpC)
+
+		for _, ev := range *events {
+			if len(ev) >= 5 && ev[:5] == "text:" {
+				t.Errorf("unexpected raw TextInput event %q", ev)
+			}
+		}
+		// A later normal keypress with the same scancode still types.
+		s.message(1, wmKeyDown, 'C', lpC)
+		s.message(1, wmChar, 'c', lpC)
+		found := false
+		for _, ev := range *events {
+			if ev == "text:c" {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("expected subsequent normal 'C' keypress to deliver text:c, got %v", *events)
+		}
+	})
 }

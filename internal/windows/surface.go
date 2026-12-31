@@ -178,6 +178,11 @@ type surface struct {
 	// SetTextInput associated the IMM context while an active TSF IME (such
 	// as WeType) had not yet opened the context asynchronously (#4954).
 	pendingIME []pendingIMEKey
+	// imeDropLP is the lParam of a WM_KEYDOWN that was replayed to the IME
+	// after TranslateMessage had already queued its WM_CHAR; matching WM_CHAR
+	// messages are suppressed even if a synthetic VK_PROCESSKEY WM_KEYDOWN
+	// intervenes before the posted WM_CHAR is dequeued (#4954).
+	imeDropLP uintptr
 
 	// touch follows the fingers on the surface (fingerMessage).
 	touch touchTracker
@@ -1441,10 +1446,14 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 		return 0, true
 	case wmKillFocus:
 		s.flushPendingIME(hwnd)
+		s.imeDropLP = 0
 		s.setIMEASCII(false)
 		s.send(platform.SurfaceEvent{Kind: platform.SurfaceBlur})
 		return 0, true
 	case wmKeyDown, wmSysKeyDown:
+		if wp != vkProcessKey && !modifierKey(wp) || (wp == vkProcessKey && lp != s.imeDropLP) {
+			s.imeDropLP = 0
+		}
 		modifiers := mods()
 		if len(s.pendingIME) > 0 && !modifierKey(wp) &&
 			(m != wmKeyDown || modifiers&(platform.ModCtrl|platform.ModAlt|platform.ModSuper) != 0 || !imeDeferKey(wp) || imeIsOpen(hwnd)) {
@@ -1492,8 +1501,16 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 		if canFeedIME && !wasIME {
 			if imeProcessKey(hwnd, m, wp, lp) {
 				s.acted = true
+				s.imeDropLP = lp
 			} else if imeDeferKey(wp) && imeOpening(hwnd) {
-				s.deferIMEKey(hwnd, m, wp, lp)
+				if imeIsOpen(hwnd) {
+					if imeProcessKey(hwnd, m, wp, lp) {
+						s.acted = true
+						s.imeDropLP = lp
+					}
+				} else {
+					s.deferIMEKey(hwnd, m, wp, lp)
+				}
 			}
 		} else if len(s.pendingIME) > 0 && !modifierKey(wp) {
 			if canFeedIME && imeDeferKey(wp) {
@@ -1545,7 +1562,7 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 			return 0, true
 		}
 	case wmChar:
-		if s.menuRan || s.acted {
+		if s.menuRan || s.acted || (s.imeDropLP != 0 && lp == s.imeDropLP) {
 			return 0, true
 		}
 		c := uint16(wp)
@@ -1556,12 +1573,12 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 		case utf16.IsSurrogate(rune(c)):
 			r := utf16.DecodeRune(rune(s.high), rune(c))
 			s.high = 0
-			s.deliverChar(string(r))
+			s.deliverChar(string(r), lp)
 			return 0, true
 		case c < 0x20 || c == 0x7F:
 			return 0, true // control characters come as keys
 		}
-		s.deliverChar(string(rune(c)))
+		s.deliverChar(string(rune(c)), lp)
 		return 0, true
 	case wmImeSetContext:
 		r, _, _ := procDefWindowProcW.Call(hwnd, uintptr(m), wp, lp&^iscShowUICompWindow)
@@ -1642,6 +1659,7 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 			}
 			s.pendingIME = nil
 		}
+		s.imeDropLP = 0
 		s.setIMEASCII(false)
 		s.CancelDataDrag()
 		s.destroyAccess()
@@ -1662,6 +1680,7 @@ type pendingIMEKey struct {
 	keyState    [256]byte
 	hasKeyState bool
 	chars       string
+	gotChar     bool
 }
 
 type tfInputProcessorProfile struct {
@@ -1706,9 +1725,17 @@ func (s *surface) deferIMEKey(hwnd uintptr, m uint32, wp, lp uintptr) {
 	}
 }
 
-func (s *surface) deliverChar(text string) {
+func (s *surface) deliverChar(text string, lp uintptr) {
 	if n := len(s.pendingIME); n > 0 {
+		for i := n - 1; i >= 0; i-- {
+			if s.pendingIME[i].lp == lp {
+				s.pendingIME[i].chars += text
+				s.pendingIME[i].gotChar = true
+				return
+			}
+		}
 		s.pendingIME[n-1].chars += text
+		s.pendingIME[n-1].gotChar = true
 		return
 	}
 	s.send(platform.SurfaceEvent{Kind: platform.TextInput, Text: text})
@@ -1726,9 +1753,20 @@ func (s *surface) flushPendingIME(hwnd uintptr) {
 	if s.w.closed {
 		return
 	}
-	for _, k := range pending {
+	for i, k := range pending {
 		if s.ime && !s.input.Traits.Keyboard.ASCII() &&
 			imeProcessKeyWithState(hwnd, k.m, k.wp, k.lp, k.keyState, k.hasKeyState) {
+			if i == len(pending)-1 {
+				// IMN_SETOPENSTATUS is a sent message and can preempt the
+				// posted WM_CHAR that TranslateMessage queued for this
+				// WM_KEYDOWN; suppress that WM_CHAR so it does not leak as
+				// literal ASCII alongside the IME composition (#4954).
+				s.imeDropLP = k.lp
+				if !k.gotChar {
+					s.acted = true
+					s.high = 0
+				}
+			}
 			continue
 		}
 		if k.chars != "" {
