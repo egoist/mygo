@@ -5,6 +5,7 @@ import (
 	"hash/maphash"
 	"math"
 	"slices"
+	"weak"
 
 	"github.com/egoist/mygo/internal/raster"
 	"github.com/egoist/mygo/internal/scene"
@@ -390,9 +391,11 @@ func (p *Painter) pushPathClip(f *flatPath) {
 }
 
 // pathClip is a mask a clip was cut to (Painter.ClipPath, Element.Mask),
-// and the last paint that used it.
+// and the last paint that used it. The image is held weakly so that live
+// scenes own its pixels and removed clips can be collected without
+// waiting for a cache miss.
 type pathClip struct {
-	img  *scene.Image
+	img  weak.Pointer[scene.Image]
 	used uint64
 }
 
@@ -440,14 +443,17 @@ func (e *engine) clipMask(f *flatPath, x0, y0 float32, w, h int) *scene.Image {
 	return img
 }
 
-// keptMask returns the mask of a clip kept by key (keepMask), made
-// lately, or nil, which forgets the masks no paint used since the one
-// before; the scenes that drew them keep them as long as they need.
+// keptMask returns the mask of a clip kept by key (keepMask), while a
+// scene still holds it, or nil, which forgets stale entries at most once
+// a paint; the scenes that drew them keep them as long as they need.
 func (e *engine) keptMask(key uint64) *scene.Image {
 	ps := e.pathState()
 	if c, ok := ps.clips[key]; ok {
-		c.used = e.paints
-		return c.img
+		if img := c.img.Value(); img != nil {
+			c.used = e.paints
+			return img
+		}
+		delete(ps.clips, key)
 	}
 	// Sweep stale masks at most once a paint: entries made or used
 	// in this paint carry used == e.paints, so rescanning between
@@ -470,5 +476,5 @@ func (e *engine) keepMask(key uint64, img *scene.Image) {
 	if ps.clips == nil {
 		ps.clips = map[uint64]*pathClip{}
 	}
-	ps.clips[key] = &pathClip{img: img, used: e.paints}
+	ps.clips[key] = &pathClip{img: weak.Make(img), used: e.paints}
 }

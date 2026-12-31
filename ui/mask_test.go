@@ -1,8 +1,11 @@
 package ui
 
 import (
+	"bytes"
 	"image/color"
+	"runtime"
 	"testing"
+	"weak"
 
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/style"
@@ -233,19 +236,21 @@ func TestMaskLayersAreKept(t *testing.T) {
 	}
 	var img *scene.Image
 	for _, c := range clips() {
-		img = c.img
+		img = c.img.Value()
 	}
 	repaint.Set(1)
 	tt.Frame()
 	for _, c := range clips() {
-		if c.img != img {
+		if c.img.Value() != img {
 			t.Error("the mask was made again")
 		}
 	}
 	tt.SetScale(2)
 	wide := false
 	for _, c := range clips() {
-		wide = wide || c.img.W == 200 && c.used == tt.e.paints
+		if m := c.img.Value(); m != nil && m.W == 200 && c.used == tt.e.paints {
+			wide = true
+		}
 	}
 	if !wide {
 		t.Error("at twice the scale, no mask twice as wide")
@@ -323,9 +328,9 @@ func TestClipPathMaskIsKept(t *testing.T) {
 			p.ClipPath(&tri, func() { p.Fill(r, gRed, 0) })
 		})
 	}, 120, 120)
-	img := func() any {
+	img := func() *scene.Image {
 		for _, c := range tt.e.pathState().clips {
-			return c.img
+			return c.img.Value()
 		}
 		return nil
 	}
@@ -416,4 +421,119 @@ func TestKeptMaskSweepsOncePerPaint(t *testing.T) {
 	if _, ok := ps.clips[2]; ok {
 		t.Error("previous paint's entry survived the next paint's sweep")
 	}
+	// A lookup whose weak entry was collected misses and drops that entry
+	// even if this paint already swept.
+	ps.clips[4] = &pathClip{used: 3}
+	if e.keptMask(4) != nil {
+		t.Error("keptMask returned an image for a collected entry")
+	}
+	if _, ok := ps.clips[4]; ok {
+		t.Error("collected entry remained in clips after lookup")
+	}
+}
+
+// Removing a Painter.ClipPath lets its mask image and pixel buffer be
+// collected even when subsequent frames draw no clips or only hit
+// existing cached clips, and drawing the shape again matches the original
+// pixels.
+func TestRemovedClipPathReleasesMask(t *testing.T) {
+	for _, keepSmall := range []bool{false, true} {
+		name := "no_clips"
+		if keepSmall {
+			name = "only_hits"
+		}
+		t.Run(name, func(t *testing.T) {
+			drawLarge := true
+			marker := float32(0)
+			var el Element
+			tt := NewTester(func() {
+				el = Box().Style(style.Width(200), style.Height(120)).Draw(func(p *Painter, r Rect) {
+					clip := func(w, h float32) {
+						var path Path
+						path.MoveTo(0, 0).LineTo(w, 0).LineTo(w, h).LineTo(0, h).Close()
+						p.ClipPath(&path, func() { p.Fill(r, gRed, 0) })
+					}
+					if drawLarge {
+						clip(180, 100)
+					}
+					if keepSmall {
+						clip(24, 24)
+					}
+					p.Fill(Rect{X: marker, Y: 4, W: 4, H: 4}, gBlue, 0)
+				})
+			}, 200, 120)
+			defer tt.Close()
+
+			want := bytes.Clone(tt.Image().Pix)
+			if len(tt.e.prev.Images) == 0 {
+				t.Fatal("initial paint kept no clip mask image")
+			}
+			largeImg := tt.e.prev.Images[0]
+			largeWeak := weak.Make(largeImg)
+			largePixWeak := weak.Make(&largeImg.Pix[0])
+			var smallWeak weak.Pointer[scene.Image]
+			if keepSmall {
+				if len(tt.e.prev.Images) < 2 {
+					t.Fatalf("expected 2 clip masks, got %d", len(tt.e.prev.Images))
+				}
+				smallWeak = weak.Make(tt.e.prev.Images[1])
+			}
+			largeImg = nil
+
+			drawLarge = false
+			for i := 1; i <= 3; i++ {
+				marker = float32(i * 6)
+				el.Repaint()
+				tt.Frame()
+			}
+			runtime.GC()
+			runtime.GC()
+			if largeWeak.Value() != nil || largePixWeak.Value() != nil {
+				t.Fatal("removed ClipPath mask image or pixels remained live")
+			}
+			if keepSmall {
+				if smallWeak.Value() == nil {
+					t.Fatal("surviving ClipPath mask was collected instead of reused")
+				}
+				if len(tt.e.prev.Images) != 1 || tt.e.prev.Images[0] != smallWeak.Value() {
+					t.Fatal("surviving ClipPath mask was recreated instead of reused")
+				}
+			}
+
+			drawLarge = true
+			marker = 0
+			el.Repaint()
+			tt.Frame()
+			if !bytes.Equal(want, tt.Image().Pix) {
+				t.Fatal("restoring removed ClipPath rendered different pixels")
+			}
+			runtime.KeepAlive(tt)
+		})
+	}
+}
+
+// Removing a multi-layer Element.Mask lets its mask image be collected
+// when subsequent frames have no cache misses.
+func TestRemovedMaskLayersReleasesMask(t *testing.T) {
+	black := style.RGB(0, 0, 0)
+	solid := LinearGradient{From: black, To: black}
+	ring := []Mask{{Image: solid, Box: MaskContentBox, Composite: MaskExclude}, {Image: solid}}
+	var el Element
+	tt := NewTester(func() {
+		el = Box().Style(style.Width(100), style.Height(60), style.Padding(10), style.Background(gRed)).Mask(ring...)
+	}, 140, 100)
+	defer tt.Close()
+
+	if len(tt.e.prev.Images) != 1 {
+		t.Fatalf("expected 1 mask layer image, got %d", len(tt.e.prev.Images))
+	}
+	maskWeak := weak.Make(tt.e.prev.Images[0])
+	el.Mask()
+	tt.Frame()
+	runtime.GC()
+	runtime.GC()
+	if maskWeak.Value() != nil {
+		t.Fatal("removed Element.Mask image remained live")
+	}
+	runtime.KeepAlive(tt)
 }
