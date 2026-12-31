@@ -5919,8 +5919,10 @@ closed window is retained.
     draw from the backend's queue (`drawSoon`) in a pass of its own, and
     not show either. A window on its way into full screen or out of it
     still draws that frame at once, unless one already drew in the same
-    run loop pass, so that the picture AppKit animates shows the content
-    at its new size rather than the last frame stretched to it. A display
+    run loop pass, and is not held as occluded during it (even if
+    `occlusionState` has not reported visible again yet), so that the
+    picture AppKit animates shows the content at its new size rather than
+    the last frame stretched to it. A display
     link's tick after a frame presented with
     the transaction commits it before drawing, as that frame keeps its
     drawable until then, and the next could wait a second for one. The

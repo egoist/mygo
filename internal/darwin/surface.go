@@ -167,6 +167,11 @@ type surface struct {
 	gesture   scrollGesture
 	// inFullScreen tells that the last frame drew in full screen.
 	inFullScreen bool
+	// fullScreenFrame is set while frameNow draws a window's first frame
+	// on its way into or out of full screen, so Occluded does not hold the
+	// frame AppKit snapshots for the transition animation while
+	// occlusionState still reports the window out of sight.
+	fullScreenFrame bool
 	// capture gives the content every key pressed first (CaptureKeys).
 	capture bool
 	// secondaryClick is set while the primary button is down for a secondary
@@ -753,7 +758,13 @@ func (s *surface) FrameNow() {
 func (s *surface) frameNow(paced bool) {
 	s.resized = false
 	s.framePass = caPass
-	s.inFullScreen = s.w.hasStyle(styleFullScreen)
+	fullScreen := s.w.hasStyle(styleFullScreen)
+	if fullScreen != s.inFullScreen {
+		s.inFullScreen = fullScreen
+		prev := s.fullScreenFrame
+		s.fullScreenFrame = true
+		defer func() { s.fullScreenFrame = prev }()
+	}
 	armPass()
 	s.lastFrame = time.Now()
 	s.deferred = s.send(platform.SurfaceEvent{Kind: platform.SurfaceFrame, Paced: paced}) && paced
@@ -790,10 +801,19 @@ func (s *surface) metalLayer() id {
 func (s *surface) Occluded() bool { return !s.visible() }
 
 // visible reports whether some of the window shows on screen: none since
-// Hide ordered it out (orderedOut), before AppKit tells so.
+// Hide ordered it out (orderedOut), before AppKit tells so. While
+// frameNow draws a window's first frame into or out of full screen
+// (fullScreenFrame), AppKit is taking the picture it animates even if
+// occlusionState still reports the window out of sight.
 func (s *surface) visible() bool {
+	if s.w.orderedOut {
+		return false
+	}
+	if s.fullScreenFrame {
+		return true
+	}
 	const occlusionStateVisible = 1 << 1
-	return !s.w.orderedOut && sendInt(s.w.win, "occlusionState")&occlusionStateVisible != 0
+	return sendInt(s.w.win, "occlusionState")&occlusionStateVisible != 0
 }
 
 // refresh returns the time between two refreshes of the window's display.
