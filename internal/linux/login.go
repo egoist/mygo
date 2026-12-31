@@ -13,12 +13,13 @@ import (
 // Starting at login follows the XDG autostart specification: a desktop
 // entry in $XDG_CONFIG_HOME/autostart.
 
-func autostartEntry(id string) string {
-	return filepath.Join(xdgDir("XDG_CONFIG_HOME", ".config"), "autostart", desktopName(id)+".desktop")
+func autostartEntry() string {
+	// Linux desktop entries use the program slug, while the app ID is a reverse-DNS identifier.
+	return filepath.Join(xdgDir("XDG_CONFIG_HOME", ".config"), "autostart", desktopName(goStr(gGetPrgname()))+".desktop")
 }
 
-func (a appController) SetOpenAtLogin(open bool, id, name, arg string) error {
-	path := autostartEntry(id)
+func (a appController) SetOpenAtLogin(open bool, _, name, arg string) error {
+	path := autostartEntry()
 	if !open {
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
@@ -37,8 +38,8 @@ func (a appController) SetOpenAtLogin(open bool, id, name, arg string) error {
 	return writeFileAtomic(path, []byte(entry))
 }
 
-func (a appController) OpenAtLogin(id, name, arg string) bool {
-	data, err := os.ReadFile(autostartEntry(id))
+func (a appController) OpenAtLogin(_, name, arg string) bool {
+	data, err := os.ReadFile(autostartEntry())
 	if err != nil {
 		return false
 	}
