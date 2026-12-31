@@ -743,11 +743,24 @@ func (ed *editor) newline() bool {
 		// "if x { // a|b", keeps its rest commented at the indent the code
 		// goes on at; at the line's end, Return stays a plain newline.
 		l := ed.language()
-		lineComment := l != nil && l.LineComment != "" && strings.HasPrefix(strings.TrimLeft(before, " \t"), l.LineComment)
 		hasFollowingText := strings.TrimSpace(after) != ""
-		trailing, marker := false, 0
-		if !lineComment && hasFollowingText {
-			marker, trailing = ed.inLineComment(s.start())
+		lineComment, trailing, marker := false, false, 0
+		if l != nil && l.LineComment != "" {
+			trimmed := strings.TrimLeft(before, " \t")
+			atLineStart := strings.HasPrefix(trimmed, l.LineComment) &&
+				(l.BlockComment[0] == "" || !strings.HasPrefix(trimmed, l.BlockComment[0]))
+			if l.Tokenizer == nil {
+				lineComment = atLineStart
+			} else if atLineStart || hasFollowingText {
+				if m, ok := ed.inLineComment(s.start()); ok {
+					marker = m
+					if atLineStart && marker == len(before)-len(trimmed) {
+						lineComment = true
+					} else if hasFollowingText {
+						trailing = true
+					}
+				}
+			}
 		}
 		next := indent
 		var levels int
