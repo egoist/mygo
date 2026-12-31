@@ -70,6 +70,10 @@ func TestTokenizers(t *testing.T) {
 			"meta(#include)op(<)var(stdio)punct(.)prop(h)op(>) / type(int)var(x)op(=)num(0x1fu)punct(;)"},
 		{"css", []string{".a:hover, #b { color: red; margin: -4px; }"},
 			"type(.a)kw(:hover)punct(,)type(#b)punct({)prop(color)punct(:)const(red)punct(;)prop(margin)punct(:)num(-4px)punct(;)punct(})"},
+		{"css", []string{".a { color: red } .b { margin: 0 }"},
+			"type(.a)punct({)prop(color)punct(:)const(red)punct(})type(.b)punct({)prop(margin)punct(:)num(0)punct(})"},
+		{"scss", []string{".a { &:hover { color: red } span:focus { margin: 0 } }"},
+			"type(.a)punct({)op(&)kw(:hover)punct({)prop(color)punct(:)const(red)punct(})tag(span)kw(:focus)punct({)prop(margin)punct(:)num(0)punct(})punct(})"},
 		{"html", []string{`<div class="x">a &amp; b<script>let y = 1</script>`},
 			`punct(<)tag(div)attr(class)op(=)str("x")punct(>)text(a)esc(&amp;)text(b)punct(<)tag(script)punct(>)kw(let)var(y)op(=)num(1)punct(</)tag(script)punct(>)`},
 		// ERB's Ruby in tags, in attribute values and across lines, its
