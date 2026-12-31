@@ -151,3 +151,31 @@ func TestScrollStateWheelIntent(t *testing.T) {
 		t.Fatal("precise touchpad scrolling is not a wheel glide")
 	}
 }
+
+func TestListFollowEndWheel(t *testing.T) {
+	s := NewScrollState()
+	items := NewSignalFunc(ints(40), nil)
+	tt := NewTester(func() {
+		List(items, self, func(i int, _ ListRow) {
+			Box().Style(style.Height(20), style.NoShrink(true))
+		}).RowHeight(20).FollowEnd().RowStyle(style.Padding(0)).Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(0)).TrackScroll(s)
+	}, 200, 200)
+	p := Point{100, 100}
+	tt.MoveTo(p)
+	if s.Y() != 600 || s.Wheeling() || s.WheelingUp() {
+		t.Fatalf("initial position: %v of %v", s.Y(), s.MaxY())
+	}
+	wheelNotch(tt, p, -40)
+	if !s.Wheeling() || !s.WheelingUp() || s.Y() != 600 {
+		t.Fatalf("expected pending upward wheel: wheeling=%v up=%v y=%v", s.Wheeling(), s.WheelingUp(), s.Y())
+	}
+	items.Set(ints(45))
+	tt.frameAt(tt.Now())
+	if s.Y() != 600 || s.MaxY() != 700 {
+		t.Fatalf("new rows pulled the list down during pending wheel: %v of %v", s.Y(), s.MaxY())
+	}
+	tt.Advance(time.Second)
+	if s.Y() != 560 || s.Wheeling() || s.WheelingUp() {
+		t.Fatalf("after the wheel: %v of %v (wheeling=%v up=%v)", s.Y(), s.MaxY(), s.Wheeling(), s.WheelingUp())
+	}
+}

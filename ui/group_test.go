@@ -25,9 +25,12 @@ func nearPixel(t *testing.T, img *image.RGBA, x, y int, c [3]int) {
 
 // layered reports whether the frame's scene draws a layer.
 func layered(tt *Tester) bool {
-	for _, op := range tt.scene().Ops {
-		if op.Kind == scene.OpImage && op.Image != nil && op.Image.Scene != nil {
-			return true
+	s := tt.scene()
+	for i := range s.Ops {
+		if op := &s.Ops[i]; op.Kind == scene.OpImage {
+			if img := s.ImageOf(op); img != nil && img.Scene != nil {
+				return true
+			}
 		}
 	}
 	return false
@@ -138,8 +141,16 @@ func TestOpacityGroupComesBack(t *testing.T) {
 		})
 	}, 100, 100)
 	nearPixel(t, tt.Image(), 70, 30, [3]int{255, 127, 127})
+	canvases := tt.scene().Canvases
+	if len(canvases) != 1 || canvases[0].Transient {
+		t.Fatal("the faded group did not keep its layer")
+	}
+	layer := canvases[0]
 	faded.Set(false)
 	tt.Frame()
+	if !layer.Transient {
+		t.Error("the group kept its layer after becoming opaque")
+	}
 	nearPixel(t, tt.Image(), 70, 30, [3]int{255, 0, 0})
 	label.Set("b")
 	tt.Frame()
@@ -495,9 +506,12 @@ func TestOpacityGroupCheckKeepsLayerAndDropsFlatCanvases(t *testing.T) {
 		})
 	}, 100, 80)
 	tt.Frame() // settle flat (st.apart = true)
-	for _, op := range tt.scene().Ops {
-		if op.Kind == scene.OpImage && op.Image != nil && op.Image.Scene != nil && op.Image != flatOnly.img {
-			t.Fatal("non-overlapping boxes painted into a group layer")
+	s0 := tt.scene()
+	for i := range s0.Ops {
+		if op := &s0.Ops[i]; op.Kind == scene.OpImage {
+			if img := s0.ImageOf(op); img != nil && img.Scene != nil && img != flatOnly.img {
+				t.Fatal("non-overlapping boxes painted into a group layer")
+			}
 		}
 	}
 	flatOnly, layerChild = nil, nil
@@ -507,9 +521,12 @@ func TestOpacityGroupCheckKeepsLayerAndDropsFlatCanvases(t *testing.T) {
 		t.Fatalf("expected both flat pass (%v) and checkGroup layer pass (%v) to run", flatOnly != nil, layerChild != nil)
 	}
 	var layerImg *scene.Image
-	for _, op := range tt.scene().Ops {
-		if op.Kind == scene.OpImage && op.Image != nil && op.Image.Scene != nil && op.Image != flatOnly.img && op.Image != layerChild.img {
-			layerImg = op.Image
+	s1 := tt.scene()
+	for i := range s1.Ops {
+		if op := &s1.Ops[i]; op.Kind == scene.OpImage {
+			if img := s1.ImageOf(op); img != nil && img.Scene != nil && img != flatOnly.img && img != layerChild.img {
+				layerImg = img
+			}
 		}
 	}
 	if layerImg == nil {
@@ -589,9 +606,12 @@ func TestOpacityGroupNestedAndSharedCanvas(t *testing.T) {
 			})
 		}, 100, 80)
 		var shownLayer *scene.Image
-		for _, op := range tt.scene().Ops {
-			if op.Kind == scene.OpImage && op.Image != nil && op.Image.Scene != nil {
-				shownLayer = op.Image
+		sc := tt.scene()
+		for i := range sc.Ops {
+			if op := &sc.Ops[i]; op.Kind == scene.OpImage {
+				if img := sc.ImageOf(op); img != nil && img.Scene != nil {
+					shownLayer = img
+				}
 			}
 		}
 		if shownLayer == nil {
@@ -629,9 +649,12 @@ func TestOpacityGroupNestedAndSharedCanvas(t *testing.T) {
 			})
 		}, 100, 80)
 		var outerLayer *scene.Image
-		for _, op := range tt.scene().Ops {
-			if op.Kind == scene.OpImage && op.Image != nil && op.Image.Scene != nil {
-				outerLayer = op.Image
+		sc := tt.scene()
+		for i := range sc.Ops {
+			if op := &sc.Ops[i]; op.Kind == scene.OpImage {
+				if img := sc.ImageOf(op); img != nil && img.Scene != nil {
+					outerLayer = img
+				}
 			}
 		}
 		if outerLayer == nil {
@@ -671,9 +694,12 @@ func TestLeavingElementLetsGoOfLayers(t *testing.T) {
 				})
 			}, 100, 100)
 			var layer *scene.Image
-			for _, op := range tt.scene().Ops {
-				if op.Kind == scene.OpImage && op.Image != nil && op.Image.Scene != nil {
-					layer = op.Image
+			sc := tt.scene()
+			for i := range sc.Ops {
+				if op := &sc.Ops[i]; op.Kind == scene.OpImage {
+					if img := sc.ImageOf(op); img != nil && img.Scene != nil {
+						layer = img
+					}
 				}
 			}
 			if layer == nil {
@@ -707,9 +733,12 @@ func TestExitFadeLetsGoOfLayerOnceItLeft(t *testing.T) {
 		})
 	}, 100, 100)
 	layer := func() *scene.Image {
-		for _, op := range tt.scene().Ops {
-			if op.Kind == scene.OpImage && op.Image != nil && op.Image.Scene != nil {
-				return op.Image
+		sc := tt.scene()
+		for i := range sc.Ops {
+			if op := &sc.Ops[i]; op.Kind == scene.OpImage {
+				if img := sc.ImageOf(op); img != nil && img.Scene != nil {
+					return img
+				}
 			}
 		}
 		return nil

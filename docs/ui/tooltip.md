@@ -40,7 +40,8 @@ ui.Button("Commit").
   otherwise.
 - **Dismissal.** Moving the pointer off the element hides the tip. Pressing
   the element or pressing Escape hides it until the pointer (or focus) leaves
-  and returns.
+  and returns. What a click puts under the pointer, such as a button of the
+  page it opens, shows no tip until the pointer moves.
 - **Scrolling.** The tip hides as the wheel or a touchpad scrolls its element,
   and shows again after the delay once the pointer moves. An element that the
   scroll brings under the pointer shows its tip once the scrolling stops and
@@ -177,4 +178,5 @@ take its theme (see [Styling](styling.md#themes-for-part-of-a-view)).
 
 `Tooltip` sets the element's accessible description, which assistive
 technology reads after its name, and renders the floating tip with
-`RoleTooltip`.
+`RoleTooltip`. A tip that only repeats the name, as `Tooltip("Close")` on a
+button named "Close", sets no description, so that it is not read twice.

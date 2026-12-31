@@ -1,5 +1,6 @@
 package dev.mygo
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -17,9 +18,12 @@ import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.os.Build
 import android.os.IBinder
 import android.util.Base64
 import org.json.JSONObject
+
+private const val OPEN_APP = "dev.mygo.backgroundaudio.OPEN"
 
 private fun lifecycle(kind: String) {
     PluginHost.emit("backgroundaudio", "lifecycle", JSONObject().put("Kind", kind))
@@ -31,6 +35,7 @@ class BackgroundAudioPlugin : MyGoPlugin {
     private var session: MediaSession? = null
     private var focus: AudioFocusRequest? = null
     private var interrupted = false
+    private var askedNotifications = false
     private val devices = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(devices: Array<AudioDeviceInfo>) {
             if (devices.any { it.isSink }) lifecycle("outputChanged")
@@ -65,8 +70,22 @@ class BackgroundAudioPlugin : MyGoPlugin {
         interrupted = false
     }
 
+    private fun openAppIntent(): PendingIntent {
+        val open = Intent(context, MyGoActivity::class.java).apply {
+            action = OPEN_APP
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        return PendingIntent.getActivity(
+            context,
+            0,
+            open,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
     private fun createSession(): MediaSession {
         val s = MediaSession(context, "MyGo")
+        s.setSessionActivity(openAppIntent())
         s.setCallback(object : MediaSession.Callback() {
             fun command(bit: Int, ms: Long = 0) {
                 PluginHost.emit("backgroundaudio", "command", JSONObject().put("Command", bit).put("Milliseconds", ms))
@@ -82,6 +101,16 @@ class BackgroundAudioPlugin : MyGoPlugin {
         s.isActive = true
         session = s
         return s
+    }
+
+    private fun ensureNotifications() {
+        if (askedNotifications || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val perms = arrayOf(Manifest.permission.POST_NOTIFICATIONS)
+        if (PluginHost.hasPermissions(perms) || PluginHost.activity == null) return
+        askedNotifications = true
+        PluginHost.requestPermissions(perms) { granted ->
+            if (granted) BackgroundAudioService.repost(context)
+        }
     }
 
     override fun call(method: String, args: JSONObject, reply: PluginReply) {
@@ -130,6 +159,7 @@ class BackgroundAudioPlugin : MyGoPlugin {
         manager.createNotificationChannel(NotificationChannel(channel, "Playback", NotificationManager.IMPORTANCE_LOW))
         val builder = Notification.Builder(context, channel)
             .setContentTitle(title).setContentText(artist).setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentIntent(openAppIntent())
         // Older versions build the media controls from notification actions.
         fun action(bit: Int, icon: Int, label: String) {
             if ((mask and bit) == 0) return
@@ -144,6 +174,7 @@ class BackgroundAudioPlugin : MyGoPlugin {
         action(8, android.R.drawable.ic_delete, "Stop")
         val notification = builder.setStyle(Notification.MediaStyle().setMediaSession(s.sessionToken)).build()
         BackgroundAudioService.update(context, notification, playing, if (playing) ::requestFocus else null)
+        ensureNotifications()
         if (!playing && (!interrupted || state == PlaybackState.STATE_STOPPED)) abandonFocus()
         reply.success(null)
     }
@@ -176,6 +207,13 @@ class BackgroundAudioService : Service() {
                 context.startForegroundService(Intent(context, BackgroundAudioService::class.java))
                 starting = notice
             } else if (!play) publish(context)
+        }
+
+        fun repost(context: Context) {
+            val notice = current ?: return
+            val service = active
+            if (service != null && playing) service.startForeground(ID, notice)
+            else if (starting == null) publish(context)
         }
 
         private fun publish(context: Context) {

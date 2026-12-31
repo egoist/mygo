@@ -108,9 +108,9 @@ doc.OnKey(copyMarkdownKey).ContextMenu(func(m *ui.Menu) {
 }).Selectable()
 ```
 
-`doc.SelectedTextBounds()` 以窗口 DIP 为单位返回可见选择范围的包围盒，
+`doc.SelectedTextBounds()` 以窗口 DIP 为单位返回 `Selectable` 容器或文本可见选择范围的包围盒，
 受滚动容器裁剪。和 `Bounds` 一样，它是上次布局的快照，不会响应式跟踪几何变化；
-浮动选择工具栏可在布局后以及滚动时重新读取。`doc.ClearTextSelection()` 清除该容器的选择，
+浮动选择工具栏可在布局后以及滚动时重新读取。`doc.ClearTextSelection()` 清除该选择，
 包括正在进行的拖选，不移动焦点，也不写入剪贴板。
 
 ## 富文本

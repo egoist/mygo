@@ -3,9 +3,11 @@ package ui
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
 
@@ -167,6 +169,89 @@ func TestListReorderChosenRows(t *testing.T) {
 	}
 }
 
+// TestListReorderItemsChanged changes the items while rows are dragged, as
+// a sync does: the rows dragged move, wherever they are by then, and
+// nothing does once they are gone.
+func TestListReorderItemsChanged(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		chosen []string
+		now    string
+		moves  [][]int
+		items  string
+	}{
+		{"more before", nil, "xyabcdef", [][]int{{5, 0}}, "dxyabcef"},
+		{"fewer before", nil, "cdef", [][]int{{1, 0}}, "dcef"},
+		{"fewer than its place", nil, "ad", [][]int{{1, 0}}, "da"},
+		{"another order", nil, "fedcba", [][]int{{2, 0}}, "dfecba"},
+		{"first already", nil, "dabcef", nil, "dabcef"},
+		{"gone", nil, "abcef", nil, "abcef"},
+		{"chosen", []string{"b", "d"}, "xdeb", [][]int{{1, 3, 0}}, "dbxe"},
+		{"one chosen gone", []string{"b", "d"}, "xacd", [][]int{{3, 0}}, "dxac"},
+		{"all chosen gone", []string{"b", "d"}, "xac", nil, "xac"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tt, items, moves, set := reorderTester(t, c.chosen != nil, false)
+			for _, k := range c.chosen {
+				set.Add(k)
+			}
+			tt.Frame()
+			a, d := textBox(tt, "a"), textBox(tt, "d")
+			tt.Press(d.Center(), 0)
+			tt.MoveTo(Point{a.X, a.Y + 2})
+			items.Set(strings.Split(c.now, ""))
+			tt.Frame()
+			tt.Release(Point{a.X, a.Y + 2})
+			if got := strings.Join(items.Peek(), ""); !slices.EqualFunc(*moves, c.moves, slices.Equal) || got != c.items {
+				t.Errorf("moves %v, items %q; want %v, %q", *moves, got, c.moves, c.items)
+			}
+		})
+	}
+}
+
+// TestListDragItemsChangedAfterPress changes the items between the press
+// on a row and the move that drags it, before the list lays them out: the
+// row pressed is dragged, to reorder (Reorder) or out (DragRows), and none
+// is when it is gone.
+func TestListDragItemsChangedAfterPress(t *testing.T) {
+	for _, c := range []struct {
+		now     string
+		moves   [][]int
+		dragged [][]int
+	}{
+		{"xyabcdef", [][]int{{5, 0}}, [][]int{{5}}},
+		{"abcef", nil, nil},
+	} {
+		tt, items, moves, _ := reorderTester(t, false, false)
+		a, d := textBox(tt, "a"), textBox(tt, "d")
+		tt.Press(d.Center(), 0)
+		items.Set(strings.Split(c.now, ""))
+		tt.MoveTo(Point{a.X, a.Y + 2})
+		tt.Release(Point{a.X, a.Y + 2})
+		if !slices.EqualFunc(*moves, c.moves, slices.Equal) {
+			t.Errorf("%s: moves %v, want %v", c.now, *moves, c.moves)
+		}
+
+		var dragged [][]int
+		items = NewSignalFunc(strings.Split("abcdef", ""), nil)
+		tt = NewTester(func() {
+			List(items, func(s string) string { return s }, func(s string, _ ListRow) { Text(s) }).RowHeight(30).
+				DragRows(func(rows []int) any {
+					dragged = append(dragged, slices.Clone(rows))
+					return "rows"
+				})
+		}, 300, 400)
+		d = textBox(tt, "d")
+		tt.Press(d.Center(), 0)
+		items.Set(strings.Split(c.now, ""))
+		tt.MoveTo(Point{a.X, a.Y + 2})
+		tt.Release(Point{a.X, a.Y + 2})
+		if !slices.EqualFunc(dragged, c.dragged, slices.Equal) {
+			t.Errorf("%s: dragged out %v, want %v", c.now, dragged, c.dragged)
+		}
+	}
+}
+
 func TestListReorderGlides(t *testing.T) {
 	tt, items, _, _ := reorderTester(t, false, true)
 	b := textBox(tt, "b")
@@ -268,8 +353,8 @@ func rowNodeOf(tt *Tester, s string) nodeID {
 // visible returns the rows the virtual container of the window shows.
 func visible(tt *Tester) (int, int) {
 	for id := range tt.e.nodes {
-		if x := tt.e.ext[nodeID(id)]; x != nil && x.virt != nil {
-			if v, ok := x.virt.(*virtual[string, string]); ok {
+		if x := tt.e.ext[nodeID(id)]; x != nil && x.scroll.virt != nil {
+			if v, ok := x.scroll.virt.(*virtual[string, string]); ok {
 				return v.first, v.last
 			}
 		}
@@ -309,4 +394,118 @@ func TestListReorderFinger(t *testing.T) {
 	if len(*moves) != 1 || !slices.Equal((*moves)[0], []int{1, 4}) || !slices.Equal(items.Peek(), []string{"a", "c", "d", "b", "e", "f"}) {
 		t.Fatalf("moves %v, items %q", *moves, items.Peek())
 	}
+}
+
+// Holding a List.Reorder drag near the top or bottom edge sleeps once the
+// list cannot scroll further (a short non-scrollable list, or a long list
+// scrolled to its end), and moving back out of the edge zone cancels the
+// edge-scroll timer immediately.
+func TestListReorderEdgeDragSleeps(t *testing.T) {
+	t.Run("short list at top edge", func(t *testing.T) {
+		tt, _, _, _ := reorderTester(t, false, false)
+		b := textBox(tt, "b")
+		tt.Press(b.Center(), 0)
+		tt.MoveTo(Point{b.X, 10}) // inside top reorderEdge (24 DIPs)
+		tt.Advance(2 * time.Second)
+		if tt.FrameRequested() || tt.Animating() {
+			t.Error("a reorder drag held at the top of a short list asks for a frame")
+		}
+		if d, ok := tt.NextTimer(); ok {
+			t.Errorf("a reorder drag held at the top of a short list sets a timer, due in %v", d)
+		}
+		tt.Release(Point{b.X, 10})
+	})
+
+	t.Run("scrollable list reaches bottom and top", func(t *testing.T) {
+		items := NewSignalFunc(make([]string, 20), nil)
+		for i := range items.Peek() {
+			items.Peek()[i] = fmt.Sprint("Row ", i)
+		}
+		tt := NewTester(func() {
+			List(items, func(s string) string { return s }, func(s string, _ ListRow) { Text(s) }).
+				RowHeight(30).Style(style.Height(200)).
+				Reorder(func([]int, int) {})
+		}, 300, 400)
+		r := textBox(tt, "Row 1")
+		list := tt.e.absRect(tt.e.n(rowNodeOf(tt, "Row 1")).parent)
+		tt.Press(r.Center(), 0)
+
+		// Drag near the bottom edge until it reaches the end, then hold still.
+		bottom := Point{r.X, list.Y + list.H - 2}
+		tt.MoveTo(bottom)
+		tt.Advance(4 * time.Second)
+		if _, last := visible(tt); last < 19 {
+			t.Fatalf("list did not reach the bottom: last=%d", last)
+		}
+		if tt.FrameRequested() || tt.Animating() {
+			t.Error("a reorder drag held at the bottom end asks for a frame")
+		}
+		if d, ok := tt.NextTimer(); ok {
+			t.Errorf("a reorder drag held at the bottom end sets a timer, due in %v", d)
+		}
+
+		// Drag near the top edge until it returns to row 0, then hold still.
+		top := Point{r.X, list.Y + 2}
+		tt.MoveTo(top)
+		tt.Advance(4 * time.Second)
+		if first, _ := visible(tt); first != 0 {
+			t.Fatalf("list did not return to the top: first=%d", first)
+		}
+		if tt.FrameRequested() || tt.Animating() {
+			t.Error("a reorder drag held at the top end asks for a frame")
+		}
+		if d, ok := tt.NextTimer(); ok {
+			t.Errorf("a reorder drag held at the top end sets a timer, due in %v", d)
+		}
+
+		// Start scrolling down again, then move back to the middle: the
+		// edge-scroll timer is cancelled immediately without an extra step.
+		tt.MoveTo(bottom)
+		if d, ok := tt.NextTimer(); !ok || d > 20*time.Millisecond {
+			t.Fatalf("expected active 16ms scroll timer near bottom, got (%v, %v)", d, ok)
+		}
+		firstBefore, _ := visible(tt)
+		mid := Point{r.X, list.Y + list.H/2}
+		tt.e.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: float64(mid.X), Y: float64(mid.Y)})
+		if d, ok := tt.NextTimer(); ok && d <= 20*time.Millisecond {
+			t.Errorf("leaving the edge zone left the 16ms scroll timer armed (due in %v)", d)
+		}
+		tt.Advance(2 * time.Second)
+		if firstAfter, _ := visible(tt); firstAfter != firstBefore {
+			t.Errorf("scrolled after leaving edge zone: %d -> %d", firstBefore, firstAfter)
+		}
+		if d, ok := tt.NextTimer(); ok {
+			t.Errorf("timer still set after settling in middle, due in %v", d)
+		}
+		tt.Release(mid)
+	})
+
+	t.Run("removing list mid-drag stops edge timer", func(t *testing.T) {
+		items := NewSignalFunc(make([]string, 20), nil)
+		for i := range items.Peek() {
+			items.Peek()[i] = fmt.Sprint("Row ", i)
+		}
+		shown := NewSignal(true)
+		tt := NewTester(func() {
+			Show(shown, func() {
+				List(items, func(s string) string { return s }, func(s string, _ ListRow) { Text(s) }).
+					RowHeight(30).Style(style.Height(200)).
+					Reorder(func([]int, int) {})
+			})
+		}, 300, 400)
+		r := textBox(tt, "Row 1")
+		list := tt.e.absRect(tt.e.n(rowNodeOf(tt, "Row 1")).parent)
+		tt.Press(r.Center(), 0)
+		bottom := Point{r.X, list.Y + list.H - 2}
+		tt.MoveTo(bottom)
+		shown.Set(false)
+		tt.Advance(2 * time.Second)
+		if tt.FrameRequested() || tt.Animating() {
+			t.Error("removed list still requests frames during drag")
+		}
+		if d, ok := tt.NextTimer(); ok {
+			t.Errorf("removed list left timer armed, due in %v", d)
+		}
+		tt.Release(bottom)
+	})
 }

@@ -166,7 +166,7 @@ ui.ScrollView().FollowEnd().Children(func() {
 
 对于自行实现跟随末端策略的应用，`ScrollState.Wheeling()` 报告尚未结束的鼠标滚轮平滑滚动，
 `WheelingUp()` 报告向顶部的滑动，即使 `Y()` 尚未改变。两者都是快照（不是响应式读取），
-可在事件处理器或帧回调中读取。`FollowEnd` 的滚动容器在内容增长时也会尊重尚未结束的向上滚动。
+可在事件处理器或帧回调中读取。`FollowEnd` 的滚动容器和列表在内容增长时也会尊重尚未结束的向上滚动。
 
 ## 粘性元素
 
@@ -226,6 +226,8 @@ ui.Box().Style(s.Grow(1)).OnScroll(func(ev ui.ScrollEvent) bool {
 ```
 
 `ui.ScrollEvent` 带有 `X`、`Y`（相对于元素的指针坐标）、`DX`、`DY`、`Precise`、`Momentum` 和 `Mods`。
+
+同时带有 `OnPointer` 的元素——接受文本输入的除外，手指在其上平移并长按选择——在 `Element.DragWhere` 说明的位置、沿 `Element.DragAxis` 认领的轴跟随手指；一个轴也不认领时，只在周围没有可滚动的内容时才跟随（见[触摸屏](input.md#触摸屏)）。
 
 对于放在 `ScrollView` 中的自定义虚拟化控件（如全高的编辑器），`Element.Placer` 与 `Element.Shown()` 配合使用，可在外层滚动视图移动时只重新放置可见的部分。
 

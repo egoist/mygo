@@ -76,3 +76,31 @@ func TestClearTextSelectionDuringEdgeScroll(t *testing.T) {
 		t.Fatal("the cancelled drag revived the selection")
 	}
 }
+
+func TestSelectableTextStandaloneBoundsAndClear(t *testing.T) {
+	const s = "Alpha beta\nGamma delta"
+	var el Element
+	tt := NewTester(func() {
+		el = Text(s).Selectable()
+	}, 300, 140)
+	if !el.SelectedTextBounds().Empty() {
+		t.Fatal("a new text has selection bounds")
+	}
+	from, to := textAt(t, tt, s, 2), textAt(t, tt, s, 14)
+	tt.PressButton(from, 0, 1)
+	tt.MoveTo(to)
+	if !el.Selecting() || el.SelectedTextBounds().Empty() {
+		t.Fatalf("expected active selection and bounds, got selecting=%v bounds=%v", el.Selecting(), el.SelectedTextBounds())
+	}
+	tt.SetClipboard("kept")
+	tt.e.handle(el.ClearTextSelection)
+	tt.Frame()
+	if el.Selecting() || !el.SelectedTextBounds().Empty() || tt.Command("copy") || tt.Clipboard() != "kept" {
+		t.Fatalf("clearing standalone text failed: selecting=%v bounds=%v clip=%q", el.Selecting(), el.SelectedTextBounds(), tt.Clipboard())
+	}
+	tt.MoveTo(textAt(t, tt, s, 18))
+	tt.ReleaseButton(to, 0)
+	if el.Selecting() || !el.SelectedTextBounds().Empty() {
+		t.Fatal("the cancelled standalone drag revived the selection")
+	}
+}
