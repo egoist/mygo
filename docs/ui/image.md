@@ -37,6 +37,14 @@ their EXIF orientation says. Make bitmaps once, outside the view:
 converting an image is not free, and MyGo keeps a bitmap on the GPU as
 long as you use it. `Size` returns its pixel dimensions.
 
+When the format is not known up front, `ui.DecodeImage(data)` decodes
+either a bitmap or a sized SVG and returns `(ui.ImageSource, error)`.
+Because `ui.Image` accepts `*ui.Bitmap`, `*ui.SVG`, `*native.Texture`, or
+a reactive source (`*ui.Signal[ui.ImageSource]`, `*ui.Memo[ui.ImageSource]`,
+`*ui.Async[ui.ImageSource]`, or `func() ui.ImageSource`), pass an
+`ImageSource` from `DecodeImage` through a signal or getter (such as
+`ui.Image(iconSignal)` or `ui.Image(func() ui.ImageSource { return src })`).
+
 WebP and BMP decode too once the app imports their decoders, which apps
 that show neither leave out of their binaries: `DecodeBitmap` decodes
 the formats registered with package `image`.
@@ -258,4 +266,7 @@ redirect handling.
 
 ## Accessibility
 
-Assistive technology sees an image; give meaningful images a `Label`.
+An unlabeled `ui.Image` is treated as decorative and omitted from the
+accessibility tree (and from [automation](../plugins/automation.md)
+snapshots). Give meaningful images a `Label` so screen readers and
+automation see them as `[image]` with that label.

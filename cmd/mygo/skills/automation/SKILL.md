@@ -118,7 +118,11 @@ on macOS, `"Ctrl+K"` elsewhere, several separated by spaces.
 
 - `-i` (`--interactive`) keeps controls and elements with actions:
   buttons, fields, check boxes, links, list items you can press, and so
-  on. Elements left out still get refs, and diffs show them.
+  on. It leaves out table `[cell]` nodes (showing only `[columnHeader]`
+  and `[row]` with `RowLabel`) and static `[text]` / `[status]` lines;
+  elements left out still get refs, and diffs show them. Run `snapshot`,
+  `snapshot --full` or `snapshot --json` to read or assert table cell
+  values and static status text.
 - `--full` adds placeholders, descriptions, ranges (`range=0..1
   step=0.1`), text selections (`selection=3,3`, in characters), levels,
   positions in sets (`item=2/5`), the size of a table or a grid and
@@ -130,6 +134,25 @@ on macOS, `"Ctrl+K"` elsewhere, several separated by spaces.
   fields) on one line. It still takes the window's elements for later
   diffs and gives refs, which it does not print.
 - `--window <w>` reads another window (see "Windows and pages").
+
+To assert table cell values or static status text (which `-i` omits):
+
+```sh
+mygo-automation snapshot --full
+# @e6 [row] "report.pdf" key=1 selectable item=1/2 ...
+#   @e7 [cell] colindex=1 ...
+#   @e8 [cell] "report.pdf" colindex=2 ...
+#   @e10 [cell] "Ready" colindex=3 ...
+# @e19 [text] "2 files — 1 uploading" key=status-line ...
+
+mygo-automation snapshot --json | jq -r '.nodes[] | select(.role=="cell") | "\(.parent) col=\(.colIndex) \(.label // "")"'
+mygo-automation snapshot --json | jq -r '.nodes[] | select(.key=="status-line") | .label'
+```
+
+Unlabeled `ui.Image` elements are decorative and have no text in
+snapshots (appearing as an empty `[cell]`, like `@e7` above). Give
+meaningful icons a `Label` so `[image]` and `[cell]` expose it, or check
+visual-only content with `screenshot`.
 
 Roles are `group`, `text`, `heading`, `button`, `link`, `checkBox`,
 `radio`, `switch`, `slider`, `progress`, `meter`, `stepper`,

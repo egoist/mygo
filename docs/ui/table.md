@@ -203,6 +203,52 @@ top stays there while its rows scroll under it.
 - `table.Rows` is the underlying `*ui.ListElement[T, K]`, for `ScrollTo`,
   `ScrollBy`, and `Visible`.
 
+## Images in cells
+
+Decode image bytes once outside the cell builder and size the
+[`ui.Image`](image.md) inside the cell to fit the row height (32 DIPs by
+default; raise it with `RowHeight` for taller thumbnails).
+
+`ui.Image` accepts a `*ui.Bitmap` (from `ui.DecodeBitmap` or
+`ui.DecodeBitmapScaled`) or `*ui.SVG` (from `ui.ParseSVG`) directly.
+When decoding unknown formats with `ui.DecodeImage(data)`, which returns
+`ui.ImageSource`, pass it through a `*ui.Signal[ui.ImageSource]` (for
+icons loaded asynchronously or updated per row) or `func() ui.ImageSource`:
+
+```go
+type Entry struct {
+	ID   int
+	Name string
+	Icon *ui.Signal[ui.ImageSource] // nil until decoded
+}
+
+// Decode once outside the cell builder (e.g. on startup or in a loader).
+if src, err := ui.DecodeImage(iconPNG); err == nil {
+	entry.Icon.Set(src)
+}
+
+cols := []ui.TableColumn{
+	{Title: "Icon", Width: 44, Align: s.Center, Fixed: true},
+	{Title: "Name", Sortable: true},
+}
+
+ui.Table(entries, func(e Entry) int { return e.ID }, cols, func(e Entry, col int) {
+	switch col {
+	case 0:
+		ui.Image(e.Icon).Fit(ui.Contain).Style(s.Width(20), s.Height(20))
+	case 1:
+		ui.Text(e.Name).Style(s.NoWrap(true))
+	}
+}).RowLabel(func(e Entry) string { return e.Name }).Label("Entries")
+```
+
+An unlabeled `ui.Image` is treated as decorative: it has no `[image]` node
+and gives its `[cell]` no text in [automation](../plugins/automation.md)
+snapshots. If an icon conveys meaning (such as a status badge), give it a
+`Label` (for example `ui.Image(e.Icon).Label("Warning")`) so both the
+`[image]` and its `[cell]` report that label; otherwise verify image cells
+visually with `mygo-automation screenshot`.
+
 ## Choosing cells
 
 With `SelectMany`, `CellSelect(cells)` makes the table choose a block of

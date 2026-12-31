@@ -445,6 +445,52 @@ leaves the app running.
 command: the commands, sessions, selectors, refs, settling and diffs,
 limits and errors of the version installed, and nothing else.
 
+### Reading tables and static text
+
+`snapshot -i` keeps only controls and elements with actions (`press`,
+`setValue`, …). For a [`ui.Table`](../ui/table.md), `-i` lists the
+`[columnHeader]` and `[row]` lines (named by `RowLabel`), omitting the
+individual `[cell]` and `[text]` elements inside each row; it also omits
+static `[text]` and `[status]` lines such as progress or summary banners.
+
+To inspect or assert table cells and static text, drop `-i` and use
+`snapshot`, `snapshot --full` (adds `colindex=`, `item=`, `bounds=`,
+`id=`, and untruncated text), or `snapshot --json` (raw protocol JSON for
+scripted checks), or wait on them with `wait --text`:
+
+```sh
+# Controls only: shows rows (RowLabel), not cell text or static status lines.
+mygo-automation snapshot -i
+# @e3 [columnHeader] "Icon"
+# @e4 [columnHeader] "Name"
+# @e5 [columnHeader] "Status"
+# @e6 [row] "report.pdf" key=1 selectable
+# @e12 [row] "slides.key" key=2 selectable
+
+# Full tree with column indices, bounds, IDs, and untruncated text:
+mygo-automation snapshot --full
+# @e1 [table] "Files" selectable item=0/2 colcount=3 bounds=12,12,576x352 id=3
+#   ...
+#   @e6 [row] "report.pdf" key=1 selectable item=1/2 actions=press,focus,scrollIntoView bounds=... id=18
+#     @e7 [cell] colindex=1 actions=scrollIntoView bounds=... id=19
+#     @e8 [cell] "report.pdf" colindex=2 actions=scrollIntoView bounds=... id=21
+#       @e9 [text] "report.pdf" actions=scrollIntoView bounds=... id=22
+#     @e10 [cell] "Ready" colindex=3 actions=scrollIntoView bounds=... id=23
+#       @e11 [text] "Ready" actions=scrollIntoView bounds=... id=24
+# @e19 [text] "2 files — 1 uploading" key=status-line bounds=... id=17
+
+# Scripted assertions from --json (for example with jq):
+mygo-automation snapshot --json | jq -r '.nodes[] | select(.role=="cell") | "\(.parent) col=\(.colIndex) \(.label // "")"'
+mygo-automation snapshot --json | jq -r '.nodes[] | select(.key=="status-line") | .label'
+```
+
+An unlabeled `ui.Image` is decorative and has no text representation in
+snapshots (shown as an empty `[cell]`, like `@e7` above). Give meaningful
+icons a `Label` (`ui.Image(icon).Label("Warning")`) so both the `[image]`
+and its `[cell]` carry that text in snapshots; verify purely visual
+content (unlabeled images, colors, alignment) with
+`mygo-automation screenshot`.
+
 ### Installing
 
 The command is in MyGo's module. In the app's module directory, `go
