@@ -1085,12 +1085,26 @@ func (w *window) mapsActive() {
 	}
 }
 
-// willShow makes Bounds report where GTK asks for a window about to show
-// until the window manager put it there.
+// clearInitialMinimize clears GTK's sticky minimize_initially flag on an
+// unmapped GtkWindow. gtk_window_minimize sets minimize_initially even on
+// a window that is already mapped and GTK never clears it on map, unmap
+// or present, so re-showing a once-minimized window would send
+// xdg_toplevel.set_minimized again. While the window is unmapped,
+// gtk_window_unminimize only resets that flag without presenting.
+func (w *window) clearInitialMinimize() {
+	if !w.popover && !w.layer && !gtkWidgetGetVisible(w.win) {
+		gtkWindowUnminimize(w.win)
+	}
+}
+
+// willShow clears GTK's sticky minimize_initially flag and makes Bounds
+// report where GTK asks for a window about to show until the window
+// manager put it there.
 func (w *window) willShow() {
 	if gtkWidgetGetVisible(w.win) {
 		return
 	}
+	w.clearInitialMinimize()
 	w.framed, w.frameKnown = false, false // until the window manager frames it again
 	if !w.b.windowManager(w.win) {
 		return
@@ -1114,6 +1128,7 @@ func (w *window) Hide() {
 	}
 	w.layerRestore = false
 	gtkWidgetSetVisible(w.win, false)
+	w.clearInitialMinimize()
 	w.leaveFlyout()
 }
 
