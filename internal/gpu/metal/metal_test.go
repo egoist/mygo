@@ -388,6 +388,175 @@ func TestTrimWait(t *testing.T) {
 	}
 }
 
+func TestQueueTrimWait(t *testing.T) {
+	for _, c := range []struct {
+		since time.Duration
+		busy  bool
+		want  time.Duration
+	}{
+		{0, false, queueTrimAfter},
+		{queueTrimAfter / 2, false, queueTrimAfter - queueTrimAfter/2},
+		{queueTrimAfter, false, 0},
+		{time.Second, false, 0},
+		{queueTrimAfter, true, queueTrimAfter},
+		{time.Second, true, queueTrimAfter},
+		{queueTrimAfter / 2, true, queueTrimAfter - queueTrimAfter/2},
+	} {
+		if got := queueTrimWait(c.since, c.busy); got != c.want {
+			t.Errorf("queueTrimWait(%v, busy %v) = %v, want %v", c.since, c.busy, got, c.want)
+		}
+	}
+}
+
+// TestIdleQueueReleaseAndReuse checks that trimIfIdle releases the Metal
+// command queue after queueTrimAfter while keeping drawables, sampler,
+// empty texture and partial-redraw state intact, that the next frame
+// recreates only the queue and still redraws partially, and that full
+// trim also releases the queue (#5097).
+func TestIdleQueueReleaseAndReuse(t *testing.T) {
+	r, cleanup := newLayerRenderer(t)
+	defer cleanup()
+
+	frame := func(i int) {
+		t.Helper()
+		s := &scene.Scene{}
+		bg := scene.Color{R: 255, G: 255, B: 255, A: 255}
+		s.Reset(64, 32, bg)
+		s.Background = bg
+		s.Ops = append(s.Ops, scene.Op{
+			Kind:  scene.OpFill,
+			Rect:  scene.Rect{X: float32(i % 48), Y: 4, W: 8, H: 8},
+			Color: scene.Color{R: 20, G: 20, B: 20, A: 255},
+		})
+		if err := r.Render(s); err != nil {
+			t.Fatal(err)
+		}
+		r.pre.wait()
+	}
+
+	// Warm up all three drawables so r.ages knows each one before idle
+	// queue release, proving partial-redraw state survives queue release.
+	for i := range 3 {
+		frame(i)
+	}
+	if r.queue == 0 || r.sampler == 0 || r.empty == 0 {
+		t.Fatalf("missing GPU objects after render: queue=%#x sampler=%#x empty=%#x", r.queue, r.sampler, r.empty)
+	}
+	sampler, empty := r.sampler, r.empty
+	// Wait for the submitted frames to finish so gpuBusy is false.
+	pool(r.waitLast)
+
+	// Past queueTrimAfter, before trimAfter: release queue only.
+	r.lastRender = time.Now().Add(-queueTrimAfter - time.Millisecond)
+	r.trimIfIdle()
+	if r.queue != 0 {
+		t.Fatal("trimIfIdle did not release idle command queue")
+	}
+	if r.trimmed {
+		t.Fatal("trimIfIdle trimmed drawables before trimAfter")
+	}
+	if r.sampler != sampler || r.empty != empty {
+		t.Fatal("releaseIdleQueue replaced sampler or empty texture")
+	}
+	if !r.trimArmed {
+		t.Fatal("trimIfIdle did not re-arm timer for full trim")
+	}
+
+	// Next sparse frame recreates only the queue and keeps partial redraw.
+	frame(3)
+	if r.queue == 0 {
+		t.Fatal("Render did not recreate command queue after idle release")
+	}
+	if r.sampler != sampler || r.empty != empty {
+		t.Fatal("initGPU did not reuse sampler and empty texture after idle queue release")
+	}
+	if !noPartial && r.redrew != redrewPart {
+		t.Errorf("redrew = %v after idle queue release, want redrewPart", r.redrew)
+	}
+
+	// Full trim also releases the command queue.
+	r.trim()
+	if !r.trimmed || r.queue != 0 {
+		t.Fatalf("after trim: trimmed=%v queue=%#x, want true and 0", r.trimmed, r.queue)
+	}
+}
+
+// TestIdleQueueReleaseDeferredWhenBusy checks that trimIfIdle keeps the
+// command queue while a presenter fetch or pending frame is active.
+func TestIdleQueueReleaseDeferredWhenBusy(t *testing.T) {
+	r, cleanup := newLayerRenderer(t)
+	defer cleanup()
+
+	gate := make(chan struct{})
+	origNext := nextDrawable
+	nextDrawable = func(l id) id { <-gate; return origNext(l) }
+	defer func() {
+		nextDrawable = origNext
+		select {
+		case <-gate:
+		default:
+			close(gate)
+		}
+		r.pre.wait()
+	}()
+
+	frame := func(i int) {
+		t.Helper()
+		s := &scene.Scene{}
+		s.Reset(64, 32, scene.Color{A: 255})
+		s.Ops = append(s.Ops, scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: float32(i), W: 8, H: 8}, Color: scene.Color{R: 255, A: 255}})
+		if err := r.Render(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	frame(0)
+	frame(1) // starts presenter fetch, blocked on gate
+	if !r.pre.busy() {
+		t.Fatal("expected presenter fetch to be busy")
+	}
+	r.lastRender = time.Now().Add(-queueTrimAfter - time.Millisecond)
+	r.trimIfIdle()
+	if r.queue == 0 {
+		t.Fatal("trimIfIdle released command queue while presenter fetch was busy")
+	}
+	if !r.trimArmed {
+		t.Fatal("trimIfIdle did not re-arm timer after deferring busy queue release")
+	}
+	close(gate)
+	r.pre.wait()
+}
+
+// TestSparseFrameSkipsPrefetch checks that a direct frame arriving after a
+// pause of at least prefetchWindow does not eagerly prefetch a third
+// drawable, while consecutive frames resume prefetching (#5097).
+func TestSparseFrameSkipsPrefetch(t *testing.T) {
+	r, cleanup := newLayerRenderer(t)
+	defer cleanup()
+
+	frame := func(i int) {
+		t.Helper()
+		s := &scene.Scene{}
+		s.Reset(64, 32, scene.Color{A: 255})
+		s.Ops = append(s.Ops, scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: float32(i), W: 8, H: 8}, Color: scene.Color{R: 255, A: 255}})
+		if err := r.Render(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	frame(0) // sync
+	r.lastRender = time.Now().Add(-prefetchWindow - time.Second)
+	frame(1) // sparse direct frame
+	if r.pre.started || r.pre.drawable != 0 {
+		t.Fatalf("sparse frame prefetched a drawable: started=%v drawable=%#x", r.pre.started, r.pre.drawable)
+	}
+	frame(2) // consecutive frame starts prefetching again
+	r.pre.wait()
+	if !r.pre.started || r.pre.drawable == 0 {
+		t.Fatalf("consecutive frame did not resume prefetch: started=%v drawable=%#x", r.pre.started, r.pre.drawable)
+	}
+}
+
 // TestChangedSince checks what frames drawn in memory copy into the
 // drawables, which take turns, and after the GPU drew into one.
 // TestWideColors draws wide colors into a float16 target, which keeps what
