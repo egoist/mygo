@@ -82,3 +82,17 @@ func (p *Presenter) Present(pix []byte, stride, width, height int) error {
 	}
 	return nil
 }
+
+// Release deletes the presenter's texture and framebuffer when its context
+// is current, and drops its pixel scratch buffer.
+func (p *Presenter) Release() {
+	if errLoad == nil && p.context != 0 && currentContext() == p.context {
+		if p.tex != 0 {
+			glDeleteTextures(1, &p.tex)
+		}
+		if p.fb != 0 {
+			glDeleteFramebuffers(1, &p.fb)
+		}
+	}
+	*p = Presenter{}
+}

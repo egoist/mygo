@@ -9,7 +9,10 @@ import (
 )
 
 // newGPURenderer returns an OpenGL ES renderer drawing into the surface's
-// ANativeWindow, with an EGL context of its own.
+// ANativeWindow, with an EGL context of its own. When the driver reports
+// a software OpenGL ES renderer (such as SwiftShader or llvmpipe), it
+// falls back to raster.Renderer + gl.Presenter so frames are not shaded
+// in software GL (#5009), unless MYGO_GPU=1 opts into GL shaders.
 func newGPURenderer(n platform.SurfaceNative) (gpuRenderer, error) {
 	if n.Window == 0 {
 		return nil, nil
@@ -17,6 +20,14 @@ func newGPURenderer(n platform.SurfaceNative) (gpuRenderer, error) {
 	w, err := gl.NewWindow(n.Window)
 	if err != nil {
 		return nil, err
+	}
+	soft, err := gl.SoftwareContext()
+	if err != nil {
+		w.Release()
+		return nil, err
+	}
+	if useSoftwareGL(soft) {
+		return &softwareWindow{w: w, presenter: &gl.Presenter{}}, nil
 	}
 	r, err := gl.New()
 	if err != nil {
