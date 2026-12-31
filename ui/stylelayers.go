@@ -426,6 +426,27 @@ func (e *engine) mergeLayers(id nodeID) uint32 {
 	case count == 2 && allShared:
 		n.app = t.merged(first, second)
 		return e.composeStyle(id)
+	case allShared:
+		// Three or more shared layers (e.g. static bundles and style.When
+		// layers) intern into one shared slot rather than allocating a
+		// per-element hashOwn slot.
+		m := t.take()
+		*m = *t.get(first)
+		seenFirst := false
+		for _, l := range ls {
+			v := uint32(l)
+			if v == 0 {
+				continue
+			}
+			if !seenFirst {
+				seenFirst = true
+				continue
+			}
+			t.merge(m, t.get(v))
+		}
+		n.app = t.internp(m)
+		t.give()
+		return e.composeStyle(id)
 	}
 	// Ping-pong between two hashOwn slots (as single-layer Dynamic does) so
 	// per-frame updates of bound properties don't churn the table or trigger
@@ -446,10 +467,12 @@ func (e *engine) mergeLayers(id nodeID) uint32 {
 		}
 		slot, nextGen, reused = reusablePingSlot(t, n, x.appPing[pi])
 	}
-	if !reused {
-		slot = t.reserve()
+	var m *cstyle
+	if reused {
+		m = &t.list[slot]
+	} else {
+		m = t.take()
 	}
-	m := &t.list[slot]
 	*m = *t.get(first)
 	seenFirst := false
 	for _, l := range ls {
@@ -471,7 +494,7 @@ func (e *engine) mergeLayers(id nodeID) uint32 {
 	// the merge too, which would then equal itself, never restyled.
 	if n.app != 0 && n.app != first && t.valid(n.app) && t.get(n.app).equal(m) {
 		if !reused {
-			t.unreserve(slot)
+			t.give()
 		}
 		return e.composeStyle(id)
 	}
@@ -485,6 +508,9 @@ func (e *engine) mergeLayers(id nodeID) uint32 {
 		n.app = idOut
 		return e.composeStyle(id)
 	}
+	slot = t.reserve()
+	t.list[slot] = *m
+	t.give()
 	idOut := t.commit(slot, 0)
 	if usePing {
 		t.hashed[slot] = hashOwn
