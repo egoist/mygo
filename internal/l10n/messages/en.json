@@ -1,6 +1,7 @@
 {
   "taskChecked": "Checked",
   "taskUnchecked": "Not checked",
+  "toggleChecklistItem": "Toggle checklist item",
   "previousMonth": "Previous month",
   "nextMonth": "Next month",
   "selectedRange": "Selected range: {range}",

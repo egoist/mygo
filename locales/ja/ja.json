@@ -2,6 +2,7 @@
   "@@locale": "ja",
   "taskChecked": "チェック済み",
   "taskUnchecked": "未チェック",
+  "toggleChecklistItem": "チェックリスト項目を切り替え",
   "previousMonth": "前の月",
   "nextMonth": "次の月",
   "selectedRange": "選択した範囲: {range}",

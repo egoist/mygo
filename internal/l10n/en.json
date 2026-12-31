@@ -8,6 +8,10 @@
   "@taskUnchecked": {
     "description": "Announced after a keyboard command unchecks a checklist item."
   },
+  "toggleChecklistItem": "Toggle checklist item",
+  "@toggleChecklistItem": {
+    "description": "Context menu item in the rich text editor that toggles the checklist item at the caret."
+  },
   "previousMonth": "Previous month",
   "@previousMonth": {
     "description": "Labels the button of a calendar that shows the previous month."

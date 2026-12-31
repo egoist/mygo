@@ -74,6 +74,24 @@ func (msgs Messages) TaskUnchecked() string {
 	return Catalog.Format(msgs.locale, "taskUnchecked", nil)
 }
 
+// ToggleChecklistItem says "Toggle checklist item"
+// in the language the app shows.
+//
+// Context menu item in the rich text editor that toggles the checklist item
+// at the caret.
+func ToggleChecklistItem() string {
+	return Catalog.Say("toggleChecklistItem", nil)
+}
+
+// ToggleChecklistItem says "Toggle checklist item"
+// in the language of msgs.
+//
+// Context menu item in the rich text editor that toggles the checklist item
+// at the caret.
+func (msgs Messages) ToggleChecklistItem() string {
+	return Catalog.Format(msgs.locale, "toggleChecklistItem", nil)
+}
+
 // PreviousMonth says "Previous month"
 // in the language the app shows.
 //
