@@ -90,6 +90,43 @@ func RegisterFormat(name, magic string, open func(r io.ReadSeeker) (Decoder, err
 // ErrFormat reports data of no format registered.
 var ErrFormat = errors.New("audio: unknown format")
 
+type unsupportedFormatError struct {
+	name string
+}
+
+func (e unsupportedFormatError) Error() string {
+	return "audio: unsupported format (" + e.name + ")"
+}
+
+func (e unsupportedFormatError) Unwrap() []error {
+	return []error{ErrFormat, errors.ErrUnsupported}
+}
+
+// isOggOpus reports whether an Ogg stream starting at offset begins with an
+// Opus identification header packet ("OpusHead", RFC 7845 §5.1).
+func isOggOpus(r io.ReadSeeker, offset int64) bool {
+	if _, err := r.Seek(offset, io.SeekStart); err != nil {
+		return false
+	}
+	var h [28]byte
+	if _, err := io.ReadFull(r, h[:]); err != nil {
+		return false
+	}
+	const opusMagic = "OpusHead"
+	n := int(h[26])
+	// First page of a stream: BOS set, not a continuation page, at least one
+	// segment, and the first segment holds the full "OpusHead" signature
+	// without straddling a packet boundary.
+	if string(h[:4]) != "OggS" || h[5]&1 != 0 || h[5]&2 == 0 || n == 0 || int(h[27]) < len(opusMagic) {
+		return false
+	}
+	b := make([]byte, n-1+len(opusMagic))
+	if _, err := io.ReadFull(r, b); err != nil {
+		return false
+	}
+	return string(b[n-1:]) == opusMagic
+}
+
 func match(magic string, b []byte) bool {
 	if len(magic) > len(b) {
 		return false
@@ -116,9 +153,11 @@ func NewDecoder(r io.ReadSeeker) (Decoder, string, error) {
 	// An ID3 tag first, as MP3s have and some FLAC and AAC files too: the
 	// format is what follows it.
 	m := 0
+	var afterOff int64
 	if n >= 10 && string(head[:3]) == "ID3" {
 		size := int64(head[6]&0x7f)<<21 | int64(head[7]&0x7f)<<14 | int64(head[8]&0x7f)<<7 | int64(head[9]&0x7f)
-		if _, err := r.Seek(start+10+size, io.SeekStart); err == nil {
+		afterOff = start + 10 + size
+		if _, err := r.Seek(afterOff, io.SeekStart); err == nil {
 			m, _ = io.ReadFull(r, after[:])
 		}
 	}
@@ -142,6 +181,23 @@ func NewDecoder(r io.ReadSeeker) (Decoder, string, error) {
 					return nil, f.name, err
 				}
 				return d, f.name, nil
+			}
+		}
+	}
+	// If no registered decoder handled an Ogg Opus stream, return an explicit
+	// unsupported-format error (still matching ErrFormat and ErrUnsupported).
+	for _, cand := range []struct {
+		b   []byte
+		off int64
+	}{
+		{after[:m], afterOff},
+		{head[:n], start},
+	} {
+		if len(cand.b) >= 4 && string(cand.b[:4]) == "OggS" {
+			opus := isOggOpus(r, cand.off)
+			_, _ = r.Seek(start, io.SeekStart)
+			if opus {
+				return nil, "", unsupportedFormatError{"Ogg Opus"}
 			}
 		}
 	}

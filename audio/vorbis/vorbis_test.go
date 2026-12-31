@@ -5,18 +5,22 @@ import (
 	"errors"
 	"math"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/audio"
 )
 
-// With only Vorbis registered, Ogg Opus should report an unknown format.
+// With only Vorbis registered, Ogg Opus should be rejected with a clear
+// unsupported-Opus error (matching both ErrFormat and ErrUnsupported) instead
+// of being routed into the Vorbis decoder (#4235).
 func TestOtherOgg(t *testing.T) {
 	// The first page of a mono stream written by ffmpeg with libopus.
 	b := []byte("OggS\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x9f\x33\x72\xbe\x00\x00\x00\x00" +
 		"\xb4\xd4\xc9\x2c\x01\x13OpusHead\x01\x01\x38\x01\x80\xbb\x00\x00\x00\x00\x00")
-	if _, name, err := audio.NewDecoder(bytes.NewReader(b)); name != "" || !errors.Is(err, audio.ErrFormat) {
+	_, name, err := audio.NewDecoder(bytes.NewReader(b))
+	if name != "" || !errors.Is(err, audio.ErrFormat) || !errors.Is(err, errors.ErrUnsupported) || !strings.Contains(err.Error(), "Opus") {
 		t.Fatalf("Ogg Opus: got %q, %v", name, err)
 	}
 }
