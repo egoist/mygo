@@ -564,7 +564,7 @@ block quotes and GitHub alerts (`QuoteBar`, `QuoteText`, `QuoteBarWidth`,
 `Alerts`), code blocks (`CodeBlockBackground`, `CodeBlockBorder`,
 `CodeBlockRadius`, `CodeBlockPadding`, `CodeColors` /
 `markdown.DefaultCodeColors()`), and tables (`TableBorder`, `TableHeader`,
-`TableStripe`, `TableCellPadding`, `TableMaxColumn`). Lengths in ems scale
+`TableStripe`, `TableCellPadding`, `TableMaxColumn`, `TableFill`, `TableFit`). Lengths in ems scale
 with `FontSize`.
 
 ## Accessibility
