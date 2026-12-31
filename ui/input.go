@@ -1863,8 +1863,12 @@ func (e *engine) scrollFrom(hit nodeID, dx, dy, hdx, hdy float32, precise bool) 
 			}
 		}
 	}
+	hasVert := false
 	for id := hit; id != 0; id = e.n(id).parent {
 		if x := e.ext[id]; x != nil && x.scroll.onScroll != nil && x.scroll.virt != nil {
+			if _, total, view := x.scroll.virt.bar(); total > view {
+				hasVert = true
+			}
 			// A list, which scrolls its rows itself.
 			if x.scroll.snap != nil && !precise && e.snap.notch(id, 0, hdy) {
 				// One that snaps, to the next place it rests at.
@@ -1899,47 +1903,82 @@ func (e *engine) scrollFrom(hit nodeID, dx, dy, hdx, hdy float32, precise bool) 
 				}
 			}
 		}
-		st := e.style(id)
-		sx, sy := st.scrolls()
+		sx, sy := e.style(id).scrolls()
 		if !sx && !sy {
 			continue
 		}
-		x := e.x(id)
-		n := e.n(id)
-		var tx, ty float32
-		if !precise && !e.reduceMotion {
-			tx, ty = e.wheelTurning(id, dx, dy)
+		if sy && e.x(id).scroll.contentH > e.n(id).h {
+			hasVert = true
 		}
-		can := sy && (dy > 0 && x.scroll.scrollY < x.scroll.contentH-n.h || dy < 0 && x.scroll.scrollY > 0 || ty != 0) ||
-			sx && (dx > 0 && x.scroll.scrollX < x.scroll.contentW-n.w || dx < 0 && x.scroll.scrollX > 0 || tx != 0)
-		if can {
-			e.tipsScrolled(id)
-			if !sx {
-				dx = 0
+		if took, sideways := e.scrollContainer(id, dx, dy, precise); took {
+			return true, sideways
+		}
+	}
+	// A plain vertical mouse wheel over a horizontal-only scroll container
+	// scrolls it sideways when no ancestor scrolls vertically, so a wide
+	// strip inside a vertical page still lets the wheel scroll the page and
+	// a touchpad's vertical gesture never turns sideways.
+	if !precise && dx == 0 && dy != 0 && !hasVert {
+		for id := hit; id != 0; id = e.n(id).parent {
+			sx, sy := e.style(id).scrolls()
+			if !sx || sy {
+				continue
 			}
-			if !sy {
-				dy = 0
+			wdx := dy
+			if e.x(id).scroll.scrollRTL {
+				wdx = -dy
 			}
-			if !precise && e.snap != nil && e.snap.notch(id, dx, dy) {
-				// To the next place it rests at.
-				return true, dx != 0
+			if took, sideways := e.scrollContainer(id, wdx, 0, precise); took {
+				return true, sideways
 			}
-			if !precise && !e.reduceMotion {
-				// A wheel's notches glide, as browsers scroll them; a
-				// touchpad's small moves already follow the fingers.
-				e.wheelScroll(id, dx, dy)
-				return true, dx != 0
-			}
-			ox := x.scroll.scrollX
-			e.scrollBy(id, dx, dy)
-			if e.snap != nil {
-				e.snap.scrolled(id)
-			}
-			e.rehover()
-			return true, x.scroll.scrollX != ox
 		}
 	}
 	return false, false
+}
+
+// scrollContainer scrolls container id by (dx, dy) along the axes its
+// Overflow allows, reporting whether it took the scroll and whether it
+// moved sideways.
+func (e *engine) scrollContainer(id nodeID, dx, dy float32, precise bool) (took, sideways bool) {
+	sx, sy := e.style(id).scrolls()
+	if !sx && !sy {
+		return false, false
+	}
+	x := e.x(id)
+	n := e.n(id)
+	var tx, ty float32
+	if !precise && !e.reduceMotion {
+		tx, ty = e.wheelTurning(id, dx, dy)
+	}
+	can := sy && (dy > 0 && x.scroll.scrollY < x.scroll.contentH-n.h || dy < 0 && x.scroll.scrollY > 0 || ty != 0) ||
+		sx && (dx > 0 && x.scroll.scrollX < x.scroll.contentW-n.w || dx < 0 && x.scroll.scrollX > 0 || tx != 0)
+	if !can {
+		return false, false
+	}
+	e.tipsScrolled(id)
+	if !sx {
+		dx = 0
+	}
+	if !sy {
+		dy = 0
+	}
+	if !precise && e.snap != nil && e.snap.notch(id, dx, dy) {
+		// To the next place it rests at.
+		return true, dx != 0
+	}
+	if !precise && !e.reduceMotion {
+		// A wheel's notches glide, as browsers scroll them; a
+		// touchpad's small moves already follow the fingers.
+		e.wheelScroll(id, dx, dy)
+		return true, dx != 0
+	}
+	ox := x.scroll.scrollX
+	e.scrollBy(id, dx, dy)
+	if e.snap != nil {
+		e.snap.scrolled(id)
+	}
+	e.rehover()
+	return true, x.scroll.scrollX != ox
 }
 
 // tipsScrolled tells the tooltips that the wheel or a touchpad scrolls

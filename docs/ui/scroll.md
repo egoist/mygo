@@ -115,7 +115,8 @@ ui.ScrollView().Style(s.Grow(1), s.Overflow(s.ScrollBoth)).Children(func() {
 ```
 
 Scroll containers respond to the mouse wheel (40 DIPs per notch; holding
-Shift scrolls horizontally), touchpads (exact DIP deltas), and touch
+Shift scrolls horizontally, and a plain vertical mouse wheel also scrolls
+a horizontal-only container when no ancestor scrolls vertically), touchpads (exact DIP deltas), and touch
 screens (axis-locked panning, fling deceleration, and overscroll bounce
 on iOS / yield on Android). Unchanged children that move by whole device
 pixels during scrolling replay their painted ops translated rather than

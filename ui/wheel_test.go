@@ -157,3 +157,106 @@ func TestWheelFastNotchesKeepUp(t *testing.T) {
 		spin(t, tt, func() float32 { return listOffset(tt, l) })
 	})
 }
+
+// A plain vertical mouse wheel scrolls a standalone horizontal-only
+// scroll container sideways (including in RTL), while leaving touchpad
+// vertical gestures, ScrollBoth containers, and horizontal strips nested
+// inside a scrollable vertical container untouched (#4967).
+func TestVerticalWheelScrollsHorizontalOnlyContainer(t *testing.T) {
+	t.Run("standalone horizontal ScrollView", func(t *testing.T) {
+		s := NewScrollState()
+		tt := NewTester(func() {
+			ScrollView().TrackScroll(s).Style(style.Width(300), style.Height(80), style.Direction(style.Horizontal), style.Overflow(style.ScrollX)).Children(func() {
+				Box().Style(style.Width(1000), style.Height(40), style.NoShrink(true))
+			})
+		}, 300, 100)
+		tt.Frame()
+		tt.Wheel(Point{100, 40}, 0, 120, false, 0)
+		tt.Advance(wheelDuration)
+		if s.X() != 120 {
+			t.Fatalf("vertical wheel on horizontal-only ScrollView scrolled to X=%v, want 120", s.X())
+		}
+		tt.Wheel(Point{100, 40}, 0, -40, false, 0)
+		tt.Advance(wheelDuration)
+		if s.X() != 80 {
+			t.Fatalf("upward wheel scrolled to X=%v, want 80", s.X())
+		}
+	})
+
+	t.Run("RTL horizontal container", func(t *testing.T) {
+		s := NewScrollState()
+		tt := NewTester(func() {
+			Row().TrackScroll(s).Style(style.Width(200), style.Height(60), style.Overflow(style.ScrollX)).Children(func() {
+				Box().Style(style.Width(600), style.Height(40), style.NoShrink(true))
+			})
+		}, 200, 80)
+		tt.SetDirection(RightToLeft)
+		tt.Wheel(Point{100, 30}, 0, 80, false, 0)
+		tt.Advance(wheelDuration)
+		if s.X() != 80 {
+			t.Fatalf("vertical wheel in RTL scrolled to X=%v, want 80", s.X())
+		}
+	})
+
+	t.Run("touchpad vertical scroll stays vertical", func(t *testing.T) {
+		s := NewScrollState()
+		tt := NewTester(func() {
+			ScrollView().TrackScroll(s).Style(style.Width(300), style.Height(80), style.Direction(style.Horizontal), style.Overflow(style.ScrollX)).Children(func() {
+				Box().Style(style.Width(1000), style.Height(40), style.NoShrink(true))
+			})
+		}, 300, 100)
+		tt.Scroll(Point{100, 40}, 0, 120)
+		if s.X() != 0 {
+			t.Fatalf("precise vertical touchpad scroll moved horizontal container to X=%v, want 0", s.X())
+		}
+	})
+
+	t.Run("nested inside vertical ScrollView scrolls parent instead", func(t *testing.T) {
+		outer, inner := NewScrollState(), NewScrollState()
+		tt := NewTester(func() {
+			ScrollView().TrackScroll(outer).Style(style.Width(300), style.Height(200)).Children(func() {
+				Column().Children(func() {
+					Row().TrackScroll(inner).Style(style.Width(300), style.Height(80), style.Overflow(style.ScrollX), style.NoShrink(true)).Children(func() {
+						Box().Style(style.Width(1000), style.Height(40), style.NoShrink(true))
+					})
+					Box().Style(style.Width(300), style.Height(600), style.NoShrink(true))
+				})
+			})
+		}, 300, 200)
+		tt.Wheel(Point{100, 40}, 0, 120, false, 0)
+		tt.Advance(wheelDuration)
+		if outer.Y() != 120 || inner.X() != 0 {
+			t.Fatalf("nested strip trapped vertical wheel: outer.Y=%v inner.X=%v", outer.Y(), inner.X())
+		}
+		// Even at the top of the outer vertical ScrollView, an upward wheel
+		// does not hijack the nested horizontal strip sideways.
+		outer.ScrollTo(0, 0)
+		inner.ScrollTo(100, 0)
+		tt.Frame()
+		tt.Wheel(Point{100, 40}, 0, -40, false, 0)
+		tt.Advance(wheelDuration)
+		if inner.X() != 100 {
+			t.Fatalf("upward wheel at outer top hijacked inner horizontal strip: inner.X=%v, want 100", inner.X())
+		}
+		// Shift+wheel still scrolls the nested horizontal strip explicitly.
+		tt.Wheel(Point{100, 40}, 0, 40, false, Shift)
+		tt.Advance(wheelDuration)
+		if inner.X() != 140 {
+			t.Fatalf("Shift+wheel on nested horizontal strip scrolled to X=%v, want 140", inner.X())
+		}
+	})
+
+	t.Run("ScrollBoth stays vertical", func(t *testing.T) {
+		s := NewScrollState()
+		tt := NewTester(func() {
+			Box().TrackScroll(s).Style(style.Width(200), style.Height(100), style.Overflow(style.ScrollBoth)).Children(func() {
+				Box().Style(style.Width(600), style.Height(40), style.NoShrink(true))
+			})
+		}, 200, 100)
+		tt.Wheel(Point{100, 50}, 0, 80, false, 0)
+		tt.Advance(wheelDuration)
+		if s.X() != 0 {
+			t.Fatalf("ScrollBoth container moved sideways on vertical wheel: X=%v", s.X())
+		}
+	})
+}
