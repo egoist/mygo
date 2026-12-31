@@ -71,6 +71,16 @@ func (el Element) OnDataDragOver(fn func(offer transfer.Offer, over bool)) Eleme
 	return el
 }
 
+// OnDataDragMove runs fn with the offered metadata and pointer position in the
+// window as data the element takes (OnDataDrop) enters and moves over it, and
+// at the final drop position just before OnDataDrop runs.
+func (el Element) OnDataDragMove(fn func(offer transfer.Offer, at Point)) Element {
+	if t := el.dropTarget(); t != nil {
+		t.dataMove = fn
+	}
+	return el
+}
+
 // OnDrop makes the element take values of type T dragged within the app
 // (Element.Drag), in this window or another, and runs fn with the value
 // dropped on it, and where, in the window:
@@ -154,6 +164,10 @@ type drops struct {
 	scrolling func()
 	// fileAt is where files were last told to be over fileOver.
 	fileAt Point
+	// dataAt is where external data was last told to be over dataOver.
+	dataAt Point
+	// dataMods are the modifier keys held when dataMove last ran.
+	dataMods Modifiers
 	// valueAt is where a value was last told to be over valueOver or
 	// dataOver (OnDragMove).
 	valueAt Point
@@ -168,6 +182,7 @@ type dropRecord struct {
 	data     *transfer.DropOptions
 	dataDrop func(transfer.Drop)
 	dataOver func(transfer.Offer, bool)
+	dataMove func(transfer.Offer, Point)
 	values   []valueTaker
 }
 
@@ -516,7 +531,8 @@ func (d *drops) dataDrag(ev platform.SurfaceEvent) bool {
 	if dd == nil {
 		return false
 	}
-	d.e.setMods(Modifiers(ev.Mods))
+	mods := Modifiers(ev.Mods)
+	d.e.setMods(mods)
 	p := evPoint(ev)
 	id, r := d.dataTarget(p, dd)
 	entered := id != d.dataOver
@@ -526,6 +542,13 @@ func (d *drops) dataDrag(ev platform.SurfaceEvent) bool {
 	d.setDataOver(id, &in)
 	if len(dd.Formats) == 0 && dd.Local != nil && r != nil && r.takesValue(dd.Local) {
 		d.moved(r, dd.Local, p, entered)
+	} else if len(dd.Formats) > 0 && r != nil && r.dataMove != nil && (entered || p != d.dataAt || mods != d.dataMods) {
+		d.dataAt = p
+		d.dataMods = mods
+		offer := dd.Offer
+		offer.Formats = slices.Clone(dd.Offer.Formats)
+		offer.Files = slices.Clone(dd.Offer.Files)
+		d.e.handle(func() { r.dataMove(offer, p) })
 	}
 	return id != 0
 }
@@ -564,7 +587,10 @@ func (d *drops) setDataOver(id nodeID, in *platform.DataDragEvent) {
 }
 
 // clearData forgets the data dragged over the window.
-func (d *drops) clearData() { d.setDataOver(0, nil) }
+func (d *drops) clearData() {
+	d.dataMods = 0
+	d.setDataOver(0, nil)
+}
 
 // dataDrop drops data at the event's point, and reports whether an
 // element took it.
@@ -594,6 +620,14 @@ func (d *drops) dataDrop(ev platform.SurfaceEvent) bool {
 			}
 		}
 		return true
+	}
+	if r.dataMove != nil {
+		d.dataAt = p
+		d.dataMods = Modifiers(ev.Mods)
+		offer := dd.Offer
+		offer.Formats = slices.Clone(dd.Offer.Formats)
+		offer.Files = slices.Clone(dd.Offer.Files)
+		d.e.handle(func() { r.dataMove(offer, p) })
 	}
 	data, err := dd.Data.Materialize(dd.Formats)
 	if err != nil {

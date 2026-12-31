@@ -530,3 +530,76 @@ func TestUnfocusedNativeDropResetsModifiers(t *testing.T) {
 		t.Fatalf("after drop while unfocused: Modifiers() = %v; want 0", c.Modifiers())
 	}
 }
+
+// OnDataDragMove reports the offered metadata and pointer position as external
+// data enters, moves, or changes modifier keys over a drop target, and once
+// more at the final drop point right before OnDataDrop runs.
+func TestOnDataDragMoveTracksPositionModifiersAndDrop(t *testing.T) {
+	type moveEvent struct {
+		at    Point
+		mods  Modifiers
+		files []string
+	}
+	var c *Context
+	var events []string
+	var moves []moveEvent
+	tt := NewTester(func() {
+		c = Current()
+		opts := transfer.DropOptions{Formats: []transfer.Format{transfer.FileList}, Operations: transfer.Copy}
+		Box().Style(style.Width(200), style.Height(200)).
+			OnDataDrop(opts, func(transfer.Drop) { events = append(events, "drop") }).
+			OnDataDragMove(func(offer transfer.Offer, at Point) {
+				events = append(events, "move")
+				moves = append(moves, moveEvent{at: at, mods: c.Modifiers(), files: offer.Files})
+			})
+	}, 200, 200)
+
+	offer := transfer.Offer{
+		Formats:    []transfer.Format{transfer.FileList},
+		Files:      []string{"/tmp/photo.png"},
+		Operations: transfer.Copy,
+	}
+	sendOver := func(p Point, mods platform.Modifiers) {
+		d := &platform.DataDragEvent{Offer: offer}
+		if !tt.send(platform.SurfaceEvent{Kind: platform.DataDragOver, X: float64(p.X), Y: float64(p.Y), Mods: mods, Drag: d}) {
+			t.Fatalf("DataDragOver at %v not accepted", p)
+		}
+	}
+
+	// Enter fires once.
+	sendOver(Point{10, 20}, 0)
+	// Same point and same modifiers should not fire redundantly.
+	sendOver(Point{10, 20}, 0)
+	// Moving to a new point fires again.
+	sendOver(Point{40, 60}, 0)
+	// Changing modifiers at the same point fires again so drop cues can update.
+	sendOver(Point{40, 60}, platform.ModAlt)
+
+	if len(moves) != 3 {
+		t.Fatalf("got %d move events (%+v), want 3", len(moves), moves)
+	}
+	if moves[0].at != (Point{10, 20}) || moves[0].mods != 0 || !slices.Equal(moves[0].files, []string{"/tmp/photo.png"}) {
+		t.Fatalf("moves[0] = %+v", moves[0])
+	}
+	if moves[1].at != (Point{40, 60}) || moves[1].mods != 0 {
+		t.Fatalf("moves[1] = %+v", moves[1])
+	}
+	if moves[2].at != (Point{40, 60}) || moves[2].mods != Alt {
+		t.Fatalf("moves[2] = %+v", moves[2])
+	}
+
+	// Drop fires OnDataDragMove at the drop point just before OnDataDrop.
+	dropEv := &platform.DataDragEvent{
+		Offer: offer,
+		Data:  transfer.New(transfer.NewItem(transfer.Bytes(transfer.FileList, []byte("/tmp/photo.png")))),
+	}
+	if !tt.send(platform.SurfaceEvent{Kind: platform.DataDrop, X: 75, Y: 90, Mods: platform.ModAlt, Drag: dropEv}) {
+		t.Fatal("DataDrop not accepted")
+	}
+	if !slices.Equal(events, []string{"move", "move", "move", "move", "drop"}) {
+		t.Fatalf("event order = %v, want [move move move move drop]", events)
+	}
+	if last := moves[len(moves)-1]; last.at != (Point{75, 90}) || last.mods != Alt {
+		t.Fatalf("final move before drop = %+v, want at={75 90} mods=Alt", last)
+	}
+}
