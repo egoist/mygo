@@ -267,11 +267,12 @@ type uiaElement struct {
 
 // uiaTree is what UI Automation sees of a surface.
 type uiaTree struct {
-	s     *surface
-	root  *uiaElement
-	nodes map[uint64]*uiaElement
-	order []*uiaElement // in the order of the content's tree
-	focus uint64
+	s        *surface
+	root     *uiaElement
+	nodes    map[uint64]*uiaElement
+	order    []*uiaElement // in the order of the content's tree
+	hitOrder []int         // paint-order indices into order when different from tree order
+	focus    uint64
 	quiet bool // building the tree a client asked for
 	// announced is the text of the live region of announcements, and
 	// alerted that of the alerts'.
@@ -515,7 +516,7 @@ func (s *surface) destroyAccess() {
 		e.disconnect()
 	}
 	t.root.disconnect()
-	t.nodes, t.order, t.words = nil, nil, nil
+	t.nodes, t.order, t.hitOrder, t.words = nil, nil, nil, nil
 	// Elements COM still holds keep the tree: let go of what update kept.
 	t.spareNodes, t.spareOrder, t.prev, t.fresh, t.withAnnouncer, t.added, t.removed = nil, nil, nil, nil, nil, nil, nil
 	t.announcerTree = platform.AccessTree{}
@@ -643,7 +644,7 @@ func (t *uiaTree) update(tree *platform.AccessTree) {
 				t.withAnnouncer = append(t.withAnnouncer, platform.AccessNode{ID: a.id, Parent: -1, Role: platform.RoleText, Label: a.text, Bounds: platform.RectF{W: 1, H: 1}})
 			}
 		}
-		t.announcerTree = platform.AccessTree{Nodes: t.withAnnouncer, Focus: tree.Focus, Announcements: tree.Announcements, Alerts: tree.Alerts}
+		t.announcerTree = platform.AccessTree{Nodes: t.withAnnouncer, HitOrder: tree.HitOrder, Focus: tree.Focus, Announcements: tree.Announcements, Alerts: tree.Alerts}
 		tree = &t.announcerTree
 	}
 	notify := !t.quiet && listening()
@@ -770,6 +771,11 @@ func (t *uiaTree) sameShape(tree *platform.AccessTree) bool {
 // told raises the events of the focus moving and of what the tree
 // announces, once the elements took its nodes.
 func (t *uiaTree) told(tree *platform.AccessTree, notify, notifications bool) {
+	if len(tree.HitOrder) > 0 {
+		t.hitOrder = append(t.hitOrder[:0], tree.HitOrder...)
+	} else {
+		t.hitOrder = nil
+	}
 	if tree.Focus != t.focus {
 		t.focus = tree.Focus
 		if e := t.nodes[t.focus]; e != nil && notify {
@@ -952,6 +958,14 @@ func (t *uiaTree) at(x, y float64) *uiaElement {
 
 // atDIP is at for a point of the surface, in DIPs.
 func (t *uiaTree) atDIP(x, y float64) *uiaElement {
+	if len(t.hitOrder) > 0 {
+		for i := len(t.hitOrder) - 1; i >= 0; i-- {
+			if idx := t.hitOrder[i]; idx >= 0 && idx < len(t.order) && t.order[idx].n.Visible.Contains(x, y) {
+				return t.order[idx]
+			}
+		}
+		return nil
+	}
 	for i := len(t.order) - 1; i >= 0; i-- {
 		if t.order[i].n.Visible.Contains(x, y) {
 			return t.order[i]
@@ -1384,7 +1398,7 @@ func (e *uiaElement) property(id int, v *variant) {
 	case uiaNameProperty:
 		str(n.Label)
 	case uiaHasKeyboardFocusProperty:
-		*v = boolVariant(n.ID == e.tree.focus)
+		*v = boolVariant(n.ID == e.tree.focus && surfaceHasKeyboardFocus(e.tree.s))
 	case uiaIsFocusableProperty:
 		*v = boolVariant(n.States&platform.AccessFocusable != 0)
 	case uiaIsEnabledProperty:
@@ -1513,6 +1527,29 @@ func (e *uiaElement) property(id int, v *variant) {
 	case uiaAriaPropertiesProperty:
 		str(ariaProperties(n))
 	}
+}
+
+var surfaceHasKeyboardFocus = surfaceNativeKeyboardFocus
+
+func surfaceNativeKeyboardFocus(s *surface) bool {
+	if s == nil || s.hwnd == 0 {
+		return false
+	}
+	thread, _, _ := procGetWindowThreadProcessId.Call(s.hwnd, 0)
+	if thread == 0 {
+		return false
+	}
+	info := guiThreadInfo{Size: uint32(unsafe.Sizeof(guiThreadInfo{}))}
+	ok, _, _ := procGetGUIThreadInfo.Call(thread, uintptr(unsafe.Pointer(&info)))
+	if ok == 0 || info.Focus != s.hwnd {
+		return false
+	}
+	foreground, _, _ := procGetForegroundWindow.Call()
+	return keyboardFocusMatches(s.hwnd, info.Active, info.Focus, foreground)
+}
+
+func keyboardFocusMatches(surface, active, focus, foreground uintptr) bool {
+	return surface != 0 && focus == surface && active != 0 && active == foreground
 }
 
 // words returns the role words the content's tree came with, the English

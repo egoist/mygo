@@ -107,6 +107,9 @@ type engine struct {
 	// byFinger says a finger pressed last, not the mouse, and no key was
 	// typed since: what it focuses shows an on-screen keyboard.
 	byFinger bool
+	// tapped says the click being handled is a finger's tap, not a key's,
+	// the mouse's or assistive technology's.
+	tapped bool
 	// liftFocus defers moving focus out of a text input until pointerUp
 	// (before click) so the keyboard stays put while the finger is down.
 	liftFocus struct {
@@ -499,8 +502,9 @@ type engine struct {
 	// engine's own, functions run after each frame, and what a press on a
 	// DragWindow handle does. Each is set by the feature's constructor,
 	// so that apps not using it link none of it.
-	events map[platform.SurfaceEventKind]func(platform.SurfaceEvent) bool
-	framed []func()
+	events        map[platform.SurfaceEventKind]func(platform.SurfaceEvent) bool
+	beforePresent []func()
+	framed        []func()
 	// tracks are the ScrollStates bound to containers of the window,
 	// which it scrolls once laid out and writes once presented
 	// (scrollstate.go): nil until TrackScroll, so that apps without it
@@ -1257,6 +1261,9 @@ func (e *engine) frame(now time.Time) {
 		// What the frame itself started moving, as an element that moved
 		// in the layout.
 		e.frameAhead()
+	}
+	for _, fn := range e.beforePresent {
+		fn()
 	}
 	e.host.present(e.prev)
 	e.fstats.lap(phasePresent)
