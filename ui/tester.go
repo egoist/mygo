@@ -931,21 +931,42 @@ func (t *Tester) holdsFocus(id nodeID) bool {
 	return id != 0 && id == t.e.focused
 }
 
-// Menu returns the labels of the items of the system's menu showing, "-"
-// for separators, or nil while none shows.
+// drawnMenu returns the drawn menu showing in the window, nil while
+// none shows.
+func (t *Tester) drawnMenu() *drawnMenu {
+	if mt, _ := t.e.menuOpen.(*menuTrigger); mt != nil && mt.dm != nil && mt.dm.l.open {
+		return mt.dm
+	}
+	return nil
+}
+
+// Menu returns the labels of the items of the menu showing — the
+// system's, or one drawn in the window — "-" for separators, or nil
+// while none shows.
 func (t *Tester) Menu() []string {
-	if t.h.menu == nil {
-		return nil
-	}
-	var out []string
-	for _, it := range t.h.menu.Items {
-		if it.Type == platform.MenuItemSeparator {
-			out = append(out, "-")
-		} else {
-			out = append(out, it.Label)
+	if t.h.menu != nil {
+		var out []string
+		for _, it := range t.h.menu.Items {
+			if it.Type == platform.MenuItemSeparator {
+				out = append(out, "-")
+			} else {
+				out = append(out, it.Label)
+			}
 		}
+		return out
 	}
-	return out
+	if dm := t.drawnMenu(); dm != nil {
+		var out []string
+		for _, it := range dm.m.items {
+			if it.kind == platform.MenuItemSeparator {
+				out = append(out, "-")
+			} else {
+				out = append(out, it.label)
+			}
+		}
+		return out
+	}
+	return nil
 }
 
 // SystemMenu returns the system's menu showing, nil while none does.
@@ -955,17 +976,47 @@ func (t *Tester) SystemMenu() *platform.Menu { return t.h.menu }
 // them, as in browsers, menus are drawn in the window.
 func (t *Tester) SetSystemMenus(on bool) { t.h.native = on }
 
-// ChooseMenuItem chooses the item of the system's menu showing at path:
-// its label, after those of the submenus it is in. The menu closes.
+// ChooseMenuItem chooses the item of the menu showing — the system's,
+// or one drawn in the window — at path: its label, after those of the
+// submenus it is in. The menu closes.
 func (t *Tester) ChooseMenuItem(path ...string) error {
-	m := t.h.menu
-	if m == nil {
+	if m := t.h.menu; m != nil {
+		for i, label := range path {
+			var found *platform.MenuItem
+			for _, it := range m.Items {
+				if it.Label == label && it.Type != platform.MenuItemSeparator {
+					found = it
+					break
+				}
+			}
+			switch {
+			case found == nil:
+				return fmt.Errorf("ui: no menu item %q", label)
+			case !found.Enabled:
+				return fmt.Errorf("ui: menu item %q is disabled", label)
+			case i < len(path)-1:
+				if found.Submenu == nil {
+					return fmt.Errorf("ui: menu item %q has no submenu", label)
+				}
+				m = found.Submenu
+			default:
+				chosen := t.h.chosen
+				t.h.menu, t.h.chosen = nil, nil
+				chosen(found.ID)
+				t.Frame()
+			}
+		}
+		return nil
+	}
+	dm := t.drawnMenu()
+	if dm == nil {
 		return fmt.Errorf("ui: no menu shows")
 	}
+	m := dm.m
 	for i, label := range path {
-		var found *platform.MenuItem
-		for _, it := range m.Items {
-			if it.Label == label && it.Type != platform.MenuItemSeparator {
+		var found *MenuItem
+		for _, it := range m.items {
+			if it.label == label && it.kind != platform.MenuItemSeparator {
 				found = it
 				break
 			}
@@ -973,26 +1024,36 @@ func (t *Tester) ChooseMenuItem(path ...string) error {
 		switch {
 		case found == nil:
 			return fmt.Errorf("ui: no menu item %q", label)
-		case !found.Enabled:
+		case found.disabled:
 			return fmt.Errorf("ui: menu item %q is disabled", label)
 		case i < len(path)-1:
-			if found.Submenu == nil {
+			if found.sub == nil {
 				return fmt.Errorf("ui: menu item %q has no submenu", label)
 			}
-			m = found.Submenu
+			m = found.sub
 		default:
-			chosen := t.h.chosen
-			t.h.menu, t.h.chosen = nil, nil
-			chosen(found.ID)
+			t.e.handle(func() {
+				dm.close()
+				if found.onClick != nil {
+					found.onClick()
+				}
+				if dm.chose != nil {
+					dm.chose(found)
+				}
+			})
 			t.Frame()
 		}
 	}
 	return nil
 }
 
-// CloseMenu closes the system's menu showing without a choice.
+// CloseMenu closes the menu showing — the system's, or one drawn in the
+// window — without a choice.
 func (t *Tester) CloseMenu() {
 	t.h.menu, t.h.chosen = nil, nil
+	if dm := t.drawnMenu(); dm != nil {
+		t.e.handle(dm.close)
+	}
 	t.Frame()
 }
 

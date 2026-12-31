@@ -90,6 +90,48 @@ func TestTouchTextHandles(t *testing.T) {
 	}
 }
 
+// TestTouchTextPosed: in a pane that a pose moves into the window, as the
+// second page of a PageView, the handles of a selection show and the edit
+// menu points at it, wherever the layout put the text.
+func TestTouchTextPosed(t *testing.T) {
+	const width = 400
+	for name, text := range map[string]func(){
+		"input":     func() { TextInput(NewSignal("hello world")).Label("Note").Style(style.Width(300)) },
+		"text":      func() { Text("hello world").Selectable() },
+		"container": func() { Column().Selectable().Children(func() { Text("hello world") }) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			withOverscroll(t, overscrollBounce)
+			tt := NewTester(func() {
+				Box().Style(style.Width(width), style.Height(200), style.Overflow(style.Clip)).Children(func() {
+					Row().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(2*width), style.TranslatePercent(-50, 0)).Children(func() {
+						Box().Style(style.Width(width), style.NoShrink(true))
+						Column().Style(style.Width(width), style.NoShrink(true), style.Padding(60, 20), style.Align(style.Start), style.Overflow(style.Clip)).Children(text)
+					})
+				})
+			}, width, 200)
+			defer tt.Close()
+			tt.Frame()
+			at := Point{40, 70}
+			tt.FingerDown(at)
+			tt.Advance(600 * time.Millisecond)
+			tt.FingerUp(at)
+			tt.Frame()
+			menu, p := tt.EditMenu()
+			if !slices.Contains(menu, "copy") {
+				t.Fatalf("the edit menu shows %q", menu)
+			}
+			s, ok := tt.e.touch.(*fingers).ends()
+			if !ok || !s.startShows || !s.endShows {
+				t.Fatalf("the handles do not show: %+v", s)
+			}
+			if mid := float32(s.start.X+s.end.X) / 2; p.X != mid || p.X < 20 || p.X > 100 {
+				t.Errorf("the edit menu points at %v, the selection's middle is at %v", p, mid)
+			}
+		})
+	}
+}
+
 // TestTouchTextTapCaret: a tap places the caret; another on it shows the
 // edit menu, and one more takes it away. On Android, the caret has a
 // handle for a while.

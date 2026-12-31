@@ -1563,6 +1563,13 @@ func TestParseDeclsImportantUnicode(t *testing.T) {
 	}
 }
 
+func TestDashOffsetAtDashEnd(t *testing.T) {
+	img := draw(t, `<svg viewBox="0 0 20 10"><path d="M5 5H15" stroke="#000" stroke-width="4" stroke-dasharray="10 10" stroke-dashoffset="10" stroke-linecap="round"/></svg>`, 20, 10)
+	if a := at(img, 5, 5).A; a != 0 {
+		t.Errorf("alpha at the path's start = %d, want the gap", a)
+	}
+}
+
 func TestImportantCascade(t *testing.T) {
 	want := color.RGBA{0, 0, 255, 255}
 	for _, tc := range []struct {

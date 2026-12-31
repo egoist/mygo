@@ -265,14 +265,40 @@ func TestCodeEditorNewlineInsideOtherComments(t *testing.T) {
 		{"line marker in a block comment", "go", "/*// call|) */", "/*// call\n|) */"},
 		{"url in a block comment", "go", "/* https://example.com| more */", "/* https://example.com\n| more */"},
 		{"line marker in a multiline block comment", "go", "/*\nhttps://example.com| more\n*/", "/*\nhttps://example.com\n| more\n*/"},
+		{"line marker starting a line in a block comment", "go", "/*\n// note|more\n*/", "/*\n// note\n|more\n*/"},
+		{"line marker at end of a line in a block comment", "go", "/*\n// note|\n*/", "/*\n// note\n|\n*/"},
+		{"indented line marker in a block comment", "go", "/*\n\t// note|more\n*/", "/*\n\t// note\n\t|more\n*/"},
+		{"trailing comment after a block comment ending on line-marker line", "go", "/*\n// note */ // real|\n*/", "/*\n// note */ // real\n|\n*/"},
 		{"line marker in a string", "go", "x := \"// call|)\"", "x := \"// call\n|)\""},
 		{"line marker in a string between brackets", "go", "s := \"a // b(|)\"", "s := \"a // b(\n\t|\n)\""},
 		{"line marker in a multiline string", "javascript", "const x = `foo\nbar // call|)`", "const x = `foo\nbar // call\n|)`"},
+		{"line marker starting a line in a multiline string", "javascript", "const x = `\n// note|more\n`", "const x = `\n// note\n|more\n`"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ct := newEditorTest(t, tc.lang, tc.input)
 			ct.key(0, ui.KeyEnter)
 			ct.want(tc.want)
+		})
+	}
+	// Lua block comments use [[ and ]], which parseCarets reserves for selections.
+	for _, tc := range []struct {
+		name, before, after string
+	}{
+		{"lua block comment starting a line", "--[[ hello", "world ]]"},
+		{"lua line marker starting a line in a block comment", "--[[\n-- note", "more\n]]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := &State{Buffer: NewBuffer(tc.before + tc.after)}
+			st.Buffer.SetLanguage(LanguageNamed("lua"))
+			tt := newTester(func() {
+				focus(View(st).Style(fillStyle))
+			}, 600, 400)
+			st.Select(len(tc.before), len(tc.before))
+			tt.Frame()
+			tt.Key(0, ui.KeyEnter)
+			if got, want := st.Buffer.String(), tc.before+"\n"+tc.after; got != want {
+				t.Fatalf("got %q, want %q", got, want)
+			}
 		})
 	}
 }
@@ -926,6 +952,35 @@ func TestCodeEditorUndo(t *testing.T) {
 	ct.want("x [hello] y")
 }
 
+func TestCodeEditorAutoPairUndoRedo(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		init string
+		typ  string
+		want string
+	}{
+		{"open", "|", "(", "(|)"},
+		{"step over", "|", "()", "()|"},
+		{"nested open", "|", "((", "((|))"},
+		{"nested step over inner", "|", "(()", "(()|)"},
+		{"nested step over both", "|", "(())", "(())|"},
+		{"mixed nested step over", "|", "([])", "([])|"},
+		{"multi-cursor open", "| |", "(", "(|) (|)"},
+		{"multi-cursor step over", "| |", "()", "()| ()|"},
+		{"multi-cursor nested", "| |", "(())", "(())| (())|"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ct := newEditorTest(t, "go", tc.init)
+			ct.typ(tc.typ)
+			ct.want(tc.want)
+			ct.run(Undo)
+			ct.want(tc.init)
+			ct.run(Redo)
+			ct.want(tc.want)
+		})
+	}
+}
+
 func TestCodeEditorClipboard(t *testing.T) {
 	ct := newEditorTest(t, "", "one\ntw|o\nthree")
 	// Copying a caret alone copies its line, which pastes above a line.
@@ -1491,6 +1546,31 @@ func TestCodeEditorWords(t *testing.T) {
 	ct.want("fooBar_baz| qux")
 	ct.run(MoveWordLeft)
 	ct.want("|fooBar_baz qux")
+	// Subword left stops at acronym boundaries, matching subword right.
+	ct = newEditorTest(t, "", "HTTPServer|")
+	ct.run(MoveSubwordLeft)
+	ct.want("HTTP|Server")
+	ct.run(MoveSubwordLeft)
+	ct.want("|HTTPServer")
+	ct = newEditorTest(t, "", "HTTPServer|")
+	ct.run(SelectSubwordLeft)
+	ct.want("HTTP[Server]")
+	ct = newEditorTest(t, "", "HTTPServer|")
+	ct.run(DeleteSubwordLeft)
+	ct.want("HTTP|")
+	ct = newEditorTest(t, "", "HTTPS|erver")
+	ct.run(MoveSubwordLeft)
+	ct.want("HTTP|Server")
+	ct = newEditorTest(t, "", "fooHTTPServer |")
+	ct.run(MoveSubwordLeft)
+	ct.want("fooHTTP|Server ")
+	ct.run(MoveSubwordLeft)
+	ct.want("foo|HTTPServer ")
+	ct = newEditorTest(t, "", "ABÉx|")
+	ct.run(MoveSubwordLeft)
+	ct.want("AB|Éx")
+	ct.run(MoveSubwordLeft)
+	ct.want("|ABÉx")
 	// Selecting larger: the word, the string, its quotes, the brackets.
 	ct = newEditorTest(t, "go", `f(x, "a b|c")`)
 	ct.run(SelectLarger)

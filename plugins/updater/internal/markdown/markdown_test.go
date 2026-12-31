@@ -127,3 +127,12 @@ func TestParse(t *testing.T) {
 		t.Errorf("Parse of blank notes = %+v, want none", blocks)
 	}
 }
+
+func TestParseHeadingHash(t *testing.T) {
+	for src, want := range map[string]string{"## Support for C#": "Support for C#", "## Fixed ##": "Fixed", "# F# and C#  #": "F# and C#"} {
+		got := Parse(src)
+		if len(got) != 1 || !reflect.DeepEqual(got[0].Inlines, []Inline{{Kind: Text, Text: want}}) {
+			t.Errorf("Parse(%q) = %+v, want heading %q", src, got, want)
+		}
+	}
+}

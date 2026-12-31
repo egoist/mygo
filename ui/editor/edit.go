@@ -289,11 +289,16 @@ func (ed *editor) autoPair(t string) bool {
 	}
 	if allOver {
 		sels := slices.Clone(ed.sels)
+		stepped := make(map[int]bool, len(sels))
 		for i := range sels {
+			stepped[sels[i].head] = true
 			sels[i].collapse(sels[i].head + len(t))
 		}
-		ed.autoclosed = slices.DeleteFunc(ed.autoclosed, func(a autoclose) bool { return a.close == t && closers[a.at] })
+		ed.autoclosed = slices.DeleteFunc(ed.autoclosed, func(a autoclose) bool { return a.close == t && stepped[a.at] })
 		ed.sels = sels
+		if b := ed.buf(); b != nil {
+			b.setSelectionsAfter(ed, slices.Clone(ed.sels))
+		}
 		ed.reveal = max(ed.reveal, revealFit)
 		ed.keepScrollX = false
 		return true
@@ -359,6 +364,9 @@ func (ed *editor) autoPair(t string) bool {
 		s := &ed.sels[i]
 		s.collapse(s.head - len(pair.Close))
 		ed.autoclosed = append(ed.autoclosed, autoclose{sel: s.id, at: s.head, close: pair.Close})
+	}
+	if b := ed.buf(); b != nil {
+		b.setSelectionsAfter(ed, slices.Clone(ed.sels))
 	}
 	ed.afterTyping(t)
 	return true
@@ -743,11 +751,24 @@ func (ed *editor) newline() bool {
 		// "if x { // a|b", keeps its rest commented at the indent the code
 		// goes on at; at the line's end, Return stays a plain newline.
 		l := ed.language()
-		lineComment := l != nil && l.LineComment != "" && strings.HasPrefix(strings.TrimLeft(before, " \t"), l.LineComment)
 		hasFollowingText := strings.TrimSpace(after) != ""
-		trailing, marker := false, 0
-		if !lineComment && hasFollowingText {
-			marker, trailing = ed.inLineComment(s.start())
+		lineComment, trailing, marker := false, false, 0
+		if l != nil && l.LineComment != "" {
+			trimmed := strings.TrimLeft(before, " \t")
+			atLineStart := strings.HasPrefix(trimmed, l.LineComment) &&
+				(l.BlockComment[0] == "" || !strings.HasPrefix(trimmed, l.BlockComment[0]))
+			if l.Tokenizer == nil {
+				lineComment = atLineStart
+			} else if atLineStart || hasFollowingText {
+				if m, ok := ed.inLineComment(s.start()); ok {
+					marker = m
+					if atLineStart && marker == len(before)-len(trimmed) {
+						lineComment = true
+					} else if hasFollowingText {
+						trailing = true
+					}
+				}
+			}
 		}
 		next := indent
 		var levels int

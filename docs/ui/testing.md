@@ -90,11 +90,13 @@ send input at explicit `ui.Point` coordinates, whatever is there.
   `tt.FailOpenURL(err)`, which make writes of the clipboard and opened
   URLs fail with `err` (for `WriteClipboardThen` and `OpenURLThen`).
 - **Menus.** `tt.RightClick` opens a context menu; `tt.Menu()` lists the
-  labels of the showing system menu (`"-"` for separators),
-  `tt.SystemMenu()` returns it, `tt.ChooseMenuItem("Move to", "Archive")`
-  activates an item, and `tt.CloseMenu()` dismisses it.
-  `tt.SetSystemMenus(false)` switches to menus drawn in the window, as in
-  browsers.
+  labels of the showing menu — the system's, or one drawn in the window
+  (`PopoverMenu`, `PopoverMenuButton`, `PopoverMenus`, or
+  `tt.SetSystemMenus(false)`) — with `"-"` for separators;
+  `tt.SystemMenu()` returns the system menu alone,
+  `tt.ChooseMenuItem("Move to", "Archive")` activates an item by path,
+  and `tt.CloseMenu()` dismisses it. `tt.SetSystemMenus(false)` switches
+  to menus drawn in the window, as in browsers.
 - **The window.** `tt.Resize(w, h)`, `tt.SetScale(s)`, `tt.SetDark(dark)`,
   `tt.SetPreferences(pr)`, `tt.SetReduceMotion(on)`, `tt.SetLocale(tag)`,
   `tt.SetFocused(on)` (window gaining or losing keyboard focus),
