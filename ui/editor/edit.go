@@ -289,11 +289,16 @@ func (ed *editor) autoPair(t string) bool {
 	}
 	if allOver {
 		sels := slices.Clone(ed.sels)
+		stepped := make(map[int]bool, len(sels))
 		for i := range sels {
+			stepped[sels[i].head] = true
 			sels[i].collapse(sels[i].head + len(t))
 		}
-		ed.autoclosed = slices.DeleteFunc(ed.autoclosed, func(a autoclose) bool { return a.close == t && closers[a.at] })
+		ed.autoclosed = slices.DeleteFunc(ed.autoclosed, func(a autoclose) bool { return a.close == t && stepped[a.at] })
 		ed.sels = sels
+		if b := ed.buf(); b != nil {
+			b.setSelectionsAfter(ed, slices.Clone(ed.sels))
+		}
 		ed.reveal = max(ed.reveal, revealFit)
 		ed.keepScrollX = false
 		return true
@@ -359,6 +364,9 @@ func (ed *editor) autoPair(t string) bool {
 		s := &ed.sels[i]
 		s.collapse(s.head - len(pair.Close))
 		ed.autoclosed = append(ed.autoclosed, autoclose{sel: s.id, at: s.head, close: pair.Close})
+	}
+	if b := ed.buf(); b != nil {
+		b.setSelectionsAfter(ed, slices.Clone(ed.sels))
 	}
 	ed.afterTyping(t)
 	return true

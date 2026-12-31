@@ -926,6 +926,35 @@ func TestCodeEditorUndo(t *testing.T) {
 	ct.want("x [hello] y")
 }
 
+func TestCodeEditorAutoPairUndoRedo(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		init string
+		typ  string
+		want string
+	}{
+		{"open", "|", "(", "(|)"},
+		{"step over", "|", "()", "()|"},
+		{"nested open", "|", "((", "((|))"},
+		{"nested step over inner", "|", "(()", "(()|)"},
+		{"nested step over both", "|", "(())", "(())|"},
+		{"mixed nested step over", "|", "([])", "([])|"},
+		{"multi-cursor open", "| |", "(", "(|) (|)"},
+		{"multi-cursor step over", "| |", "()", "()| ()|"},
+		{"multi-cursor nested", "| |", "(())", "(())| (())|"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ct := newEditorTest(t, "go", tc.init)
+			ct.typ(tc.typ)
+			ct.want(tc.want)
+			ct.run(Undo)
+			ct.want(tc.init)
+			ct.run(Redo)
+			ct.want(tc.want)
+		})
+	}
+}
+
 func TestCodeEditorClipboard(t *testing.T) {
 	ct := newEditorTest(t, "", "one\ntw|o\nthree")
 	// Copying a caret alone copies its line, which pastes above a line.
