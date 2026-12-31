@@ -93,9 +93,14 @@ func parseBlocks(lines []string, depth int) []Block {
 			i++
 		case isFence(trimmed):
 			flush()
-			fence := trimmed[:3]
+			mark := trimmed[0]
+			width := run(trimmed, mark)
 			var code []string
-			for i++; i < len(lines) && !strings.HasPrefix(strings.TrimSpace(lines[i]), fence); i++ {
+			for i++; i < len(lines); i++ {
+				t := strings.TrimSpace(lines[i])
+				if n := run(t, mark); n >= width && n == len(t) {
+					break
+				}
 				code = append(code, lines[i])
 			}
 			i++
