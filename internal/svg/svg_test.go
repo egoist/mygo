@@ -1606,6 +1606,14 @@ func TestImportantCascade(t *testing.T) {
 			`<svg viewBox="0 0 1 1"><style>rect { fill: #00f !important; animation: f 1s forwards; } @keyframes f { to { fill: #f00 !important; } }</style><rect width="1" height="1"/></svg>`,
 		},
 		{
+			"keyframe_important_is_ignored",
+			`<svg viewBox="0 0 1 1"><style>rect { fill: #00f; animation: f 1s forwards; } @keyframes f { to { fill: #f00 !important; } }</style><rect width="1" height="1"/></svg>`,
+		},
+		{
+			"whitespace_after_bang",
+			`<svg viewBox="0 0 1 1"><style>rect { fill: #00f ! important; } .a { fill: #f00; }</style><rect class="a" width="1" height="1"/></svg>`,
+		},
+		{
 			"important_animation_beats_later_normal_animation",
 			`<svg viewBox="0 0 1 1"><style>@keyframes f { to { fill: #00f; } } rect { fill: #f00; animation: f 1s forwards !important; animation: none; }</style><rect width="1" height="1"/></svg>`,
 		},

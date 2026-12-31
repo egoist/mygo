@@ -684,16 +684,24 @@ func orderImportant(decls []decl) {
 }
 
 // indexImportant returns the byte offset of ASCII case-insensitive "!important"
-// in s without altering UTF-8 byte offsets.
+// (with optional ASCII whitespace between '!' and "important") in s without
+// altering UTF-8 byte offsets.
 func indexImportant(s string) int {
-	const target = "!important"
-	for i := 0; i+len(target) <= len(s); i++ {
+	const target = "important"
+	for i := range len(s) {
 		if s[i] != '!' {
 			continue
 		}
+		k := i + 1
+		for k < len(s) && (s[k] == ' ' || s[k] == '\t' || s[k] == '\n' || s[k] == '\r' || s[k] == '\f') {
+			k++
+		}
+		if k+len(target) > len(s) {
+			continue
+		}
 		match := true
-		for j := 1; j < len(target); j++ {
-			c := s[i+j]
+		for j := range len(target) {
+			c := s[k+j]
 			if c >= 'A' && c <= 'Z' {
 				c += 'a' - 'A'
 			}
@@ -702,7 +710,7 @@ func indexImportant(s string) int {
 				break
 			}
 		}
-		if match {
+		if match && (k+len(target) == len(s) || !isNameChar(s[k+len(target)])) {
 			return i
 		}
 	}
@@ -800,10 +808,10 @@ func (sh *sheet) parseKeyframes(name, s string, media uint8, rep *report) {
 			}
 		}
 		if isFrom || isTo {
-			decls := parseDecls(stripComments(body), rep)
-			for i := range decls {
-				decls[i].important = false
-			}
+			// Per CSS Animations 1 §3, !important declarations in @keyframes are ignored.
+			decls := slices.DeleteFunc(parseDecls(stripComments(body), rep), func(d decl) bool {
+				return d.important
+			})
 			if isFrom {
 				kf.from = append(kf.from, decls...)
 			}
