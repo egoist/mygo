@@ -159,13 +159,19 @@ var commandRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]*$`)
 var debArch = map[string]string{"amd64": "amd64", "arm64": "arm64", "386": "i386", "arm": "armhf", "loong64": "loong64", "riscv64": "riscv64"}
 
 // debVersion turns a semantic version into a Debian one: a pre-release
-// sorts before its release with "~".
+// sorts before its release with "~", and build metadata follows with "+",
+// which sorts the version after the one without it, as a rebuild. Dashes,
+// which would start a Debian revision, become periods.
 func debVersion(v string) string {
-	v = strings.TrimPrefix(v, "v")
-	if i := strings.IndexByte(v, '-'); i >= 0 {
-		v = v[:i] + "~" + strings.ReplaceAll(v[i+1:], "-", ".")
+	v, build, _ := strings.Cut(strings.TrimPrefix(v, "v"), "+")
+	v, pre, _ := strings.Cut(v, "-")
+	if pre != "" {
+		v += "~" + pre
 	}
-	return strings.ReplaceAll(v, "+", "~")
+	if build != "" {
+		v += "+" + build
+	}
+	return strings.ReplaceAll(v, "-", ".")
 }
 
 // writeDeb packages the Linux app in stage, the executable name and the

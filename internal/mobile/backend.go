@@ -68,7 +68,7 @@ type Backend struct {
 	notes   map[string]bool
 	// shown lists the windows on screen, the one in front last.
 	shown []*window
-	dark  bool
+	theme wire.ThemeReply
 	badge int
 	pips  map[uintptr]platform.PictureInPictureHandler
 	// pluginEvents hears the events of plugins' native code.
@@ -166,9 +166,7 @@ func (b *Backend) Init(h platform.AppHandler, _ platform.AppOptions) error {
 	}
 	b.h = h
 	b.mainID.Store(goroutineID())
-	var t wire.ThemeReply
-	b.call(&wire.Theme{}, &t)
-	b.dark = t.Dark
+	b.call(&wire.Theme{}, &b.theme)
 	// Started for a background task: no frames until the user opens it.
 	b.background = b.appInfo().Background
 	b.startedHidden = b.background
