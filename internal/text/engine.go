@@ -60,9 +60,6 @@ type engine interface {
 	// and whether glyphs take subpixel antialiasing, as the system's
 	// settings say.
 	textParams() (p scene.TextParams, subpixel bool)
-	// register adds the fonts of a font file under family, or under their
-	// own family names when family is "".
-	register(data []byte, family string) error
 	// appFamilies lists the families of the app's fonts, in no order,
 	// under the names it registered them with, or their own when it gave
 	// none.
@@ -74,6 +71,18 @@ type engine interface {
 	// resetScratch frees the room shape took from the engine's scratch,
 	// as a layout starts.
 	resetScratch()
+}
+
+// fontRegisterer and fontUnregisterer are optional interfaces implemented
+// by engines to add and remove app fonts. Keeping them off the core
+// engine interface avoids linking font registration/unregistration code
+// into apps that never call ui.RegisterFont or ui.UnregisterFont.
+type fontRegisterer interface {
+	register(data []byte, family string) error
+}
+
+type fontUnregisterer interface {
+	unregister(family string) error
 }
 
 // shapeScratch is room engines take the glyphs, runs and lines shape returns

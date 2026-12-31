@@ -471,13 +471,20 @@ Pass `""` as the family to keep the font's own family name, or a custom
 name to group specific faces under `s.Font("Inter")` or
 `Theme.Font`.
 
+`ui.UnregisterFont(family)` removes fonts previously registered under
+`family` (matched without regard to case), releases their memory once no
+text references them, and invalidates cached layouts so text falls back
+to another font — useful for apps that load fonts per document (such as
+embedded EPUB or PDF fonts) and release them when closing the document.
+Unregistering an unknown family is a no-op.
+
 `ui.FontFamilies()` lists the font families text can use, as a font
 setting offers them: the app's registered ones first, then the
 system's, each sorted without regard to case, with whether it is
 `Monospaced` and whether it was `Registered`. The first call asks the
 system, which takes a while with many fonts installed; later calls reuse
-the list until `RegisterFont`. In browsers the list holds the registered
-families alone.
+the list until `RegisterFont` or `UnregisterFont`. In browsers the list
+holds the registered families alone.
 
 For custom drawing inside `Element.Draw`:
 

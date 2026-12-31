@@ -111,6 +111,7 @@ const (
 	CallDeleteCookie             = 105
 	CallClearSiteData            = 106
 	CallClipboardHolds           = 107
+	CallUnregisterFont           = 108
 )
 
 // Numbers of events.
@@ -2260,6 +2261,27 @@ type ClipboardHoldsReply struct {
 func (m *ClipboardHoldsReply) Decode(r *Reader) {
 	m.Text = r.Bool()
 	m.Image = r.Bool()
+}
+
+// UnregisterFont is removes fonts registered under Family.
+type UnregisterFont struct {
+	Family string
+}
+
+func (m *UnregisterFont) Encode(w *Writer) {
+	w.Uvarint(CallUnregisterFont)
+	w.String(m.Family)
+}
+
+// Wait reports whether the caller waits for the host to run it.
+func (*UnregisterFont) Wait() bool { return true }
+
+type UnregisterFontReply struct {
+	Error string
+}
+
+func (m *UnregisterFontReply) Decode(r *Reader) {
+	m.Error = r.String()
 }
 
 // ReadyEvent is the app finished launching.

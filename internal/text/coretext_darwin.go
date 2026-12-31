@@ -97,6 +97,7 @@ var ct struct {
 	attributedMutable     func(alloc uintptr, max int, attributed uintptr) uintptr
 	attributedSet         func(attributed uintptr, r cfRange, name, value uintptr)
 	dataNoCopy            func(alloc uintptr, bytes *byte, n int, deallocator uintptr) uintptr
+	allocatorCreate       func(alloc uintptr, ctx *cfAllocatorContext) uintptr
 	allocatorNull         uintptr
 	keyCallbacks          uintptr
 	valueCallbacks        uintptr
@@ -254,6 +255,7 @@ func loadCoreText() error {
 	bind(cf, &ct.arrayCreate, "CFArrayCreate")
 	bind(cf, &ct.numberGetValue, "CFNumberGetValue")
 	bind(cf, &ct.dataNoCopy, "CFDataCreateWithBytesNoCopy")
+	bind(cf, &ct.allocatorCreate, "CFAllocatorCreate")
 	ct.allocatorNull = value(cf, "kCFAllocatorNull")
 	ct.keyCallbacks = addr(cf, "kCFTypeDictionaryKeyCallBacks")
 	ct.valueCallbacks = addr(cf, "kCFTypeDictionaryValueCallBacks")
@@ -511,6 +513,8 @@ type registeredFace struct {
 	weight float64 // -1 to 1
 	italic bool
 	mono   bool
+	gave   string // lowercased family it was registered under
+	own    string // lowercased family declared in the font itself
 }
 
 // coreTextLoaded binds the functions of Core Text and its frameworks
@@ -2085,14 +2089,59 @@ func monospacedFamily(family string) bool {
 	return v&ctFontMonoSpaceTrait != 0
 }
 
+// cfAllocatorContext mirrors Core Foundation's CFAllocatorContext (version 0).
+type cfAllocatorContext struct {
+	version         uintptr
+	info            uintptr
+	retain          uintptr
+	release         uintptr
+	copyDescription uintptr
+	allocate        uintptr
+	reallocate      uintptr
+	deallocate      uintptr
+	preferredSize   uintptr
+}
+
+var (
+	fontDeallocOnce sync.Once
+	fontDeallocRef  uintptr
+)
+
+// fontDataDeallocator returns a process-wide CFAllocator whose deallocate
+// callback unpins Go font data when Core Foundation frees the CFData that
+// referenced it. Created once so only a single purego callback is used.
+func fontDataDeallocator() uintptr {
+	fontDeallocOnce.Do(func() {
+		if ct.allocatorCreate == nil {
+			fontDeallocRef = ct.allocatorNull
+			return
+		}
+		ctx := cfAllocatorContext{
+			deallocate: purego.NewCallback(func(ptr, _ uintptr) {
+				unpinFontData(ptr)
+			}),
+		}
+		if a := ct.allocatorCreate(0, &ctx); a != 0 {
+			fontDeallocRef = a
+		} else {
+			fontDeallocRef = ct.allocatorNull
+		}
+	})
+	return fontDeallocRef
+}
+
 // cfFontData returns a CFData, owned, that reads data in place, for Core
 // Text to make the fonts of: a copy took the font's size again outside
-// Go's heap. data stays pinned for the process (pinFontData), as the
-// fonts Core Text makes of it may outlive the engine, in its caches, and
-// the CFData never frees it (kCFAllocatorNull).
+// Go's heap. data stays pinned until Core Foundation releases its last
+// reference to the CFData (even if Core Text caches it past descriptor
+// release), at which point fontDataDeallocator's callback unpins it.
 func cfFontData(data []byte) uintptr {
 	pinFontData(data)
-	return ct.dataNoCopy(0, &data[0], len(data), ct.allocatorNull)
+	d := ct.dataNoCopy(0, &data[0], len(data), fontDataDeallocator())
+	if d == 0 {
+		unpinFontData(uintptr(unsafe.Pointer(&data[0])))
+	}
+	return d
 }
 
 func (e *coreText) register(data []byte, family string) error {
@@ -2141,8 +2190,10 @@ func (e *coreText) register(data []byte, family string) error {
 		// the same weight, as Selawik's Light and Semilight, are told
 		// apart whichever the app registers first (#1224).
 		if gave := strings.ToLower(cmp.Or(family, name)); gave != "" {
+			own := strings.ToLower(name)
+			face.gave, face.own = gave, own
 			e.gaveFaces[gave] = append(e.gaveFaces[gave], face)
-			if own := strings.ToLower(name); own != "" && own != gave {
+			if own != "" && own != gave {
 				e.ownFaces[own] = append(e.ownFaces[own], face)
 			}
 		}
@@ -2154,6 +2205,33 @@ func (e *coreText) register(data []byte, family string) error {
 	maps.Copy(e.registered, e.ownFaces)
 	maps.Copy(e.registered, e.gaveFaces)
 	e.forgetPrimary()
+	return nil
+}
+
+func (e *coreText) unregister(family string) error {
+	key := strings.ToLower(family)
+	faces := e.gaveFaces[key]
+	if len(faces) == 0 {
+		return nil
+	}
+	for _, f := range faces {
+		if f.own != "" && f.own != key {
+			kept := slices.DeleteFunc(e.ownFaces[f.own], func(o registeredFace) bool { return o.gave == key })
+			if len(kept) == 0 {
+				delete(e.ownFaces, f.own)
+			} else {
+				e.ownFaces[f.own] = kept
+			}
+		}
+		ct.release(f.desc)
+	}
+	delete(e.gaveFaces, key)
+	clear(e.registered)
+	maps.Copy(e.registered, e.ownFaces)
+	maps.Copy(e.registered, e.gaveFaces)
+	e.names = slices.DeleteFunc(e.names, func(n string) bool { return strings.EqualFold(n, family) })
+	e.forgetPrimary()
+	e.forgetFonts()
 	return nil
 }
 

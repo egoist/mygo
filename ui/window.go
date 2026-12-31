@@ -33,10 +33,23 @@ func View(view func()) *Content { return &Content{view: view} }
 
 // RegisterFont adds a TrueType or OpenType font, or collection, that text
 // can use as s.Font family. An empty family keeps the font's own name.
-// Text reads data in place for as long as the app runs: don't change it
-// afterwards.
+// Text reads data in place while the font is registered: don't modify it
+// until UnregisterFont removes the family.
 func RegisterFont(data []byte, family string) error {
 	return text.RegisterAppFont(data, family)
+}
+
+// UnregisterFont removes the fonts RegisterFont added under family (matched
+// without regard to case), releasing their references and invalidating
+// cached layouts so subsequent text falls back to another font. Removing a
+// family that is not registered is a no-op and returns nil. It is safe from
+// any goroutine.
+func UnregisterFont(family string) error {
+	if err := text.UnregisterAppFont(family); err != nil {
+		return err
+	}
+	notifyFontUnregistered()
+	return nil
 }
 
 // A FontFamily is a font family text can use, as FontFamilies lists it.

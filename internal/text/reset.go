@@ -64,7 +64,8 @@ func ResetForTest() error {
 func reloadSystemFontConfig(s *System) {
 	reloaded := reloadPlatformEngine(s.eng)
 	if reloaded {
-		s.appFonts = 0
+		s.appFontsSeq = 0
+		s.tookAppFonts = false
 		clear(s.registered)
 	}
 	s.gen++

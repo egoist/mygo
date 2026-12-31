@@ -63,3 +63,46 @@ func TestHostFontsRetryFailure(t *testing.T) {
 		t.Errorf("host calls = %d, want 2", calls)
 	}
 }
+
+func TestHostFontsUnregister(t *testing.T) {
+	var h hostFonts
+	adds, removes := 0, 0
+	add := func(data []byte, family string) (string, error) {
+		adds++
+		return family, nil
+	}
+	remove := func(family string) error {
+		removes++
+		return nil
+	}
+	if _, err := h.register([]byte("a"), "Brand", add); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.register([]byte("b"), "Keep", add); err != nil {
+		t.Fatal(err)
+	}
+	// Unknown family does not call the host.
+	if err := h.unregister("Unknown", remove); err != nil {
+		t.Fatal(err)
+	}
+	if removes != 0 {
+		t.Fatalf("removes = %d, want 0", removes)
+	}
+	// Case-insensitive match removes Brand and keeps Keep.
+	if err := h.unregister("brand", remove); err != nil {
+		t.Fatal(err)
+	}
+	if removes != 1 {
+		t.Fatalf("removes = %d, want 1", removes)
+	}
+	if len(h.fonts) != 1 || h.fonts[0].name != "Keep" {
+		t.Fatalf("remaining fonts = %+v, want Keep only", h.fonts)
+	}
+	// Re-registering Brand calls add again.
+	if _, err := h.register([]byte("a"), "Brand", add); err != nil {
+		t.Fatal(err)
+	}
+	if adds != 3 {
+		t.Fatalf("adds = %d, want 3", adds)
+	}
+}

@@ -31,6 +31,14 @@ func TestDWriteRegisterKeepsFontDataInPlace(t *testing.T) {
 		i, m := width("iiiiiiii"), width("mmmmmmmm")
 		return i > m-0.5 && i < m+0.5
 	}
+	refsOf := func() int64 {
+		fontData.mu.Lock()
+		defer fontData.mu.Unlock()
+		if o := fontData.owners[uintptr(unsafe.Pointer(&data[0]))]; o != nil {
+			return o.refs.Load()
+		}
+		return 0
+	}
 	var systems []*System
 	for i := range 3 {
 		s := newSystem()
@@ -42,11 +50,11 @@ func TestDWriteRegisterKeepsFontDataInPlace(t *testing.T) {
 				t.Skip("no IDWriteFactory5 (Windows 10 version 1703)")
 			}
 		}
-		before := fontData.owner.refs.Load()
+		before := refsOf()
 		if err := s.RegisterFont(data, family); err != nil {
 			t.Fatal(err)
 		}
-		if got := fontData.owner.refs.Load(); got <= before {
+		if got := refsOf(); got <= before {
 			t.Errorf("engine %d: DirectWrite holds the owner of the font's data %d times, as before registering it: it copied the data", i+1, got)
 		}
 		if !monospaced(s) {
@@ -54,10 +62,7 @@ func TestDWriteRegisterKeepsFontDataInPlace(t *testing.T) {
 		}
 		systems = append(systems, s)
 	}
-	pinnedFonts.mu.Lock()
-	pinned := pinnedFonts.pinned[&data[0]]
-	pinnedFonts.mu.Unlock()
-	if !pinned {
+	if !isFontDataPinned(data) {
 		t.Error("the font's data is not pinned")
 	}
 	runtime.KeepAlive(systems)

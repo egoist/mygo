@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"strings"
 	"sync"
 
 	"github.com/egoist/mygo/internal/mobile/wire"
@@ -169,6 +170,31 @@ func RegisterFont(data []byte, family string) (string, error) {
 		return "", errUnsupported
 	}
 	return r.Family, errorOf(r.Error)
+}
+
+// UnregisterFont removes fonts previously registered under family.
+func UnregisterFont(family string) error {
+	earlyFonts.Lock()
+	if theHost == nil {
+		defer earlyFonts.Unlock()
+		n := 0
+		for _, f := range earlyFonts.fonts {
+			if strings.EqualFold(f.Family, family) {
+				continue
+			}
+			earlyFonts.fonts[n] = f
+			n++
+		}
+		clear(earlyFonts.fonts[n:])
+		earlyFonts.fonts = earlyFonts.fonts[:n]
+		return nil
+	}
+	earlyFonts.Unlock()
+	var r wire.UnregisterFontReply
+	if !textCall(&wire.UnregisterFont{Family: family}, &r) {
+		return errUnsupported
+	}
+	return errorOf(r.Error)
 }
 
 // registerEarlyFonts hands the host the fonts registered before it was

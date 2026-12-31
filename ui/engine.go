@@ -68,6 +68,9 @@ type engine struct {
 	ctx   *Context
 	host  host
 	text  *text.System
+	// unregSeq is text.UnregisterSeq() as of the last frame; when
+	// UnregisterFont removes a family, the next frame re-shapes text.
+	unregSeq uint64
 	theme *Theme
 	// themeSet says the app set the theme, which the system's appearance
 	// then does not change; themes are the light and dark ones it follows
@@ -908,6 +911,7 @@ func newEngine(h host) *engine {
 		host:         h,
 		styles:       newStyleTable(),
 		text:         text.Shared(),
+		unregSeq:     text.UnregisterSeq(),
 		theme:        LightTheme(),
 		cur:          &scene.Scene{},
 		prev:         &scene.Scene{},
@@ -1125,6 +1129,10 @@ func (e *engine) frame(now time.Time) {
 	e.now = now
 	if e.styles.due() {
 		e.sweepStyles()
+	}
+	if u := text.UnregisterSeq(); u != e.unregSeq {
+		e.unregSeq = u
+		e.shapeAnew()
 	}
 	e.inFrame, e.ahead = true, false
 	defer func() {

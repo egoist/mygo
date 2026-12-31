@@ -227,6 +227,8 @@ var calls = []msg{
 		args: []field{f("Req", "int"), f("Store", "int"), f("Types", "int")}},
 
 	{name: "ClipboardHolds", doc: "what the clipboard holds, without reading it: a read has iOS ask the user, and Android tell them", wait: true, reply: []field{f("Text", "bool"), f("Image", "bool")}},
+	{name: "UnregisterFont", doc: "removes fonts registered under Family", wait: true,
+		args: []field{f("Family", "string")}, reply: []field{f("Error", "string")}},
 }
 
 // events go from the host to Go.

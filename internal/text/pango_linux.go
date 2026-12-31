@@ -229,6 +229,7 @@ var pangoLib struct {
 	cairoVersion            func() int32
 	fcConfigGetCurrent        func() uintptr
 	fcConfigAppFontAddFile    func(config uintptr, file string) int32
+	fcConfigAppFontClear      func(config uintptr)
 	fcConfigGetFonts          func(config uintptr, set int32) *fcFontSet
 	fcConfigParseFromMemory   func(config uintptr, xml string, complain int32) int32
 	fcPatternGetString        func(pattern uintptr, object string, n int32, out **byte) int32
@@ -412,6 +413,7 @@ func loadPango() error {
 	if fc, err := open("libfontconfig.so.1"); err == nil {
 		bind(fc, &l.fcConfigGetCurrent, "FcConfigGetCurrent")
 		bind(fc, &l.fcConfigAppFontAddFile, "FcConfigAppFontAddFile")
+		bind(fc, &l.fcConfigAppFontClear, "FcConfigAppFontClear")
 		bind(fc, &l.fcConfigGetFonts, "FcConfigGetFonts")
 		bind(fc, &l.fcConfigParseFromMemory, "FcConfigParseAndLoadFromMemory")
 		bind(fc, &l.fcPatternGetString, "FcPatternGetString")
@@ -1960,6 +1962,84 @@ func (e *pangoEngine) register(data []byte, family string) error {
 	clear(e.descs)
 	clear(e.hanFamilies)
 	e.clearFastCaches()
+	return nil
+}
+
+// unregister removes fonts previously registered under family from this
+// engine and rebuilds fontconfig's application font set without them.
+func (e *pangoEngine) unregister(family string) error {
+	l := &pangoLib
+	key := strings.ToLower(family)
+	_, hadLocal := e.appFamily[key]
+	if hadLocal {
+		delete(e.appFamily, key)
+	}
+	prevNames := len(e.names)
+	e.names = slices.DeleteFunc(e.names, func(n string) bool { return strings.EqualFold(n, family) })
+	localChanged := hadLocal || len(e.names) != prevNames
+
+	fcChanged := false
+	if l.fcConfigGetCurrent != nil && l.fcConfigAppFontClear != nil && l.fcConfigAppFontAddFile != nil {
+		config := l.fcConfigGetCurrent()
+		fcAppFonts.mu.Lock()
+		for file, fams := range fcAppFonts.given {
+			if file.config != config {
+				continue
+			}
+			kept := slices.DeleteFunc(fams, func(f string) bool { return strings.EqualFold(f, family) })
+			if len(kept) == len(fams) {
+				continue
+			}
+			fcChanged = true
+			if len(kept) == 0 {
+				delete(fcAppFonts.given, file)
+				delete(fcAppFonts.files, file)
+			} else {
+				fcAppFonts.given[file] = kept
+			}
+		}
+		if fcChanged {
+			l.fcConfigAppFontClear(config)
+			clear(fcAppFonts.ownOf)
+			var remaining []fcAppFile
+			for file := range fcAppFonts.files {
+				if file.config == config {
+					remaining = append(remaining, file)
+				}
+			}
+			for _, file := range remaining {
+				if l.fcConfigAppFontAddFile(config, file.path) == 0 {
+					delete(fcAppFonts.files, file)
+					delete(fcAppFonts.given, file)
+					continue
+				}
+				names := fontFamilies(config, file.path)
+				fcAppFonts.files[file] = names
+				for _, fam := range fcAppFonts.given[file] {
+					if len(names) > 0 && !strings.EqualFold(names[0], fam) {
+						addFamily(config, file.path, fam)
+					}
+				}
+			}
+			if len(remaining) > 0 {
+				takeFamilies(config)
+			}
+		}
+		fcAppFonts.mu.Unlock()
+	}
+
+	if !localChanged && !fcChanged {
+		return nil
+	}
+	if l.fontMapConfigChanged != nil {
+		l.fontMapConfigChanged(e.fontMap)
+	}
+	for _, d := range e.descs {
+		l.descFree(d)
+	}
+	clear(e.descs)
+	clear(e.hanFamilies)
+	e.forgetFonts()
 	return nil
 }
 

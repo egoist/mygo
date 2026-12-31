@@ -2,6 +2,7 @@ package text
 
 import (
 	"bytes"
+	"strings"
 	"sync"
 )
 
@@ -37,4 +38,27 @@ func (h *hostFonts) register(data []byte, family string, add func([]byte, string
 	}
 	h.fonts = append(h.fonts, hostFont{data, family, name})
 	return name, nil
+}
+
+// unregister removes fonts matching family from the cached list and has
+// remove drop them from the host when any matched.
+func (h *hostFonts) unregister(family string, remove func(string) error) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	removed := false
+	n := 0
+	for _, f := range h.fonts {
+		if strings.EqualFold(f.name, family) || (f.family != "" && strings.EqualFold(f.family, family)) {
+			removed = true
+			continue
+		}
+		h.fonts[n] = f
+		n++
+	}
+	clear(h.fonts[n:])
+	h.fonts = h.fonts[:n]
+	if !removed {
+		return nil
+	}
+	return remove(family)
 }

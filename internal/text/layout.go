@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/binary"
+	"errors"
 	"hash/maphash"
 	"image"
 	"math"
@@ -587,9 +588,10 @@ type System struct {
 	// (ResetForTest).
 	fontGen uint64
 	// apart is a System New made, which takes the app's fonts
-	// (RegisterAppFont) itself: appFonts of them so far.
-	apart    bool
-	appFonts int
+	// (RegisterAppFont / UnregisterAppFont) itself, up to appFontsSeq.
+	apart        bool
+	tookAppFonts bool
+	appFontsSeq  uint64
 	// closer has the engine of a System New made close once the System is
 	// unreachable (closeWhenUnreachable), so that apps that make none do
 	// not link closing engines; closeNow closes it at once instead
@@ -901,18 +903,49 @@ func (s *System) forgetAtlased() {
 
 // appFonts are the fonts the app registered for all its text
 // (RegisterAppFont), which each System New makes takes in turn, each
-// once: register serializes RegisterAppFont, which leaves out a font
-// already there.
+// once: register serializes RegisterAppFont and UnregisterAppFont.
+// fonts holds only the currently active fonts; log records ordered
+// register and unregister operations for existing apart Systems (with
+// data zeroed on any register op whose family is later unregistered so
+// its buffer can be garbage-collected immediately).
 var appFonts struct {
 	mu       sync.Mutex
 	register sync.Mutex
 	fonts    []appFontData
+	log      []appFontOp
+	seq      uint64
+	unregSeq atomic.Uint64
 }
 
 type appFontData struct {
 	data   []byte
 	family string
+	names  []string
 }
+
+type appFontOp struct {
+	seq        uint64
+	unregister bool
+	family     string
+	data       []byte
+	names      []string
+}
+
+// UnregisterSeq returns how many times UnregisterAppFont has removed a
+// registered font family. Package ui compares it with a single atomic
+// load per frame to invalidate cached text layouts in live windows and
+// Testers without locking.
+func UnregisterSeq() uint64 { return appFonts.unregSeq.Load() }
+
+// syncAppFonts and appFontsUnregister sync app fonts into apart Systems;
+// set lazily by RegisterAppFont / UnregisterAppFont so apps that never
+// register or unregister fonts link none of the font-management code.
+var (
+	syncAppFontsOnce   sync.Once
+	syncAppFonts       func(*System)
+	unregisteringFonts sync.Once
+	appFontsUnregister = func(*System, string) {}
+)
 
 // RegisterAppFont registers a font in Shared, as its RegisterFont does,
 // and in every System New makes: before it lays out text, or at its next
@@ -921,8 +954,8 @@ type appFontData struct {
 //
 // Registering again the same data under the same family does nothing:
 // each System, Shared too, would otherwise register it again, as a test
-// package's Testers each would (#1902). The data is kept, and must not
-// change afterwards.
+// package's Testers each would (#1902). The data is kept until the family
+// is unregistered, and must not change while registered.
 func RegisterAppFont(data []byte, family string) error {
 	appFonts.register.Lock()
 	defer appFonts.register.Unlock()
@@ -932,8 +965,86 @@ func RegisterAppFont(data []byte, family string) error {
 	if err := Shared().RegisterFont(data, family); err != nil {
 		return err
 	}
+	syncAppFontsOnce.Do(func() { syncAppFonts = (*System).syncAppFonts })
+	names := fontFamiliesOf(data, family)
 	appFonts.mu.Lock()
-	appFonts.fonts = append(appFonts.fonts, appFontData{data, family})
+	appFonts.seq++
+	appFonts.fonts = append(appFonts.fonts, appFontData{data: data, family: family, names: names})
+	appFonts.log = append(appFonts.log, appFontOp{seq: appFonts.seq, family: family, data: data, names: names})
+	appFonts.mu.Unlock()
+	return nil
+}
+
+// appFontMatches reports whether a registered appFontData belongs to
+// family (matched case-insensitively). A font registered under an
+// explicit family matches that family; one registered with family == ""
+// matches any of its own family names.
+func appFontMatches(f appFontData, family string) bool {
+	if f.family != "" {
+		return strings.EqualFold(f.family, family)
+	}
+	return slices.ContainsFunc(f.names, func(n string) bool { return strings.EqualFold(n, family) })
+}
+
+// UnregisterAppFont removes the fonts RegisterAppFont added under family
+// (matched without regard to case) from Shared and from every System New
+// makes, releasing their data references and invalidating cached layouts
+// so subsequent text falls back to another font. Removing a family that
+// is not registered is a no-op and returns nil.
+func UnregisterAppFont(family string) error {
+	if family == "" {
+		return nil
+	}
+	appFonts.register.Lock()
+	defer appFonts.register.Unlock()
+	unregisteringFonts.Do(func() {
+		appFontsUnregister = func(s *System, fam string) {
+			_ = s.unregisterLocked(fam)
+		}
+	})
+	if err := Shared().UnregisterFont(family); err != nil {
+		return err
+	}
+	appFonts.mu.Lock()
+	// Remove matching active fonts and zero tail slots so GC can reclaim
+	// font data immediately.
+	removed := false
+	n := 0
+	for _, f := range appFonts.fonts {
+		if appFontMatches(f, family) {
+			removed = true
+			continue
+		}
+		appFonts.fonts[n] = f
+		n++
+	}
+	clear(appFonts.fonts[n:])
+	appFonts.fonts = appFonts.fonts[:n]
+	// Drop data references from earlier register ops in the replay log so
+	// no unregistered font buffer is retained anywhere.
+	for i := range appFonts.log {
+		op := &appFonts.log[i]
+		if !op.unregister && op.data != nil && appFontMatches(appFontData{data: op.data, family: op.family, names: op.names}, family) {
+			op.data = nil
+			op.names = nil
+			removed = true
+		}
+	}
+	if removed {
+		appFonts.seq++
+		appFonts.log = append(appFonts.log, appFontOp{seq: appFonts.seq, unregister: true, family: family})
+		// Compact leading dead register ops whose data was cleared.
+		drop := 0
+		for drop < len(appFonts.log) && !appFonts.log[drop].unregister && appFonts.log[drop].data == nil {
+			drop++
+		}
+		if drop > 0 {
+			copy(appFonts.log, appFonts.log[drop:])
+			clear(appFonts.log[len(appFonts.log)-drop:])
+			appFonts.log = appFonts.log[:len(appFonts.log)-drop]
+		}
+		appFonts.unregSeq.Add(1)
+	}
 	appFonts.mu.Unlock()
 	return nil
 }
@@ -948,25 +1059,67 @@ func hasAppFont(data []byte, family string) bool {
 	})
 }
 
-// takeAppFonts registers in a System New made the app's fonts registered
-// since it last looked (RegisterAppFont). s.mu is held.
+// takeAppFonts applies in a System New made the app's font registrations
+// and unregistrations since it last looked. s.mu is held.
 func (s *System) takeAppFonts() {
-	if !s.apart {
-		return
+	if s.apart && syncAppFonts != nil {
+		syncAppFonts(s)
 	}
+}
+
+// syncAppFonts is the body of takeAppFonts, linked only once RegisterAppFont
+// is called. s.mu is held.
+func (s *System) syncAppFonts() {
 	appFonts.mu.Lock()
-	fonts := appFonts.fonts[s.appFonts:]
-	s.appFonts = len(appFonts.fonts)
-	appFonts.mu.Unlock()
-	if len(fonts) == 0 {
+	if !s.tookAppFonts {
+		// First sync on a fresh System: replay only the active fonts.
+		fonts := slices.Clone(appFonts.fonts)
+		s.appFontsSeq = appFonts.seq
+		s.tookAppFonts = true
+		appFonts.mu.Unlock()
+		if len(fonts) == 0 {
+			return
+		}
+		if r, ok := s.engine().(fontRegisterer); ok {
+			for _, f := range fonts {
+				_ = r.register(f.data, f.family)
+			}
+		}
+		appFontsRegistered(s, fonts)
 		return
 	}
-	for _, f := range fonts {
-		// Shared's engine read it already.
-		_ = s.engine().register(f.data, f.family)
+	if s.appFontsSeq >= appFonts.seq {
+		appFonts.mu.Unlock()
+		return
 	}
-	// Shared registered them, which set appFontsRegistered.
-	appFontsRegistered(s, fonts)
+	var ops []appFontOp
+	for _, op := range appFonts.log {
+		if op.seq > s.appFontsSeq {
+			ops = append(ops, op)
+		}
+	}
+	s.appFontsSeq = appFonts.seq
+	appFonts.mu.Unlock()
+	var added []appFontData
+	r, _ := s.engine().(fontRegisterer)
+	for _, op := range ops {
+		if op.unregister {
+			if len(added) > 0 {
+				appFontsRegistered(s, added)
+				added = added[:0]
+			}
+			appFontsUnregister(s, op.family)
+			continue
+		}
+		if op.data == nil || r == nil {
+			continue
+		}
+		_ = r.register(op.data, op.family)
+		added = append(added, appFontData{data: op.data, family: op.family, names: op.names})
+	}
+	if len(added) > 0 {
+		appFontsRegistered(s, added)
+	}
 }
 
 // engine starts the system's text engine on first use.
@@ -1241,15 +1394,50 @@ func (s *System) UseTruncateStart() {
 // RegisterFont adds a TrueType or OpenType font (or collection) to the
 // fonts text can use, under family, or the font's own family name when
 // family is empty. The data is kept, as DirectWrite and Core Text read it
-// in place, and must not change afterwards.
+// in place, and must not change while registered.
 func (s *System) RegisterFont(data []byte, family string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.engine().register(data, family); err != nil {
+	r, ok := s.engine().(fontRegisterer)
+	if !ok {
+		return errors.New("mygo: this system has no text engine to add fonts to")
+	}
+	if err := r.register(data, family); err != nil {
 		return err
 	}
 	registeringFonts.Do(func() { appFontsRegistered, layoutFontStale = forgetAppFonts, (*System).staleFont })
 	s.forgetRegistered(fontFamiliesOf(data, family))
+	return nil
+}
+
+// UnregisterFont removes the fonts RegisterFont added under family
+// (matched without regard to case) and clears cached layouts, fonts and
+// glyph entries so subsequent text falls back and the removed faces can
+// be released. Removing a family that is not registered is a no-op.
+func (s *System) UnregisterFont(family string) error {
+	if family == "" {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.unregisterLocked(family)
+}
+
+// unregisterLocked removes family from s's engine and invalidates s's
+// cached fonts, layouts, glyphs and families. s.mu is held.
+func (s *System) unregisterLocked(family string) error {
+	if s.eng == nil {
+		return nil
+	}
+	if u, ok := s.eng.(fontUnregisterer); ok {
+		if err := u.unregister(family); err != nil {
+			return err
+		}
+	}
+	s.families, s.listed = nil, false
+	s.familiesGen++
+	s.faces++
+	s.forgetEngine()
 	return nil
 }
 
@@ -1462,8 +1650,11 @@ func (s *System) forgetAll(f fontForgetter) {
 	clear(s.glyphs)
 	s.clearRetryGlyphs()
 	clear(s.places)
+	s.lastPlaceKey = placeKey{}
 	s.clearFastGlyphs()
 	clear(s.runs)
+	clear(s.outGlyphs)
+	clear(s.outRuns)
 	f.forgetFonts()
 }
 
