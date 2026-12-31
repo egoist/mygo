@@ -155,15 +155,17 @@ func (f *frames) Rewind() error { f.next = 0; return nil }
 | MP4：HEVC                           | 可播放                    | 可播放           | 需要其扩展                      | 可播放                                      |
 | MP4：VP9                            | 否                       | 否              | 需要其扩展；跳转不准          | 可播放                                      |
 | 分片 MP4：AV1                 | Apple M3 及更新机型       | 否              | 需要其扩展                      | 可播放                                      |
-| Matroska：H.264                     | 否                       | 否              | 可播放                                   | 可播放                                      |
-| Matroska：HEVC                      | 否                       | 否              | 需要其扩展                      | 可播放                                      |
+| Matroska：H.264                     | 文件和内存字节            | 文件和内存字节   | 可播放                                   | 可播放                                      |
+| Matroska：HEVC                      | 文件和内存字节            | 文件和内存字节   | 需要其扩展                      | 可播放                                      |
 | WebM：VP9，带 Opus                | 否                       | 否              | 需要其扩展；VP9 跳转不准    | 可播放                                      |
-| WebM：AV1，带 Opus                | 否                       | 否              | 需要其扩展                      | 可播放                                      |
+| WebM：AV1，带 Opus                | Apple M3 及更新机型，文件和内存字节 | 否   | 需要其扩展                      | 可播放                                      |
 | MPEG-TS、M2TS：H.264                | 可播放                    | 否              | 可播放；跳转不准                       | 可播放；跳转不准                          |
 | MPEG-TS：HEVC                       | 否                       | 否              | 需要其扩展；跳转不准          | 可播放；跳转不准                          |
 | MPEG-PS：MPEG-2                     | 可播放                    | 否              | Windows 11；跳转不准                  | 可播放；跳转不准                          |
 | AVI：MJPEG                          | macOS 27                 | 可播放           | 可播放                                   | 可播放                                      |
 | HLS：分片 MP4 或 MPEG-TS      | 可播放                    | 可播放           | 可播放                                   | 可播放                                      |
+
+AVFoundation 不读取 Matroska 和 WebM。在 macOS 和 iOS 上，这个包自己读取容器，把同样的帧以 MP4 的形式交给 AVFoundation，由它像其他视频一样用硬件解码：支持 H.264、HEVC 和 AV1，声音支持 AAC、Opus、FLAC、ALAC、MP3、AC-3 和 E-AC-3。这适用于 `video.Open`、`video.OpenData` 和 `file:` URL，不适用于 `http:` URL。播放的是默认音轨，或系统能解码的第一条；如果都不能解码（如 DTS 或 Vorbis），视频没有声音。打开时会先为文件建立索引，SSD 上两小时的影片需要一两秒。
 
 Windows on Arm 的 MPEG-4 读取器会忽略编辑列表，因此带 B 帧的 H.264 可能比音频落后几帧；需要精确同步时，编码时不使用 B 帧（`-x264-params bframes=0`）。在 macOS 上，带 `sdtp` box 的 AV1 MP4 文件在 `Seek` 之后可能一直空白到下一个关键帧；需要跳转时使用分片 MP4（`-movflags +frag_keyframe+empty_moov+default_base_moof`）。在浏览器中，带声音的视频在用户与页面交互之前可能以静音开始。
 

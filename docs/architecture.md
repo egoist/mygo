@@ -4649,7 +4649,16 @@ closed window is retained.
   the video loaded: AVFoundation's reads the nominal frame rate on the
   engine's goroutine once the item is ready to play, as reading an
   `AVURLAsset`'s tracks before then loads them, over the network, on the
-  thread that asks (#1743). A muted video holds its engine paused
+  thread that asks (#1743). Matroska and WebM, which AVFoundation does not
+  read, it plays remuxed (`ui/video/internal/remux`, `remux_darwin.go`,
+  #2371): a goroutine reads where the file's frames are, from several
+  places at once by the file's own index, and makes the header of an MP4
+  file that has them in the order the file does. The delegate that loads
+  videos in memory (`MyGoVideoDataLoader`) answers for that file, each
+  request on a goroutine: the header from memory and the frames from the
+  file, so that some 40 bytes a frame are held. Two things AVFoundation wants of the sound:
+  a `roll` group with an edit list, or it takes AAC's delay for that of
+  Apple's encoder, and MP3 in an entry named `.mp3`. A muted video holds its engine paused
   while out of sight, under less motion, and once a frame that built the
   view did not show it (`engine.sweepVideos`); one with sound plays on.
   On Windows, arm64's doubles go through two thunks of machine code, as

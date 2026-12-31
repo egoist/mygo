@@ -223,15 +223,24 @@ recommend the rest.
 | MP4: HEVC                           | plays                    | plays           | with its extension                      | plays                                      |
 | MP4: VP9                            | no                       | no              | with its extension; seeks miss          | plays                                      |
 | Fragmented MP4: AV1                 | Apple M3 and later       | no              | with its extension                      | plays                                      |
-| Matroska: H.264                     | no                       | no              | plays                                   | plays                                      |
-| Matroska: HEVC                      | no                       | no              | with its extension                      | plays                                      |
+| Matroska: H.264                     | files and bytes          | files and bytes | plays                                   | plays                                      |
+| Matroska: HEVC                      | files and bytes          | files and bytes | with its extension                      | plays                                      |
 | WebM: VP9, with Opus                | no                       | no              | with its extension; VP9's seeks miss    | plays                                      |
-| WebM: AV1, with Opus                | no                       | no              | with its extension                      | plays                                      |
+| WebM: AV1, with Opus                | Apple M3 and later, files and bytes | no   | with its extension                      | plays                                      |
 | MPEG-TS, M2TS: H.264                | plays                    | no              | plays; seeks miss                       | plays; seeks miss                          |
 | MPEG-TS: HEVC                       | no                       | no              | with its extension; seeks miss          | plays; seeks miss                          |
 | MPEG-PS: MPEG-2                     | plays                    | no              | Windows 11; seeks miss                  | plays; seeks miss                          |
 | AVI: MJPEG                          | macOS 27                 | plays           | plays                                   | plays                                      |
 | HLS: fragmented MP4 or MPEG-TS      | plays                    | plays           | plays                                   | plays                                      |
+
+AVFoundation does not read Matroska and WebM. On macOS and iOS the package
+reads the container itself and hands AVFoundation the same frames as MP4,
+which it decodes in hardware as any other: H.264, HEVC and AV1, with AAC,
+Opus, FLAC, ALAC, MP3, AC-3 or E-AC-3. This is for `video.Open`,
+`video.OpenData` and `file:` URLs, not for `http:` ones, and plays the
+default sound track, or the first the system decodes; with none, as DTS or
+Vorbis, the video is silent. It indexes the file first, a second or two for
+a two-hour film on an SSD.
 
 Windows on Arm's MPEG-4 reader ignores edit lists, so H.264 with B-frames
 can lag behind audio by a few frames; encode without B-frames

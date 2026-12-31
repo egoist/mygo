@@ -64,7 +64,7 @@ var (
 	// memory; loaders their sources, by the number in their URL.
 	loaderClass objc.Class
 	loaderQueue uintptr
-	loaders     sync.Map // uint64 → []byte
+	loaders     sync.Map // uint64 → []byte or *remuxed
 	lastLoader  atomic.Uint64
 )
 
@@ -231,8 +231,9 @@ func toString(v any) string {
 // avEngine plays a video with an AVPlayer.
 type avEngine struct {
 	player, item, output objc.ID
-	loader               uint64 // in loaders, for bytes in memory; 0 for none
+	loader               uint64 // in loaders, for bytes this package loads; 0 for none
 	delegate             objc.ID
+	remuxed              *remuxed // the file of one AVFoundation does not read, or nil
 	quit                 chan struct{}
 	done                 chan struct{}
 
@@ -285,24 +286,36 @@ func newEngine(s source) (ui.VideoEngine, error) {
 	}
 	defer pooled()()
 	e := &avEngine{quit: make(chan struct{}), done: make(chan struct{}), rate: 1}
-	var asset objc.ID
-	if s.data != nil {
+	var url objc.ID
+	path := s.path
+	if s.data == nil {
+		if url = send(class("NSURL"), "URLWithString:", nsString(s.url)); url == 0 {
+			return nil, errors.New("video: not a URL: " + s.url)
+		}
+		if path == "" && msgBool(url, sel("isFileURL")) {
+			path = goString(send(url, "path"))
+		}
+	}
+	e.remuxed = matroska(s, path)
+	if s.data != nil || e.remuxed != nil {
 		if err := loadDelegate(); err != nil {
 			return nil, err
 		}
 		e.loader = lastLoader.Add(1)
-		loaders.Store(e.loader, s.data)
-		_, ext := container(s.data)
-		url := send(class("NSURL"), "URLWithString:", nsString("mygo-video://data/"+itoa(e.loader)+ext))
-		asset = send(send(class("AVURLAsset"), "alloc"), "initWithURL:options:", url, objc.ID(0))
+		ext := ".mp4"
+		if e.remuxed != nil {
+			e.remuxed.index()
+			loaders.Store(e.loader, e.remuxed)
+		} else {
+			_, ext = container(s.data)
+			loaders.Store(e.loader, s.data)
+		}
+		url = send(class("NSURL"), "URLWithString:", nsString("mygo-video://data/"+itoa(e.loader)+ext))
+	}
+	asset := send(send(class("AVURLAsset"), "alloc"), "initWithURL:options:", url, objc.ID(0))
+	if e.loader != 0 {
 		e.delegate = send(send(objc.ID(loaderClass), "alloc"), "init")
 		send(send(asset, "resourceLoader"), "setDelegate:queue:", e.delegate, loaderQueue)
-	} else {
-		url := send(class("NSURL"), "URLWithString:", nsString(s.url))
-		if url == 0 {
-			return nil, errors.New("video: not a URL: " + s.url)
-		}
-		asset = send(send(class("AVURLAsset"), "alloc"), "initWithURL:options:", url, objc.ID(0))
 	}
 	e.item = send(send(class("AVPlayerItem"), "alloc"), "initWithAsset:", asset)
 	send(asset, "release")
@@ -412,6 +425,11 @@ func (e *avEngine) poll() {
 			msg = goString(send(err, "localizedDescription"))
 		}
 		e.err = errors.New("video: " + msg)
+		if e.remuxed != nil {
+			if err := e.remuxed.fault(); err != nil {
+				e.err = err
+			}
+		}
 		return
 	case avStatusReadyToPlay:
 	default:
@@ -716,6 +734,9 @@ func (e *avEngine) Close() error {
 		send(e.delegate, "release")
 		loaders.Delete(e.loader)
 	}
+	if e.remuxed != nil {
+		e.remuxed.Close()
+	}
 	pop()
 	if e.buf != 0 {
 		cvBufferRelease(e.buf)
@@ -734,8 +755,8 @@ func itemPlayedToEnd(self objc.ID, _ objc.SEL, note objc.ID) {
 }
 
 // loadDelegate registers the class of the delegates that answer an
-// AVAssetResourceLoader from bytes in memory, on a queue of their own:
-// once, though several goroutines may each open the first video.
+// AVAssetResourceLoader, on a queue of their own: once, though several
+// goroutines may each open a video first.
 var loadDelegate = sync.OnceValue(func() error {
 	// The protocol is in the runtime only if something compiled against
 	// it loaded: a nil one in the class's list would crash the runtime
@@ -758,8 +779,8 @@ var loadDelegate = sync.OnceValue(func() error {
 	return nil
 })
 
-// answerLoading answers a request for bytes of a video in memory: what
-// they are, and those asked for.
+// answerLoading answers a request for bytes of a video in memory, or of
+// one that is remuxed: what they are, and those asked for.
 func answerLoading(self objc.ID, _ objc.SEL, loader, req objc.ID) bool {
 	url := goString(send(send(send(req, "request"), "URL"), "absoluteString"))
 	var n uint64
@@ -769,6 +790,9 @@ func answerLoading(self objc.ID, _ objc.SEL, loader, req objc.ID) bool {
 	v, ok := loaders.Load(n)
 	if !ok {
 		return false
+	}
+	if r, ok := v.(*remuxed); ok {
+		return r.answer(req)
 	}
 	data := v.([]byte)
 	if info := send(req, "contentInformationRequest"); info != 0 {

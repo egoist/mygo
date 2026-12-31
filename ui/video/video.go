@@ -18,7 +18,8 @@
 // a frame of the window that shows it, as a change of its state does.
 // What formats play is the system's: H.264 and AAC in MP4 or MOV play on
 // all of them; HEVC, VP9 and AV1 where the system has their decoders, and
-// HLS streams on macOS, Windows and browsers.
+// HLS streams on macOS, Windows and browsers. Matroska and WebM play on
+// macOS and iOS from a file or memory, not over HTTP.
 //
 // Apps that do not import the package link none of it. GIFs and animated
 // PNGs play without it, decoded in Go (ui.NewGIFDecoder,
