@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/internal/gridlayout"
 	sa "github.com/egoist/mygo/internal/styleattr"
 	"github.com/egoist/mygo/style"
@@ -261,6 +263,33 @@ func (e *engine) textReady(id nodeID) {
 	}
 }
 
+// fitCutText tightens the border-box width w of an auto-sized single-line
+// text node c cut with an ellipsis to the width of the line it actually draws
+// (ellipsis included), floored by minW. It leaves boxes where nothing drew
+// (l.Width <= 0) or where the text was not truncated untouched.
+func (e *engine) fitCutText(c nodeID, w, pad, minW float32) float32 {
+	if e.nodes[c].kind != kindText || w <= pad {
+		return w
+	}
+	ts := e.textStyleOf(c)
+	if !ts.single && ts.maxLines != 1 {
+		return w
+	}
+	iw := w - pad
+	l := e.shape(c, iw)
+	if !l.Truncated || l.Width <= 0 || l.Width >= iw {
+		return w
+	}
+	tight := max(l.Width+pad, minW)
+	if tight >= w {
+		return w
+	}
+	if tight-pad < l.Width {
+		tight = min(math.Nextafter32(tight, inf), w)
+	}
+	return tight
+}
+
 // intrinsic returns id's max-content (most) or min-content width, its
 // border box: its Width when set, else its content's, within its bounds.
 func (e *engine) intrinsic(id nodeID, most bool) float32 {
@@ -276,7 +305,16 @@ func (e *engine) intrinsic(id nodeID, most bool) float32 {
 		return e.clampWFor(id, s, mx, inf)
 	}
 	if most {
-		return e.clampWFor(id, s, mx, inf)
+		w := e.clampWFor(id, s, mx, inf)
+		if e.nodes[id].kind == kindText && w < mx {
+			l, _, r, _ := s.edges()
+			minW := l + r
+			if v, ok := e.resolveWidthBound(id, s.MinWidth, inf); ok {
+				minW = max(minW, v)
+			}
+			w = e.fitCutText(id, w, l+r, minW)
+		}
+		return w
 	}
 	return e.clampWFor(id, s, mn, inf)
 }
@@ -298,7 +336,16 @@ func (e *engine) intrinsicPair(id nodeID) (most, least float32) {
 		w := e.clampWFor(id, s, mx, inf)
 		return w, w
 	}
-	return e.clampWFor(id, s, mx, inf), e.clampWFor(id, s, mn, inf)
+	w := e.clampWFor(id, s, mx, inf)
+	if e.nodes[id].kind == kindText && w < mx {
+		l, _, r, _ := s.edges()
+		minW := l + r
+		if v, ok := e.resolveWidthBound(id, s.MinWidth, inf); ok {
+			minW = max(minW, v)
+		}
+		w = e.fitCutText(id, w, l+r, minW)
+	}
+	return w, e.clampWFor(id, s, mn, inf)
 }
 
 // contentWidths returns the max-content and min-content widths of id's
@@ -641,10 +688,21 @@ func (e *engine) fitWidthIn(id nodeID, avail, cbW, cbH float32) float32 {
 		return e.clampWFor(id, s, w+l+r, cbW)
 	}
 	mx, mn := e.intrinsicPair(id)
+	var w float32
 	if avail >= inf {
-		return e.clampWFor(id, s, mx, cbW)
+		w = e.clampWFor(id, s, mx, cbW)
+	} else {
+		w = e.clampWFor(id, s, min(mx, max(mn, avail)), cbW)
 	}
-	return e.clampWFor(id, s, min(mx, max(mn, avail)), cbW)
+	if e.nodes[id].kind == kindText && w < e.nodes[id].imax {
+		l, _, r, _ := s.edges()
+		minW := l + r
+		if v, ok := e.resolveWidthBound(id, s.MinWidth, cbW); ok {
+			minW = max(minW, v)
+		}
+		w = e.fitCutText(id, w, l+r, minW)
+	}
+	return w
 }
 
 // heightAt returns the height of id when it is w wide, against a
@@ -1250,6 +1308,9 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 		k.base = max(k.base, pad)
 		k.minMain, k.maxMain = max(k.minMain, pad), max(k.maxMain, pad)
 		k.hyp = max(k.minMain, min(k.base, k.maxMain))
+		if row && !owns && !hasBasis && k.grow == 0 && e.nodes[c].kind == kindText && k.hyp < k.base {
+			k.hyp = e.fitCutText(c, k.hyp, pad, k.minMain)
+		}
 		// What it shrinks by is what it has of its own, less its padding
 		// and border (CSS flexbox §9.7).
 		k.shrink = cs.shrinkFactor() * max(k.base-pad, 0)
@@ -1366,6 +1427,24 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 			continue
 		}
 		ln.main = resolveFlexible(kids, mainSize-gaps, growing, gaps)
+		if row && !growing {
+			for i := range kids {
+				k := &kids[i]
+				if k.grow != 0 || k.has(kidFixed) || e.nodes[k.id].kind != kindText {
+					continue
+				}
+				cs := e.style(k.id)
+				if cs.Width != 0 || cs.Basis != 0 {
+					continue
+				}
+				if k.main < e.nodes[k.id].imax {
+					if tight := e.fitCutText(k.id, k.main, cs.padAlong(true), k.minMain); tight < k.main {
+						ln.main -= k.main - tight
+						k.main = tight
+					}
+				}
+			}
+		}
 	}
 
 	// Across: natural sizes first, then stretched ones fill the line.

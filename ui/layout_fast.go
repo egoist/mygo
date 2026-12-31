@@ -1652,6 +1652,12 @@ func (e *engine) fastRow(id nodeID, m *layMeta, align, justify style.Alignment, 
 			fk.maxMain = pad
 		}
 		fk.hyp = max(fk.minMain, min(fk.base, fk.maxMain))
+		if !owns && !hasBasis && fk.grow == 0 && cn.kind == kindText && fk.hyp < fk.base {
+			fk.hyp = e.fitCutText(c, fk.hyp, pad, fk.minMain)
+			nodes, styles, metas, ext = e.nodes, e.styles.list, e.styles.meta, e.ext
+			cn = &nodes[c]
+			cm = &metas[cn.rstyle&styleSlotMask]
+		}
 		fk.main = fk.hyp
 		if cm.flags&lmNoShrink == 0 {
 			sf := float32(1)
@@ -1746,6 +1752,22 @@ func (e *engine) fastRow(id nodeID, m *layMeta, align, justify style.Alignment, 
 	default:
 		lineShrunk = true
 		usedMain = resolveFastFlexible(buf, space, false, gaps)
+		for i := range n {
+			k := &buf[i]
+			if k.grow != 0 || nodes[k.id].kind != kindText {
+				continue
+			}
+			cm := &metas[nodes[k.id].rstyle&styleSlotMask]
+			if cm.flags&(lmFixedW|lmPctW|lmIntrinsicW|lmHasBasis) != 0 {
+				continue
+			}
+			if k.main < nodes[k.id].imax {
+				if tight := e.fitCutText(k.id, k.main, cm.padL+cm.padR, k.minMain); tight < k.main {
+					usedMain -= k.main - tight
+					k.main = tight
+				}
+			}
+		}
 	}
 	lineCross := ch
 	var usedCross float32
