@@ -1473,6 +1473,7 @@ func (e *engine) setTheme(t *Theme) {
 		text := t.Font != e.theme.Font || t.FontSize != e.theme.FontSize
 		spaced := t.Space(1) != e.theme.Space(1)
 		rounded := t.Radius != e.theme.Radius
+		sized := max(t.ControlHeight, 0) != max(e.theme.ControlHeight, 0)
 		old := e.theme
 		e.theme = t
 		e.bumpTextStyle()
@@ -1491,12 +1492,12 @@ func (e *engine) setTheme(t *Theme) {
 				}
 			}
 		}
-		if spaced || rounded {
-			// The widgets' metrics follow the Spacing, and their corners
-			// the Radius (composeStyle).
+		if spaced || rounded || sized {
+			// The widgets' metrics follow Spacing, their corners Radius,
+			// and single-line controls ControlHeight (composeStyle).
 			e.restyleAll()
 		}
-		if spaced {
+		if spaced || sized {
 			bits |= dirtyLayout
 		}
 		e.markAll(bits)

@@ -38,7 +38,7 @@ var splitLooksMade *splitLooks
 func splitLooksOf() *splitLooks {
 	return looks(&splitLooksMade, func() *splitLooks {
 		group := style.Of(
-			style.Direction(style.Horizontal), style.Align(style.Stretch), style.NoShrink(true), themedRadius(6),
+			style.Direction(style.Horizontal), style.Align(style.Stretch), style.NoShrink(true), themedRadius(6), themedControlHeight(),
 			style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
 		)
 		segment := style.Of(

@@ -214,6 +214,9 @@ type cstyle struct {
 	Collapse bool
 	// Cursor is the pointer's shape over the element.
 	Cursor style.CursorShape
+	// controlHeight says the widget's outer height follows Theme.ControlHeight.
+	// Packed into the padding byte before Blur so sizeof(cstyle) stays unchanged.
+	controlHeight bool
 	// Blur blurs the element and what is in it.
 	Blur float32
 
@@ -370,9 +373,10 @@ type styleTable struct {
 	// pairs are merges (merged), compositions (engine.composeStyle) and
 	// diffs (diff) of two ids, by the two: what a thousand rows each make
 	// again. Sweeps empty it, and a change of the theme's spacing
-	// (composedAt) or radius (composedRadius) its compositions.
-	pairs                      *[256]stylePair
-	composedAt, composedRadius float32
+	// (composedAt), radius (composedRadius) or control height
+	// (composedControlHeight) clears its compositions.
+	pairs                                             *[256]stylePair
+	composedAt, composedRadius, composedControlHeight float32
 	// rowBase, zstackBase and spacerBase cache the base style IDs of Row,
 	// ZStack and Spacer. Sweeps clear them.
 	rowBase, zstackBase, spacerBase uint32

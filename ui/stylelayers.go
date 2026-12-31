@@ -528,10 +528,12 @@ func (e *engine) composeStyle(id nodeID) uint32 {
 		if n.app == 0 {
 			return n.base
 		}
-		return e.compose(n.base, n.app, 1, 0)
+		return e.compose(n.base, n.app, 1, 0, 0)
 	}
-	f, d := e.metricsOf(id)
-	if n.app == 0 && f == 1 && (d == 0 || n.base == 0 || !e.styles.get(n.base).themeRadius) {
+	f, d, ch := e.metricsOf(id)
+	if n.app == 0 && f == 1 &&
+		(d == 0 || n.base == 0 || !e.styles.get(n.base).themeRadius) &&
+		(ch == 0 || n.base == 0 || !e.styles.get(n.base).controlHeight) {
 		return n.base
 	}
 	if n.base == 0 && f == 1 {
@@ -540,23 +542,23 @@ func (e *engine) composeStyle(id nodeID) uint32 {
 		// another style to make, as a Dynamic's changes each frame.
 		return n.app
 	}
-	if wf, wd := e.theme.Space(1)/4, e.theme.Radius-defaultRadius; f != wf || d != wd {
-		// In a Themed of a Spacing or Radius other than the window's:
-		// the pairs remember the compositions at the window's.
-		return e.compose(n.base, n.app, f, d)
+	if wf, wd, wch := e.theme.Space(1)/4, e.theme.Radius-defaultRadius, max(e.theme.ControlHeight, 0); f != wf || d != wd || ch != wch {
+		// In a Themed of a Spacing, Radius or ControlHeight other than the
+		// window's: the pairs remember the compositions at the window's.
+		return e.compose(n.base, n.app, f, d, ch)
 	}
 	t := &e.styles
-	if f != t.composedAt || d != t.composedRadius {
+	if f != t.composedAt || d != t.composedRadius || ch != t.composedControlHeight {
 		for i := range t.pairs {
 			if t.pairs[i].op == pairCompose {
 				t.pairs[i] = stylePair{}
 			}
 		}
-		t.composedAt, t.composedRadius = f, d
+		t.composedAt, t.composedRadius, t.composedControlHeight = f, d, ch
 	}
 	p := t.pair(n.base, n.app, pairCompose)
 	if p.id == 0 {
-		p.id = e.compose(n.base, n.app, f, d) + 1
+		p.id = e.compose(n.base, n.app, f, d, ch) + 1
 	}
 	return p.id - 1
 }
@@ -569,27 +571,28 @@ const defaultRadius = 6
 // Spacing of the theme it shows in, a Themed's or the window's, over the
 // default 4.
 func (e *engine) spacingOf(id nodeID) float32 {
-	f, _ := e.metricsOf(id)
+	f, _, _ := e.metricsOf(id)
 	return f
 }
 
-// metricsOf returns what the widgets' metrics at id scale by (spacingOf)
-// and what their corners move by: the Radius of the theme it shows in
-// less the default 6.
-func (e *engine) metricsOf(id nodeID) (f, d float32) {
+// metricsOf returns what the widgets' metrics at id scale by (spacingOf),
+// what their corners move by (the Radius of the theme it shows in less
+// the default 6), and the theme's ControlHeight (0 when unset).
+func (e *engine) metricsOf(id nodeID) (f, d, ch float32) {
 	t := e.theme
 	if e.themed {
 		if s := e.scopedTheme(id); s != nil {
 			t = s
 		}
 	}
-	return t.Space(1) / 4, t.Radius - defaultRadius
+	return t.Space(1) / 4, t.Radius - defaultRadius, max(t.ControlHeight, 0)
 }
 
 // compose returns the style of app merged over base, base's metrics
-// scaled by f and, where they follow the theme's Radius (themeRadius),
-// its corners moved by d.
-func (e *engine) compose(base, app uint32, f, d float32) uint32 {
+// scaled by f, its corners moved by d where they follow the theme's
+// Radius (themeRadius), and its outer height set to ch where it follows
+// Theme.ControlHeight (controlHeight).
+func (e *engine) compose(base, app uint32, f, d, ch float32) uint32 {
 	m := *e.styles.get(base)
 	if f != 1 && !m.natural {
 		// A widget's metrics are made for the default Spacing of 4, and
@@ -601,6 +604,20 @@ func (e *engine) compose(base, app uint32, f, d float32) uint32 {
 		// A control's corners are made for the default Radius of 6, and
 		// follow the theme's, as they took it before 1.0.
 		m.rounded(d)
+	}
+	if ch > 0 && m.controlHeight {
+		// A wrapping control (TokenField, or Tabs with style.Wrap(true))
+		// takes ControlHeight as its minimum height so a single line
+		// matches sibling controls while wrapped lines still grow.
+		wrap := m.Wrap
+		if !wrap && app != 0 {
+			wrap = e.styles.get(app).Wrap
+		}
+		if wrap {
+			sa.Put(m.p(), sa.OffMinHeight, sa.UMinHeight, style.Px(ch))
+		} else {
+			sa.Put(m.p(), sa.OffHeight, sa.UHeight, style.Px(ch))
+		}
 	}
 	if app == 0 {
 		return e.styles.internp(&m)
@@ -710,3 +727,9 @@ func (e *engine) restyleAll() {
 // 6, moving with the theme's as they did before 1.0 (cstyle.themeRadius):
 // in its base style, not over the app's.
 func themedRadius(r float32) style.Attr { return style.Of(style.Radius(r), sa.ThemeRadius()) }
+
+// themedControlHeight marks a single-line control's base style so its outer
+// height follows Theme.ControlHeight when set; noThemedControlHeight opts a
+// derived style out of it.
+func themedControlHeight() style.Attr   { return sa.ControlHeight(true) }
+func noThemedControlHeight() style.Attr { return sa.ControlHeight(false) }

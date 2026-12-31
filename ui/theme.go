@@ -99,6 +99,17 @@ type Theme struct {
 	// and sizes, made for 4, scale with the window's theme's, as do the
 	// base styles of an app's components (Element.BaseStyle).
 	Spacing float32
+	// ControlHeight is the outer border-box height in DIPs of the built-in
+	// single-line controls (Button, PrimaryButton, SplitButton,
+	// PrimarySplitButton, TextInput, Select, MultiSelect, Combobox,
+	// Autocomplete, SearchField, NumberInput, DecimalInput, DateInput,
+	// DateRangeInput, TimeInput, ShortcutRecorder, Segmented, Tabs,
+	// Toggle, ToggleGroup, MenuButton and PopoverMenuButton; TokenField
+	// and wrapped Tabs take it as their minimum height so wrapped lines
+	// still grow). When zero (the default), those controls size to their
+	// text and padding at one shared height that scales with Spacing and
+	// FontSize. An explicit style.Height on an element overrides it.
+	ControlHeight float32
 	// TooltipDelay is how long the pointer rests on an element before its
 	// tooltip shows: 0 is 0.6 seconds, and a negative delay shows it at
 	// once.
