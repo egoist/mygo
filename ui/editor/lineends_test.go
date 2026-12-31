@@ -351,6 +351,17 @@ func TestLineEndsConvertVersion(t *testing.T) {
 	var wakes []bool
 	unwatch := b.watch(func(edit bool) { wakes = append(wakes, edit) })
 	defer unwatch()
+	var told []struct {
+		old, new Snapshot
+		changes  []Change
+	}
+	off := b.OnEdit(func(old, new Snapshot, changes []Change) {
+		told = append(told, struct {
+			old, new Snapshot
+			changes  []Change
+		}{old, new, changes})
+	})
+	defer off()
 
 	b.SetLineEnding("\r\n")
 	entries, current, ok := b.entriesSince(before)
@@ -363,12 +374,39 @@ func TestLineEndsConvertVersion(t *testing.T) {
 	if len(wakes) != 1 || !wakes[0] {
 		t.Fatalf("wakes %v, want [true]", wakes)
 	}
+	if len(told) != 1 || told[0].old.Version() != before || told[0].new.Version() != current ||
+		told[0].old.LineEndingAt(0) != "\n" || told[0].new.LineEndingAt(0) != "\r\n" || len(told[0].changes) != 0 {
+		t.Fatalf("OnEdit got %+v, want one ending-only change from %d to %d", told, before, current)
+	}
 	checkEnds(t, b)
 
 	// Setting the same ending again changes nothing.
 	b.SetLineEnding("\r\n")
-	if b.Version() != current || len(wakes) != 1 {
-		t.Fatalf("unchanged SetLineEnding bumped version to %d, wakes %v", b.Version(), wakes)
+	if b.Version() != current || len(wakes) != 1 || len(told) != 1 {
+		t.Fatalf("unchanged SetLineEnding bumped version to %d, wakes %v, told %d", b.Version(), wakes, len(told))
+	}
+
+	// A binding following State.Version updates when SetLineEnding changes endings.
+	st := &State{Buffer: NewBuffer("a\nb")}
+	tt := ui.NewTester(func() {
+		ui.Column().Style(fillStyle).Children(func() {
+			View(st).Style(fillStyle)
+			ui.Text(func() string {
+				st.Version()
+				if st.Buffer.LineEnding() == "\r\n" && st.Buffer.Modified() {
+					return "CRLF modified"
+				}
+				return "LF clean"
+			})
+		})
+	}, 400, 200)
+	if !tt.HasText("LF clean") {
+		t.Fatalf("initial status %q", tt.Texts())
+	}
+	st.Buffer.SetLineEnding("\r\n")
+	tt.Frame()
+	if !tt.HasText("CRLF modified") {
+		t.Fatalf("after SetLineEnding, status %q", tt.Texts())
 	}
 
 	// A single-line buffer has no line breaks to convert.

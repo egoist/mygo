@@ -213,6 +213,7 @@ func (b *Buffer) MixedLineEndings() bool {
 // it breaks later end so too. It is not a step of undo, and undo and redo
 // make lines with it after it; the buffer is modified until saved.
 func (b *Buffer) SetLineEnding(ending string) {
+	defer b.tell()
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	code := endCode(ending)
