@@ -46,7 +46,9 @@ type Font struct {
 	// Antialiased draws text without Core Text's font smoothing, thinner,
 	// on macOS, as ui.Font.Antialiased does. It changes nothing on Linux
 	// and Windows.
-	Antialiased bool
+	Antialiased   bool
+	DisableBold   bool
+	DisableItalic bool
 }
 
 // fontKey is a Font at a scale, with the defaults, comparable.
@@ -59,11 +61,17 @@ type fontKey struct {
 	lineHeight float32
 	thicken    bool
 	flat       bool
+	noBold     bool
+	noItalic   bool
 	scale      float32
 }
 
 func (f *Font) key(scale float32) fontKey {
-	k := fontKey{family: f.Family, size: f.Size, weight: f.Weight, features: featureList(f.Features), cellWidth: f.CellWidth, lineHeight: f.LineHeight, thicken: f.Thicken, flat: f.Antialiased, scale: scale}
+	k := fontKey{
+		family: f.Family, size: f.Size, weight: f.Weight, features: featureList(f.Features),
+		cellWidth: f.CellWidth, lineHeight: f.LineHeight, thicken: f.Thicken, flat: f.Antialiased,
+		noBold: f.DisableBold, noItalic: f.DisableItalic, scale: scale,
+	}
 	if runtime.GOOS == "darwin" {
 		k.features = unkerned(k.features)
 	}
@@ -89,10 +97,10 @@ func (f *Font) key(scale float32) fontKey {
 // variant returns the font of a variant of text: bold (1) and italic (2).
 func (k fontKey) variant(i int) ui.Font {
 	w := k.weight
-	if i&1 != 0 {
+	if i&1 != 0 && !k.noBold {
 		w = min(max(w+300, 700), 900)
 	}
-	return ui.Font{Family: k.family, Size: k.size, Weight: w, Italic: i&2 != 0, Features: k.features, Thicken: k.thicken, Antialiased: k.flat}
+	return ui.Font{Family: k.family, Size: k.size, Weight: w, Italic: i&2 != 0 && !k.noItalic, Features: k.features, Thicken: k.thicken, Antialiased: k.flat}
 }
 
 // featureList converts features as Font.Features has them into the list
