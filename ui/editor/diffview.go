@@ -54,7 +54,10 @@ type DiffState struct {
 	// Editable, it shows the empty line after each text's final newline.
 	EditableOriginal bool
 	// IgnoreWhitespace ignores ASCII whitespace within lines when finding
-	// changes. It affects the viewer, Hunks and Stats.
+	// changes. Real changes stay in Hunks and Stats, while paired lines
+	// differing only in whitespace are tinted lightly with their changed
+	// whitespace highlighted in place and reported by WhitespaceHunks and
+	// WhitespaceLines.
 	// Use it as a review option: whitespace can change what code means.
 	// A partial patch shown with SetPatch uses the patch's own changes.
 	IgnoreWhitespace bool
@@ -458,6 +461,34 @@ func (d *DiffState) Stats() (added, deleted int) {
 	d.ensure()
 	d.track()
 	return d.model.stats()
+}
+
+// WhitespaceHunks returns the contiguous ranges of paired unchanged lines
+// that differ only in ASCII whitespace when IgnoreWhitespace is enabled,
+// and nil otherwise. Like Hunks and Stats, a binding reading it follows
+// the changes as the viewer finds them and as buffers are edited.
+func (d *DiffState) WhitespaceHunks() []DiffHunk {
+	d.ensure()
+	d.track()
+	hs, _ := d.model.whitespaceHunks()
+	if len(hs) == 0 {
+		return nil
+	}
+	out := make([]DiffHunk, len(hs))
+	for i, h := range hs {
+		out[i] = DiffHunk{h.A0, h.A1, h.B0, h.B1}
+	}
+	return out
+}
+
+// WhitespaceLines returns how many paired lines outside Hunks differ only
+// in ASCII whitespace when IgnoreWhitespace is enabled, and 0 otherwise.
+// Like Stats, a binding reading it follows changes reactively.
+func (d *DiffState) WhitespaceLines() int {
+	d.ensure()
+	d.track()
+	_, n := d.model.whitespaceHunks()
+	return n
 }
 
 // Comparing reports whether the texts are being compared off the main

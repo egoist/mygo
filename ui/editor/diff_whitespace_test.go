@@ -230,3 +230,206 @@ func TestDiffIgnoreWhitespaceInline(t *testing.T) {
 		}
 	}
 }
+
+// TestDiffWhitespaceInPlaceHighlightsAndCounts verifies that with
+// IgnoreWhitespace enabled, paired lines differing only in ASCII whitespace:
+//   - are reported separately by WhitespaceHunks() and WhitespaceLines() (reactively),
+//   - receive a lighter line tint (respecting NoBackground) with no +/- bar,
+//   - highlight only the changed whitespace ranges in place (respecting DiffInlineNone)
+//     in both split and unified layouts.
+func TestDiffWhitespaceInPlaceHighlightsAndCounts(t *testing.T) {
+	const old = "" +
+		"same()\n" +
+		"const a = 1\n" +
+		"    const b = 2\n" +
+		"\twrite( x )\n" +
+		"const c = oldVal\n" +
+		"const d = 4\n"
+	const nw = "" +
+		"same()\n" +
+		"  const a = 1\n" +
+		"  const b = 2\n" +
+		"  write(x) \n" +
+		"  const c = newVal\n" +
+		"  const d = 4\n"
+
+	for _, layout := range []DiffLayout{DiffSplit, DiffUnified} {
+		t.Run(fmt.Sprint(layout), func(t *testing.T) {
+			d := &DiffState{
+				Old:              NewBuffer(old),
+				New:              NewBuffer(nw),
+				Layout:           layout,
+				IgnoreWhitespace: true,
+				ExpandUnchanged:  true,
+			}
+			var wsCount int
+			var wsHunks []DiffHunk
+			tt := newTester(func() {
+				ui.Effect(func() {
+					wsCount = d.WhitespaceLines()
+					wsHunks = d.WhitespaceHunks()
+				})
+				DiffView(d).Style(fillStyle)
+			}, 900, 500)
+			defer tt.Close()
+			tt.Frame()
+
+			// Real change is only line 4 ("oldVal" -> "newVal").
+			if got, want := d.Hunks(), []DiffHunk{{4, 5, 4, 5}}; !slices.Equal(got, want) {
+				t.Fatalf("Hunks = %v, want %v", got, want)
+			}
+			if add, del := d.Stats(); add != 1 || del != 1 {
+				t.Fatalf("Stats = +%d -%d, want +1 -1", add, del)
+			}
+			// Whitespace-only paired lines are lines 1..3 and line 5 (4 lines total).
+			if want := []DiffHunk{{1, 4, 1, 4}, {5, 6, 5, 6}}; !slices.Equal(wsHunks, want) {
+				t.Fatalf("WhitespaceHunks = %v, want %v", wsHunks, want)
+			}
+			if wsCount != 4 {
+				t.Fatalf("WhitespaceLines = %d, want 4", wsCount)
+			}
+
+			// Line 0 is byte-for-byte identical: no tint, no inline highlights.
+			if st := d.sides[1].lineStyle(0); st.bg.A != 0 || st.wordBg.A != 0 {
+				t.Errorf("identical line 0 got tint %+v", st)
+			}
+			if got := d.sides[1].words(0); len(got) != 0 {
+				t.Errorf("identical line 0 got words %v", got)
+			}
+
+			// Whitespace-only paired lines get the lighter tint (no bar/sign) and
+			// inline highlights strictly on the changed whitespace ranges.
+			dc := d.sides[1].colors(&d.eds[1])
+			stWS := d.sides[1].lineStyle(1)
+			stChanged := d.sides[1].lineStyle(4)
+			if stWS.bg != dc.whitespaceLine || stWS.bg == stChanged.bg || stWS.bar.A != 0 || stWS.sign != "" || stWS.wordBg != dc.whitespaceWord {
+				t.Errorf("whitespace-only line 1 look = %+v (changed = %+v, dc.whitespaceLine = %+v)", stWS, stChanged, dc.whitespaceLine)
+			}
+
+			// Check exact highlighted substrings on new side (both split & unified).
+			sliceRanges := func(text string, rs []diffRange) []string {
+				out := make([]string, len(rs))
+				for i, r := range rs {
+					out[i] = text[r.start:r.end]
+				}
+				return out
+			}
+			newText, _ := d.New.snapshot()
+			oldText, _ := d.Old.snapshot()
+			// Line 1: "const a = 1" -> "  const a = 1"
+			if got := sliceRanges(newText.Line(1), d.sides[1].words(1)); !slices.Equal(got, []string{"  "}) {
+				t.Errorf("new line 1 whitespace words = %q, want [\"  \"]", got)
+			}
+			if layout == DiffSplit {
+				if got := d.sides[0].words(1); len(got) != 0 {
+					t.Errorf("old line 1 whitespace words = %v, want empty", got)
+				}
+				// Line 2: "    const b = 2" -> "  const b = 2" (only the 2 removed spaces)
+				if got := d.sides[0].words(2); !slices.Equal(got, []diffRange{{2, 4}}) {
+					t.Errorf("old line 2 whitespace words = %v, want [{2 4}]", got)
+				}
+				if got := d.sides[1].words(2); len(got) != 0 {
+					t.Errorf("new line 2 whitespace words = %v, want empty", got)
+				}
+				// Line 3: "\twrite( x )" -> "  write(x) "
+				if got := sliceRanges(oldText.Line(3), d.sides[0].words(3)); !slices.Equal(got, []string{"\t", " ", " "}) {
+					t.Errorf("old line 3 whitespace words = %q, want [\"\\t\" \" \" \" \"]", got)
+				}
+				if got := sliceRanges(newText.Line(3), d.sides[1].words(3)); !slices.Equal(got, []string{"  ", " "}) {
+					t.Errorf("new line 3 whitespace words = %q, want [\"  \" \" \"]", got)
+				}
+			} else {
+				// Unified: line 3 shows once with new side's changed whitespace highlighted.
+				if got := sliceRanges(newText.Line(3), d.sides[1].words(3)); !slices.Equal(got, []string{"  ", " "}) {
+					t.Errorf("unified line 3 whitespace words = %q, want [\"  \" \" \"]", got)
+				}
+			}
+
+			// NoBackground removes the line/gutter tint while keeping inline highlight color.
+			d.NoBackground = true
+			if st := d.sides[1].lineStyle(1); st.bg.A != 0 || st.gutter.A != 0 || st.wordBg != dc.whitespaceWord {
+				t.Errorf("NoBackground whitespace look = %+v", st)
+			}
+			d.NoBackground = false
+
+			// DiffInlineNone turns off inline whitespace highlights too.
+			d.Inline = DiffInlineNone
+			if got := d.sides[1].words(1); len(got) != 0 {
+				t.Errorf("DiffInlineNone whitespace words = %v, want empty", got)
+			}
+			d.Inline = DiffInlineWordAlt
+
+			// Turning IgnoreWhitespace off clears WhitespaceHunks and WhitespaceLines reactively.
+			d.IgnoreWhitespace = false
+			d.Refresh()
+			tt.Frame()
+			if wsCount != 0 || len(wsHunks) != 0 {
+				t.Errorf("with IgnoreWhitespace=false: wsCount=%d wsHunks=%v, want 0 and nil", wsCount, wsHunks)
+			}
+		})
+	}
+}
+
+// TestDiffWhitespaceReactiveEdit verifies that editing whitespace on an
+// unchanged line updates WhitespaceLines, WhitespaceHunks, and inline
+// whitespace highlights reactively without creating a real hunk.
+func TestDiffWhitespaceReactiveEdit(t *testing.T) {
+	d := &DiffState{
+		Old:              NewBuffer("alpha()\nbeta()\n"),
+		New:              NewBuffer("alpha()\nbeta()\n"),
+		Editable:         true,
+		IgnoreWhitespace: true,
+	}
+	var wsCount int
+	tt := newTester(func() {
+		ui.Effect(func() { wsCount = d.WhitespaceLines() })
+		DiffView(d).Style(fillStyle)
+	}, 800, 300)
+	defer tt.Close()
+	tt.Frame()
+	if wsCount != 0 || len(d.WhitespaceHunks()) != 0 {
+		t.Fatalf("initial wsCount=%d hunks=%v, want 0", wsCount, d.WhitespaceHunks())
+	}
+	// Indent line 0 in New.
+	d.New.Edit(Edit{Start: 0, End: 0, Text: "  "})
+	tt.Frame()
+	if len(d.Hunks()) != 0 {
+		t.Fatalf("real hunks after indent edit = %v, want empty", d.Hunks())
+	}
+	if wsCount != 1 {
+		t.Fatalf("reactive wsCount after indent edit = %d, want 1", wsCount)
+	}
+	if got, want := d.WhitespaceHunks(), []DiffHunk{{0, 1, 0, 1}}; !slices.Equal(got, want) {
+		t.Fatalf("WhitespaceHunks = %v, want %v", got, want)
+	}
+	if got := d.sides[1].words(0); !slices.Equal(got, []diffRange{{0, 2}}) {
+		t.Fatalf("new line 0 whitespace words = %v, want [{0 2}]", got)
+	}
+}
+
+func TestWhitespaceDiff(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		a, b   string
+		wantA  []diffRange
+		wantB  []diffRange
+		wantOK bool
+	}{
+		{"added indent", "x()", "  x()", nil, []diffRange{{0, 2}}, true},
+		{"removed indent", "  x()", "x()", []diffRange{{0, 2}}, nil, true},
+		{"partial indent", "    x()", "  x()", []diffRange{{2, 4}}, nil, true},
+		{"tab to spaces", "\tx()", "  x()", []diffRange{{0, 1}}, []diffRange{{0, 2}}, true},
+		{"mixed order", " \tx()", "\t x()", []diffRange{{0, 2}}, []diffRange{{0, 2}}, true},
+		{"blank line spaces", "", "  ", nil, []diffRange{{0, 2}}, true},
+		{"non-whitespace differs", "a()", "b()", nil, nil, false},
+		{"different length non-ws", "a", "ab", nil, nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gotA, gotB, ok := whitespaceDiff(tc.a, tc.b)
+			if ok != tc.wantOK || !slices.Equal(gotA, tc.wantA) || !slices.Equal(gotB, tc.wantB) {
+				t.Errorf("whitespaceDiff(%q, %q) = (%v, %v, %v), want (%v, %v, %v)",
+					tc.a, tc.b, gotA, gotB, ok, tc.wantA, tc.wantB, tc.wantOK)
+			}
+		})
+	}
+}

@@ -875,6 +875,7 @@ func (ed *editor) rowKey(line int, g lineGeometry) uint64 {
 		h.color(s.gutter)
 		h.color(s.number)
 		h.color(s.bar)
+		h.color(s.wordBg)
 		h.bool(s.stripes)
 		h.str(s.sign)
 		h.color(s.edgeTop)
