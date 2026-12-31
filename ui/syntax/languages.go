@@ -327,7 +327,7 @@ func makeLanguages() {
 			words: words(cWords...), calls: true, directives: true, operators: cOperators},
 	}
 	cpp := &Language{
-		Name: "C++", Extensions: []string{".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx", ".ino", ".mm", ".m"}, LineComment: "//", BlockComment: [2]string{"/*", "*/"},
+		Name: "C++", Extensions: []string{".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx", ".ino", ".mm", ".m", ".metal"}, LineComment: "//", BlockComment: [2]string{"/*", "*/"},
 		Imports:  regexp.MustCompile(`^#\s*(include|import)\b`),
 		Brackets: cBrackets, AutoClose: cAutoClose("\"", "'"), TabSize: 4,
 		Tokenizer: &lexer{lineComments: []string{"//"}, blockComments: [][2]string{{"/*", "*/"}}, strings: []lexString{cString("\""), cString("'"), {open: "R\"(", close: ")\"", multiline: true, kind: TokenString}},
