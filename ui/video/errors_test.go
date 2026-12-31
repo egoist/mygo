@@ -66,6 +66,9 @@ func TestFaults(t *testing.T) {
 			t.Errorf("%s: errors.ErrUnsupported %v, want %v", c.name, !want, want)
 		}
 	}
+	if got := (&PlayError{Detail: "failed"}).Error(); got == "" {
+		t.Error("PlayError with nil Kind returned empty string")
+	}
 }
 
 // TestSourceCodec checks the codecs found in files and in memory, which

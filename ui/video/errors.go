@@ -68,7 +68,10 @@ type PlayError struct {
 }
 
 func (e *PlayError) Error() string {
-	s := e.Kind.Error()
+	s := "video: playback failed"
+	if e.Kind != nil {
+		s = e.Kind.Error()
+	}
 	if e.Codec != "" {
 		s += " (" + e.Codec + ")"
 	}
@@ -240,6 +243,9 @@ var matroskaCodecs = []struct{ id, codec string }{
 }
 
 func codecOf(r io.ReaderAt, size int64) string {
+	if size <= 0 {
+		return ""
+	}
 	head := make([]byte, min(size, 64<<10))
 	if n, _ := r.ReadAt(head, 0); n < len(head) {
 		return ""

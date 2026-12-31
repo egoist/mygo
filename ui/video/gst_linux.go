@@ -952,7 +952,10 @@ func (e *gstEngine) handle(msg uintptr, kind uint32) {
 		text, domain, code := "GStreamer could not play the video", "", int32(0)
 		if gerr != 0 {
 			// A GError: the quark of its domain, its code, its text.
-			domain, code = goString((*byte)(cptr(gQuarkToString(*(*uint32)(cptr(gerr)))))), *(*int32)(unsafe.Add(cptr(gerr), 4))
+			if p := (*byte)(cptr(gQuarkToString(*(*uint32)(cptr(gerr))))); p != nil {
+				domain = goString(p)
+			}
+			code = *(*int32)(unsafe.Add(cptr(gerr), 4))
 			if p := *(**byte)(unsafe.Add(cptr(gerr), 8)); p != nil {
 				text = goString(p)
 			}
