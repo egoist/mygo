@@ -490,11 +490,12 @@ type dwrite struct {
 	}
 }
 
-// appFont is a font file the app registers: its own families, the
-// families the app gave it, its own when it gave none, its alias when
-// registered under a single custom family, and its faces under the one
-// it gave when that is not its own.
+// appFont is a font file the app registers: its backing data, its own
+// families, the families the app gave it, its own when it gave none, its
+// alias when registered under a single custom family, and its faces under
+// the one it gave when that is not its own.
 type appFont struct {
+	data   []byte
 	file   uintptr
 	names  []string
 	gave   []string
@@ -2964,6 +2965,7 @@ func (e *dwrite) register(data []byte, family string) error {
 	set, err := e.fileSet(file)
 	if err != nil {
 		release(file)
+		_ = e.rebuildAppFonts(e.app)
 		return err
 	}
 	var names []string
@@ -2974,12 +2976,13 @@ func (e *dwrite) register(data []byte, family string) error {
 	if len(names) == 0 {
 		release(set)
 		release(file)
+		_ = e.rebuildAppFonts(e.app)
 		return errors.New("mygo: cannot add font: not a font DirectWrite reads")
 	}
 	// A family the app gives holds only the files registered under it, as
 	// on macOS: their faces again, under it rather than their own family,
 	// unless it is their own (#1224).
-	font := appFont{file: file, names: names, gave: names, family: family}
+	font := appFont{data: data, file: file, names: names, gave: names, family: family}
 	alias := names[0]
 	if family != "" {
 		font.gave = []string{family}
@@ -2992,6 +2995,7 @@ func (e *dwrite) register(data []byte, family string) error {
 		if font.given = givenFaces(set, alias); len(font.given) == 0 {
 			release(set)
 			release(file)
+			_ = e.rebuildAppFonts(e.app)
 			return errors.New("mygo: cannot add font under another family name")
 		}
 	}
@@ -3005,6 +3009,7 @@ func (e *dwrite) register(data []byte, family string) error {
 			release(f.ref)
 		}
 		release(file)
+		_ = e.rebuildAppFonts(e.app)
 		return err
 	}
 	e.app = append(e.app, font)
@@ -3038,13 +3043,14 @@ func (e *dwrite) register(data []byte, family string) error {
 }
 
 // unregister removes fonts registered under family from the custom
-// collection and releases their DirectWrite font files and face
-// references so DirectWrite drops the owner IUnknown and unpins the data.
+// collection and rebuilds the in-memory font file loader without them so
+// DirectWrite releases the removed files' owner IUnknowns and unpins their
+// backing buffers.
 func (e *dwrite) unregister(family string) error {
 	if len(e.app) == 0 {
 		return nil
 	}
-	var kept, removed []appFont
+	var kept []appFont
 	matched := false
 	for _, f := range e.app {
 		if !slices.ContainsFunc(f.gave, func(g string) bool { return strings.EqualFold(g, family) }) {
@@ -3053,9 +3059,7 @@ func (e *dwrite) unregister(family string) error {
 		}
 		matched = true
 		remGave := slices.DeleteFunc(slices.Clone(f.gave), func(g string) bool { return strings.EqualFold(g, family) })
-		if len(remGave) == 0 {
-			removed = append(removed, f)
-		} else {
+		if len(remGave) > 0 {
 			f.gave = remGave
 			kept = append(kept, f)
 		}
@@ -3063,23 +3067,85 @@ func (e *dwrite) unregister(family string) error {
 	if !matched {
 		return nil
 	}
-	var coll uintptr
-	if len(kept) > 0 {
+	return e.rebuildAppFonts(kept)
+}
+
+// rebuildAppFonts replaces e.loader and e.custom with a fresh in-memory
+// loader containing only fonts. IDWriteInMemoryFontFileLoader holds a
+// reference to every ownerObject ever added to it until the loader itself
+// is unregistered and released, so rebuilding the loader is required for
+// DirectWrite to drop removed or rejected font buffers.
+func (e *dwrite) rebuildAppFonts(fonts []appFont) error {
+	var newLoader, newColl uintptr
+	var newApp []appFont
+	if len(fonts) > 0 {
+		if hr := call(e.factory5, factory5CreateInMemoryFontFileLoader, uintptr(unsafe.Pointer(&newLoader))); failed(hr) {
+			return fmt.Errorf("mygo: cannot rebuild font loader (HRESULT %#08x)", uint32(hr))
+		}
+		if hr := call(e.factory, factoryRegisterFontFileLoader, newLoader); failed(hr) {
+			release(newLoader)
+			return fmt.Errorf("mygo: cannot rebuild font loader (HRESULT %#08x)", uint32(hr))
+		}
+		cleanupNew := func() {
+			for _, f := range newApp {
+				for _, g := range f.given {
+					release(g.ref)
+				}
+				release(f.file)
+			}
+			call(e.factory, factoryUnregisterFontFileLoader, newLoader)
+			release(newLoader)
+		}
+		newApp = make([]appFont, 0, len(fonts))
+		for _, f := range fonts {
+			owner := keepFontData(f.data)
+			var file uintptr
+			hr := call(newLoader, loaderCreateInMemoryFontFileReference, e.factory, uintptr(unsafe.Pointer(&f.data[0])), uintptr(len(f.data)), owner, uintptr(unsafe.Pointer(&file)))
+			release(owner)
+			if failed(hr) {
+				cleanupNew()
+				return fmt.Errorf("mygo: cannot rebuild font file (HRESULT %#08x)", uint32(hr))
+			}
+			nf := appFont{
+				data:   f.data,
+				file:   file,
+				names:  f.names,
+				gave:   f.gave,
+				family: f.family,
+				alias:  f.alias,
+			}
+			if f.family != "" && len(f.names) > 0 && !strings.EqualFold(f.family, f.names[0]) {
+				set, err := e.fileSet(file)
+				if err != nil {
+					release(file)
+					cleanupNew()
+					return err
+				}
+				nf.given = givenFaces(set, f.alias)
+				release(set)
+				if len(nf.given) == 0 {
+					release(file)
+					cleanupNew()
+					return errors.New("mygo: cannot rebuild font under another family name")
+				}
+			}
+			newApp = append(newApp, nf)
+		}
 		var err error
-		coll, err = e.newCollection(kept)
+		newColl, err = e.newCollection(newApp)
 		if err != nil {
+			cleanupNew()
 			return err
 		}
 	}
-	release(e.custom)
-	e.custom = coll
-	for _, f := range removed {
-		for _, g := range f.given {
-			release(g.ref)
-		}
-		release(f.file)
-	}
-	e.app = kept
+
+	oldLoader := e.loader
+	oldCustom := e.custom
+	oldApp := e.app
+
+	e.loader = newLoader
+	e.custom = newColl
+	e.app = newApp
 	clear(e.aliases)
 	e.names = e.names[:0]
 	for _, f := range e.app {
@@ -3107,6 +3173,18 @@ func (e *dwrite) unregister(family string) error {
 		}
 	}
 	e.forgetFonts()
+
+	release(oldCustom)
+	for _, f := range oldApp {
+		for _, g := range f.given {
+			release(g.ref)
+		}
+		release(f.file)
+	}
+	if oldLoader != 0 {
+		call(e.factory, factoryUnregisterFontFileLoader, oldLoader)
+		release(oldLoader)
+	}
 	return nil
 }
 

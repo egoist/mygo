@@ -151,11 +151,11 @@ var uiNames = set(
 	"TooltipBase", "Touch", "TouchBegan", "TouchCanceled", "TouchEnded", "TouchMoved",
 	"TouchPhase", "Transforms", "TransformsValue", "Transition", "TransitionValue",
 	"Translation", "Tree", "TreeBase", "TreeElement", "TreeRow", "Tween", "TweenPlacement",
-	"UTF16ByteOffset", "UTF16Len", "Untrack", "Vertical", "Video", "VideoBuffering",
-	"VideoDecoder", "VideoEnded", "VideoEngine", "VideoFailed", "VideoFrame", "VideoLoading",
-	"VideoPicture", "VideoPlayer", "VideoReady", "VideoSeeker", "VideoState", "View",
-	"Watch", "WatchFunc", "WebView", "WithPrevious", "YUVFormat", "YUVImage", "YUVMatrix",
-	"ZStack",
+	"UTF16ByteOffset", "UTF16Len", "UnregisterFont", "Untrack", "Vertical", "Video",
+	"VideoBuffering", "VideoDecoder", "VideoEnded", "VideoEngine", "VideoFailed",
+	"VideoFrame", "VideoLoading", "VideoPicture", "VideoPlayer", "VideoReady", "VideoSeeker",
+	"VideoState", "View", "Watch", "WatchFunc", "WebView", "WithPrevious", "YUVFormat",
+	"YUVImage", "YUVMatrix", "ZStack",
 )
 
 // styleNames are the names package style exports.
