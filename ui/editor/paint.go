@@ -20,6 +20,9 @@ type frame struct {
 	current     diffRange
 	// texts are the app's text backgrounds in the lines in view.
 	texts       []TextBackground
+	diags       []Diagnostic
+	diagSource  []Diagnostic
+	diagVersion uint64
 	occurrence  string
 	brackets    [2]Range
 	bracketsOK  bool
@@ -312,11 +315,61 @@ func (ed *editor) paintCarets(p *ui.Painter, r, clip ui.Rect) {
 	}
 }
 
+// diagnosticsInView trims irrelevant ends of the diagnostic list, without
+// reordering overlapping diagnostics. The remaining entries
+// are still filtered by each line.
+func diagnosticsInView(ds []Diagnostic, a, b int) []Diagnostic {
+	for len(ds) > 0 && (ds[0].End < a || ds[0].Start > b) {
+		ds = ds[1:]
+	}
+	for len(ds) > 0 && (ds[len(ds)-1].End < a || ds[len(ds)-1].Start > b) {
+		ds = ds[:len(ds)-1]
+	}
+	// A long diagnostic can straddle the viewport and pin many
+	// expired entries in the window. Compact only when the middle is
+	// irrelevant and most entries would be discarded.
+	if len(ds) >= 256 {
+		mid := ds[len(ds)/2]
+		if mid.End < a || mid.Start > b {
+			n := 0
+			for _, d := range ds {
+				if d.End >= a && d.Start <= b {
+					n++
+				}
+			}
+			if n <= len(ds)/4 {
+				visible := make([]Diagnostic, 0, n)
+				for _, d := range ds {
+					if d.End >= a && d.Start <= b {
+						visible = append(visible, d)
+					}
+				}
+				return visible
+			}
+		}
+	}
+	return ds
+}
+
+// diagnosticsForLine uses the frame's diagnostic window for lines in view.
+// Sticky headers outside it, and diagnostics changed since prepare, use
+// the full list.
+func (ed *editor) diagnosticsForLine(f *frame, line int) []Diagnostic {
+	ds := ed.diags
+	if len(ds) == 0 || line < f.first || line > f.last || len(f.diagSource) != len(ds) ||
+		&f.diagSource[0] != &ds[0] || f.diagVersion != ed.view.version {
+		return ds
+	}
+	return f.diags
+}
+
 // prepare works out what highlights the lines in view.
 func (ed *editor) prepare(f *frame) {
 	v := &ed.view
 	t := &v.text
 	a, z := t.LineStart(f.first), t.LineEnd(f.last)
+	f.diagSource, f.diagVersion = ed.diags, v.version
+	f.diags = diagnosticsInView(ed.diags, a, z)
 	if ed.find.open {
 		ed.find.search(ed)
 		m := ed.find.matches
@@ -551,6 +604,7 @@ func (ed *editor) paintLine(p *ui.Painter, r ui.Rect, f *frame, line int, g line
 	// again as the editor scrolls, rather than replaying what it painted.
 	culled := false
 	nextOccurrence := 0
+	diags := ed.diagnosticsForLine(f, line)
 	for ri := range l.rows {
 		row := &l.rows[ri]
 		y := r.Y + float32(g.rows-ed.scrollY) + float32(ri)*lh
@@ -690,7 +744,7 @@ func (ed *editor) paintLine(p *ui.Painter, r ui.Rect, f *frame, line int, g line
 		v.paintInvisibles(p, l, row, ox, y, ed.rowX+ed.gutterW, ed.rowX+ed.r.W, ct.Warning)
 		ed.paintMarked(p, f, l, row, ox, y)
 		// Diagnostics under the text.
-		for _, d := range ed.diags {
+		for _, d := range diags {
 			if d.End < l.start || d.Start > l.start+len(l.text) {
 				continue
 			}
