@@ -302,7 +302,7 @@ type theme struct {
 	b *Backend
 }
 
-func (t theme) IsDark() bool { return t.b.dark }
+func (t theme) IsDark() bool { return t.b.theme.Dark }
 
 func (t theme) SetSource(source string) { t.b.call(&wire.SetAppearance{Source: source}, nil) }
 

@@ -80,6 +80,34 @@ func debEntries(t *testing.T, deb, archive string, f func(hdr *tar.Header, conte
 	t.Fatal("no " + archive)
 }
 
+func TestDebVersion(t *testing.T) {
+	for v, want := range map[string]string{
+		"1.2.0":                "1.2.0",
+		"v1.2.0":               "1.2.0",
+		"1.2.0-beta.1":         "1.2.0~beta.1",
+		"1.2.0-alpha-2":        "1.2.0~alpha.2",
+		"1.2.0+build.5":        "1.2.0+build.5",
+		"1.2.0+build-5":        "1.2.0+build.5",
+		"1.2.0-beta.1+exp.sha": "1.2.0~beta.1+exp.sha",
+	} {
+		if got := debVersion(v); got != want {
+			t.Errorf("debVersion(%q) = %q, want %q", v, got, want)
+		}
+	}
+	// dpkg, when it is there, checks the order of pre-releases and releases.
+	dpkg, err := exec.LookPath("dpkg")
+	if err != nil {
+		return
+	}
+	sorted := []string{"1.1.9", "1.2.0-alpha", "1.2.0-beta", "1.2.0-beta.1", "1.2.0-beta.10", "1.2.0-rc.1", "1.2.0", "1.2.0+build.1", "1.2.1"}
+	for i := 1; i < len(sorted); i++ {
+		a, b := debVersion(sorted[i-1]), debVersion(sorted[i])
+		if out, err := exec.Command(dpkg, "--compare-versions", a, "lt", b).CombinedOutput(); err != nil {
+			t.Errorf("dpkg does not sort %s before %s: %v %s", a, b, err, out)
+		}
+	}
+}
+
 func TestDebCommand(t *testing.T) {
 	for _, commands := range []commandNames{nil, {"my-app-gui"}, {"my-app", "ma"}} {
 		c := &Config{root: t.TempDir(), Name: "My App", Version: "1.0.0"}

@@ -695,12 +695,7 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
 
         private fun key(code: Int, e: KeyEvent, down: Boolean): Boolean {
             val keyChar = e.getUnicodeChar(e.metaState and (KeyEvent.META_CTRL_MASK or KeyEvent.META_META_MASK).inv())
-            val name = when {
-                code in KeyEvent.KEYCODE_F1..KeyEvent.KEYCODE_F12 -> "F${code - KeyEvent.KEYCODE_F1 + 1}"
-                // Told by its place alone, as on the desktop.
-                KeyEvent.isModifierKey(code) -> ""
-                else -> keyNames[code] ?: keyChar.takeIf { it > 0 }?.let { String(Character.toChars(it)) } ?: return false
-            }
+            val name = keyName(code, e.flags, keyChar, KeyEvent.isModifierKey(code)) ?: return false
             val text = if (e.unicodeChar > 0) String(Character.toChars(e.unicodeChar)) else ""
             // Keys typing text type it, which the content takes as text,
             // whatever Go answered: its text inputs take a printable key
@@ -1332,14 +1327,23 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
         // leaves it (the system's fallback): Enter, as Android's
         // KeyEvent.isConfirmKey takes them both.
         private val keyNames = mapOf(
-            KeyEvent.KEYCODE_ENTER to "Enter", KeyEvent.KEYCODE_DPAD_CENTER to "Enter", KeyEvent.KEYCODE_ESCAPE to "Escape", KeyEvent.KEYCODE_DEL to "Backspace",
+            KeyEvent.KEYCODE_ENTER to "Enter", KeyEvent.KEYCODE_NUMPAD_ENTER to "Enter", KeyEvent.KEYCODE_DPAD_CENTER to "Enter",
+            KeyEvent.KEYCODE_ESCAPE to "Escape", KeyEvent.KEYCODE_DEL to "Backspace",
             KeyEvent.KEYCODE_TAB to "Tab", KeyEvent.KEYCODE_SPACE to "Space", KeyEvent.KEYCODE_FORWARD_DEL to "Delete",
             KeyEvent.KEYCODE_MOVE_HOME to "Home", KeyEvent.KEYCODE_MOVE_END to "End", KeyEvent.KEYCODE_PAGE_UP to "PageUp",
             KeyEvent.KEYCODE_PAGE_DOWN to "PageDown", KeyEvent.KEYCODE_DPAD_LEFT to "ArrowLeft",
             KeyEvent.KEYCODE_DPAD_RIGHT to "ArrowRight", KeyEvent.KEYCODE_DPAD_UP to "ArrowUp", KeyEvent.KEYCODE_DPAD_DOWN to "ArrowDown",
-            // A TV remote's OK, which a gamepad's A falls back to.
-            KeyEvent.KEYCODE_DPAD_CENTER to "Enter",
         )
+
+        internal fun keyName(code: Int, flags: Int, keyChar: Int, isModifier: Boolean = false): String? = when {
+            // KEYCODE_NUMPAD_ENTER already delivers "Enter"; drop Android's
+            // synthetic KEYCODE_ENTER fallback when Go leaves it unhandled (#4441).
+            code == KeyEvent.KEYCODE_ENTER && flags and KeyEvent.FLAG_FALLBACK != 0 -> null
+            code in KeyEvent.KEYCODE_F1..KeyEvent.KEYCODE_F12 -> "F${code - KeyEvent.KEYCODE_F1 + 1}"
+            // Told by its place alone, as on the desktop.
+            isModifier -> ""
+            else -> keyNames[code] ?: keyChar.takeIf { it > 0 }?.let { String(Character.toChars(it)) }
+        }
     }
 }
 

@@ -5919,8 +5919,10 @@ closed window is retained.
     draw from the backend's queue (`drawSoon`) in a pass of its own, and
     not show either. A window on its way into full screen or out of it
     still draws that frame at once, unless one already drew in the same
-    run loop pass, so that the picture AppKit animates shows the content
-    at its new size rather than the last frame stretched to it. A display
+    run loop pass, and is not held as occluded during it (even if
+    `occlusionState` has not reported visible again yet), so that the
+    picture AppKit animates shows the content at its new size rather than
+    the last frame stretched to it. A display
     link's tick after a frame presented with
     the transaction commits it before drawing, as that frame keeps its
     drawable until then, and the next could wait a second for one. The
@@ -6841,8 +6843,14 @@ make it work, and phones a fourth:
   last: the folder is gone once the uninstall is done. It tries deleting
   each shortcut again for up to 5 s, as Explorer opens a new shortcut a
   few seconds after it appears, not sharing it for deletion, and `Delete`
-  fails meanwhile. `windows.installerInclude` names a script of the
-  app's own that the generated one `!include`s after MUI2.nsh and the
+  fails meanwhile. Both quit the app that runs from the folder first
+  (`nsisCloseApp`): they send its hidden `MyGoApp` window `WM_ENDSESSION`
+  with `ENDSESSION_CLOSEAPP`, as Restart Manager does, since closing its
+  windows leaves an app in the tray running, and end what still runs after
+  10 s. Before that, they send it with a `wParam` of 0, which does nothing,
+  and stop where Windows refuses that: the app runs as administrator, and
+  its files can't be replaced or deleted. `windows.installerInclude`
+  names a script of the app's own that the generated one `!include`s after MUI2.nsh and the
   languages (`nsisHooks`); its `customInit`, `customInstall` and
   `customUnInstall` macros, each inserted only under `!ifmacrodef`, run
   in `.onInit`, at the end of the install section and in the uninstall
