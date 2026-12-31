@@ -217,6 +217,7 @@ whole paragraph.
 | Code | ⌘E | Ctrl+Shift+E |
 | Link | ⌘K | Ctrl+K |
 | Numbered, bulleted, task list | ⇧⌘7, ⇧⌘8, ⇧⌘L | Ctrl+Shift+7, 8, L |
+| Toggle the task at the caret | ⇧⌘Space | Ctrl+Shift+Space |
 | Indent, outdent | ⌘], ⌘[ (Tab / ⇧Tab in a list) | Ctrl+], Ctrl+[ |
 | Align start, center, end | ⌘{, ⌘\|, ⌘} | Ctrl+L, Ctrl+E, Ctrl+R |
 | Heading 1–6, body | ⌥⌘1–⌥⌘6, ⌥⌘0 | Ctrl+Alt+1–6, Ctrl+Alt+0 |
@@ -385,8 +386,13 @@ field whose Markdown is sent as typed.
 Assistive technology sees a text field named by `Label`, multiline, with
 its text and selection, and the formats of its runs: fonts, weights,
 italics, underlines, colors, links and headings, which screen readers
-read as they move through the text. The editor's undo and redo commands
+read as they move through the text. Task items expose their checked state
+as checkbox children. On Windows, their text ranges are available through
+UI Automation and their Toggle action changes the document. The caret
+command also toggles a task without moving the caret and requests an
+announcement of the new state. The editor's undo and redo commands
 announce short changed text or the number of characters for long changes,
 and use the step's name when the change is too complex to describe reliably.
 With no step available, they announce that there is nothing to undo or redo.
-A block's element is inside it.
+A block's element is inside the editor. Screen-reader behavior depends on
+the client and should be verified with the intended screen reader.

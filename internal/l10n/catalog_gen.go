@@ -42,6 +42,56 @@ type Messages struct{ locale string }
 // source language.
 func In(locale string) Messages { return Messages{locale} }
 
+// TaskChecked says "Checked"
+// in the language the app shows.
+//
+// Announced after a keyboard command checks a checklist item.
+func TaskChecked() string {
+	return Catalog.Say("taskChecked", nil)
+}
+
+// TaskChecked says "Checked"
+// in the language of msgs.
+//
+// Announced after a keyboard command checks a checklist item.
+func (msgs Messages) TaskChecked() string {
+	return Catalog.Format(msgs.locale, "taskChecked", nil)
+}
+
+// TaskUnchecked says "Not checked"
+// in the language the app shows.
+//
+// Announced after a keyboard command unchecks a checklist item.
+func TaskUnchecked() string {
+	return Catalog.Say("taskUnchecked", nil)
+}
+
+// TaskUnchecked says "Not checked"
+// in the language of msgs.
+//
+// Announced after a keyboard command unchecks a checklist item.
+func (msgs Messages) TaskUnchecked() string {
+	return Catalog.Format(msgs.locale, "taskUnchecked", nil)
+}
+
+// ToggleChecklistItem says "Toggle checklist item"
+// in the language the app shows.
+//
+// Context menu item in the rich text editor that toggles the checklist item
+// at the caret.
+func ToggleChecklistItem() string {
+	return Catalog.Say("toggleChecklistItem", nil)
+}
+
+// ToggleChecklistItem says "Toggle checklist item"
+// in the language of msgs.
+//
+// Context menu item in the rich text editor that toggles the checklist item
+// at the caret.
+func (msgs Messages) ToggleChecklistItem() string {
+	return Catalog.Format(msgs.locale, "toggleChecklistItem", nil)
+}
+
 // HistoryUnavailable says "{direction, select, undo {Nothing to undo} other {Nothing to redo}}"
 // in the language the app shows.
 //

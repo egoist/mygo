@@ -1,5 +1,8 @@
 {
   "@@locale": "zh-Hant",
+  "taskChecked": "已勾選",
+  "taskUnchecked": "未勾選",
+  "toggleChecklistItem": "切換工作項目",
   "historyUnavailable": "{direction, select, undo {沒有可復原的操作} other {沒有可重做的操作}}",
   "historyChange": "{direction, select, undo {復原} other {重做}}：{change, select, inserted {插入{content}} restored {還原{content}} removed {刪除{content}} checked {勾選任務} unchecked {取消勾選任務} complex {複雜變更} named {{content}} other {{content}}}",
   "historyReplace": "{direction, select, undo {復原} other {重做}}：將{before}取代為{after}",

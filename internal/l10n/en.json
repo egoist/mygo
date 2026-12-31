@@ -1,5 +1,17 @@
 {
   "@@locale": "en",
+  "taskChecked": "Checked",
+  "@taskChecked": {
+    "description": "Announced after a keyboard command checks a checklist item."
+  },
+  "taskUnchecked": "Not checked",
+  "@taskUnchecked": {
+    "description": "Announced after a keyboard command unchecks a checklist item."
+  },
+  "toggleChecklistItem": "Toggle checklist item",
+  "@toggleChecklistItem": {
+    "description": "Context menu item in the rich text editor that toggles the checklist item at the caret."
+  },
   "historyUnavailable": "{direction, select, undo {Nothing to undo} other {Nothing to redo}}",
   "@historyUnavailable": {
     "description": "Announced when the rich text editor has no undo or redo step.",
