@@ -24,7 +24,10 @@ func TestPangoWrapFuzz(t *testing.T) {
 	s := newSystem()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	e := s.engine().(*pangoEngine)
+	e, ok := s.engine().(*pangoEngine)
+	if !ok {
+		t.Skip("Pango is not available")
+	}
 	wrapped, leftOut := 0, 0
 	defer func() { t.Logf("%d wrappings compared, %d left to Pango", wrapped, leftOut) }()
 	for it := range iterations {
@@ -74,7 +77,10 @@ func TestPangoWrapKept(t *testing.T) {
 	s := newSystem()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	e := s.engine().(*pangoEngine)
+	e, ok := s.engine().(*pangoEngine)
+	if !ok {
+		t.Skip("Pango is not available")
+	}
 	text := []rune("the window layout wraps again at every width of the window")
 	style := Style{Size: 13}
 	for w := 100; w < 140; w++ {
@@ -102,7 +108,10 @@ func TestPangoWrapOverlongWord(t *testing.T) {
 	s := newSystem()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	e := s.engine().(*pangoEngine)
+	e, ok := s.engine().(*pangoEngine)
+	if !ok {
+		t.Skip("Pango is not available")
+	}
 	style := Style{Size: 13}
 	for ci, tc := range []struct {
 		text  string
@@ -140,7 +149,10 @@ func TestPangoMeasureOverlongWord(t *testing.T) {
 	s := newSystem()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	e := s.engine().(*pangoEngine)
+	e, ok := s.engine().(*pangoEngine)
+	if !ok {
+		t.Skip("Pango is not available")
+	}
 	style := Style{Size: 13}
 	text := []rune(strings.Repeat("don't", 60))
 	e.resetScratch()
@@ -196,7 +208,10 @@ func TestPangoWrapProse(t *testing.T) {
 	s := newSystem()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	e := s.engine().(*pangoEngine)
+	e, ok := s.engine().(*pangoEngine)
+	if !ok {
+		t.Skip("Pango is not available")
+	}
 	wrapped, leftOut := 0, 0
 	for it := range 600 {
 		var b strings.Builder
@@ -239,6 +254,9 @@ func TestPangoMeasureHeight(t *testing.T) {
 	styles := []Style{{Size: 13}, {Size: 14, Weight: 700}, {Size: 13, Italic: true}, {Size: 15, Family: "serif"}, {Size: 12, Family: "sans-serif"}, {Size: 13, Lang: "en-US"}}
 	rng := rand.New(rand.NewPCG(5, 6))
 	s := newSystem()
+	if _, ok := s.engine().(*pangoEngine); !ok {
+		t.Skip("Pango is not available")
+	}
 	measured := 0
 	for it := range 60 {
 		var b strings.Builder

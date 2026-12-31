@@ -23,14 +23,24 @@ type editCluster struct {
 func (l *Layout) clusterAt(line *Line, i int) (editCluster, int) {
 	g := line.Glyphs[i]
 	c := editCluster{left: g.X, right: g.X + g.Advance, start: g.Cluster, runes: g.Runes, rtl: g.RTL}
+	hasAdv := g.Advance > 0
 	next := i + 1
 	for ; next < len(line.Glyphs); next++ {
 		g := line.Glyphs[next]
 		if g.Cluster != c.start || g.Runes != c.runes {
 			break
 		}
-		c.left = min(c.left, g.X)
-		c.right = max(c.right, g.X+g.Advance)
+		if g.Advance > 0 {
+			if !hasAdv {
+				c.left, c.right, hasAdv = g.X, g.X+g.Advance, true
+			} else {
+				c.left = min(c.left, g.X)
+				c.right = max(c.right, g.X+g.Advance)
+			}
+		} else if !hasAdv {
+			c.left = min(c.left, g.X)
+			c.right = max(c.right, g.X)
+		}
 	}
 	if l.extra != nil && l.extra.caretPadding != nil && line.padding > 0 && c.runes > 0 {
 		c.padLeft, c.padRight = l.extra.caretPadding(line, i, next)
