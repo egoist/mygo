@@ -19,6 +19,7 @@ func insetsOf(in platform.Insets) Insets {
 // SafeArea returns how far in from each edge of the window what the
 // system draws covers it: a phone's bars, its cutout, the home indicator
 // and the keyboard. It is read as a signal is, and changes as they do.
+// KeyboardHeight reports the keyboard's inset on its own.
 // The window's root keeps the view inside them, and the scroll
 // containers that end at the bottom go on under the inset there, their
 // content scrolling under it and out from under it; what is drawn above
@@ -34,27 +35,51 @@ func (c *Context) SafeArea() Reader[Insets] {
 	return e.insetsSig
 }
 
+// KeyboardHeight reports the on-screen keyboard inset from the bottom of
+// the window, in the content's DIPs. It is read as a signal is, and follows
+// the inset the iOS or Android host reports. It is zero when the host
+// reports no keyboard inset, including on desktops and in browsers.
+// SafeArea includes this inset in its Bottom.
+func (c *Context) KeyboardHeight() Reader[float32] {
+	e := c.e
+	if e.keyboardSig == nil {
+		e.keyboardSig = reactive.NewSignal(float32(e.insets.Keyboard))
+	}
+	return e.keyboardSig
+}
+
 // setInsets keeps the view out from under what covers the window's edges,
 // as a phone's bars, cutout and keyboard: the root lays its children out
 // inside them, its background under them. As the keyboard comes up, the
 // input with the focus scrolls into view.
 func (e *engine) setInsets(in platform.Insets) {
 	in = e.contentInsets(in)
-	if in == e.insets {
+	was := e.insets
+	if in == was {
 		return
 	}
-	if in.Bottom > e.insets.Bottom && e.focused != 0 && e.n(e.focused).flags&flagTextInput != 0 {
-		e.revealFocus = true
-	}
 	e.insets = in
-	if e.insetsSig != nil {
-		e.handle(func() { e.insetsSig.Set(insetsOf(in)) })
+	area := insetsOf(in)
+	if area != insetsOf(was) {
+		if in.Bottom > was.Bottom && e.focused != 0 && e.n(e.focused).flags&flagTextInput != 0 {
+			e.revealFocus = true
+		}
+		st := *e.styles.get(e.n(e.root).base)
+		st.Padding = style.Pad(area.Top, area.Right, area.Bottom, area.Left)
+		e.n(e.root).base = e.styles.intern(st)
+		e.setStyle(e.root, e.composeStyle(e.root))
+		e.moved++
 	}
-	st := *e.styles.get(e.n(e.root).base)
-	st.Padding = style.Pad(float32(in.Top), float32(in.Right), float32(in.Bottom), float32(in.Left))
-	e.n(e.root).base = e.styles.intern(st)
-	e.setStyle(e.root, e.composeStyle(e.root))
-	e.moved++
+	if e.insetsSig != nil || e.keyboardSig != nil {
+		e.handle(func() {
+			if e.insetsSig != nil {
+				e.insetsSig.Set(area)
+			}
+			if e.keyboardSig != nil {
+				e.keyboardSig.Set(float32(in.Keyboard))
+			}
+		})
+	}
 }
 
 // extendUnderBottom has the scroll containers that end at the bottom of

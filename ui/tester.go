@@ -37,6 +37,9 @@ type Tester struct {
 	held Modifiers
 	// blurred had the focus as the window lost it (SetFocused).
 	blurred nodeID
+	// insets keeps the simulated window's insets before combining the bottom
+	// system inset with the keyboard.
+	insets platform.Insets
 	// ptr and pressure are the pointer's device and its pressure
 	// (UsePointer).
 	ptr      PointerType

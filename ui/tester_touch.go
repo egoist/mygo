@@ -42,11 +42,27 @@ func (t *Tester) FingerCancel() {
 }
 
 // SetInsets sets how far in from each edge the window is covered, in
-// DIPs, as a phone's bars, cutout and keyboard cover its screen: the view
-// lays out inside them.
+// window DIPs, as a phone's bars and cutout cover its screen. The view
+// lays out inside these insets and the inset set by SetKeyboardHeight.
 func (t *Tester) SetInsets(top, right, bottom, left float32) {
+	t.insets.Top, t.insets.Right = float64(top), float64(right)
+	t.insets.Bottom, t.insets.Left = float64(bottom), float64(left)
+	t.updateInsets()
+}
+
+// SetKeyboardHeight simulates the on-screen keyboard inset in window DIPs,
+// or hides the keyboard at zero. Context.KeyboardHeight and the bottom
+// safe-area inset follow it, as on a phone.
+func (t *Tester) SetKeyboardHeight(height float32) {
+	t.insets.Keyboard = float64(max(0, height))
+	t.updateInsets()
+}
+
+func (t *Tester) updateInsets() {
 	t.e.enableTouch()
-	t.e.setInsets(platform.Insets{Top: float64(top), Right: float64(right), Bottom: float64(bottom), Left: float64(left)})
+	in := t.insets
+	in.Bottom = max(in.Bottom, in.Keyboard)
+	t.e.setInsets(in)
 	t.Frame()
 }
 
