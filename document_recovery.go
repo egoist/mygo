@@ -104,20 +104,23 @@ func (s *recoveryStore) save(e recoveryEntry, write func(io.Writer) error) error
 	return s.writeIndex()
 }
 
-// remove forgets the copy of b, serialized with backup and file I/O.
+// remove forgets the copy of b unless it has undiscarded edits, serialized
+// with backup and file I/O.
 func (s *recoveryStore) remove(b *docBase) {
 	b.io.Lock()
 	defer b.io.Unlock()
+	b.mu.Lock()
+	keep := b.edited && !b.discarded
+	b.mu.Unlock()
+	if keep {
+		return
+	}
 	s.removeLocked(b)
 }
 
-// removeLocked forgets the copy of b unless it has undiscarded edits; b.io must be held.
+// removeLocked forgets the copy of b. b.io must be held.
 func (s *recoveryStore) removeLocked(b *docBase) {
 	b.mu.Lock()
-	if b.edited && !b.discarded {
-		b.mu.Unlock()
-		return
-	}
 	id := b.id
 	b.backedUp = 0
 	b.mu.Unlock()
@@ -279,8 +282,8 @@ func (b *docBase) backup() bool {
 		return false
 	}
 	b.mu.Lock()
-	if !b.edited {
-		// Reverted during save while b.backedUp was still 0.
+	if !b.edited || b.discarded {
+		// Reverted or discarded during save while b.backedUp may still be 0.
 		b.mu.Unlock()
 		b.kind.recovery.removeLocked(b)
 		return true

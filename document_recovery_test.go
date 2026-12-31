@@ -491,8 +491,15 @@ func TestDocumentRecoveryDiscardRacesBackup(t *testing.T) {
 		}()
 		waitFor(t, "discard to block on b.io", func() bool {
 			buf := make([]byte, 1<<16)
-			n := runtime.Stack(buf, true)
-			for block := range strings.SplitSeq(string(buf[:n]), "\n\n") {
+			for {
+				n := runtime.Stack(buf, true)
+				if n < len(buf) {
+					buf = buf[:n]
+					break
+				}
+				buf = make([]byte, len(buf)*2)
+			}
+			for block := range strings.SplitSeq(string(buf), "\n\n") {
 				if strings.Contains(block, "(*docBase).discard") && (strings.Contains(block, "sync.(*Mutex).Lock") || strings.Contains(block, "sync.(*Mutex).lockSlow")) {
 					return true
 				}
@@ -580,12 +587,53 @@ func TestDocumentRecoveryStaleRemoveKeepsNewerCopy(t *testing.T) {
 	// Revert to saved (spawns async remove) and immediately re-edit before Write finishes.
 	d.Set("one")
 	d.Set("four")
+	// Stop the 1s backup timer so a slow disk cannot overwrite "three" with "four".
+	d.mu.Lock()
+	if d.timer != nil {
+		d.timer.Stop()
+	}
+	d.mu.Unlock()
 	close(release)
 	wait.For(t, "backup", backupDone)
 	docWork.Wait()
 
 	// Assert before calling d.backup() again so a deleted copy is not masked.
 	assertRecoveryCopy(t, d, "three")
+}
+
+// TestDocumentRecoveryRevertDuringFirstBackup checks that reverting while the
+// first backup is writing (with b.backedUp still 0) does not leave a copy behind.
+func TestDocumentRecoveryRevertDuringFirstBackup(t *testing.T) {
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	ds := testDocs(t, DocumentsOptions[string]{
+		Autosave: AutosaveOff,
+		Equal:    func(a, b string) bool { return a == b },
+		Write: func(w io.Writer, s string) error {
+			once.Do(func() {
+				close(entered)
+				<-release
+			})
+			_, err := io.WriteString(w, s)
+			return err
+		},
+	})
+	path := writeTemp(t, "revert-first.txt", "one")
+	d, err := ds.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Set("two")
+	backupDone := make(chan bool, 1)
+	go func() { backupDone <- d.backup() }()
+	wait.For(t, "backup to enter Write", entered)
+
+	d.Set("one")
+	close(release)
+	wait.For(t, "backup", backupDone)
+	docWork.Wait()
+
+	assertRecoveryCopy(t, d, "")
 }
 
 // TestDocumentRecoveryReloadRemovesWithoutDeadlock checks that reload removes the copy while holding b.io.
