@@ -628,7 +628,9 @@ installs (`/S`) create none.
 The installer and the uninstaller quit the app when it runs, asking the
 user first unless they are silent: it saves its work as when
 [the session ends](app.md#quitting), also in the tray without windows, and
-is ended after 10 s if it is still running.
+is ended after 10 s if it is still running. They can't quit an app that
+runs as administrator: they ask the user to quit it and stop, with exit
+code 2, before they change anything.
 
 In a folder the user chose that holds other files, as `D:\Tools`, the
 installer makes a folder for the app, `D:\Tools\My App`, since the

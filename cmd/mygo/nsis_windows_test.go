@@ -186,16 +186,9 @@ func TestWindowsInstallerCloseAppCancel(t *testing.T) {
 	}
 }
 
-// TestWindowsInstallerQuitsApp checks that the installer and the uninstaller
-// have an app without windows, as one in the tray, quit as when the session
-// ends, so that its OnQuit listeners save what they must, rather than end
-// its process.
-func TestWindowsInstallerQuitsApp(t *testing.T) {
-	if runtime.GOARCH != "amd64" {
-		t.Skip("builds amd64 installer")
-	}
-	_, _, artifacts := buildTestInstaller(t, map[string]string{
-		"main.go": `package main
+// quitTestApp is an app without windows, as one in the tray, that says when
+// it is ready and when its OnQuit listeners run.
+const quitTestApp = `package main
 
 import (
 	"os"
@@ -211,7 +204,18 @@ func main() {
 		os.Exit(3)
 	}
 }
-`,
+`
+
+// TestWindowsInstallerQuitsApp checks that the installer and the uninstaller
+// have an app without windows, as one in the tray, quit as when the session
+// ends, so that its OnQuit listeners save what they must, rather than end
+// its process.
+func TestWindowsInstallerQuitsApp(t *testing.T) {
+	if runtime.GOARCH != "amd64" {
+		t.Skip("builds amd64 installer")
+	}
+	_, _, artifacts := buildTestInstaller(t, map[string]string{
+		"main.go":   quitTestApp,
 		"mygo.json": `{"name": "Quit Test", "identifier": "com.example.quittest", "version": "1.0.0"}`,
 	})
 	setup := artifacts[len(artifacts)-1]
@@ -270,4 +274,123 @@ func main() {
 			t.Errorf("the app's OnQuit listeners did not run for the %s", step.name)
 		}
 	}
+}
+
+// TestWindowsInstallerElevatedApp checks that the installer and the
+// uninstaller, which run without administrator rights, stop before they
+// change anything when the app runs as administrator, which they can't
+// quit: its executable can't be replaced or deleted.
+func TestWindowsInstallerElevatedApp(t *testing.T) {
+	if runtime.GOARCH != "amd64" {
+		t.Skip("builds amd64 installer")
+	}
+	token := unelevatedToken(t)
+	_, _, artifacts := buildTestInstaller(t, map[string]string{
+		"main.go":   quitTestApp,
+		"mygo.json": `{"name": "Elevated Test", "identifier": "com.example.elevatedtest", "version": "1.0.0"}`,
+	})
+	setup := artifacts[len(artifacts)-1]
+	install := filepath.Join(t.TempDir(), "Elevated Test")
+	uninstaller := filepath.Join(install, "Uninstall.exe")
+	run := func(exe, dir string) error {
+		cmd := exec.Command(exe)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Token: token, CmdLine: `"` + exe + `" /S ` + dir}
+		return cmd.Run()
+	}
+	if err := run(setup, "/D="+install); err != nil {
+		t.Fatalf("installing: %v", err)
+	}
+	t.Cleanup(func() {
+		if _, err := os.Stat(uninstaller); err == nil {
+			uninstall(t, install)
+		}
+	})
+
+	dir := t.TempDir()
+	ready := filepath.Join(dir, "ready")
+	app := exec.Command(filepath.Join(install, "Elevated Test.exe"))
+	app.Env = append(os.Environ(), "QUIT_TEST_READY="+ready, "QUIT_TEST_SAVED="+filepath.Join(dir, "saved"))
+	if err := app.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		_ = app.Wait()
+		close(done)
+	}()
+	t.Cleanup(func() {
+		_ = app.Process.Kill()
+		<-done
+	})
+	wait.Until(t, "the app to start", func() bool {
+		_, err := os.Stat(ready)
+		return err == nil
+	})
+
+	const entry = `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\com.example.elevatedtest`
+	// The installer would put it back.
+	if out, err := exec.Command("reg", "delete", entry, "/v", "DisplayVersion", "/f").CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, step := range []struct {
+		name, exe, dir string
+	}{
+		{"installer", setup, "/D=" + install},
+		{"uninstaller", uninstaller, "_?=" + install},
+	} {
+		var exitErr *exec.ExitError
+		if err := run(step.exe, step.dir); !errors.As(err, &exitErr) || exitErr.ExitCode() != 2 {
+			t.Errorf("the %s exited with %v, want exit code 2", step.name, err)
+		}
+		select {
+		case <-done:
+			t.Fatalf("the %s ended the app", step.name)
+		default:
+		}
+	}
+	if err := exec.Command("reg", "query", entry, "/v", "DisplayVersion").Run(); err == nil {
+		t.Error("the installer went on: it wrote the entry in Settings > Apps")
+	}
+	if err := exec.Command("reg", "query", entry, "/v", "UninstallString").Run(); err != nil {
+		t.Errorf("the uninstaller went on: it deleted the entry in Settings > Apps: %v", err)
+	}
+}
+
+// unelevatedToken returns a token of the user without administrator rights,
+// as programs have that the user starts, and skips the test when it runs
+// without those rights itself, as it can't start an app that has them.
+func unelevatedToken(t *testing.T) syscall.Token {
+	t.Helper()
+	process, err := syscall.GetCurrentProcess()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var own, token syscall.Token
+	if err := syscall.OpenProcessToken(process, syscall.TOKEN_ALL_ACCESS, &own); err != nil {
+		t.Fatal(err)
+	}
+	defer own.Close()
+	var elevated, n uint32
+	if err := syscall.GetTokenInformation(own, syscall.TokenElevation, (*byte)(unsafe.Pointer(&elevated)), 4, &n); err != nil {
+		t.Fatal(err)
+	}
+	if elevated == 0 {
+		t.Skip("needs administrator rights")
+	}
+	const disableMaxPrivilege = 1
+	advapi32 := syscall.NewLazyDLL("advapi32.dll")
+	if ok, _, err := advapi32.NewProc("CreateRestrictedToken").Call(uintptr(own), disableMaxPrivilege, 0, 0, 0, 0, 0, 0, uintptr(unsafe.Pointer(&token))); ok == 0 {
+		t.Fatalf("CreateRestrictedToken: %v", err)
+	}
+	t.Cleanup(func() { token.Close() })
+	medium, err := syscall.StringToSid("S-1-16-8192") // the integrity level of programs without those rights
+	if err != nil {
+		t.Fatal(err)
+	}
+	const seGroupIntegrity = 0x20
+	label := syscall.SIDAndAttributes{Sid: medium, Attributes: seGroupIntegrity}
+	if ok, _, err := advapi32.NewProc("SetTokenInformation").Call(uintptr(token), syscall.TokenIntegrityLevel, uintptr(unsafe.Pointer(&label)), unsafe.Sizeof(label)); ok == 0 {
+		t.Fatalf("SetTokenInformation: %v", err)
+	}
+	return token
 }

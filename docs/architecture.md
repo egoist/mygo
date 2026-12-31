@@ -6847,8 +6847,10 @@ make it work, and phones a fourth:
   (`nsisCloseApp`): they send its hidden `MyGoApp` window `WM_ENDSESSION`
   with `ENDSESSION_CLOSEAPP`, as Restart Manager does, since closing its
   windows leaves an app in the tray running, and end what still runs after
-  10 s. `windows.installerInclude` names a script of the
-  app's own that the generated one `!include`s after MUI2.nsh and the
+  10 s. Before that, they send it with a `wParam` of 0, which does nothing,
+  and stop where Windows refuses that: the app runs as administrator, and
+  its files can't be replaced or deleted. `windows.installerInclude`
+  names a script of the app's own that the generated one `!include`s after MUI2.nsh and the
   languages (`nsisHooks`); its `customInit`, `customInstall` and
   `customUnInstall` macros, each inserted only under `!ifmacrodef`, run
   in `.onInit`, at the end of the install section and in the uninstall
