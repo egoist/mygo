@@ -250,3 +250,40 @@ func tallFont(t *testing.T, data []byte, family string, scale float64, glyphs ma
 	be.PutUint32(out[head+8:], 0xb1b0afba-checksum(out))
 	return out
 }
+
+// Lines counts visual lines, including the taller ones set in a
+// fallback font and the empty ones between paragraphs.
+func TestTextAreaLinesFallback(t *testing.T) {
+	family := registerTallFonts(t)
+	height := func(value string, limit int) float32 {
+		var area *ui.TextAreaElement
+		tt := ui.NewTester(func() {
+			ui.Column().Style(style.Width(240)).Children(func() {
+				area = ui.TextArea(ui.NewSignal(value)).Lines(1, limit)
+				area.Style(style.Font(family), style.FontSize(14), style.LineHeight(1.5),
+					style.Padding(0), style.BorderWidth(0), style.MinHeight(0))
+			})
+		}, 320, 480)
+		defer tt.Close()
+		tt.Frame()
+		return area.Bounds().H
+	}
+	if tall, plain := height(tallTestRunes, 2), height("a", 2); tall <= plain {
+		t.Fatalf("fallback line %v high, want taller than %v", tall, plain)
+	}
+	eight := strings.Repeat(tallTestRunes+"\n", 7) + tallTestRunes
+	if got, want := height(eight, 8), height(eight, 9); got != want {
+		t.Errorf("eight lines at a limit of eight: %v high, want %v", got, want)
+	}
+	if got, want := height("\n"+strings.Repeat(tallTestRunes, 100), 3), height("\n"+tallTestRunes+"\n"+tallTestRunes, 4); got != want {
+		t.Errorf("empty line and two wrapped lines: %v high, want %v", got, want)
+	}
+	if got, want := height("\n\n\n", 2), height("\n", 3); got != want {
+		t.Errorf("two empty lines: %v high, want %v", got, want)
+	}
+	for _, limit := range []int{0, -1} {
+		if got, want := height("", limit), height("\n\n", 4); got != want {
+			t.Errorf("limit %d: empty area %v high, want three lines, %v", limit, got, want)
+		}
+	}
+}

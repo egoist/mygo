@@ -641,23 +641,27 @@ func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
 		_, t, _, b := st.edges()
 		limit = min(limit, mh-t-b)
 	}
-	lo, hi := float32(ed.lines[0])*lh, float32(ed.lines[1])*lh
-	if hi > 0 {
-		limit = min(limit, hi)
-	}
+	// Count the lines as laid out: a fallback font can make a line
+	// taller than the field's font would.
+	left := ed.lines[1]
 	var y float32
 	for k := range ed.paras {
 		if y > limit {
 			break
 		}
-		ed.layoutOf(k)
+		lines := ed.layoutOf(k).Lines
+		if len(lines) > left {
+			last := lines[left-1]
+			y += last.Y + last.Height
+			break
+		}
 		y += ed.paras[k].h
+		left -= max(1, len(lines)) // An empty paragraph takes a line.
+		if left == 0 {
+			break
+		}
 	}
-	h := max(ed.height(), lh)
-	if hi > 0 {
-		h = min(max(ed.height(), lo), hi)
-	}
-	return 0, h
+	return 0, max(y, float32(ed.lines[0])*lh)
 }
 
 // lineHeight returns the height of a single-line input's line, at least

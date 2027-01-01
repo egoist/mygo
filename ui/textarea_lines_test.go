@@ -165,3 +165,30 @@ func TestTextAreaLinesPastTheirWidthScrollTheViewToTheArea(t *testing.T) {
 			"caret in the area and in view, the view at most at its end", c, ok, r, sc.X())
 	}
 }
+
+// A minimum past the limit must not make the area shrink as lines
+// are added. A smaller MaxHeight still bounds even a long document.
+func TestTextAreaLineLimits(t *testing.T) {
+	value := NewSignal("a")
+	var area, capped *TextAreaElement
+	tt := NewTester(func() {
+		Column().Style(style.Width(240)).Children(func() {
+			area = TextArea(value).Lines(5, 3)
+			capped = TextArea(NewSignal(strings.Repeat("a\n", 100))).Lines(1, 20)
+			plain := style.Of(style.MinHeight(0), style.FixedLineHeight(21), style.Padding(0), style.BorderWidth(0))
+			area.Style(plain)
+			capped.Style(plain, style.MaxHeight(60))
+		})
+	}, 320, 480)
+	defer tt.Close()
+	for n := 1; n <= 4; n++ {
+		value.Set(strings.Repeat("a\n", n-1) + "a")
+		tt.Frame()
+		if got := area.Bounds().H; got != 63 {
+			t.Errorf("Lines(5, 3) with %d lines: %v high, want 63", n, got)
+		}
+	}
+	if got := capped.Bounds().H; got != 60 {
+		t.Errorf("MaxHeight(60): %v high, want 60", got)
+	}
+}

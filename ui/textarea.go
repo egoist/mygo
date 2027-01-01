@@ -84,6 +84,10 @@ func (t *TextAreaElement) Lines(min, max int) *TextAreaElement {
 	}
 	if max <= 0 {
 		min, max = 0, 0
+	} else if min < 0 {
+		min = 0
+	} else if min > max {
+		min = max
 	}
 	ed.lines = [2]int{min, max}
 	ed.e.mark(ed.id, dirtyLayout)
