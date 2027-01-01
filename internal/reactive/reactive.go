@@ -51,7 +51,8 @@ const (
 	// hasUnwatched says the source has a callback in rt.unwatched.
 	hasUnwatched
 	// cmpEqual says a Signal, Memo or Watch compares values with == without
-	// allocating a per-instance equal closure.
+	// allocating a per-instance equal closure. internal/keepstate mirrors
+	// this bit (signalCmpEqual) when restoring signals of comparable types.
 	cmpEqual
 )
 

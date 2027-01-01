@@ -31,6 +31,10 @@ import (
 const (
 	maxDepth = 4096
 	maxNodes = 1 << 20
+	// signalCmpEqual matches reactive.cmpEqual (internal/reactive/reactive.go),
+	// so a Signal[T] keepstate allocates for comparable T compares with == as
+	// ui.NewSignal does, without importing internal/reactive.
+	signalCmpEqual = 1 << 5
 )
 
 var timeType = reflect.TypeFor[time.Time]()
@@ -250,13 +254,21 @@ func (w *walk) keepableOf(t reflect.Type, seen map[reflect.Type]bool) bool {
 	case reflect.Func, reflect.Chan, reflect.UnsafePointer, reflect.Interface:
 		ok = false
 	case reflect.Pointer:
-		ok = w.followed(t.Elem()) && w.keepableOf(t.Elem(), seen)
+		if vt, okSig := signalValueType(t.Elem()); okSig {
+			ok = w.keepableOf(vt, seen)
+		} else {
+			ok = w.followed(t.Elem()) && w.keepableOf(t.Elem(), seen)
+		}
 	case reflect.Slice, reflect.Array:
 		ok = w.keepableOf(t.Elem(), seen)
 	case reflect.Map:
 		ok = validKey(t.Key()) && w.keepableOf(t.Elem(), seen)
 	case reflect.Struct:
 		if t == timeType {
+			break
+		}
+		if vt, okSig := signalValueType(t); okSig {
+			ok = w.keepableOf(vt, seen)
 			break
 		}
 		ok = w.walkable(t)
@@ -339,13 +351,28 @@ func (w *walk) encode(v reflect.Value, depth int) (any, bool) {
 		}
 		return out, true
 	case reflect.Pointer:
-		if sv, ok := signalValue(v); ok {
-			// What a signal holds, not the signal.
+		if vt, ok := signalValueType(v.Type().Elem()); ok {
+			// Wrap a non-nil signal's value in a 1-element array so a nil
+			// signal (null) stays distinct from a signal holding nil ([null]).
+			if v.IsNil() {
+				if !w.keepable(vt) {
+					return nil, false
+				}
+				return nil, true
+			}
 			if w.seen[v.UnsafePointer()] {
 				return nil, false
 			}
 			w.seen[v.UnsafePointer()] = true
-			return w.encode(sv, depth+1)
+			sv := reachable(v.Elem().FieldByName("value"))
+			val, ok := w.encode(sv, depth+1)
+			if !ok {
+				if !w.keepable(vt) {
+					return nil, false
+				}
+				return []any{nil}, true
+			}
+			return []any{val}, true
 		}
 		if m, _, ok := frameworkJSON(v); ok {
 			return w.encodeFrameworkJSON(v, m)
@@ -368,6 +395,9 @@ func (w *walk) encode(v reflect.Value, depth int) (any, bool) {
 			}
 			return nil, false
 		}
+		if _, ok := signalValueType(v.Type()); ok {
+			return w.encode(reachable(v.FieldByName("value")), depth+1)
+		}
 		if v.CanAddr() {
 			ptr := v.Addr()
 			if m, _, ok := frameworkJSON(ptr); ok {
@@ -389,15 +419,32 @@ func (w *walk) encode(v reflect.Value, depth int) (any, bool) {
 	return nil, false
 }
 
-// signalValue returns the value v, a pointer to a signal of package
-// reactive (ui.Signal), holds, for a state of signals to be kept as its
-// values are: false for another pointer, or no signal.
-func signalValue(v reflect.Value) (reflect.Value, bool) {
-	t := v.Type().Elem()
-	if t.Kind() != reflect.Struct || t.PkgPath() != ownModule+"/internal/reactive" || !strings.HasPrefix(t.Name(), "Signal[") || v.IsNil() {
-		return reflect.Value{}, false
+// signalValueType returns the held value type T when t is reactive.Signal[T]
+// (ui.Signal[T]), or false for any other type.
+func signalValueType(t reflect.Type) (reflect.Type, bool) {
+	if t.Kind() != reflect.Struct || t.PkgPath() != ownModule+"/internal/reactive" || !strings.HasPrefix(t.Name(), "Signal[") {
+		return nil, false
 	}
-	return reachable(v.Elem().FieldByName("value")), true
+	f, ok := t.FieldByName("value")
+	if !ok {
+		return nil, false
+	}
+	return f.Type, true
+}
+
+// newSignal allocates a *reactive.Signal[T] ready to use, comparing with ==
+// (like ui.NewSignal) when T is comparable and waking on every Set (like
+// ui.NewSignalFunc with a nil equal) otherwise.
+func newSignal(sigType, valType reflect.Type) reflect.Value {
+	p := reflect.New(sigType)
+	if valType.Comparable() {
+		if n := p.Elem().FieldByName("n"); n.IsValid() {
+			if f := reachable(n.FieldByName("flags")); f.IsValid() && f.CanSet() && f.Kind() == reflect.Uint8 {
+				f.SetUint(signalCmpEqual)
+			}
+		}
+	}
+	return p
 }
 
 // frameworkJSON returns v as a JSON marshaler and unmarshaler when v is a
@@ -569,12 +616,21 @@ func (w *walk) decode(v reflect.Value, tree any, depth int) {
 			v.Set(out)
 		}
 	case reflect.Pointer:
-		if sv, ok := signalValue(v); ok {
+		if vt, ok := signalValueType(v.Type().Elem()); ok {
 			// Read back before the views read it, as KeepState does: no
 			// binding follows it yet.
-			if tree != nil {
-				w.decode(sv, tree, depth+1)
+			box, ok := tree.([]any)
+			if !ok || len(box) != 1 {
+				return
 			}
+			if v.IsNil() {
+				if !w.keepable(vt) {
+					return
+				}
+				v.Set(newSignal(v.Type().Elem(), vt))
+			}
+			sv := reachable(v.Elem().FieldByName("value"))
+			w.decode(sv, box[0], depth+1)
 			return
 		}
 		if _, u, ok := frameworkJSON(v); ok {
@@ -605,6 +661,10 @@ func (w *walk) decode(v reflect.Value, tree any, depth int) {
 					v.Set(reflect.ValueOf(t))
 				}
 			}
+			return
+		}
+		if _, ok := signalValueType(v.Type()); ok {
+			w.decode(reachable(v.FieldByName("value")), tree, depth+1)
 			return
 		}
 		if v.CanAddr() {

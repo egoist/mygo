@@ -204,10 +204,14 @@ func restoredState() []byte {
 // restores it too. Any script of the same origin can read sessionStorage, so do
 // not keep secrets in v for browser apps.
 //
-// A view's state of signals (ui.Signal) is kept as the values they hold, read back
-// into the signals v has as it is ready, before the views read them; a nil signal
-// stays nil. MyGo's own types that implement json.Marshaler and json.Unmarshaler,
-// such as ui.Router, are kept through them in place; a nil pointer stays nil.
+// A view's state of signals (ui.Signal) is kept as the values they hold, read
+// back into the signals v has as it is ready, before the views read them,
+// including signals in slices, maps and structs when their value type is kept.
+// A nil signal stays nil; a signal KeepState allocates on restore compares with
+// == for comparable types (as ui.NewSignal does) and wakes on every write
+// otherwise (as ui.NewSignalFunc with a nil equal). MyGo's own types that
+// implement json.Marshaler and json.Unmarshaler, such as ui.Router, are kept
+// through them in place; a nil pointer stays nil.
 //
 // It keeps data. Functions, channels, interfaces, the standard library's structs
 // but time.Time, and pointers to external modules' types stay as the program

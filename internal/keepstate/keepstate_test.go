@@ -626,6 +626,343 @@ func TestSignals(t *testing.T) {
 	}
 }
 
+func TestSignalsInCollections(t *testing.T) {
+	defer func(m string) { ownModule = m }(ownModule)
+	ownModule = "github.com/egoist/mygo"
+
+	type valRow struct {
+		name reactive.Signal[string]
+		done reactive.Signal[bool]
+	}
+	type ptrRow = struct {
+		name *reactive.Signal[string]
+		done *reactive.Signal[bool]
+	}
+	type state struct {
+		open    *reactive.Signal[int]
+		byID    map[string]*reactive.Signal[int]
+		lines   []*reactive.Signal[int]
+		arr     [2]*reactive.Signal[int]
+		slices  []*reactive.Signal[[]string]
+		bySlice map[string]*reactive.Signal[[]string]
+		ptrs    []*reactive.Signal[*int]
+		rows    []*ptrRow
+		valRows []valRow
+		nested  *reactive.Signal[[]*ptrRow]
+		cleared *reactive.Signal[[]string]
+		kept    *reactive.Signal[int]
+		lazy    *reactive.Signal[int]
+		shared  []*reactive.Signal[int]
+		nans    []*reactive.Signal[float64]
+		nanFld  *reactive.Signal[float64]
+		nilSl   []*reactive.Signal[int]
+		emptySl []*reactive.Signal[int]
+		nilMap  map[string]*reactive.Signal[int]
+		emptyMp map[string]*reactive.Signal[int]
+	}
+
+	five := 5
+	dup := reactive.NewSignal(7)
+	src := &state{
+		open: reactive.NewSignal(3),
+		byID: map[string]*reactive.Signal[int]{
+			"a": reactive.NewSignal(1),
+			"b": nil,
+		},
+		lines: []*reactive.Signal[int]{reactive.NewSignal(10), nil, reactive.NewSignal(20)},
+		arr:   [2]*reactive.Signal[int]{reactive.NewSignal(11), reactive.NewSignal(22)},
+		slices: []*reactive.Signal[[]string]{
+			reactive.NewSignalFunc([]string{"a", "b"}, nil),
+			reactive.NewSignalFunc([]string{}, nil),
+			reactive.NewSignalFunc[[]string](nil, nil),
+			nil,
+		},
+		bySlice: map[string]*reactive.Signal[[]string]{
+			"some":   reactive.NewSignalFunc([]string{"x"}, nil),
+			"empty":  reactive.NewSignalFunc([]string{}, nil),
+			"nilval": reactive.NewSignalFunc[[]string](nil, nil),
+			"nilsig": nil,
+		},
+		ptrs: []*reactive.Signal[*int]{
+			reactive.NewSignal(&five),
+			reactive.NewSignal[*int](nil),
+			nil,
+		},
+		rows: []*ptrRow{
+			{name: reactive.NewSignal("first"), done: reactive.NewSignal(true)},
+		},
+		nested: reactive.NewSignalFunc([]*ptrRow{
+			{name: reactive.NewSignal("nested"), done: reactive.NewSignal(false)},
+		}, nil),
+		cleared: reactive.NewSignalFunc[[]string](nil, nil),
+		kept:    nil,
+		lazy:    reactive.NewSignal(9),
+		shared:  []*reactive.Signal[int]{dup, dup},
+		nans:    []*reactive.Signal[float64]{reactive.NewSignal(1.5), reactive.NewSignal(math.NaN()), reactive.NewSignal(2.5)},
+		nanFld:  reactive.NewSignal(math.NaN()),
+		nilSl:   nil,
+		emptySl: []*reactive.Signal[int]{},
+		nilMap:  nil,
+		emptyMp: map[string]*reactive.Signal[int]{},
+	}
+	src.valRows = make([]valRow, 1)
+	src.valRows[0].name.Set("val-row")
+	src.valRows[0].done.Set(true)
+
+	data, err := Encode(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	preArr0 := reactive.NewSignal(0)
+	dst := &state{
+		open:    reactive.NewSignal(0),
+		byID:    map[string]*reactive.Signal[int]{"seed": reactive.NewSignal(99)},
+		lines:   []*reactive.Signal[int]{reactive.NewSignal(99)},
+		arr:     [2]*reactive.Signal[int]{preArr0, nil},
+		cleared: reactive.NewSignalFunc([]string{"seed"}, nil),
+		kept:    reactive.NewSignal(42),
+		nanFld:  reactive.NewSignal(3.5),
+		nilSl:   []*reactive.Signal[int]{reactive.NewSignal(1)},
+		nilMap:  map[string]*reactive.Signal[int]{"seed": reactive.NewSignal(1)},
+	}
+	if err := Decode(data, dst); err != nil {
+		t.Fatal(err)
+	}
+
+	if dst.open.Peek() != 3 {
+		t.Errorf("open = %d, want 3", dst.open.Peek())
+	}
+	if len(dst.byID) != 2 || dst.byID["a"] == nil || dst.byID["a"].Peek() != 1 {
+		t.Fatalf("byID = %+v, want {a:1, b:nil}", dst.byID)
+	}
+	if sig, ok := dst.byID["b"]; !ok || sig != nil {
+		t.Errorf("byID[b] = (%v, %v), want (nil, true)", sig, ok)
+	}
+	if len(dst.lines) != 3 || dst.lines[0] == nil || dst.lines[0].Peek() != 10 || dst.lines[1] != nil || dst.lines[2] == nil || dst.lines[2].Peek() != 20 {
+		t.Fatalf("lines = %+v, want [10, nil, 20]", dst.lines)
+	}
+	if dst.arr[0] != preArr0 || dst.arr[0].Peek() != 11 || dst.arr[1] == nil || dst.arr[1].Peek() != 22 {
+		t.Errorf("arr = %+v, want [preArr0(11), new(22)]", dst.arr)
+	}
+
+	// Nil signal vs non-nil signal holding nil/empty slice.
+	if len(dst.slices) != 4 {
+		t.Fatalf("len(slices) = %d, want 4", len(dst.slices))
+	}
+	if dst.slices[0] == nil || !reflect.DeepEqual(dst.slices[0].Peek(), []string{"a", "b"}) {
+		t.Errorf("slices[0] = %v, want [a b]", dst.slices[0])
+	}
+	if dst.slices[1] == nil || dst.slices[1].Peek() == nil || len(dst.slices[1].Peek()) != 0 {
+		t.Errorf("slices[1] = %v, want non-nil signal holding empty non-nil slice", dst.slices[1])
+	}
+	if dst.slices[2] == nil || dst.slices[2].Peek() != nil {
+		t.Errorf("slices[2] = %v, want non-nil signal holding nil slice", dst.slices[2])
+	}
+	if dst.slices[3] != nil {
+		t.Errorf("slices[3] = %v, want nil signal", dst.slices[3])
+	}
+
+	if len(dst.bySlice) != 4 {
+		t.Fatalf("len(bySlice) = %d, want 4", len(dst.bySlice))
+	}
+	if dst.bySlice["some"] == nil || !reflect.DeepEqual(dst.bySlice["some"].Peek(), []string{"x"}) {
+		t.Errorf("bySlice[some] = %v", dst.bySlice["some"])
+	}
+	if dst.bySlice["empty"] == nil || dst.bySlice["empty"].Peek() == nil || len(dst.bySlice["empty"].Peek()) != 0 {
+		t.Errorf("bySlice[empty] = %v", dst.bySlice["empty"])
+	}
+	if dst.bySlice["nilval"] == nil || dst.bySlice["nilval"].Peek() != nil {
+		t.Errorf("bySlice[nilval] = %v, want non-nil signal holding nil", dst.bySlice["nilval"])
+	}
+	if sig, ok := dst.bySlice["nilsig"]; !ok || sig != nil {
+		t.Errorf("bySlice[nilsig] = (%v, %v), want (nil, true)", sig, ok)
+	}
+
+	if len(dst.ptrs) != 3 || dst.ptrs[0] == nil || dst.ptrs[0].Peek() == nil || *dst.ptrs[0].Peek() != 5 ||
+		dst.ptrs[1] == nil || dst.ptrs[1].Peek() != nil || dst.ptrs[2] != nil {
+		t.Errorf("ptrs = %+v", dst.ptrs)
+	}
+
+	if len(dst.rows) != 1 || dst.rows[0] == nil || dst.rows[0].name == nil || dst.rows[0].name.Peek() != "first" ||
+		dst.rows[0].done == nil || !dst.rows[0].done.Peek() {
+		t.Errorf("rows = %+v", dst.rows)
+	}
+	if len(dst.valRows) != 1 || dst.valRows[0].name.Peek() != "val-row" || !dst.valRows[0].done.Peek() {
+		t.Errorf("valRows = %+v", dst.valRows)
+	}
+	if dst.nested == nil || len(dst.nested.Peek()) != 1 || dst.nested.Peek()[0].name.Peek() != "nested" || dst.nested.Peek()[0].done.Peek() {
+		t.Errorf("nested = %+v", dst.nested)
+	}
+
+	if dst.cleared == nil || dst.cleared.Peek() != nil {
+		t.Errorf("cleared = %v, want non-nil signal holding nil", dst.cleared)
+	}
+	if dst.kept == nil || dst.kept.Peek() != 42 {
+		t.Errorf("kept = %v, want untouched 42", dst.kept)
+	}
+	if dst.lazy == nil || dst.lazy.Peek() != 9 {
+		t.Errorf("lazy = %v, want allocated 9", dst.lazy)
+	}
+	if len(dst.shared) != 2 || dst.shared[0] == nil || dst.shared[0].Peek() != 7 || dst.shared[1] != nil {
+		t.Errorf("shared = %+v, want [7, nil]", dst.shared)
+	}
+	if len(dst.nans) != 3 || dst.nans[0] == nil || dst.nans[0].Peek() != 1.5 ||
+		dst.nans[1] == nil || dst.nans[1].Peek() != 0 || dst.nans[2] == nil || dst.nans[2].Peek() != 2.5 {
+		t.Errorf("nans = %+v", dst.nans)
+	}
+	if dst.nanFld == nil || dst.nanFld.Peek() != 3.5 {
+		t.Errorf("nanFld = %v, want untouched 3.5", dst.nanFld)
+	}
+	if dst.nilSl != nil || dst.emptySl == nil || len(dst.emptySl) != 0 {
+		t.Errorf("nilSl=%v emptySl=%v", dst.nilSl, dst.emptySl)
+	}
+	if dst.nilMap != nil || dst.emptyMp == nil || len(dst.emptyMp) != 0 {
+		t.Errorf("nilMap=%v emptyMp=%v", dst.nilMap, dst.emptyMp)
+	}
+
+	// Restored signals of comparable T compare with == (like ui.NewSignal);
+	// non-comparable T wake on every Set without panicking (like ui.NewSignalFunc(v, nil)).
+	root := reactive.NewRoot()
+	defer root.Dispose()
+	cmpRuns, sliceRuns := 0, 0
+	root.Run(func() {
+		reactive.NewEffect(func() {
+			_ = dst.byID["a"].Get()
+			cmpRuns++
+		})
+		reactive.NewEffect(func() {
+			_ = dst.slices[0].Get()
+			sliceRuns++
+		})
+	})
+	dst.byID["a"].Set(1) // equal: must not wake
+	if cmpRuns != 1 {
+		t.Errorf("comparable restored signal woke on equal Set: runs = %d, want 1", cmpRuns)
+	}
+	dst.byID["a"].Set(2) // different: must wake
+	if cmpRuns != 2 {
+		t.Errorf("comparable restored signal did not wake on new Set: runs = %d, want 2", cmpRuns)
+	}
+	dst.slices[0].Set([]string{"a", "b"}) // non-comparable: wakes without panicking
+	if sliceRuns != 2 {
+		t.Errorf("non-comparable restored signal did not wake on Set: runs = %d, want 2", sliceRuns)
+	}
+}
+
+func TestSignalsUnkeepableStayUntouched(t *testing.T) {
+	defer func(m string) { ownModule = m }(ownModule)
+	ownModule = "github.com/egoist/mygo"
+
+	type badRow struct {
+		good *reactive.Signal[int]
+		bad  *reactive.Signal[func()]
+	}
+	type recBad struct {
+		next *reactive.Signal[*recBad]
+		fn   func()
+	}
+	type state struct {
+		badSlice []*reactive.Signal[func()]
+		badMap   map[string]*reactive.Signal[*scene.Image]
+		badRows  []badRow
+		badRec   []recBad
+		badField *reactive.Signal[*scene.Image]
+		badNil   *reactive.Signal[*scene.Image]
+	}
+	img := &scene.Image{W: 3}
+	fn := func() {}
+	src := &state{
+		badSlice: []*reactive.Signal[func()]{reactive.NewSignalFunc(fn, nil)},
+		badMap:   map[string]*reactive.Signal[*scene.Image]{"k": reactive.NewSignal(img)},
+		badRows:  []badRow{{good: reactive.NewSignal(1), bad: reactive.NewSignalFunc(fn, nil)}},
+		badRec:   []recBad{{fn: fn}},
+		badField: reactive.NewSignal(img),
+	}
+	data, err := Encode(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "{}" {
+		t.Fatalf("unkeepable signals encoded as %s, want {}", data)
+	}
+
+	madeImg := &scene.Image{W: 9}
+	madeSlice := []*reactive.Signal[func()]{reactive.NewSignalFunc(fn, nil)}
+	madeMap := map[string]*reactive.Signal[*scene.Image]{"m": reactive.NewSignal(madeImg)}
+	madeRows := []badRow{{good: reactive.NewSignal(5), bad: reactive.NewSignalFunc(fn, nil)}}
+	madeRec := []recBad{{fn: fn}}
+	dst := &state{
+		badSlice: madeSlice,
+		badMap:   madeMap,
+		badRows:  madeRows,
+		badRec:   madeRec,
+		badField: reactive.NewSignal(madeImg),
+	}
+	if err := Decode(data, dst); err != nil {
+		t.Fatal(err)
+	}
+	if len(dst.badSlice) != 1 || dst.badSlice[0] != madeSlice[0] {
+		t.Errorf("badSlice changed")
+	}
+	if len(dst.badMap) != 1 || dst.badMap["m"] != madeMap["m"] || dst.badMap["m"].Peek() != madeImg {
+		t.Errorf("badMap changed")
+	}
+	if len(dst.badRows) != 1 || dst.badRows[0].good.Peek() != 5 {
+		t.Errorf("badRows changed")
+	}
+	if len(dst.badRec) != 1 || dst.badRec[0].fn == nil {
+		t.Errorf("badRec changed")
+	}
+	if dst.badField.Peek() != madeImg || dst.badNil != nil {
+		t.Errorf("badField/badNil changed")
+	}
+}
+
+func TestTopLevelAndValueSignal(t *testing.T) {
+	defer func(m string) { ownModule = m }(ownModule)
+	ownModule = "github.com/egoist/mygo"
+
+	// Top-level *reactive.Signal passed directly to Encode/Decode.
+	srcSig := reactive.NewSignal(42)
+	srcSig.Set(99) // bumps internal version, which must not leak into JSON
+	data, err := Encode(srcSig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "99" {
+		t.Fatalf("top-level signal encoded as %s, want 99", data)
+	}
+	dstSig := reactive.NewSignal(0)
+	if err := Decode(data, dstSig); err != nil {
+		t.Fatal(err)
+	}
+	if dstSig.Peek() != 99 {
+		t.Errorf("dstSig = %d, want 99", dstSig.Peek())
+	}
+
+	// Value reactive.Signal field in a struct.
+	type state struct {
+		tab reactive.Signal[int]
+	}
+	var s state
+	s.tab.Set(7)
+	data, err = Encode(&s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != `{"tab":7}` {
+		t.Fatalf("value signal encoded as %s, want {\"tab\":7}", data)
+	}
+	var back state
+	if err := Decode(data, &back); err != nil {
+		t.Fatal(err)
+	}
+	if back.tab.Peek() != 7 {
+		t.Errorf("back.tab = %d, want 7", back.tab.Peek())
+	}
+}
+
 type mutualUnkeepableA struct {
 	b  *mutualUnkeepableB
 	fn func() int
