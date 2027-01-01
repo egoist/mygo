@@ -948,3 +948,107 @@ func TestTableHeaderTouch(t *testing.T) {
 		}
 	})
 }
+
+// A canceled drag restores the columns without saving the preview.
+// Escape cancels the drag before it dismisses the dialog.
+func TestTableCancelColumnDrag(t *testing.T) {
+	for _, tc := range []struct{ drag, end string }{
+		{"resize", "blur"}, {"reorder", "blur"},
+		{"resize", "Escape"}, {"reorder", "Escape"},
+		{"resize", "touch"}, {"reorder", "touch"},
+		{"resize", "middle"}, {"resize", "secondary"},
+		{"reorder", "before drag"},
+	} {
+		t.Run(tc.drag+"/"+tc.end, func(t *testing.T) {
+			open := NewSignal(true)
+			layout := NewSignalFunc(TableLayout{}, TableLayout.Equal)
+			changes := 0
+			tt := NewTester(func() {
+				Dialog(open, func(panel Element) {
+					panel.Style(style.Width(360), style.Height(200))
+					cols := []TableColumn{{Title: "A", Width: 100}, {Title: "B", Width: 100}}
+					Table([]int{1}, self, cols, func(int, int) { Text("x") }).Columns(layout).OnChange(func() { changes++ })
+				})
+			}, 640, 400)
+			defer tt.Close()
+			tt.Frame()
+			before := head(t, tt, "A")
+			p := before.Center()
+			if tc.drag == "resize" {
+				p.X = before.X + before.W - 2
+			}
+			if tc.end == "before drag" {
+				tt.Press(p, 0)
+				p.X += 2
+				tt.MoveTo(p)
+				tt.Key(0, KeyEscape)
+				if open.Peek() {
+					t.Error("Escape before the drag left the dialog open")
+				}
+				return
+			}
+			press := func(p Point) { tt.Press(p, 0) }
+			move, release := tt.MoveTo, tt.Release
+			if tc.end == "touch" {
+				press, move, release = tt.FingerDown, tt.FingerMove, tt.FingerUp
+			}
+			press(p)
+			p.X += 70
+			move(p)
+			if head(t, tt, "A") == before {
+				t.Fatal("drag did not move the header")
+			}
+			switch tc.end {
+			case "middle":
+				tt.PressButton(p, 2, 1)
+			case "secondary":
+				tt.PressButton(p, 1, 1)
+			}
+			if tc.end == "blur" {
+				tt.SetFocused(false)
+				tt.Frame()
+			} else {
+				tt.Key(0, KeyEscape)
+				if !open.Peek() {
+					t.Fatal("Escape closed the dialog during the drag")
+				}
+				p.X += 30
+				move(p)
+				release(p)
+			}
+			if changes != 0 || !layout.Peek().Equal(TableLayout{}) {
+				t.Errorf("canceled drag saved %v, %d changes", layout.Peek(), changes)
+			}
+			if got := head(t, tt, "A"); got != before {
+				t.Errorf("header after cancel: %v, want %v", got, before)
+			}
+			if tc.end != "blur" {
+				tt.Key(0, KeyEscape)
+				if open.Peek() {
+					t.Error("Escape after the drag left the dialog open")
+				}
+			}
+		})
+	}
+}
+
+// The layout supplied during a drag supersedes the one at press time.
+func TestTableCancelAfterColumnsChange(t *testing.T) {
+	layout := NewSignalFunc(TableLayout{}, TableLayout.Equal)
+	cols := []TableColumn{{Title: "A", Width: 100}, {Title: "B", Width: 100}}
+	tt, _ := tableOf(cols, []string{"a"}, 400, func(tb *TableElement[int, int]) { tb.Columns(layout) })
+	defer tt.Close()
+	a := head(t, tt, "A")
+	p := Point{a.X + a.W - 2, a.Center().Y}
+	tt.Press(p, 0)
+	p.X += 30
+	tt.MoveTo(p)
+	layout.Set(TableLayout{Widths: map[string]float32{"A": 120}})
+	tt.Frame()
+	p.X += 20
+	tt.MoveTo(p)
+	tt.CancelPress()
+	if w := head(t, tt, "A").W; w != 120 || layout.Peek().Widths["A"] != 120 {
+		t.Errorf("width after cancel: %v, saved %v, want 120", w, layout.Peek())
+	}
+}

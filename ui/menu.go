@@ -622,7 +622,7 @@ func (el Element) menuTriggerWith(build func(m *Menu), drawn, button bool, open 
 	x.moreOf().onPointer = func(ev PointerEvent) {
 		if ev.Kind == PointerPress && ev.Button == 0 && e.pressed == id && !e.byFinger {
 			// The menu takes the press: no click follows its release.
-			e.pressed = 0
+			e.pressed, e.pressEscape = 0, false
 			e.setState(id, statePressed, false)
 			t.toggle(false)
 			if t.dm != nil {

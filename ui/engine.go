@@ -320,6 +320,9 @@ type engine struct {
 	// pressTaken says a gesture took the press, which then clicks
 	// nothing (Draggable).
 	pressTaken bool
+	// pressEscape lets Escape cancel a drag handled by the pressed
+	// element itself, before a dialog or a popover takes it.
+	pressEscape bool
 	// dragAround, set by the first DragAxis, has a mouse's press that
 	// moves go to what drags that way around the element pressed;
 	// pressSettled says the press moved past the slop, which decides it.

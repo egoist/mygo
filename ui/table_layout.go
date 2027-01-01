@@ -764,6 +764,17 @@ func (t *tableCore) edge(c *Context, j int) {
 	e.touchOf(el.id).drags = panX
 }
 
+// cancelDrag discards the preview. The app may have supplied a new
+// layout while the pointer was down.
+func (t *tableCore) cancelDrag(before TableLayout) {
+	if t.saved != nil {
+		before = t.saved.Peek()
+	}
+	if !before.Equal(t.lay) {
+		t.setLayout(before)
+	}
+}
+
 // edgePointer resizes column j as its edge is dragged.
 func (t *tableCore) edgePointer(j int, ev PointerEvent) {
 	r := &t.resize
@@ -776,6 +787,7 @@ func (t *tableCore) edgePointer(j int, ev PointerEvent) {
 			t.fit(j)
 			return
 		}
+		t.e.pressEscape = true
 		*r = tableResize{on: true, col: j, at: t.pointerX(ev), was: t.lay.clone()}
 		g := t.geom(t.head.rowW)
 		if g.allW {
@@ -828,6 +840,10 @@ func (t *tableCore) edgePointer(j int, ev PointerEvent) {
 		if r.on && r.col == j {
 			was, from := r.was, r.from
 			*r = tableResize{}
+			if ev.Kind == PointerCancel {
+				t.cancelDrag(was)
+				return
+			}
 			if w, ok := t.width(j); !ok || w == from {
 				// The column is as it was: the widths the press gave the
 				// columns before it go too, and nothing changed.
@@ -894,7 +910,7 @@ func (t *tableCore) headPointer(j int, ev PointerEvent) {
 			}
 			// Moving, not clicking: the release sorts nothing.
 			m.moving, m.from = true, t.lay.clone()
-			e.pressTaken = true
+			e.pressTaken, e.pressEscape = true, true
 			if id := t.head.cells[j]; id != 0 {
 				// Pressed, and drawn above the headers it goes over.
 				e.setStyle(id, e.styles.with(e.composeStyle(id), style.Background(style.Palette.SurfacePressed), style.ZIndex(1)))
@@ -928,7 +944,9 @@ func (t *tableCore) headPointer(j int, ev PointerEvent) {
 				e.setStyle(id, e.composeStyle(id))
 			}
 			e.mark(t.head.holder, dirtyWindow|dirtyPaint)
-			if !t.lay.Equal(from) {
+			if ev.Kind == PointerCancel {
+				t.cancelDrag(from)
+			} else if !t.lay.Equal(from) {
 				t.commit()
 			}
 		}

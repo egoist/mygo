@@ -1613,7 +1613,7 @@ func (e *engine) gone(id nodeID) {
 		e.setFocus(0, false)
 	}
 	if e.pressed != 0 && e.within(e.pressed, id) {
-		e.pressed = 0
+		e.pressed, e.pressEscape = 0, false
 	}
 	if e.hovered != 0 && e.within(e.hovered, id) {
 		e.setHover(0)

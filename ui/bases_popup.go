@@ -123,7 +123,7 @@ func (p *popupBase) triggeredBy(el Element) {
 			return
 		}
 		// The popup takes the press: no click follows its release.
-		e.pressed = 0
+		e.pressed, e.pressEscape = 0, false
 		e.setState(id, statePressed, false)
 		p.toggle(0)
 		if p.open.Peek() {

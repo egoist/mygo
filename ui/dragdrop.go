@@ -669,7 +669,7 @@ func (e *engine) cancelPress(p Point) {
 	if id == 0 {
 		return
 	}
-	e.pressed = 0
+	e.pressed, e.pressEscape = 0, false
 	e.setState(id, statePressed, false)
 	if e.n(id).flags&flagRemoved == 0 {
 		e.pointerTo(id, PointerCancel, p, e.pressButton, 0)

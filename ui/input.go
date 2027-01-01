@@ -1128,6 +1128,9 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 
 // pointerTo tells id's pointer handler of an event.
 func (e *engine) pointerTo(id nodeID, k PointerEventKind, p Point, button, clicks int) {
+	if k == PointerPress && button == 0 {
+		e.pressEscape = false
+	}
 	x := e.ext[id]
 	var fn func(PointerEvent)
 	if x != nil {
@@ -1163,6 +1166,10 @@ func (e *engine) pointerTo(id nodeID, k PointerEventKind, p Point, button, click
 // pressed and clicks nothing, a value dragged drops nowhere, and the
 // next press starts anew.
 func (e *engine) endPress() {
+	if e.touch != nil {
+		// End the finger too, so moving it cannot start the drag again.
+		e.touch.pointer(&platform.SurfaceEvent{Kind: platform.PointerCancel, Touch: true, Canceled: true})
+	}
 	e.liftFocus.on = false
 	if e.pressed != 0 || e.gesture != nil || e.barDrag.id != 0 || e.menuRelease != nil {
 		e.pointerUp(e.pointer, e.pressButton, true, e.mods)
@@ -1222,7 +1229,7 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 		}
 		return
 	}
-	e.pressed = 0
+	e.pressed, e.pressEscape = 0, false
 	e.pressBy = PointerMouse
 	e.setState(id, statePressed, false)
 	if e.n(id).flags&flagRemoved != 0 {
@@ -1500,6 +1507,10 @@ func (e *engine) rawKey(k KeyEvent) bool {
 func (e *engine) key(k KeyEvent) bool {
 	e.setMods(k.Mods)
 	if k.Key == KeyEscape && e.gesture != nil && e.gesture.escape() {
+		return true
+	}
+	if k.Key == KeyEscape && k.Mods == 0 && e.pressed != 0 && e.pressEscape {
+		e.endPress()
 		return true
 	}
 	if e.spatial != nil && e.spatial.key(k, true) {
