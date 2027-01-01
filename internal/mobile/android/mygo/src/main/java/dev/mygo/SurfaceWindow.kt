@@ -262,6 +262,26 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
     }
 
     private val held = ArrayList<Held>()
+    /** Whether the surface was promoted above the window to composite over held views. */
+    private var zOnTop = false
+
+    /**
+     * When the surface is Z-ordered above the window (for held web/native views),
+     * keep its container above an overlaid tab bar so the surface does not paint
+     * over the bar. Normal surfaces stay full height so HideTabs never resizes
+     * the SurfaceView.
+     */
+    override fun insetsChanged() {
+        if (zOnTop) {
+            val lp = box.layoutParams as? android.view.ViewGroup.MarginLayoutParams
+            val bottom = Navigation.tabBarBottom(this)
+            if (lp != null && lp.bottomMargin != bottom) {
+                lp.bottomMargin = bottom
+                box.layoutParams = lp
+            }
+        }
+        reportSize()
+    }
 
     /**
      * Holds a view under the surface, whose frames are transparent where the
@@ -276,6 +296,7 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
         clip.addView(w.view, android.widget.FrameLayout.LayoutParams(0, 0))
         box.addView(clip, 0, android.widget.FrameLayout.LayoutParams(0, 0))
         if (held.isEmpty()) {
+            zOnTop = true
             // Not now: Go waits for this call, and the surface going waits
             // for Go.
             box.post {
@@ -283,6 +304,7 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
                 surface.holder.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
                 box.removeView(surface)
                 box.addView(surface, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
+                insetsChanged()
             }
         }
         held.add(Held(w, clip).apply { show(false) })

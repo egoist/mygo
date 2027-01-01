@@ -18,8 +18,8 @@ abstract class HostWindow(val context: Context, val id: Long) {
     /**
      * What covers the window, in pixels: the system's bars and the cutout
      * where they cover it, wherever it is on the screen (under a toolbar,
-     * above a bar of tabs), and the keyboard: top, left, bottom, right,
-     * keyboard.
+     * behind an overlaid bar of tabs), and the keyboard: top, left, bottom,
+     * right, keyboard.
      */
     fun covered(): IntArray {
         Navigation.sheetCovered(this)?.let { return it }
@@ -37,14 +37,20 @@ abstract class HostWindow(val context: Context, val id: Long) {
         val w = if (view.width > 0) view.width else root.width
         val h = if (view.height > 0) view.height else root.height
         val bars = HostImpl.bars
-        val below = root.height - (y + h)
-        // Native UI keeps what it holds clear of the bars, or scrolls it out of
-        // the window, where they don't cover it: only the keyboard can.
-        if (holder != null) return intArrayOf(0, 0, 0, 0, if (HostImpl.ime.bottom > 0) maxOf(0, HostImpl.ime.bottom - below) else 0)
-        val right = root.width - (x + w)
-        return intArrayOf(
-            maxOf(0, bars.top - y), maxOf(0, bars.left - x), maxOf(0, bars.bottom - below), maxOf(0, bars.right - right),
-            maxOf(0, HostImpl.ime.bottom - below),
+        return coveredInsets(
+            rootW = root.width,
+            rootH = root.height,
+            x = x,
+            y = y,
+            w = w,
+            h = h,
+            barTop = bars.top,
+            barLeft = bars.left,
+            barBottom = bars.bottom,
+            barRight = bars.right,
+            imeBottom = HostImpl.ime.bottom,
+            tabBarBottom = Navigation.tabBarBottom(this),
+            held = holder != null,
         )
     }
 
@@ -67,4 +73,38 @@ abstract class HostWindow(val context: Context, val id: Long) {
 
     abstract fun setBackground(argb: Int)
     open fun close() {}
+}
+
+/**
+ * Computes how many pixels cover each edge of a window (top, left, bottom,
+ * right, keyboard), combining system bars/cutouts with any overlaid tab bar.
+ */
+internal fun coveredInsets(
+    rootW: Int,
+    rootH: Int,
+    x: Int,
+    y: Int,
+    w: Int,
+    h: Int,
+    barTop: Int,
+    barLeft: Int,
+    barBottom: Int,
+    barRight: Int,
+    imeBottom: Int,
+    tabBarBottom: Int,
+    held: Boolean,
+): IntArray {
+    val below = rootH - (y + h)
+    // Native UI keeps what it holds clear of the bars, or scrolls it out of
+    // the window, where they don't cover it: only the keyboard can.
+    if (held) return intArrayOf(0, 0, 0, 0, if (imeBottom > 0) maxOf(0, imeBottom - below) else 0)
+    val right = rootW - (x + w)
+    val bottomCover = maxOf(barBottom, tabBarBottom)
+    return intArrayOf(
+        maxOf(0, barTop - y),
+        maxOf(0, barLeft - x),
+        maxOf(0, bottomCover - below),
+        maxOf(0, barRight - right),
+        maxOf(0, imeBottom - below),
+    )
 }
