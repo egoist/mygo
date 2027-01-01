@@ -73,6 +73,10 @@ object Navigation {
         val content = FrameLayout(context)
         val stacks = ArrayList<Stack>()
         val bar = BottomNavigationView(material(context))
+        private val barStart = bar.paddingStart
+        private val barTop = bar.paddingTop
+        private val barEnd = bar.paddingEnd
+        private val barBottom = bar.paddingBottom
         var selected = 0
 
         init {
@@ -80,6 +84,16 @@ object Navigation {
             addView(content, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
             addView(bar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             bar.labelVisibilityMode = BottomNavigationView.LABEL_VISIBILITY_LABELED
+            // Material's BottomNavigationView pads itself with the deprecated
+            // systemWindowInset* in its constructor, which includes the IME
+            // under edge-to-edge adjustResize and lifts the tab bar above the
+            // soft keyboard. Apply only system bars and display cutouts so the
+            // bar stays at the bottom behind the keyboard while HostWindow
+            // reports the IME overlap to Go.
+            ViewCompat.setOnApplyWindowInsetsListener(bar) { _, insets ->
+                insetBar(insets.getInsets(TAB_BAR_INSET_TYPES))
+                insets
+            }
             bar.setOnItemSelectedListener { item ->
                 val i = item.itemId
                 if (i != selected) {
@@ -87,6 +101,17 @@ object Navigation {
                     Go.send(Event.tabSelected(id, i.toLong()))
                 }
                 true
+            }
+        }
+
+        fun insetBar(b: Insets) {
+            val p = tabBarPadding(
+                barStart, barTop, barEnd, barBottom,
+                b.left, b.right, b.bottom,
+                rtl = bar.layoutDirection == View.LAYOUT_DIRECTION_RTL,
+            )
+            if (bar.paddingStart != p[0] || bar.paddingTop != p[1] || bar.paddingEnd != p[2] || bar.paddingBottom != p[3]) {
+                bar.setPaddingRelative(p[0], p[1], p[2], p[3])
             }
         }
 
@@ -550,9 +575,10 @@ object Navigation {
     }
 
     /**
-     * The toolbars at the top of the screen take the status bar's room, and
-     * the room of what covers the screen's sides: the navigation bar of three
-     * buttons in landscape, a cutout.
+     * The toolbars at the top of the screen take the status bar's room, the
+     * tab bars at the bottom take the navigation bar's room (never the soft
+     * keyboard's), and both clear what covers the screen's sides: the
+     * navigation bar of three buttons in landscape, a cutout.
      */
     fun insetsChanged() {
         val b = HostImpl.bars
@@ -560,6 +586,7 @@ object Navigation {
             val inset = if (s in sheetByStack) Insets.NONE else b
             for (p in s.pages) p.toolbar?.inset(inset)
         }
+        for (t in tabs.values) t.insetBar(b)
         for (w in HostImpl.windows.values) w.insetsChanged()
     }
 
@@ -928,4 +955,31 @@ object Navigation {
             if (!s.dismissed && s.dialog == null) openSheetDialog(s, a)
         }
     }
+}
+
+/**
+ * Window inset types that [Navigation.Tabs.bar] pads itself for: system bars
+ * and display cutouts, excluding the soft keyboard (IME) so the bar stays
+ * pinned at the bottom behind the keyboard.
+ */
+internal val TAB_BAR_INSET_TYPES: Int =
+    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+
+/**
+ * Computes relative padding (start, top, end, bottom) for [Navigation.Tabs.bar]
+ * from its initial padding and the system-bar/cutout insets.
+ */
+internal fun tabBarPadding(
+    baseStart: Int,
+    baseTop: Int,
+    baseEnd: Int,
+    baseBottom: Int,
+    insetLeft: Int,
+    insetRight: Int,
+    insetBottom: Int,
+    rtl: Boolean,
+): IntArray {
+    val start = baseStart + if (rtl) insetRight else insetLeft
+    val end = baseEnd + if (rtl) insetLeft else insetRight
+    return intArrayOf(start, baseTop, end, baseBottom + insetBottom)
 }
