@@ -425,3 +425,94 @@ func TestListDragLabelOneLine(t *testing.T) {
 		t.Errorf("the label is %d DIPs high, more than a line", h)
 	}
 }
+
+// Dragging a value within the window moves the hover with the pointer,
+// so the source does not stay hovered and elements passed over receive
+// hover in the same frame (#5172).
+func TestDragMovesHover(t *testing.T) {
+	t.Run("stepped", func(t *testing.T) {
+		var over [2]bool
+		tt := NewTester(func() {
+			Column().Children(func() {
+				for i, name := range []string{"First", "Second"} {
+					tcBox(name, 100, 40).OnHover(func(in bool) { over[i] = in }).Drag(name)
+				}
+			})
+		}, 200, 120)
+		tt.MoveTo(Point{50, 20})
+		if over != [2]bool{true, false} {
+			t.Fatalf("before press: hover is %v", over)
+		}
+		tt.Press(Point{50, 20}, 0)
+		for y := float32(20); y <= 60; y += 4 {
+			tt.MoveTo(Point{50, y})
+		}
+		if over != [2]bool{false, true} {
+			t.Errorf("over the second: hover is %v, want [false true]", over)
+		}
+		tt.MoveTo(Point{50, 100})
+		if over != [2]bool{false, false} {
+			t.Errorf("off both: hover is %v, want [false false]", over)
+		}
+		tt.Release(Point{50, 100})
+	})
+
+	t.Run("single-jump-clickable", func(t *testing.T) {
+		var over [2]bool
+		tt := NewTester(func() {
+			Column().Children(func() {
+				for i, name := range []string{"First", "Second"} {
+					tcBox(name, 100, 40).
+						OnClick(func() {}).
+						OnHover(func(in bool) { over[i] = in }).
+						Drag(name)
+				}
+			})
+		}, 200, 120)
+		tt.MoveTo(Point{50, 20})
+		tt.Press(Point{50, 20}, 0)
+		// Crossing the drag threshold and leaving First in a single move
+		// must update hover before the frame paints.
+		tt.MoveTo(Point{50, 60})
+		if over != [2]bool{false, true} {
+			t.Errorf("single jump onto second: hover is %v, want [false true]", over)
+		}
+		if tt.FrameRequested() {
+			t.Errorf("single jump requested an extra frame after hover changed")
+		}
+		tt.Release(Point{50, 60})
+	})
+
+	t.Run("copy-drops-hover-look", func(t *testing.T) {
+		dragging := NewSignal(false)
+		tt := NewTester(func() {
+			Column().Children(func() {
+				tcBox("First", 100, 40).
+					Style(
+						style.Dynamic(func() style.Attr {
+							if dragging.Get() {
+								return style.Background(style.RGB(255, 0, 0))
+							}
+							return style.Background(style.RGB(255, 255, 255))
+						}),
+						style.Hover(style.Background(style.RGBA(0, 0, 255, 0.25))),
+					).
+					Drag("First").
+					DragLook(style.Opacity(1)).
+					OnDragging(dragging.Set)
+				tcBox("Second", 100, 40).Style(style.Background(style.RGB(0, 255, 0)))
+			})
+		}, 200, 120)
+		tt.MoveTo(Point{50, 20})
+		tt.Press(Point{50, 20}, 0)
+		tt.MoveTo(Point{50, 26})
+		// Move onto Second: First must lose its translucent Hover background
+		// in this frame so the opaque red dragging background covers Second.
+		tt.MoveTo(Point{50, 60})
+		c := tt.Image().RGBAAt(50, 60)
+		if c.R != 255 || c.G != 0 || c.B != 0 {
+			t.Errorf("drag copy over second painted %v, want opaque red without hover overlay", c)
+		}
+		tt.Release(Point{50, 60})
+	})
+}

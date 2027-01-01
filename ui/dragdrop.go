@@ -308,13 +308,7 @@ func (d *dragger) move(p Point) bool {
 	e := d.e
 	if a := d.active; a != nil {
 		if !a.native {
-			d.over(p)
-			if s := a.shower; s != nil {
-				e.handle(func() { s.dragMove(p) })
-			}
-			d.autoScroll(p)
-			// The copy under the pointer paints over the window anew.
-			e.mark(e.root, dirtyPaint)
+			d.step(a, p)
 		}
 		return true
 	}
@@ -355,12 +349,9 @@ func (d *dragger) move(p Point) bool {
 		e.handle(func() { s.dragging(true) })
 	}
 	if s.data == nil {
-		d.over(p)
-		if s := a.shower; s != nil {
-			e.handle(func() { s.dragMove(p) })
+		if d.active == a {
+			d.step(a, p)
 		}
-		d.autoScroll(p)
-		e.mark(e.root, dirtyPaint)
 		return true
 	}
 	a.native = true
@@ -389,6 +380,24 @@ func (d *dragger) move(p Point) bool {
 		options.Done(transfer.Result{Err: err})
 	}
 	return true
+}
+
+// step follows an active in-window drag to p.
+func (d *dragger) step(a *valueDrag, p Point) {
+	e := d.e
+	d.over(p)
+	if s := a.shower; s != nil {
+		e.handle(func() { s.dragMove(p) })
+	}
+	d.autoScroll(p)
+	// Hover follows the pointer during an in-window drag, before the frame
+	// paints so the source loses its hover look and passed-over elements
+	// gain theirs in the same frame.
+	if !e.closing && e.pressed == 0 {
+		e.hoverAt(p)
+	}
+	// The copy under the pointer paints over the window anew.
+	e.mark(e.root, dirtyPaint)
 }
 
 // dragShower is a value dragged within the window that shows more than
@@ -544,6 +553,7 @@ func (d *dragger) end(a *valueDrag) {
 		e.retire(a.src)
 	}
 	if !e.closed {
+		e.hitDirty = true
 		e.wake()
 		e.mark(e.root, dirtyPaint)
 	}
