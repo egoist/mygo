@@ -4,9 +4,9 @@
 // just works.
 //
 // It keeps data, not the world around it. What a function, a channel, an interface
-// or a pointer to an external module's type holds stays as the program made it,
-// and so does a slice or a map of elements that hold any of those, which couldn't
-// be made whole. A field whose type changed since the value was saved, as a change
+// or a pointer to an external module's type holds stays as the program made it
+// (a pointer to a time.Time is kept), and so does a slice or a map of elements
+// that hold any of those, which couldn't be made whole. A field whose type changed since the value was saved, as a change
 // of the code may have done, stays as it is too. A pointer met a second time, as a
 // list's link back, comes back nil where it was: data, not a graph.
 package keepstate
@@ -199,11 +199,15 @@ func (w *walk) walkable(t reflect.Type) bool {
 
 // followed says whether to go through a pointer to t: to data of the value's
 // package or the app's own modules (including local workspace and replaced
-// modules), not to the windows, cameras and bitmaps of external modules, nor
-// through the framework's own types, which lead to all of a window's elements.
+// modules), and to a time.Time, not to the windows, cameras and bitmaps of
+// external modules, nor through the framework's own types, which lead to all
+// of a window's elements.
 func (w *walk) followed(t reflect.Type) bool {
 	switch t.Kind() {
 	case reflect.Struct:
+		if t == timeType {
+			return true // kept by value, so by pointer too
+		}
 		path := t.PkgPath()
 		if isFramework(path) {
 			return false

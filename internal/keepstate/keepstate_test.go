@@ -526,6 +526,35 @@ func TestTimeInMap(t *testing.T) {
 	}
 }
 
+// A pointer to a time is kept as the time is, and what holds one comes back
+// with it: an optional time, as of something not yet done.
+func TestTimePointers(t *testing.T) {
+	type note struct {
+		Text string
+		Done *time.Time
+	}
+	type state struct {
+		At, Never *time.Time
+		Note      *note
+		Notes     []note
+	}
+	at := func(hour int) *time.Time {
+		return new(time.Date(2026, 12, 31, hour, 59, 0, 0, time.UTC))
+	}
+	src := &state{At: at(1), Note: &note{"one", at(2)}, Notes: []note{{"two", at(3)}, {"three", nil}}}
+	data, err := Encode(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := &state{Never: new(time.Time)}
+	if err := Decode(data, dst); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(dst, src) {
+		t.Errorf("read back %s as %+v, want %+v", data, dst, src)
+	}
+}
+
 // A collection of what can't come back whole stays as the program made it, rather
 // than coming back with holes.
 func TestCollectionsStayWhole(t *testing.T) {
