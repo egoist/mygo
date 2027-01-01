@@ -11,6 +11,8 @@ import (
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/surface"
+	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 )
 
 // dmabufSurface is GTK 4's surface for tests: it shows DMA-BUFs of the
@@ -94,5 +96,108 @@ func TestVulkanFramesInDMABUFs(t *testing.T) {
 	}
 	if path := h.framePath(); !strings.Contains(path, "DMA-BUFs AR24") {
 		t.Errorf("frame path %q", path)
+	}
+}
+
+type vulkanWindowSurface struct {
+	dmabufSurface
+	occluded bool
+}
+
+func (s *vulkanWindowSurface) Occluded() bool                             { return s.occluded }
+func (s *vulkanWindowSurface) Size() (float64, float64, float64)          { return 320, 240, 1 }
+func (s *vulkanWindowSurface) RefreshRate() float64                       { return 60 }
+func (s *vulkanWindowSurface) SetCursor(platform.Cursor)                  {}
+func (s *vulkanWindowSurface) SetTextInput(platform.TextInputState)       {}
+func (s *vulkanWindowSurface) UpdateAccessibility(*platform.AccessTree)   {}
+func (s *vulkanWindowSurface) PresentPixels(pix []byte, stride, w, h int) {}
+
+// TestVulkanHiddenRestoreKeepsCanvasOffCPU exercises the real Vulkan
+// Prepare / DropKept / New lifecycle across releaseHiddenGPU and restore,
+// verifying a GPU-recorded canvas is never replayed on the CPU (#5155).
+func TestVulkanHiddenRestoreKeepsCanvasOffCPU(t *testing.T) {
+	t.Setenv("MYGO_GPU", "")
+	s := &vulkanWindowSurface{}
+	s.formats = []platform.DMABUFFormat{{Fourcc: 0x34325241, Modifier: 0}}
+	posted := make(chan func(), 16)
+	var canvas *Canvas
+	var box Element
+	h := &windowHost{conn: &surface.Conn{
+		Surface: s,
+		Post:    func(fn func()) { posted <- fn },
+	}}
+	h.e = newEngine(h)
+	h.view = func() {
+		box = Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(p *Painter, r Rect) {
+			if canvas == nil {
+				if !p.Accelerated() {
+					return
+				}
+				canvas = NewCanvas(320, 240)
+				canvas.Draw(p, func(cp *Painter) {
+					cp.Fill(Rect{W: 320, H: 240}, style.RGB(40, 120, 220), 0)
+				})
+			}
+			p.ImageRegion(canvas.Bitmap(), Rect{}, r)
+		})
+	}
+	windowOpened(h)
+	t.Cleanup(func() {
+		h.detach()
+		windowClosed(h)
+	})
+	drain := func() {
+		for {
+			select {
+			case fn := <-posted:
+				fn()
+			default:
+				return
+			}
+		}
+	}
+	frame := func() { h.event(platform.SurfaceEvent{Kind: platform.SurfaceFrame}) }
+
+	// Reach the initial Vulkan GPU frame.
+	frame()
+	if h.gpuWaiting {
+		wait.For(t, "initial vulkan.Prepare", posted)()
+		drain()
+		frame()
+	}
+	if h.gpu == nil || !h.onGPU {
+		t.Skip("no Vulkan device on a GPU")
+	}
+	if canvas == nil || canvas.img.Pix != nil {
+		t.Fatalf("after initial GPU frame: canvas=%v pix=%d", canvas != nil, len(canvas.img.Pix))
+	}
+
+	// Hide past hiddenIdle and drop the renderer and shared Vulkan device.
+	s.occluded = true
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceHidden})
+	h.releaseHiddenGPU()
+	drain()
+	if h.gpu != nil {
+		t.Fatal("releaseHiddenGPU did not release the Vulkan renderer")
+	}
+
+	// Restore and repaint before Vulkan preparation finishes: must never
+	// rasterize the retained canvas on the CPU.
+	s.occluded = false
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceShown})
+	box.Repaint()
+	frame()
+	if canvas.img.Pix != nil || h.soft.Image.Pix != nil {
+		t.Fatalf("restored frame fell back to CPU: canvasPix=%d softPix=%d path=%q",
+			len(canvas.img.Pix), len(h.soft.Image.Pix), h.framePath())
+	}
+	if h.gpuWaiting {
+		wait.For(t, "restore vulkan.Prepare", posted)()
+		drain()
+		frame()
+	}
+	if h.gpu == nil || h.deferred || canvas.img.Pix != nil || h.soft.Image.Pix != nil {
+		t.Fatalf("after restore GPU frame: gpu=%v deferred=%v canvasPix=%d softPix=%d path=%q",
+			h.gpu != nil, h.deferred, len(canvas.img.Pix), len(h.soft.Image.Pix), h.framePath())
 	}
 }

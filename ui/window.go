@@ -836,7 +836,12 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 		if ev.Kind == platform.SurfaceShown {
 			h.hidden = false
 			h.cancelHiddenRelease()
-			if h.held && !h.occluded() {
+			if h.onGPU && h.gpu == nil && !h.occluded() {
+				// Start recreating the GPU device right away after a
+				// hidden release instead of waiting for the first frame.
+				h.waitGPU()
+			}
+			if (h.held || h.deferred || h.unshown) && !h.occluded() {
 				// What changed out of sight draws now.
 				h.held = false
 				h.requestFrame()
@@ -993,6 +998,15 @@ func (h *windowHost) present(s *scene.Scene) {
 		}
 		return
 	}
+	if h.gpuWaiting && h.shown && h.onGPU && sceneNeedsGPU(s) {
+		// The window already showed on the GPU, whose shared device is
+		// being recreated off the main thread after a hidden release.
+		// Keep showing its previous frame until gpuReady arrives rather
+		// than replaying GPU shaders or canvases on the CPU (#5155).
+		h.deferred = true
+		h.refreshPresented()
+		return
+	}
 	// Moving layers on whole pixels: copied, not resampled, every frame.
 	h.soft.Snap = true
 	damage := h.soft.Render(s)
@@ -1003,6 +1017,44 @@ func (h *windowHost) present(s *scene.Scene) {
 		h.conn.Surface.PresentPixels(m.Pix, m.Stride, m.W, m.H)
 	}
 	h.refreshPresented()
+}
+
+// sceneNeedsGPU reports whether s contains GPU-oriented drawing that
+// should wait for an in-flight GPU device preparation rather than fall
+// back to CPU rasterization on restore: custom effects/shaders (s.Effects)
+// or canvases without up-to-date CPU pixels that either hold effects or
+// are retained GPU canvases (replaying them on the CPU runs shader
+// interpreters on the UI thread and permanently allocates CPU pixel
+// buffers).
+func sceneNeedsGPU(s *scene.Scene) bool {
+	if len(s.Effects) > 0 {
+		return true
+	}
+	hasCanvas := len(s.Canvases) > 0
+	if !hasCanvas {
+		for _, img := range s.Images {
+			if img != nil && img.Scene != nil {
+				hasCanvas = true
+				break
+			}
+		}
+	}
+	if !hasCanvas {
+		return false
+	}
+	needs := false
+	s.EachCanvas(func(c *scene.Image) {
+		if needs {
+			return
+		}
+		if c.PixVersion == c.Version() && len(c.Pix) == 4*c.W*c.H {
+			return
+		}
+		if !c.Transient || len(c.Scene.Effects) > 0 {
+			needs = true
+		}
+	})
+	return needs
 }
 
 // skipped paces the frame following one that changed nothing and so
@@ -1443,6 +1495,9 @@ func (e *engine) close() {
 // or on the CPU.
 func (h *windowHost) framePath() string {
 	if h.gpu == nil {
+		if h.deferred && h.gpuWaiting {
+			return "waiting for the GPU"
+		}
 		return "drawn on the CPU"
 	}
 	if f, ok := h.gpu.(interface{ FrameInfo() string }); ok {

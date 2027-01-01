@@ -1,11 +1,15 @@
 package ui
 
 import (
+	"errors"
 	"fmt"
+	"sync/atomic"
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/surface"
+	"github.com/egoist/mygo/style"
 )
 
 // hiddenGPUSurface is a surface that tells whether nothing of the window
@@ -324,5 +328,325 @@ func TestHiddenReleaseCancelledByClose(t *testing.T) {
 	h.releaseHiddenGPU()
 	if made[0].released != 1 || h.gpu != nil {
 		t.Fatalf("after the close: renderer released %d times, kept %v", made[0].released, h.gpu != nil)
+	}
+}
+
+type countingEffectPixels struct {
+	calls *atomic.Int64
+}
+
+func (p *countingEffectPixels) Begin(*scene.EffectOp, scene.Rect, [4]float32) {}
+func (p *countingEffectPixels) Color(float32, float32, *scene.BackdropImage) [4]float32 {
+	p.calls.Add(1)
+	return [4]float32{0.5, 0.5, 0.5, 1}
+}
+
+// TestHiddenRestoreDefersCanvasShaderWhilePreparingGPU checks that restoring
+// a previously GPU-rendered window after releaseHiddenGPU does not replay an
+// un-rasterized canvas shader on the CPU while prepareGPU is still running
+// off the main thread (#5155).
+func TestHiddenRestoreDefersCanvasShaderWhilePreparingGPU(t *testing.T) {
+	var cpuCalls atomic.Int64
+	fx := &scene.Effect{
+		Name:   "test-shader",
+		Shader: &scene.ShaderLayout{},
+		Pixels: func() scene.EffectPixels { return &countingEffectPixels{calls: &cpuCalls} },
+	}
+	var canvas *Canvas
+	var box Element
+	var made []*testGPU
+	h, s, frame := hiddenGPUHost(t, func() {
+		box = Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(p *Painter, r Rect) {
+			if canvas == nil {
+				if !p.Accelerated() {
+					return
+				}
+				canvas = NewCanvas(64, 48)
+				canvas.Draw(p, func(cp *Painter) {
+					cp.ShaderEffect(fx, Rect{W: 64, H: 48}, 0, ShaderInput{})
+				})
+			}
+			p.ImageRegion(canvas.Bitmap(), Rect{}, r)
+		})
+	}, func() (gpuRenderer, error) {
+		g := &testGPU{}
+		made = append(made, g)
+		return g, nil
+	})
+	ready := true
+	var pending []func()
+	prepareGPU = func(_ platform.Surface, fn func()) bool {
+		if !ready && fn != nil {
+			pending = append(pending, fn)
+		}
+		return ready
+	}
+	// Initial GPU frame records the shader into the canvas once.
+	frame()
+	if len(made) != 1 || made[0].frames != 1 || canvas == nil || cpuCalls.Load() != 0 || canvas.img.Pix != nil {
+		t.Fatalf("first frame: renderers=%d frames=%d canvas=%v cpuCalls=%d pix=%d",
+			len(made), len(made), canvas != nil, cpuCalls.Load(), len(canvas.img.Pix))
+	}
+	// Stay hidden past hiddenIdle so the GPU renderer and shared device go.
+	s.occluded = true
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceHidden})
+	h.releaseHiddenGPU()
+	ready = false
+
+	// Restoring starts GPU preparation immediately; repainting before gpuReady
+	// must not replay the cached canvas shader on the CPU.
+	s.occluded = false
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceShown})
+	if len(pending) != 1 {
+		t.Fatalf("SurfaceShown did not start prepareGPU proactively: pending=%d, want 1", len(pending))
+	}
+	box.Repaint()
+	frame()
+	if s.presented != 0 || cpuCalls.Load() != 0 || canvas.img.Pix != nil {
+		t.Fatalf("restored frame while preparing GPU ran on CPU: presented=%d cpuCalls=%d pix=%d",
+			s.presented, cpuCalls.Load(), len(canvas.img.Pix))
+	}
+	if !h.deferred || !h.gpuWaiting || h.framePath() != "waiting for the GPU" {
+		t.Fatalf("restored frame state: deferred=%v gpuWaiting=%v framePath=%q", h.deferred, h.gpuWaiting, h.framePath())
+	}
+	// A second frame while still preparing also stays deferred without CPU work.
+	frame()
+	if s.presented != 0 || cpuCalls.Load() != 0 {
+		t.Fatalf("second waiting frame ran on CPU: presented=%d cpuCalls=%d", s.presented, cpuCalls.Load())
+	}
+
+	// Once GPU preparation completes, the next frame creates a new GPU renderer
+	// and presents on the GPU without ever touching CPU pixels.
+	reqBefore := s.requested
+	ready = true
+	pending[0]()
+	if h.gpuWaiting || s.requested <= reqBefore {
+		t.Fatalf("after gpuReady: gpuWaiting=%v requested=%d (was %d)", h.gpuWaiting, s.requested, reqBefore)
+	}
+	frame()
+	if len(made) != 2 || made[1].frames != 1 || s.presented != 0 || cpuCalls.Load() != 0 || canvas.img.Pix != nil || h.deferred {
+		t.Fatalf("after GPU ready: renderers=%d gpuFrames=%d presented=%d cpuCalls=%d pix=%d deferred=%v",
+			len(made), made[1].frames, s.presented, cpuCalls.Load(), len(canvas.img.Pix), h.deferred)
+	}
+}
+
+// TestHiddenRestoreDefersDirectShaderWhilePreparingGPU checks that a retained
+// scene with a direct shader effect (no repaint on restore) also waits for
+// gpuReady rather than executing the shader on the CPU.
+func TestHiddenRestoreDefersDirectShaderWhilePreparingGPU(t *testing.T) {
+	var cpuCalls atomic.Int64
+	fx := &scene.Effect{
+		Name:   "direct-shader",
+		Shader: &scene.ShaderLayout{},
+		Pixels: func() scene.EffectPixels { return &countingEffectPixels{calls: &cpuCalls} },
+	}
+	var made []*testGPU
+	h, s, frame := hiddenGPUHost(t, func() {
+		Box().Style(style.Width(40), style.Height(40)).Draw(func(p *Painter, r Rect) {
+			if p.Accelerated() {
+				p.ShaderEffect(fx, r, 0, ShaderInput{})
+			}
+		})
+	}, func() (gpuRenderer, error) {
+		g := &testGPU{}
+		made = append(made, g)
+		return g, nil
+	})
+	ready := true
+	var pending []func()
+	prepareGPU = func(_ platform.Surface, fn func()) bool {
+		if !ready && fn != nil {
+			pending = append(pending, fn)
+		}
+		return ready
+	}
+	frame()
+	if len(made) != 1 || made[0].frames != 1 || cpuCalls.Load() != 0 {
+		t.Fatalf("first frame: renderers=%d cpuCalls=%d", len(made), cpuCalls.Load())
+	}
+	s.occluded = true
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceHidden})
+	h.releaseHiddenGPU()
+	ready = false
+
+	s.occluded = false
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceShown})
+	frame()
+	if s.presented != 0 || cpuCalls.Load() != 0 || !h.deferred {
+		t.Fatalf("restored frame with direct shader ran on CPU: presented=%d cpuCalls=%d deferred=%v",
+			s.presented, cpuCalls.Load(), h.deferred)
+	}
+	ready = true
+	pending[0]()
+	frame()
+	if len(made) != 2 || made[1].frames != 1 || s.presented != 0 || cpuCalls.Load() != 0 || h.deferred {
+		t.Fatalf("after GPU ready: renderers=%d gpuFrames=%d presented=%d cpuCalls=%d deferred=%v",
+			len(made), made[1].frames, s.presented, cpuCalls.Load(), h.deferred)
+	}
+}
+
+// TestHiddenRestoreFallsBackToCPUWhenPrepareFails checks that if GPU creation
+// fails after a deferred restore frame, the window cleanly falls back to CPU
+// rendering instead of staying stuck deferred.
+func TestHiddenRestoreFallsBackToCPUWhenPrepareFails(t *testing.T) {
+	var cpuCalls atomic.Int64
+	fx := &scene.Effect{
+		Name:   "fallback-shader",
+		Shader: &scene.ShaderLayout{},
+		Pixels: func() scene.EffectPixels { return &countingEffectPixels{calls: &cpuCalls} },
+	}
+	var canvas *Canvas
+	failGPU := false
+	h, s, frame := hiddenGPUHost(t, func() {
+		Box().Style(style.Width(20), style.Height(20)).Draw(func(p *Painter, r Rect) {
+			if canvas == nil && p.Accelerated() {
+				canvas = NewCanvas(16, 16)
+				canvas.Draw(p, func(cp *Painter) {
+					cp.ShaderEffect(fx, Rect{W: 16, H: 16}, 0, ShaderInput{})
+				})
+			}
+			if canvas != nil {
+				p.ImageRegion(canvas.Bitmap(), Rect{}, r)
+			}
+		})
+	}, func() (gpuRenderer, error) {
+		if failGPU {
+			return nil, errors.New("gpu gone")
+		}
+		return &testGPU{}, nil
+	})
+	ready := true
+	var pending []func()
+	prepareGPU = func(_ platform.Surface, fn func()) bool {
+		if !ready && fn != nil {
+			pending = append(pending, fn)
+		}
+		return ready
+	}
+	frame()
+	s.occluded = true
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceHidden})
+	h.releaseHiddenGPU()
+	ready, failGPU = false, true
+
+	s.occluded = false
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceShown})
+	frame()
+	if s.presented != 0 || cpuCalls.Load() != 0 || !h.deferred {
+		t.Fatalf("while waiting: presented=%d cpuCalls=%d deferred=%v", s.presented, cpuCalls.Load(), h.deferred)
+	}
+	// Prepare completes, then makeGPU fails: must fall back to CPU.
+	ready = true
+	pending[0]()
+	frame()
+	if s.presented != 1 || cpuCalls.Load() == 0 || h.deferred {
+		t.Fatalf("after GPU failure: presented=%d cpuCalls=%d deferred=%v", s.presented, cpuCalls.Load(), h.deferred)
+	}
+}
+
+// TestHiddenRestorePlainSceneDrawsInMemoryWhilePreparingGPU checks that a
+// plain restored scene without shaders or un-rasterized canvases still draws
+// immediately in memory while prepareGPU runs, then switches back to the GPU.
+func TestHiddenRestorePlainSceneDrawsInMemoryWhilePreparingGPU(t *testing.T) {
+	var made []*testGPU
+	h, s, frame := hiddenGPUHost(t, nil, func() (gpuRenderer, error) {
+		g := &testGPU{}
+		made = append(made, g)
+		return g, nil
+	})
+	ready := true
+	var pending []func()
+	prepareGPU = func(_ platform.Surface, fn func()) bool {
+		if !ready && fn != nil {
+			pending = append(pending, fn)
+		}
+		return ready
+	}
+	frame()
+	s.occluded = true
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceHidden})
+	h.releaseHiddenGPU()
+	ready = false
+
+	s.occluded = false
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceShown})
+	frame()
+	if s.presented != 1 || h.deferred || !h.gpuWaiting {
+		t.Fatalf("plain scene while preparing: presented=%d deferred=%v gpuWaiting=%v", s.presented, h.deferred, h.gpuWaiting)
+	}
+	ready = true
+	pending[0]()
+	frame()
+	if len(made) != 2 || made[1].frames != 1 || s.presented != 1 {
+		t.Fatalf("plain scene after gpuReady: renderers=%d gpuFrames=%d presented=%d", len(made), made[1].frames, s.presented)
+	}
+}
+
+// TestHiddenRestoreRehiddenWhilePreparingGPU checks that hiding a window again
+// after deferring a restore frame, then showing it again once gpuReady ran,
+// still requests a frame and renders on the GPU without CPU replay.
+func TestHiddenRestoreRehiddenWhilePreparingGPU(t *testing.T) {
+	var cpuCalls atomic.Int64
+	fx := &scene.Effect{
+		Name:   "rehide-shader",
+		Shader: &scene.ShaderLayout{},
+		Pixels: func() scene.EffectPixels { return &countingEffectPixels{calls: &cpuCalls} },
+	}
+	var canvas *Canvas
+	var made []*testGPU
+	h, s, frame := hiddenGPUHost(t, func() {
+		Box().Style(style.Width(20), style.Height(20)).Draw(func(p *Painter, r Rect) {
+			if canvas == nil && p.Accelerated() {
+				canvas = NewCanvas(16, 16)
+				canvas.Draw(p, func(cp *Painter) {
+					cp.ShaderEffect(fx, Rect{W: 16, H: 16}, 0, ShaderInput{})
+				})
+			}
+			if canvas != nil {
+				p.ImageRegion(canvas.Bitmap(), Rect{}, r)
+			}
+		})
+	}, func() (gpuRenderer, error) {
+		g := &testGPU{}
+		made = append(made, g)
+		return g, nil
+	})
+	ready := true
+	var pending []func()
+	prepareGPU = func(_ platform.Surface, fn func()) bool {
+		if !ready && fn != nil {
+			pending = append(pending, fn)
+		}
+		return ready
+	}
+	frame()
+	s.occluded = true
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceHidden})
+	h.releaseHiddenGPU()
+	ready = false
+
+	// Show, defer on first frame, then hide again before gpuReady fires.
+	s.occluded = false
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceShown})
+	frame()
+	if !h.deferred || s.presented != 0 || cpuCalls.Load() != 0 {
+		t.Fatalf("first restore: deferred=%v presented=%d cpuCalls=%d", h.deferred, s.presented, cpuCalls.Load())
+	}
+	s.occluded = true
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceHidden})
+	// gpuReady fires while hidden within the grace period; no frame runs while occluded.
+	ready = true
+	pending[0]()
+	// Show again before hiddenIdle elapses: must request a frame and render on GPU.
+	reqBefore := s.requested
+	s.occluded = false
+	h.event(platform.SurfaceEvent{Kind: platform.SurfaceShown})
+	if s.requested <= reqBefore {
+		t.Fatalf("shown again after deferred hide did not request a frame: requested=%d (was %d)", s.requested, reqBefore)
+	}
+	frame()
+	if len(made) != 2 || made[1].frames != 1 || s.presented != 0 || cpuCalls.Load() != 0 || h.deferred {
+		t.Fatalf("after second show: renderers=%d gpuFrames=%d presented=%d cpuCalls=%d deferred=%v",
+			len(made), made[1].frames, s.presented, cpuCalls.Load(), h.deferred)
 	}
 }
