@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
@@ -207,5 +209,179 @@ func TestRichTextOnCommandReadOnly(t *testing.T) {
 	tt.Command("copy")
 	if !slices.Equal(asked, []string{"copy"}) {
 		t.Errorf("a read-only editor asked about %q", asked)
+	}
+}
+
+// Shift variants of edit shortcuts (Cmd/Ctrl+Shift+A, Cmd/Ctrl+Shift+C, and
+// Ctrl+Shift+Y) are not edit commands and pass through to app shortcuts.
+func TestRichTextShiftShortcutsPassThrough(t *testing.T) {
+	doc := NewDocument(NewText("one two"))
+	var fired []string
+	tt := ui.NewTester(func() {
+		ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyA, func() { fired = append(fired, "shift+a") })
+		ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyC, func() { fired = append(fired, "shift+c") })
+		ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyY, func() { fired = append(fired, "shift+y") })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Editor(doc)
+		})
+	}, 500, 400)
+	defer tt.Close()
+	focusEditor(t, tt)
+
+	// Make a redoable step so Ctrl+Shift+Y would visibly redo if swallowed.
+	doc.SetSelection(7, 7)
+	tt.Frame()
+	tt.Type("!")
+	tt.Key(ui.Cmd, ui.KeyZ)
+	if !doc.CanRedo() {
+		t.Fatal("expected a redoable step")
+	}
+
+	doc.SetSelection(0, 3)
+	tt.SetClipboard("keep")
+	tt.Frame()
+
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyA)
+	if a, z := doc.Selection(); a != 0 || z != 3 {
+		t.Fatalf("Cmd+Shift+A changed selection to %d-%d", a, z)
+	}
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyC)
+	if got := tt.Clipboard(); got != "keep" {
+		t.Fatalf("Cmd+Shift+C overwrote clipboard with %q", got)
+	}
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyY)
+	if got := doc.Text().String(); got != "one two" {
+		t.Fatalf("Cmd+Shift+Y changed text to %q", got)
+	}
+	if !slices.Equal(fired, []string{"shift+a", "shift+c", "shift+y"}) {
+		t.Fatalf("app shortcuts fired %v, want [shift+a shift+c shift+y]", fired)
+	}
+}
+
+// Keyboard shortcuts and context menu actions dispatch through OnCommand,
+// consistently with menu bar commands.
+func TestRichTextOnCommandFromKeyboard(t *testing.T) {
+	doc := NewDocument(NewText("one two"))
+	var asked []string
+	intercept := map[string]bool{
+		"paste":              true,
+		"pasteAndMatchStyle": true,
+		"bold":               true,
+	}
+	tt, _ := editorTester(t, doc, 500, 400, EditorOptions{OnCommand: func(name string) bool {
+		asked = append(asked, name)
+		return intercept[name]
+	}})
+	defer tt.Close()
+	focusEditor(t, tt)
+
+	tt.SetClipboard("replaced")
+	doc.SetSelection(0, 3)
+	tt.Frame()
+
+	tt.Key(ui.Cmd, ui.KeyV)
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyV)
+	tt.Key(ui.Cmd|ui.Alt|ui.Shift, ui.KeyV)
+	tt.Key(ui.Cmd, ui.KeyB)
+	if got := doc.Text().String(); got != "one two" {
+		t.Fatalf("intercepted paste changed text to %q", got)
+	}
+	if doc.Text().AttributesAt(0).Bold() {
+		t.Fatal("intercepted bold formatted the text")
+	}
+
+	tt.Key(ui.Cmd, ui.KeyC)
+	if got := tt.Clipboard(); got != "one" {
+		t.Fatalf("copy did not run after OnCommand returned false: clipboard %q", got)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	if a, z := doc.Selection(); a != 0 || z != 7 {
+		t.Fatalf("selectAll did not run after OnCommand returned false: %d-%d", a, z)
+	}
+	tt.Key(ui.Cmd, ui.KeyX)
+	if got := doc.Text().String(); got != "" {
+		t.Fatalf("cut did not run after OnCommand returned false: %q", got)
+	}
+	tt.Key(ui.Cmd, ui.KeyZ)
+	if got := doc.Text().String(); got != "one two" {
+		t.Fatalf("undo did not run after OnCommand returned false: %q", got)
+	}
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+	if got := doc.Text().String(); got != "" {
+		t.Fatalf("redo did not run after OnCommand returned false: %q", got)
+	}
+	tt.Key(ui.Cmd, ui.KeyZ)
+	if !platform.MacKeys {
+		tt.Key(ui.Cmd, ui.KeyY)
+		if got := doc.Text().String(); got != "" {
+			t.Fatalf("Ctrl+Y redo did not run after OnCommand returned false: %q", got)
+		}
+		tt.Key(ui.Cmd, ui.KeyZ)
+	}
+
+	// Context menu Paste also dispatches through OnCommand.
+	tt.RightClickAt(ui.Point{X: 40, Y: 20})
+	if err := tt.ChooseMenuItem("Paste"); err != nil {
+		t.Fatal(err)
+	}
+	if got := doc.Text().String(); got != "one two" {
+		t.Fatalf("context menu paste bypassed OnCommand: %q", got)
+	}
+
+	// Tab / Shift+Tab in a list also dispatches indent / outdent through OnCommand.
+	doc.ToggleList(Bullets)
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	tt.Key(ui.Shift, ui.KeyTab)
+
+	want := []string{
+		"paste", "pasteAndMatchStyle", "pasteAndMatchStyle", "bold",
+		"copy", "selectAll", "cut", "undo", "redo", "undo",
+	}
+	if !platform.MacKeys {
+		want = append(want, "redo", "undo")
+	}
+	want = append(want, "paste", "indent", "outdent")
+	if !slices.Equal(asked, want) {
+		t.Fatalf("OnCommand asked %v, want %v", asked, want)
+	}
+}
+
+// A read-only editor asks OnCommand only for copy and selectAll via keyboard
+// shortcuts, and lets editing shortcuts pass through instead of swallowing them.
+func TestRichTextOnCommandReadOnlyKeyboard(t *testing.T) {
+	doc := NewDocument(NewText("one two"))
+	var asked, shortcuts []string
+	tt := ui.NewTester(func() {
+		ui.Shortcut(ui.Cmd, ui.KeyB, func() { shortcuts = append(shortcuts, "bold") })
+		ui.Shortcut(ui.Cmd, ui.KeyV, func() { shortcuts = append(shortcuts, "paste") })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Editor(doc, EditorOptions{
+				ReadOnly: true,
+				OnCommand: func(name string) bool {
+					asked = append(asked, name)
+					return true
+				},
+			})
+		})
+	}, 500, 400)
+	defer tt.Close()
+	focusEditor(t, tt)
+	doc.SetSelection(0, 3)
+	tt.Frame()
+
+	tt.Key(ui.Cmd, ui.KeyV)
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyV)
+	tt.Key(ui.Cmd, ui.KeyX)
+	tt.Key(ui.Cmd, ui.KeyZ)
+	tt.Key(ui.Cmd, ui.KeyB)
+	tt.Key(ui.Cmd, ui.KeyC)
+	tt.Key(ui.Cmd, ui.KeyA)
+
+	if !slices.Equal(asked, []string{"copy", "selectAll"}) {
+		t.Fatalf("read-only editor asked OnCommand %v, want [copy selectAll]", asked)
+	}
+	if !slices.Equal(shortcuts, []string{"paste", "bold"}) {
+		t.Fatalf("read-only editor let shortcuts %v through, want [paste bold]", shortcuts)
 	}
 }

@@ -641,7 +641,86 @@ func (a *app) view() {
 a.timeSub = a.player.OnTime(func(t time.Duration) { a.now.Set(t) })
 ```
 
-原生视图像 webview 一样，是原生 UI 中的一个盒子：它没有自己的尺寸，从布局取得尺寸，并被裁剪到元素的 `Radius`。视图之后绘制的内容会显示在它之上，因此字幕、控件、浮层和对话框都绘制在视频上方。MyGo 把 `NSView` 放在原生 UI 的帧之下，设置其尺寸并裁剪：不要自己移动、调整大小或移除它。它接收鼠标，在获得焦点时作为第一响应者接收键盘，并像任何 `NSView` 一样加入窗口的辅助功能树。如果某个原生视图的元素不在窗口中，它就会隐藏，但保留自己的状态。
+原生视图像 webview 一样，是原生 UI 中的一个盒子，被裁剪到元素的 `Radius`。样式没有给出大小时，它采用[自己的大小](#视图的大小)。视图之后绘制的内容会显示在它之上，因此字幕、控件、浮层和对话框都绘制在视频上方。MyGo 把 `NSView` 放在原生 UI 的帧之下，设置其尺寸并裁剪：不要自己移动、调整大小或移除它。它接收鼠标，在获得焦点时作为第一响应者接收键盘，并像任何 `NSView` 一样，在自己的元素内加入窗口的辅助功能树。它不处理的输入交给周围的原生 UI：在按钮这类自身不滚动的视图上滚动，会滚动它所在的容器；它不处理的按键会到达周围的 `OnKey` 处理器和窗口的快捷键。按下它会让它的元素获得焦点，并关闭打开的浮层和菜单，与按下别处一样。如果某个原生视图的元素不在窗口中，它就会隐藏，但保留自己的状态。
+
+在 iOS 上，手指从原生视图开始上下拖动会滚动它所在的容器，与 `UIScrollView` 中一样：开关或按钮在手指轻点、横向拖动或先停留片刻时才得到它。自己处理平移的视图，例如地图或滚动视图，保留自己的拖动。
+
+#### SwiftUI
+
+用 SwiftUI 编写的视图继承 `NativeHostingView`。在 macOS 和 iOS 上，只要模块的 Swift 用到这个名称，MyGo 就会把它生成到模块中。把 Go 设置的内容放在 SwiftUI 观察的模型里：
+
+```swift
+import SwiftUI
+
+@MainActor func makeCard() -> any Card { CardView() }
+
+final class CardModel: ObservableObject {
+    @Published var title = ""
+}
+
+struct CardBody: View {
+    @ObservedObject var model: CardModel
+    var body: some View { Label(model.title, systemImage: "star").padding() }
+}
+
+final class CardView: NativeHostingView<CardBody>, Card {
+    let model = CardModel()
+    init() { super.init(CardBody(model: model)) }
+    func setTitle(title: String) { model.title = title }
+    func close() throws {}
+}
+```
+
+它的背景是透明的：用 [`ui.NativeViewAbove`](#位于窗口绘制内容之上的视图) 显示时，SwiftUI 背后是窗口绘制的内容；用 `ui.NativeView` 显示时，背后是窗口的背景。它的[大小](#视图的大小)就是 SwiftUI 所占的大小：标签有自己的大小，较窄时则与换行后一样高。沿着 SwiftUI 填满的轴，例如使用了 `.frame(maxWidth: .infinity)` 或 `Spacer` 时，它会在父元素中拉伸。它弹出的表单（sheet）显示在窗口的屏幕之上。设置 `content` 可以显示同一类型的另一个视图。
+
+这个类在 MyGo 生成之后才存在：第一次写下它的名称后，运行 `mygo generate` 或 `mygo dev`，Xcode 才能识别它。在 macOS 12 和 iOS 15 及更早的系统上，换行的文本保持一行的高度。
+
+由视图控制器构成的其他视图，要放进一个保留该控制器并包含其视图的 `UIView` 中，并在构造函数返回之前添加。MyGo 让它成为屏幕的视图控制器的子控制器，因此它弹出的内容显示在该屏幕之上。MyGo 在接收视图时，以及视图重新出现在屏幕上时查找控制器。
+
+#### 位于窗口绘制内容之上的视图
+
+`ui.NativeView` 透过帧显示视图，并裁剪到它的盒子，这样窗口就能在它上面绘制。有些控件不止于自己的盒子：系统的玻璃按钮会透出背后的内容，凸起的按钮会投下阴影，AppKit 会在输入框周围绘制焦点环。`ui.NativeViewAbove` 则把视图放在窗口绘制的内容之上：
+
+```go
+// A glass button floating over the list the window draws.
+ui.NativeViewAbove(a.compose).Style(s.Position(s.Absolute), s.Bottom(24), s.Right(24))
+```
+
+玻璃会折射列表，阴影完整显示，只被元素所在的容器（如滚动视图）裁剪，并且只有设置了 `Radius` 时才裁剪到元素的圆角。相应地，窗口在同一层绘制的任何内容都不会显示在它上面，它的子元素也不会。浮层、菜单和对话框会显示在它上面，下面的视图保持原样。
+
+`Disabled` 用在原生视图的元素或它所在的元素上，会让视图变暗并不再接收指针，无论视图是否位于绘制内容之上。
+
+[controls 插件](plugins/controls.md)以这种方式提供系统的常用控件。
+
+窗口要在上面绘制的视图用 `NativeView`，例如控件下方的视频；控件用 `NativeViewAbove`。在 macOS 和 iOS 上，当菜单在这样的视图上方打开时，窗口在此期间会多用一个图层。如果对话框盖住该视图，而对话框中又有另一个位于之上的视图，该视图会像 `NativeView` 那样显示。
+
+在 Android 上，一个窗口的视图要么全部位于绘制内容之上，要么全部不是。当菜单或对话框盖住其中一个视图，或窗口中显示着网页视图或 `NativeView` 时，所有视图都会像 `NativeView` 那样显示：视图绘制到盒子之外的部分会被裁掉，它的背后是窗口的背景。在 Android 11 之前始终如此。
+
+#### 视图的大小
+
+控件不需要应用指定大小：样式没有给出时，元素采用视图自身的大小，与 `UIStackView` 和 `NSStackView` 一样，并随视图的变化而变化，例如按钮的标题变长时：
+
+```go
+ui.Row(func() {
+	ui.Text("Notifications")
+	ui.NativeView(a.toggle) // as large as a UISwitch is
+}).Style(s.Align(s.Center), s.Gap(12))
+
+ui.NativeView(a.save) // a button, across the column as any element in it
+ui.NativeView(a.more).Style(s.AlignSelf(s.Start)) // one as wide as its title
+ui.NativeView(a.slider) // as high as a slider is
+ui.NativeView(a.chart).Style(s.Height(240)) // a view with no size of its own
+```
+
+视图自身的大小，在它有 `intrinsicContentSize` 的轴上就是该值，否则由它内部的约束决定；在 Android 上，是它不受限制时测量出的大小。文本会换行的视图，例如 `numberOfLines` 为 0 的 `UILabel` 或 `TextView`，高度是它在所得宽度下各行的高度；在空间不足的行中它保持自己的宽度，除非用 `s.MinWidth(0)` 允许它缩小。在没有自身大小的轴上，视图在与父元素交叉的方向拉伸，而沿父元素的方向需要指定大小或 `s.Grow(1)`。样式给出的大小优先。
+
+有自身大小的视图，MyGo 会在它自己的一个视图中用 Auto Layout 布局：不要把它与其他视图约束在一起。要让 MyGo 得知变化，视图应像告知 Auto Layout 一样告知它：实现了 `intrinsicContentSize` 的自定义视图调用 `invalidateIntrinsicContentSize()`，由其他视图组成的视图则用约束把它们固定到自己的四条边。`NativeHostingView` 会为 SwiftUI 做到这一点。
+
+在 Android 上，调用 `requestLayout()` 的视图会重新测量，系统的视图在内容变化时就是这样做的。询问视图自身的大小时，`onMeasure` 收到的是 `UNSPECIFIED`。在它的 `layoutParams` 中，以像素给出的宽度或高度就是视图在该轴上自身的大小，`MATCH_PARENT` 则表示它在该轴上没有自身大小。
+
+#### 滚动内容中的视图
+
+在手机上，手指落在原生视图上并上下拖动时，会滚动视图所在的内容，与系统自己的列表一样，视图则收到一次取消的触摸。轻点、左右拖动，以及先停留的手指归视图所有。自己会滚动的视图，例如地图，保留自己的拖动：在 iOS 上是 `UIScrollView` 或带有平移手势的视图；在 Android 上是对 `canScrollVertically` 作出肯定回答的视图，或在手指落下时对父视图调用 `requestDisallowInterceptTouchEvent` 的视图。
 
 原生视图按 AppKit 的要求在主线程上运行，无需 `//mygo:mainthread`。应在应用启动后，即 `App.WhenReady` 中或之后创建；关闭和释放也在主线程上进行。它的回调同样在主线程上运行；在回调中设置窗口视图显示的信号来显示变化。
 

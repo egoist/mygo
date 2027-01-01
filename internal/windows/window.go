@@ -320,6 +320,9 @@ func (b *Backend) NewWindow(o *platform.WindowOptions, h platform.WindowHandler)
 		w.placeInitially()
 	}
 
+	if !o.Movable {
+		w.SetMovable(false)
+	}
 	if !o.Closable {
 		w.SetClosable(false)
 	}
@@ -963,6 +966,13 @@ func (w *window) message(m uint32, wp, lp uintptr) (uintptr, bool) {
 			w.sizing((*rect)(native(lp)), uint32(wp))
 			return 1, true // TRUE: processed
 		}
+	case wmMoving:
+		if !w.movable {
+			if w.hwnd != 0 {
+				procGetWindowRect.Call(w.hwnd, lp)
+			}
+			return 1, true // TRUE: processed
+		}
 	case wmDpiChanged:
 		r := (*rect)(native(lp))
 		if w.placing != nil {
@@ -1018,9 +1028,6 @@ func (w *window) message(m uint32, wp, lp uintptr) (uintptr, bool) {
 		}
 		w.maximizeInWorkArea(pos)
 		w.keepSizeLimits(pos)
-		if !w.movable {
-			pos.Flags |= swpNoMove
-		}
 		return 0, false
 	case wmCommand:
 		if hiword(wp) == thbnClicked { // Explorer can supply a nonzero lParam
@@ -1053,6 +1060,9 @@ func (w *window) message(m uint32, wp, lp uintptr) (uintptr, bool) {
 			return r, true
 		}
 	case wmSysCommand:
+		if wp&0xFFF0 == scMove && !w.movable {
+			return 0, true
+		}
 		// Alt or F10 alone (lp 0) take the keyboard to the menu bar, and Alt
 		// and a letter (lp the letter) open the menu of the letter; Alt and
 		// Space open the window menu. WebView2 passes no Alt+letter on: the
@@ -1510,8 +1520,22 @@ func (w *window) SetResizable(v bool) {
 }
 
 func (w *window) IsResizable() bool { return w.hasStyle(wsThickFrame) }
-func (w *window) SetMovable(v bool) { w.movable = v }
-func (w *window) IsMovable() bool   { return w.movable }
+
+func (w *window) SetMovable(v bool) {
+	w.movable = v
+	if w.hwnd == 0 {
+		return
+	}
+	if menu, _, _ := procGetSystemMenu.Call(w.hwnd, 0); menu != 0 {
+		flags := uintptr(mfByCommand)
+		if !v {
+			flags |= mfGrayed
+		}
+		procEnableMenuItem.Call(menu, scMove, flags)
+	}
+}
+
+func (w *window) IsMovable() bool { return w.movable }
 
 func (w *window) SetMinimizable(v bool) {
 	w.setStyle(wsMinimizeBox, v)
@@ -2086,6 +2110,9 @@ func (w *window) SetAutoHideMenu(v bool) {
 }
 
 func (w *window) StartDrag() {
+	if !w.movable {
+		return
+	}
 	w.dragging = true
 	defer func() { w.dragging = false }()
 	procReleaseCapture.Call()

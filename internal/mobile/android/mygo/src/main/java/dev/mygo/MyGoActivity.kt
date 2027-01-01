@@ -119,8 +119,12 @@ class MyGoActivity : ComponentActivity() {
 
     override fun onConfigurationChanged(config: Configuration) {
         // The system's change brings the system's night mode back.
-        val c = if (HostImpl.applyNightMode(this)) Configuration(resources.configuration) else config
+        val own = HostImpl.applyNightMode(this)
+        val c = if (own) Configuration(resources.configuration) else config
         super.onConfigurationChanged(c)
+        // The system tells the views of its own changes alone, and a
+        // module's views follow the mode.
+        if (own) window.decorView.dispatchConfigurationChanged(c)
         val old = lastConfig
         lastConfig = Configuration(c)
         if (old == null) return

@@ -168,7 +168,8 @@ func (r *Result) write(path string, data []byte) error {
 }
 
 // Stale returns the generated files of the module in dir that are older
-// than its interface, or missing.
+// than its interface, or missing, or the Swift without the NativeHostingView
+// its implementation uses, or with one it does not.
 func Stale(dir string) ([]string, error) {
 	m, err := Load(dir)
 	if err != nil {
@@ -178,7 +179,8 @@ func Stale(dir string) ([]string, error) {
 	var stale []string
 	check := func(path string) {
 		data, err := os.ReadFile(path)
-		if err != nil || !bytes.Contains(data, []byte(line)) {
+		if err != nil || !bytes.Contains(data, []byte(line)) ||
+			filepath.Base(path) == SwiftFile(m) && hostingName.Match(data) != usesHosting(m) {
 			stale = append(stale, path)
 		}
 	}

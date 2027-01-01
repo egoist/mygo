@@ -9,6 +9,7 @@ import (
 	_ "image/png"
 	"math"
 	"slices"
+	"time"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -518,6 +519,9 @@ func (w *window) cleanup() {
 	w.closed = true
 	w.schemeRequests.close()
 	delete(w.b.windows, w.id)
+	if w.b.showing == w {
+		w.b.showing = nil
+	}
 	w.leaveFlyout()
 	w.b.flyouts = slices.DeleteFunc(w.b.flyouts, func(x *window) bool { return x == w })
 	delete(w.b.byWebView, w.web)
@@ -1035,6 +1039,10 @@ func (w *window) Show() {
 		w.layerKeyboard(true)
 	}
 	w.enterFlyout()
+	if w.showsFocused() {
+		return
+	}
+	w.b.showing = nil
 	w.willShow()
 	w.mapsActive()
 	gtkWindowPresent(w.win)
@@ -1073,16 +1081,35 @@ func (w *window) mapsInactive() {
 	}
 }
 
-// mapsActive undoes mapsInactive before the window shows with the
-// keyboard: the window manager gives a window none whose user time is 0.
+// mapsActive has a window about to show do so with the keyboard: it maps
+// with the X server's time now as that of the user's input. GDK has the time
+// of the latest input it saw, 0 after mapsInactive, and window managers keep
+// a window that shows for an input older than the focused window's below
+// that, without the keyboard.
 func (w *window) mapsActive() {
-	if !w.noUserTime {
+	if !w.b.onX11 || w.popover || !xlib.ok {
+		return
+	}
+	shows := !gtkWidgetGetVisible(w.win)
+	if !shows && !w.noUserTime {
 		return
 	}
 	w.noUserTime = false
-	if s := w.gdkSurface(); s != 0 && w.b.onX11 {
+	gtkWidgetRealize(w.win)
+	if s := w.gdkSurface(); s != 0 {
 		xlib.setUserTime(s, xlib.serverTime(s))
 	}
+	if shows {
+		w.b.showing, w.b.showingSince = w, time.Now()
+	}
+}
+
+// showsFocused reports whether the window was just asked to show with the
+// keyboard, no other window was since, and the window manager has yet to
+// place it.
+func (w *window) showsFocused() bool {
+	return w.b.showing == w && !w.framed && !w.noUserTime && gtkWidgetGetVisible(w.win) &&
+		time.Since(w.b.showingSince) < time.Second
 }
 
 // clearInitialMinimize clears GTK's sticky minimize_initially flag on an
@@ -1126,6 +1153,9 @@ func (w *window) Hide() {
 		w.hideFlyout()
 		return
 	}
+	if w.b.showing == w {
+		w.b.showing = nil
+	}
 	w.layerRestore = false
 	gtkWidgetSetVisible(w.win, false)
 	w.clearInitialMinimize()
@@ -1162,7 +1192,16 @@ func (w *window) Focus() {
 // asks for the focus at the time of the latest input it saw, which the X
 // server ignores once a focus change came after it, as a popover's grab
 // ending is: the server's time now has it taken.
+//
+// A window that is about to show with the keyboard is not asked for it once
+// more: Mutter would activate the window before it shows it, take it for a
+// late one as it does, and put it below the window that had the keyboard.
+// Having the keyboard down there, it would not be raised by clicks either.
 func (w *window) presentFocused() {
+	if w.showsFocused() {
+		return
+	}
+	w.b.showing = nil
 	w.mapsActive()
 	if s := w.gdkSurface(); s != 0 && w.b.onX11 && xlib.ok && gtkWidgetGetVisible(w.win) {
 		gtkWindowPresentWithTime(w.win, xlib.serverTime(s))
@@ -2207,6 +2246,9 @@ func initWindowCallbacks() {
 			return
 		}
 		if gtkWindowIsActive(w.win) {
+			if w.b.showing == w {
+				w.b.showing = nil
+			}
 			// The keyboard stays with a flyout's popover that has it:
 			// on X11 its grab takes X's focus from the window and gives
 			// it back, which GDK tells as the window active again.

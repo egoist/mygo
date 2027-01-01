@@ -389,6 +389,14 @@ type Scene struct {
 	// Op.Wide), and those of the parameters of effects, which no op points
 	// at. Without any, the scene draws the same on every renderer.
 	Wide []WideColors
+	// Above is where the window shows views of the platform above the
+	// frame, each box after what clips it: a frame that moves them shows
+	// with them, as one that moves holes (OpHole) does.
+	Above []Rect
+	// Split, unless 0, is the first operation that draws over those views,
+	// not under them: a renderer that can (metal.Renderer.CanSplit) draws it
+	// and those after it into a layer over the views.
+	Split int
 	// Text corrects the coverage of mask and subpixel glyphs.
 	Text TextParams
 	// MaskAtlas holds coverage masks (one byte per pixel), ColorAtlas
@@ -579,6 +587,7 @@ func (s *Scene) Reset(width, height int, color Color) {
 	s.Effects = s.Effects[:0]
 	s.Wide = s.Wide[:0]
 	s.Words = s.Words[:0]
+	s.Above, s.Split = s.Above[:0], 0
 	clear(s.Canvases)
 	s.Canvases = s.Canvases[:0]
 	s.Frame, s.KeptFrom = 0, 0

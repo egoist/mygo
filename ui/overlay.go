@@ -308,7 +308,7 @@ func dialogPanel(c *Context, l *layer, look bool, fn func(back, panel Element)) 
 				// Within the room the window leaves inside the backdrop's
 				// padding, both scaled by the theme's Spacing.
 				w := c.Size().Get().Width
-				c.Theme()
+				c.e.readLitThemeAt(panel.id)
 				return max(0, min(dialogLeast, w/c.e.spacingOf(panel.id)-2*dialogMargin))
 			}, func(least float32) { panel.baseStyle(dialogStyle(least)) })
 		}

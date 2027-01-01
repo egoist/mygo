@@ -379,3 +379,245 @@ func TestWidgetsFollowTheFontSize(t *testing.T) {
 		}
 	}
 }
+
+// TestThemedNestedDerivesParentTheme checks that a nested Themed whose
+// function derives from ui.Current().Theme() (or a captured Context)
+// follows accent and ThemeKey changes on its enclosing Themed on the
+// next frame without remounting its children, ignores window theme
+// changes while shadowed, and resumes following the window when the
+// enclosing Themed switches to nil.
+func TestThemedNestedDerivesParentTheme(t *testing.T) {
+	base := LightTheme()
+	blue := base.WithAccent(style.Hex("#1444ff"))
+	pink := base.WithAccent(style.Hex("#db2777"))
+	green := base.WithAccent(style.Hex("#16a34a"))
+	key := NewThemeKey[bool]()
+
+	t.Run("current", func(t *testing.T) {
+		parent := NewSignal(blue)
+		flag := NewSignal(true)
+		runs := 0
+		var seen *Theme
+		var box Element
+		var input *TextInputElement
+		tt := NewTester(func() {
+			c := Current()
+			c.SetTheme(base)
+			Themed(parent).Children(func() {
+				Themed(func() *Theme {
+					runs++
+					seen = c.Theme()
+					return key.With(seen, flag.Get())
+				}).Children(func() {
+					box = Box().Style(style.Width(20), style.Height(20), style.Background(style.Palette.Accent))
+					input = TextInput(NewSignal("hello"))
+					input.Label("field")
+				})
+			})
+		}, 200, 120)
+		defer tt.Close()
+		tt.Frame()
+		if seen != blue || runs != 1 {
+			t.Fatalf("initial: seen=%p want %p, runs=%d", seen, blue, runs)
+		}
+		if v, ok := key.Lookup(tt.e.themeOf(box.id)); !ok || !v {
+			t.Fatalf("initial ThemeKey: %v, %v", v, ok)
+		}
+		// Focus and select text so we verify the children stay mounted.
+		tt.Click("field")
+		tt.e.handle(func() { input.SetTextSelection(1, 4) })
+		tt.Frame()
+		if !input.Focused() {
+			t.Fatal("input not focused")
+		}
+
+		// Accent-only change on parent updates on the very first frame.
+		parent.Set(pink)
+		tt.Frame()
+		if seen != pink || runs != 2 {
+			t.Fatalf("after pink: seen=%p want %p, runs=%d", seen, pink, runs)
+		}
+		b := box.Bounds()
+		if got := themePixel(tt, b.X+b.W/2, b.Y+b.H/2); got != pink.Accent {
+			t.Fatalf("painted %v, want pink %v", got, pink.Accent)
+		}
+		if v, ok := key.Lookup(tt.e.themeOf(box.id)); !ok || !v {
+			t.Fatalf("ThemeKey after pink: %v, %v", v, ok)
+		}
+		if start, end := input.TextSelection(); !input.Focused() || start != 1 || end != 4 {
+			t.Fatalf("input lost focus/selection after accent change: focused=%v sel=%d..%d", input.Focused(), start, end)
+		}
+
+		// Window theme changes do not wake a nested Themed shadowed by parent.
+		tt.e.ctx.SetTheme(green)
+		tt.Frame()
+		if runs != 2 || seen != pink {
+			t.Fatalf("shadowed by parent: runs=%d seen=%p, want 2 %p", runs, seen, pink)
+		}
+
+		// Local signal change inside the nested binding still sees parent, not window.
+		flag.Set(false)
+		tt.Frame()
+		if seen != pink || runs != 3 {
+			t.Fatalf("after flag toggle: seen=%p want %p, runs=%d", seen, pink, runs)
+		}
+		if v, ok := key.Lookup(tt.e.themeOf(box.id)); !ok || v {
+			t.Fatalf("ThemeKey after flag=false: %v, %v", v, ok)
+		}
+
+		// Switching parent from an explicit theme equal to the window theme to nil
+		// re-subscribes the nested Themed to the window theme.
+		parent.Set(green)
+		tt.Frame()
+		if seen != green || runs != 4 {
+			t.Fatalf("after parent=green: seen=%p want %p, runs=%d", seen, green, runs)
+		}
+		parent.Set(nil)
+		tt.Frame()
+		if seen != green || runs != 5 {
+			t.Fatalf("after parent=nil: seen=%p want %p, runs=%d", seen, green, runs)
+		}
+		tt.e.ctx.SetTheme(blue)
+		tt.Frame()
+		if seen != blue || runs != 6 {
+			t.Fatalf("after window=blue with parent=nil: seen=%p want %p, runs=%d", seen, blue, runs)
+		}
+	})
+
+	t.Run("copied context", func(t *testing.T) {
+		parent := NewSignal(blue)
+		runs := 0
+		var outer Context
+		var seen *Theme
+		tt := NewTester(func() {
+			Themed(parent).Children(func() {
+				outer = *Current()
+				Themed(func() *Theme {
+					runs++
+					seen = outer.Theme()
+					return key.With(seen, true)
+				}).Children(func() { Text("Preview") })
+			})
+		}, 200, 100)
+		defer tt.Close()
+		tt.Frame()
+		if seen != blue || runs != 1 {
+			t.Fatalf("initial: seen=%p want %p, runs=%d", seen, blue, runs)
+		}
+		parent.Set(pink)
+		tt.Frame()
+		if seen != pink || runs != 2 {
+			t.Fatalf("after pink: seen=%p want %p, runs=%d", seen, pink, runs)
+		}
+	})
+
+	t.Run("popover and reparent", func(t *testing.T) {
+		parent := NewSignal(blue)
+		other := NewSignal(green)
+		var popSeen, movedSeen *Theme
+		var moved, target Element
+		tt := NewTester(func() {
+			Column().Children(func() {
+				Themed(parent).Children(func() {
+					anchor := Button("Open")
+					Popover(anchor, NewSignal(true), func(Element) {
+						Themed(func() *Theme {
+							popSeen = Current().Theme()
+							return key.With(popSeen, true)
+						}).Children(func() { Text("in popover") })
+					})
+					moved = Themed(func() *Theme {
+						movedSeen = Current().Theme()
+						return key.With(movedSeen, true)
+					}).Children(func() { Text("moved") })
+				})
+				target = Themed(other)
+			})
+		}, 300, 200)
+		defer tt.Close()
+		tt.Frame()
+		if popSeen != blue || movedSeen != blue {
+			t.Fatalf("initial: popSeen=%p movedSeen=%p want %p", popSeen, movedSeen, blue)
+		}
+		parent.Set(pink)
+		tt.Frame()
+		if popSeen != pink || movedSeen != pink {
+			t.Fatalf("after pink: popSeen=%p movedSeen=%p want %p", popSeen, movedSeen, pink)
+		}
+		if !moved.ReparentTo(target) {
+			t.Fatal("reparent failed")
+		}
+		tt.Frame()
+		if movedSeen != green {
+			t.Fatalf("after reparent: movedSeen=%p want %p", movedSeen, green)
+		}
+		other.Set(blue)
+		tt.Frame()
+		if movedSeen != blue {
+			t.Fatalf("after target change: movedSeen=%p want %p", movedSeen, blue)
+		}
+	})
+}
+
+// TestThemedDynamicAndPrimaryButtonFollowAccent checks that Dynamic
+// inside a Themed follows accent-only theme changes without waking
+// outside Dynamic readers, and PrimaryButton updates its faded look
+// when a Themed changes InactiveAccent in an inactive window.
+func TestThemedDynamicAndPrimaryButtonFollowAccent(t *testing.T) {
+	base := LightTheme()
+	blue := base.WithAccent(style.Hex("#1444ff"))
+	pink := base.WithAccent(style.Hex("#db2777"))
+	noDim := *pink
+	noDim.InactiveAccent = style.Color{}
+
+	parent := NewSignal(blue)
+	inRuns, outRuns := 0, 0
+	var inSeen *Theme
+	var btn Element
+	tt := NewTester(func() {
+		Current().SetTheme(base)
+		Column().Children(func() {
+			Dynamic(func() {
+				outRuns++
+				_ = Current().Theme()
+				Text("out")
+			})
+			Themed(parent).Children(func() {
+				Dynamic(func() {
+					inRuns++
+					inSeen = Current().Theme()
+					Text("in")
+				})
+				btn = PrimaryButton("Save")
+			})
+		})
+	}, 240, 140)
+	defer tt.Close()
+	tt.Frame()
+	if inRuns != 1 || outRuns != 1 || inSeen != blue {
+		t.Fatalf("initial: inRuns=%d outRuns=%d inSeen=%p", inRuns, outRuns, inSeen)
+	}
+
+	parent.Set(pink)
+	tt.Frame()
+	if inRuns != 2 || inSeen != pink {
+		t.Fatalf("after parent=pink: inRuns=%d inSeen=%p, want 2 %p", inRuns, inSeen, pink)
+	}
+	if outRuns != 1 {
+		t.Fatalf("outside Dynamic woke on Themed change: outRuns=%d, want 1", outRuns)
+	}
+
+	// Inactive window: PrimaryButton is faded with pink (has InactiveAccent),
+	// then unfades when parent switches to noDim (zero InactiveAccent).
+	tt.SetWindowActive(false)
+	b := btn.Bounds()
+	fadedColor := themePixel(tt, b.X+3, b.Y+b.H/2)
+	if fadedColor == pink.Accent {
+		t.Fatalf("inactive primary button painted accent %v, want faded plain face", fadedColor)
+	}
+	parent.Set(&noDim)
+	tt.Frame()
+	if got := themePixel(tt, b.X+3, b.Y+b.H/2); got != noDim.Accent {
+		t.Fatalf("after clearing InactiveAccent in Themed: painted %v, want %v", got, noDim.Accent)
+	}
+}

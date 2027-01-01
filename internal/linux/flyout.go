@@ -151,11 +151,16 @@ func (w *window) contentOrigin() (x, y int) {
 // showFlyout shows a flyout, which takes the keyboard when grab is set.
 func (w *window) showFlyout(grab bool) {
 	if w.trayFlyout() {
-		w.willShow()
 		if grab {
+			if w.showsFocused() {
+				return
+			}
+			w.b.showing = nil
+			w.willShow()
 			w.mapsActive()
 			gtkWindowPresent(w.win)
 		} else {
+			w.willShow()
 			w.mapsInactive()
 			gtkWidgetSetVisible(w.win, true)
 		}
@@ -314,6 +319,9 @@ func (w *window) leaveFlyout() {
 
 // hideFlyout hides a flyout.
 func (w *window) hideFlyout() {
+	if w.b.showing == w {
+		w.b.showing = nil
+	}
 	w.b.flyouts = slices.DeleteFunc(w.b.flyouts, func(x *window) bool { return x == w })
 	if !w.popover {
 		gtkWidgetSetVisible(w.win, false)

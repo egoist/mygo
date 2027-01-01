@@ -4,6 +4,7 @@ package mobile
 
 /*
 #cgo LDFLAGS: -landroid -llog
+#include <android/api-level.h>
 #include <stdint.h>
 #include <stdlib.h>
 
@@ -66,6 +67,8 @@ func hostLog(isErr bool, line []byte) {
 	}
 	C.mygo_android_log(e, (*C.uint8_t)(unsafe.Pointer(unsafe.SliceData(line))), C.size_t(len(line)))
 }
+
+func init() { viewsAbove = C.android_get_device_api_level() >= 30 }
 
 // JavaVM returns the process's JavaVM*, which JNI_OnLoad keeps.
 func JavaVM() uintptr { return uintptr(C.mygo_android_vm()) }

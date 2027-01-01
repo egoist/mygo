@@ -1058,3 +1058,27 @@ func TestPenIsAPen(t *testing.T) {
 		}
 	}
 }
+
+// A refresh of a surface showing views is answered once its frame drew.
+func TestFrameWithViews(t *testing.T) {
+	b, h := startBackend(t)
+	w, wh := surfaceWindow(t, b, h)
+	h.onUI(func() {
+		deliver(encodeEvent(func(wr *wire.Writer) {
+			wr.Uvarint(wire.EventFrameWithViews)
+			wr.Int(w.id)
+			wr.Float(10)
+		}), true)
+		if n := wh.kinds(platform.SurfaceFrame); n != 1 {
+			t.Errorf("%d frames drawn by the answer, want 1", n)
+		}
+	})
+	settle(h)
+	wh.mu.Lock()
+	defer wh.mu.Unlock()
+	for _, e := range wh.events {
+		if e.Kind == platform.SurfaceFrame && (!e.Paced || e.FrameTime != 10) {
+			t.Errorf("the frame is %+v, want it paced, at 10", e)
+		}
+	}
+}

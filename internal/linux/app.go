@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"github.com/ebitengine/purego"
 
@@ -26,6 +27,11 @@ type Backend struct {
 	loop ptr
 
 	windows map[int]*window
+	// showing is the window last asked to show with the keyboard, at
+	// showingSince, unless another was asked for it since
+	// (window.showsFocused).
+	showing      *window
+	showingSince time.Time
 	// flyouts are the flyouts that show on Wayland, in the order they
 	// showed: each popup's parent is the one before or a toplevel.
 	flyouts   []*window
@@ -306,13 +312,17 @@ func (a appController) Activate() {
 	for _, w := range a.b.windows {
 		// A flyout's popover is no GtkWindow: it shows over its parent.
 		if !w.closed && !w.popover && gtkWidgetGetVisible(w.win) {
-			gtkWindowPresent(w.win)
+			if !w.showsFocused() {
+				a.b.showing = nil
+				gtkWindowPresent(w.win)
+			}
 			return
 		}
 	}
 }
 
 func (a appController) Hide() {
+	a.b.showing = nil
 	for _, w := range a.b.windows {
 		if w.closed {
 			continue

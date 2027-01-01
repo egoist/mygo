@@ -104,6 +104,7 @@ const (
 	primitiveTriStrip      = 4
 	blendZero              = 0
 	blendOne               = 1
+	blendOneMinusSrcA      = 5
 	blendOneMinusSrc1Color = 16
 	blendOneMinusSrc1A     = 18
 	filterLinear           = 1
@@ -546,6 +547,9 @@ type Renderer struct {
 	// pipelineDamage).
 	pipelines gpu.Pipelines
 
+	// up draws what frames have over the views above them, if asked to.
+	up overViews
+
 	// drawState is the frames'.
 	drawState
 }
@@ -751,10 +755,10 @@ func (r *Renderer) makePipelines(f *formatState) (err error) {
 	} else if f.opaquePipe, err = r.newPipeline(lib, "ps", f.format, blendNone); err != nil {
 		return err
 	}
-	if f.downPipe, err = r.passPipeline(lib, "down", f.format); err != nil {
+	if f.downPipe, err = r.passPipeline(lib, "down", f.format, nil); err != nil {
 		return err
 	}
-	f.blurPipe, err = r.passPipeline(lib, "blur", f.format)
+	f.blurPipe, err = r.passPipeline(lib, "blur", f.format, nil)
 	return err
 }
 
@@ -1019,8 +1023,9 @@ func (r *Renderer) effectPipeline(e *scene.Effect) id {
 }
 
 // passPipeline returns the pipeline of a pass computing backdrops, which
-// draws the fragment function name of lib over its target, unblended.
-func (r *Renderer) passPipeline(lib id, name string, format uint) (id, error) {
+// draws the fragment function name of lib over its target, unblended unless
+// blend sets how on the color attachment.
+func (r *Renderer) passPipeline(lib id, name string, format uint, blend func(attachment id)) (id, error) {
 	vs := send(lib, "newFunctionWithName:", nsString("passVS"))
 	defer release(&vs)
 	fs := send(lib, "newFunctionWithName:", nsString(name))
@@ -1034,6 +1039,9 @@ func (r *Renderer) passPipeline(lib id, name string, format uint) (id, error) {
 	send(desc, "setFragmentFunction:", fs)
 	ca := send(send(desc, "colorAttachments"), "objectAtIndexedSubscript:", 0)
 	send(ca, "setPixelFormat:", uintptr(format))
+	if blend != nil {
+		blend(ca)
+	}
 	var errObj id
 	pipe := send(r.device, "newRenderPipelineStateWithDescriptor:error:", desc, uintptr(unsafe.Pointer(&errObj)))
 	if pipe == 0 {
@@ -1395,10 +1403,7 @@ func (r *Renderer) drawCanvas(cb id, c *scene.Image) error {
 		}
 	}
 	t.b.Wide = false
-	t.b.Opaque, t.b.Classes = r.b.Opaque, r.b.Classes
-	t.b.NoCull, t.b.NoShadowSplit, t.b.NoRingSplit, t.b.NoCornerSplit = r.b.NoCull, r.b.NoShadowSplit, r.b.NoRingSplit, r.b.NoCornerSplit
-	t.b.NoClasses, t.b.GeneralClasses = r.b.NoClasses, r.b.GeneralClasses
-	t.b.GeneralFill, t.b.NoClipSkip = r.b.GeneralFill, r.b.NoClipSkip
+	r.sameBuild(&t.b)
 	t.b.ShareMasks(&r.b)
 	err := r.drawInto(cb, cs, t.tex, &t.drawState)
 	t.b.ReturnMasks(&r.b)
@@ -1407,6 +1412,14 @@ func (r *Renderer) drawCanvas(cb id, c *scene.Image) error {
 	}
 	t.ver = c.Version()
 	return nil
+}
+
+// sameBuild has b build scenes as the frames' builder does.
+func (r *Renderer) sameBuild(b *gpu.Builder) {
+	b.Opaque, b.Classes = r.b.Opaque, r.b.Classes
+	b.NoCull, b.NoShadowSplit, b.NoRingSplit, b.NoCornerSplit = r.b.NoCull, r.b.NoShadowSplit, r.b.NoRingSplit, r.b.NoCornerSplit
+	b.NoClasses, b.GeneralClasses = r.b.NoClasses, r.b.GeneralClasses
+	b.GeneralFill, b.NoClipSkip = r.b.GeneralFill, r.b.NoClipSkip
 }
 
 // drawInto encodes drawing s into target with d, in the format r.cur is.
@@ -1812,12 +1825,20 @@ func (r *Renderer) blurImage(cb id, img *scene.Image, bk scene.Backdrop) uintptr
 }
 
 // readBackdrop encodes the passes computing the backdrop bk of what
-// target holds, into r.cur.backdrop[0].
+// target holds, over what is under it in the upper layer, into
+// r.cur.backdrop[0].
 func (r *Renderer) readBackdrop(cb, target id, bk scene.Backdrop) error {
 	f := r.cur
 	w, h := bk.Size()
 	p := gpu.DownPass(bk, [2]int32{})
-	if err := r.pass(cb, f.downPipe, target, f.backdrop[0].tex, w, h, &p); err != nil {
+	over, err := false, error(nil)
+	if r.up != nil {
+		over, err = r.up.readUnder(cb, target, w, h, &p)
+	}
+	if !over {
+		err = r.pass(cb, f.downPipe, target, f.backdrop[0].tex, w, h, &p)
+	}
+	if err != nil {
 		return err
 	}
 	if bk.Radius == 0 {
@@ -1834,10 +1855,15 @@ func (r *Renderer) readBackdrop(cb, target id, bk scene.Backdrop) error {
 // pass encodes drawing the w×h texels at the start of dst with pipe,
 // which reads src.
 func (r *Renderer) pass(cb, pipe, src, dst id, w, h int, p *gpu.Pass) error {
+	return r.passOver(cb, pipe, src, dst, w, h, p, loadActionDontCare)
+}
+
+// passOver is pass, beginning with what load makes of what dst holds.
+func (r *Renderer) passOver(cb, pipe, src, dst id, w, h int, p *gpu.Pass, load uintptr) error {
 	rpd := send(renderPass, "renderPassDescriptor")
 	ca := send(send(rpd, "colorAttachments"), "objectAtIndexedSubscript:", 0)
 	send(ca, "setTexture:", dst)
-	send(ca, "setLoadAction:", loadActionDontCare)
+	send(ca, "setLoadAction:", load)
 	send(ca, "setStoreAction:", storeActionStore)
 	enc := newRenderEncoder(cb, rpd)
 	if enc == 0 {
@@ -1953,6 +1979,12 @@ func (r *Renderer) render(s *scene.Scene) error {
 		return r.err
 	}
 	r.waitHanded()
+	// What shows over the views above the frame goes to a layer of its own.
+	var over *scene.Scene
+	if s.Split > 0 && s.Split < len(s.Ops) && r.up != nil && r.up.can() {
+		s, over = r.up.split(s)
+	}
+	splits := over != nil || r.up != nil && r.up.showing()
 	scale := float64(s.Scale)
 	if scale <= 0 {
 		scale = 1
@@ -1965,8 +1997,12 @@ func (r *Renderer) render(s *scene.Scene) error {
 	// Holes that appear, go or move since the last frame move with the
 	// views under them, which the window places in the transaction.
 	r.nextHoles = r.holeShapes(r.nextHoles[:0], s)
-	movedHoles := !slices.Equal(r.nextHoles, r.holes)
 	opaque := s.Background.A == 255 && len(r.nextHoles) == 0
+	// So do the views above the frame.
+	for _, b := range s.Above {
+		r.nextHoles = append(r.nextHoles, holeShape{rect: b})
+	}
+	movedHoles := !slices.Equal(r.nextHoles, r.holes)
 	changes := r.layerChanges(s, scale, opaque)
 	if r.pending.cb != 0 {
 		// A frame not paced by the display, as a resize's, draws after
@@ -1994,7 +2030,7 @@ func (r *Renderer) render(s *scene.Scene) error {
 	// show together, as during a live resize. Others, holes that stay
 	// where they were included, present as soon as the GPU has them,
 	// sparing a commit of the transaction for each.
-	sync := (changed || movedHoles) && withTransactions || movedHoles && r.handoff != nil
+	sync := (changed || movedHoles) && withTransactions || movedHoles && r.handoff != nil || splits
 	r.holes, r.nextHoles = r.nextHoles, r.holes
 	if sync || changed {
 		// A drawable fetched before the layer changed, of its old format
@@ -2046,18 +2082,28 @@ func (r *Renderer) render(s *scene.Scene) error {
 	if drawable == 0 {
 		// None came within a second: the frame is skipped, its canvases
 		// drawn.
+		if over == nil && splits {
+			r.handOver(r.up.show(0, false))
+		}
 		send(cb, "commit")
 		r.track(cb)
 		return nil
 	}
 	if sync {
+		var d id
+		if over != nil {
+			if d, err = r.up.draw(cb, over, send(drawable, "texture")); err != nil {
+				return err
+			}
+		}
+		present := presents(drawable)
+		if splits {
+			base, upper := present, r.up.show(d, over != nil)
+			present = func() { base(); upper() }
+		}
 		send(cb, "commit")
 		send(cb, "waitUntilScheduled")
-		if r.handoff != nil {
-			r.handOver(drawable)
-		} else {
-			send(drawable, "present")
-		}
+		r.handOver(present)
 	} else {
 		send(cb, "presentDrawable:", drawable)
 		send(cb, "commit")
@@ -2475,6 +2521,9 @@ func (r *Renderer) trim() {
 	pool(func() {
 		r.waitLast()
 		r.releaseTextures()
+		if r.up != nil {
+			r.up.trim()
+		}
 		release(&r.queue)
 		r.ages.Reset()
 		r.diff.Release()
@@ -2547,6 +2596,9 @@ func (r *Renderer) Release() {
 			send(tx, "commit")
 			flushTransactions()
 			release(&r.layer)
+		}
+		if r.up != nil {
+			r.up.drop()
 		}
 		r.releaseTextures()
 		r.ages.Reset()

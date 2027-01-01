@@ -96,6 +96,7 @@ go run ./examples/render                   # a video of native UI, drawn on the 
 go run ./plugins/automation/cmd/mygo-automation skills   # the automation CLI's guide, for agents driving an app
 go run ./cmd/mygo skills                  # the guides for agents the CLI serves to apps (cmd/mygo/skills)
 go run ./examples/sf-symbols               # the system's SF Symbols on macOS (plugins/sfsymbols)
+go run ./cmd/mygo dev examples/controls    # the system's controls in native UI (plugins/controls); -platform ios and android too
 go run ./examples/screencapture            # a display or a window, taken and shown (plugins/screencapture)
 MYGO_SCREENCAPTURE=1 go test -run TestDevice ./plugins/screencapture   # real captures: asks for Screen Recording on macOS, through the portals on Linux
 go run ./cmd/mygo native build -target host examples/rust-native  # build a package's Rust/Zig library for go run and go test (cargo)
@@ -178,6 +179,15 @@ Windows GUI tests need Windows with the WebView2 Runtime (a GitHub Actions
   (`LOTTIE_CORPUS`).
   The sfsymbols plugin is Go only too: on macOS it rasterizes the system's
   SF Symbols through purego, and elsewhere it has none (`Image` says so).
+  The controls plugin shows AppKit's, UIKit's and Material's controls in
+  native UI (`ui.NativeViewAbove`), and ui's own elsewhere: its views are a
+  native module in Swift and Kotlin,
+  `plugins/controls/internal/systemcontrols`, whose Swift
+  `mygo native build -target host` builds for its end-to-end test and
+  `-upload` publishes, as for SQLite's (its Kotlin is built with each app).
+  Material takes its colors as a control is made, so the Kotlin makes each
+  again as the configuration changes, from what it keeps. Keep it to common controls that ui
+  has a counterpart for.
   The automation plugin is Go only too, gated with the inspector
   (`mygo_noinspector`): a socket (`MYGO_AUTOMATION`) through which
   other processes drive the app, reaching native UI only through

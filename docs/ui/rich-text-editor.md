@@ -166,7 +166,7 @@ omits those for custom framing.
   (such as `"paste"`, `"copy"`, `"bold"`); returning true consumes the command;
 - `OnKey func(key ui.Key, mods ui.Modifiers) bool` — intercepts keys before
   the editor handles them (such as arrow/Enter/Escape keys for a completion
-  popup);
+  popup); skipped while an input method is composing;
 - `HideMarker func(style richtext.ParagraphStyle) bool` — leaves list markers
   unpainted while keeping their space and click targets;
 - `Spans func(p int, style richtext.ParagraphStyle, spans []ui.Span) []ui.Span`

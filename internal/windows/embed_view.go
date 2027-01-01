@@ -37,3 +37,7 @@ func (s *surface) EmbedView(view uintptr) (platform.WebView, error) {
 	s.w.webViews = append(s.w.webViews, v)
 	return v, nil
 }
+
+// ViewsAbove reports that such a view only shows through the surface
+// (platform.ViewSurface).
+func (s *surface) ViewsAbove() bool { return false }

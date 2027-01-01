@@ -187,6 +187,7 @@ type window struct {
 	// as it shows a web view (EmbedView): web is that view, not WebKit's.
 	foreign bool
 	size    nativeSize // of a foreign one, by itself
+	above   bool       // the surface shows it above it (WebViewPlacement.Above)
 	clip    id
 	pane    id
 	mask    id

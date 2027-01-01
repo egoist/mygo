@@ -11,22 +11,33 @@ package metal
 // present, so that frames show in the order they were drawn.
 func (r *Renderer) SetHandoff(handoff func(present func())) { r.handoff = handoff }
 
-// handOver has the drawable of a frame the GPU has scheduled presented with
-// the views it shows (SetHandoff).
-func (r *Renderer) handOver(drawable id) {
-	send(drawable, "retain")
+// handOver runs present, which shows a frame the GPU has scheduled, in the
+// transaction that moves the views it shows, on their thread (SetHandoff).
+func (r *Renderer) handOver(present func()) {
+	if r.handoff == nil {
+		present()
+		return
+	}
 	done := make(chan struct{})
 	r.handed = done
 	r.handoff(func() {
 		pool(func() {
-			send(drawable, "present")
-			send(drawable, "release")
+			present()
 			// Committed now, not as the run loop's pass ends: a frame that
 			// presents on its own next would show before this one.
 			flushTransactions()
 		})
 		close(done)
 	})
+}
+
+// presents returns what presents drawable, which it keeps until then.
+func presents(drawable id) func() {
+	send(drawable, "retain")
+	return func() {
+		send(drawable, "present")
+		send(drawable, "release")
+	}
 }
 
 // waitHanded waits for the last frame handed over to be presented.

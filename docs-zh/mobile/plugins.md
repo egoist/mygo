@@ -23,6 +23,7 @@
 | 包（`plugins/...`） | 作用 |
 |---|---|
 | `maps` | 原生 UI 中带标注的地图：MapKit，以及使用 OpenStreetMap 瓦片的 osmdroid，不需要密钥 |
+| `controls` | 在原生 UI 中使用系统自己的控件：按钮（包括 UIKit 的玻璃按钮）、开关、滑块、分段控件和日期选择器，iOS 上是 UIKit 的，Android 上是 Material 的（[系统控件](../plugins/controls.md)） |
 | `location` | 设备所在的位置，以及持续跟踪位置，通过 Core Location 和 LocationManager |
 | `imagepicker` | 系统的照片和视频选择器，不需要权限，以及它的拍照界面 |
 | `camera` | 原生 UI 中的实时预览、拍照，以及识别看到的二维码：AVCaptureSession 和 CameraX，Android 上用 ZXing。`ReadCodes` 识别一张图片中的二维码，用 Vision（iOS，以及 macOS）或 ZXing |

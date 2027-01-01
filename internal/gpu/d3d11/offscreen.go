@@ -172,7 +172,7 @@ func NewFrames(w, h int) (*Frames, error) {
 	if err != nil {
 		return nil, err
 	}
-	r, err := newRenderer(hwnd, false, true)
+	r, err := newRenderer(hwnd, false, false, true)
 	if err != nil {
 		destroyWindow(hwnd)
 		return nil, err

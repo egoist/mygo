@@ -167,6 +167,21 @@ type ViewSurface interface {
 	// applies (Focus, TabInto, Close, which takes the view out of the
 	// window and lets go of it). The surface keeps view while it shows it.
 	EmbedView(view uintptr) (WebView, error)
+	// ViewsAbove reports whether the surface can show such a view above
+	// it too (WebViewPlacement.Above).
+	ViewsAbove() bool
+}
+
+// OnePlaneSurface is a ViewSurface whose views are all above it or all
+// under it, as Android's: the window is one plane, which the surface goes
+// over or under whole. Where one view must show through the frames, all do.
+//
+// The window and the surface reach the screen each on their own, so that a
+// hole and the surface's change of side may show a refresh apart. Around one,
+// the views are WebViewPlacement.Backed.
+type OnePlaneSurface interface {
+	// ViewsInOnePlane reports whether they are.
+	ViewsInOnePlane() bool
 }
 
 // HandoffSurface is a Surface whose views move on another thread than the

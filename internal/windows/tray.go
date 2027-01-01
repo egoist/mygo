@@ -103,6 +103,11 @@ type tray struct {
 	template bool
 	iconDark bool
 	tipSet   bool
+	// reopen keeps the anchor of a tray menu across an item's Click handler
+	// so calling PopUpMenu again to refresh state keeps the menu in place
+	// instead of jumping to the cursor where the item was clicked.
+	reopen    *trayMenuPlace
+	reopenGen uint64
 }
 
 func (b *Backend) NewTray(_ string, h platform.TrayHandler) (platform.Tray, error) {
@@ -351,6 +356,8 @@ func (t *tray) SetVisible(visible bool) {
 	}
 	t.hidden = !visible
 	if t.hidden {
+		t.reopen = nil
+		t.reopenGen++
 		if t.added {
 			d := t.data(0)
 			notifyIcon(nimDelete, &d)
@@ -365,6 +372,34 @@ func (t *tray) SetVisible(visible bool) {
 	}
 }
 
+// trayMenuPlace is a resolved placement for TrackPopupMenuEx.
+type trayMenuPlace struct {
+	pt      point
+	flags   uintptr
+	exclude rect
+	hasExcl bool
+}
+
+// taskbarPos queries the primary taskbar's rectangle and edge; replaced in tests.
+var taskbarPos = func() (appBarData, bool) {
+	bar := appBarData{}
+	bar.Size = uint32(unsafe.Sizeof(bar))
+	r, _, _ := procSHAppBarMessage.Call(abmGetTaskbarPos, uintptr(unsafe.Pointer(&bar)))
+	return bar, r != 0
+}
+
+// cursorPos returns the cursor's screen position; replaced in tests.
+var cursorPos = func() point {
+	var pt point
+	procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
+	return pt
+}
+
+// trayTrackPopup runs TrackPopupMenuEx for a tray menu; replaced in tests.
+var trayTrackPopup = func(b *Backend, menu, owner uintptr, pt point, flags uintptr, exclude *rect) uint16 {
+	return b.trackPopup(menu, owner, pt, flags, exclude)
+}
+
 func (t *tray) PopUpMenu(m *platform.Menu) {
 	if m == nil {
 		m = t.menu
@@ -374,16 +409,51 @@ func (t *tray) PopUpMenu(m *platform.Menu) {
 	}
 	id := t.b.menus.newOwner()
 	defer t.b.menus.drop(id)
-	pt, flags, exclude, ok := t.menuPlacement()
-	if !ok {
-		procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
-		flags, exclude = 0, nil
+	t.reopenGen++
+	place := t.resolveMenuPlacement()
+	var exclude *rect
+	if place.hasExcl {
+		ex := place.exclude
+		exclude = &ex
 	}
-	menu := t.b.buildMenu(m, false, id, nil, monitorDPI(monitorAt(int(pt.X), int(pt.Y))))
+	menu := t.b.buildMenu(m, false, id, nil, monitorDPI(monitorAt(int(place.pt.X), int(place.pt.Y))))
 	defer procDestroyMenu.Call(menu)
-	if cmd := t.b.trackPopup(menu, t.b.appHwnd, pt, flags, exclude); cmd != 0 {
+	if cmd := trayTrackPopup(t.b, menu, t.b.appHwnd, place.pt, place.flags, exclude); cmd != 0 {
+		gen := t.reopenGen
+		saved := place
+		t.reopen = &saved
 		t.b.menuCommand(cmd, nil)
+		if t.reopenGen == gen {
+			// Keep the anchor across work posted immediately by Click (such as
+			// ui.Context.Post or postMain), then clear it once the queue runs.
+			t.b.post(func() {
+				if t.reopenGen == gen {
+					t.reopen = nil
+				}
+			})
+		}
 	}
+}
+
+func (t *tray) resolveMenuPlacement() trayMenuPlace {
+	if t.reopen != nil {
+		p := *t.reopen
+		t.reopen = nil
+		return p
+	}
+	if pt, flags, exclude, ok := t.menuPlacement(); ok {
+		p := trayMenuPlace{pt: pt, flags: flags}
+		if exclude != nil {
+			p.exclude, p.hasExcl = *exclude, true
+		}
+		return p
+	}
+	pt := cursorPos()
+	flags := uintptr(tpmWorkArea)
+	if bar, ok := taskbarPos(); ok {
+		flags = trayPointFlags(bar.Edge)
+	}
+	return trayMenuPlace{pt: pt, flags: flags}
 }
 
 // trayMenuGap is how far from the taskbar, in DIPs, Windows 11 opens the
@@ -418,26 +488,60 @@ const (
 
 var procSHAppBarMessage = shell32.NewProc("SHAppBarMessage")
 
-// menuPlacement returns where the icon's menu opens on Windows 11, as
-// trayMenuAt places it from the icon on the taskbar, or false for the
-// pointer: on Windows 10, whose own menus open there, and for an icon
-// that is not on the taskbar, in its overflow or nowhere.
+// menuPlacement returns where the icon's menu opens from its on-screen
+// rectangle: on Windows 11, centered on an icon on the taskbar away from
+// it by trayMenuGap (trayMenuAt); for an icon in the notification overflow
+// drawer or on Windows 10, anchored to the icon and opening away from the
+// taskbar within the work area (trayOverflowMenuAt); or false when the icon
+// has no on-screen rectangle or the taskbar position cannot be queried.
 func (t *tray) menuPlacement() (pt point, flags uintptr, exclude *rect, ok bool) {
-	if !fluentMenus() {
-		return pt, 0, nil, false
-	}
 	icon, shows := t.rect()
 	if !shows {
 		return pt, 0, nil, false
 	}
-	bar := appBarData{}
-	bar.Size = uint32(unsafe.Sizeof(bar))
-	if r, _, _ := procSHAppBarMessage.Call(abmGetTaskbarPos, uintptr(unsafe.Pointer(&bar))); r == 0 || !overlaps(icon, bar.Rect) {
+	bar, hasBar := taskbarPos()
+	if !hasBar {
 		return pt, 0, nil, false
 	}
-	dpi := monitorDPI(monitorAt(int(icon.Left+icon.Right)/2, int(icon.Top+icon.Bottom)/2))
-	pt, flags, ex := trayMenuAt(icon, bar.Rect, bar.Edge, toPx(trayMenuGap, dpi))
-	return pt, flags, &ex, true
+	if fluentMenus() && overlaps(icon, bar.Rect) {
+		dpi := monitorDPI(monitorAt(int(icon.Left+icon.Right)/2, int(icon.Top+icon.Bottom)/2))
+		pt, flags, ex := trayMenuAt(icon, bar.Rect, bar.Edge, toPx(trayMenuGap, dpi))
+		return pt, flags, &ex, true
+	}
+	pt, flags = trayOverflowMenuAt(icon, bar.Edge)
+	return pt, flags, nil, true
+}
+
+// trayOverflowMenuAt returns where a menu opens for an icon outside the
+// taskbar (such as inside the notification overflow drawer) or on Windows 10:
+// anchored to the icon and opening away from the taskbar's edge (ABE_*),
+// clamped to the monitor's work area.
+func trayOverflowMenuAt(icon rect, edge uint32) (point, uintptr) {
+	switch edge {
+	case abeTop:
+		return point{(icon.Left + icon.Right) / 2, icon.Bottom}, tpmWorkArea
+	case abeLeft:
+		return point{icon.Right, icon.Bottom}, tpmBottomAlign | tpmWorkArea
+	case abeRight:
+		return point{icon.Left, icon.Bottom}, tpmRightAlign | tpmBottomAlign | tpmWorkArea
+	}
+	return point{(icon.Left + icon.Right) / 2, icon.Top}, tpmBottomAlign | tpmWorkArea
+}
+
+// trayPointFlags returns TrackPopupMenuEx alignment flags for a tray menu
+// opened at the cursor when the icon has no on-screen rectangle (for example
+// after the overflow drawer closes), opening away from the taskbar's edge
+// within the work area.
+func trayPointFlags(edge uint32) uintptr {
+	switch edge {
+	case abeTop:
+		return tpmWorkArea
+	case abeLeft:
+		return tpmBottomAlign | tpmWorkArea
+	case abeRight:
+		return tpmRightAlign | tpmBottomAlign | tpmWorkArea
+	}
+	return tpmBottomAlign | tpmWorkArea
 }
 
 // trayMenuAt returns where a menu opens for an icon on a taskbar along an
@@ -491,6 +595,8 @@ func (t *tray) rect() (rect, bool) {
 }
 
 func (t *tray) Destroy() {
+	t.reopen = nil
+	t.reopenGen++
 	t.clearNotification()
 	if t.added {
 		d := t.data(0)
@@ -552,10 +658,14 @@ func (b *Backend) trayMessage(id uint32, event uint32) {
 	}
 	switch event {
 	case wmLButtonUp:
+		t.reopen = nil
+		t.reopenGen++
 		if t.h != nil {
 			t.h.Clicked()
 		}
 	case wmRButtonUp:
+		t.reopen = nil
+		t.reopenGen++
 		if t.h != nil {
 			t.h.RightClicked()
 		}

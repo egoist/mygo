@@ -428,6 +428,15 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
         return v
     }()
 
+    /// What holds those above the layer (WebViewPlacement.Above).
+    private lazy var overlay: UIView = {
+        let v = UIView(frame: bounds)
+        v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        v.layer.zPosition = 1
+        addSubview(v)
+        return v
+    }()
+
     func hold(_ w: HostWindow) {
         w.holder = self
         w.autoresizingMask = []
@@ -516,6 +525,8 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
                 let size = CGSize(width: r.float(), height: r.float())
                 let radii = (0..<4).map { _ in CGFloat(r.float()) }
                 let opacity = r.float()
+                let above = r.bool()
+                _ = r.bool() // Backed, which Android asks for
                 var covers: [CGRect] = []
                 for _ in 0..<r.int() { covers.append(CGRect(x: r.float(), y: r.float(), width: r.float(), height: r.float())) }
                 guard let h = held.first(where: { $0.window.id == id }) else { continue }
@@ -523,14 +534,15 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
                 h.clip.alpha = opacity
                 h.place(frame.offsetBy(dx: -clip.minX, dy: -clip.minY), size: size, radii: radii)
                 h.window.reportSize()
-                h.box = clip
+                h.box = above ? clip.intersection(frame) : clip
                 h.covers = covers
                 if h.clip.isHidden {
                     h.clip.isHidden = false
                     parent(h)
                     (h.window as? PluginViewWindow)?.check()
                 }
-                underlay.bringSubviewToFront(h.clip)
+                let holder = above ? overlay : underlay
+                if h.clip.superview !== holder { holder.addSubview(h.clip) } else { holder.bringSubviewToFront(h.clip) }
                 shown.append(h)
             }
         }

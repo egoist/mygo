@@ -21,6 +21,10 @@ func GenerateSwift(m *Module) []byte {
 	g := &swiftGen{m: m, b: &b, w: newWire(m)}
 	g.p("%s// %s\n//\n// The declarations of package %s, which the implementation conforms to,\n// and the functions Go calls. See docs/native-modules.md.\n\n", swiftHeader, SourceLine(m.Hash), m.Package)
 	g.p("import Foundation\n#if canImport(IOSurface)\nimport CoreVideo\nimport IOSurface\n#endif\n#if canImport(AppKit)\nimport AppKit\n#elseif canImport(UIKit)\nimport UIKit\n#endif\n")
+	hosting := usesHosting(m)
+	if hosting {
+		g.p("import SwiftUI\n")
+	}
 	imports := map[string]bool{}
 	for _, d := range m.Deps {
 		imports[d.Name] = true
@@ -68,6 +72,9 @@ func GenerateSwift(m *Module) []byte {
 	g.p("%s", strings.ReplaceAll(swiftSupport, "MODULE", m.Name))
 	if usesDuration(m) {
 		g.p("%s", swiftNanos)
+	}
+	if hosting {
+		g.p("%s", SwiftHosting)
 	}
 	return b.Bytes()
 }

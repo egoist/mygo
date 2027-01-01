@@ -110,7 +110,7 @@ mygo: 2481 frames a second, uncapped: 0.40 ms a frame
 
 | Platform | Uncapped (`MYGO_UNCAPPED=1`) |
 |---|---|
-| Windows | Allows tearing on the swap chain where supported (`DXGI_FEATURE_PRESENT_ALLOW_TEARING`) and presents with sync interval 0 (falling back to paced presentation while the window is resizing so DWM does not stall). |
+| Windows | Uses an HWND swap chain with tearing where supported (`DXGI_FEATURE_PRESENT_ALLOW_TEARING`) instead of the default DirectComposition swap chain, and presents with sync interval 0 (falling back to paced presentation while the window is resizing so DWM does not stall). |
 | macOS | Disables `CAMetalLayer.displaySyncEnabled` and schedules the next frame on the next run-loop pass; the window server still composites once per refresh without tearing. |
 | Linux | Ignored: GTK 4's frame clock paces frames to the compositor. |
 | Browsers | Ignored: `requestAnimationFrame` always paces to the display. |

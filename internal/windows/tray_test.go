@@ -728,3 +728,244 @@ func TestTrayHiddenBoundsDoesNotReadd(t *testing.T) {
 	}
 	tr2.Destroy()
 }
+
+// TestTrayOverflowMenuAt checks that icons outside the taskbar (in the
+// notification overflow drawer) and Windows 10 tray menus open away from the
+// taskbar edge within the monitor's work area rather than downward over it.
+func TestTrayOverflowMenuAt(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		icon      rect
+		edge      uint32
+		wantPt    point
+		wantFlags uintptr
+	}{
+		{"bottom", rect{1660, 960, 1700, 1000}, 3, point{1680, 960}, tpmBottomAlign | tpmWorkArea},
+		{"top", rect{1660, 80, 1700, 120}, abeTop, point{1680, 120}, tpmWorkArea},
+		{"left", rect{110, 960, 150, 1000}, abeLeft, point{150, 1000}, tpmBottomAlign | tpmWorkArea},
+		{"right", rect{1760, 960, 1800, 1000}, abeRight, point{1760, 1000}, tpmRightAlign | tpmBottomAlign | tpmWorkArea},
+		{"bottom, left monitor", rect{-200, 960, -160, 1000}, 3, point{-180, 960}, tpmBottomAlign | tpmWorkArea},
+	} {
+		pt, flags := trayOverflowMenuAt(c.icon, c.edge)
+		if pt != c.wantPt || flags != c.wantFlags {
+			t.Errorf("%s: trayOverflowMenuAt = (%v, %#x), want (%v, %#x)", c.name, pt, flags, c.wantPt, c.wantFlags)
+		}
+		if got := trayPointFlags(c.edge); got != c.wantFlags {
+			t.Errorf("%s: trayPointFlags = %#x, want %#x", c.name, got, c.wantFlags)
+		}
+	}
+}
+
+// TestTrayMenuPlacement verifies tray menu placement across pinned Windows 11
+// taskbar icons, notification overflow icons, Windows 10 icons, and cursor
+// fallback when Shell_NotifyIconGetRect reports no on-screen rectangle.
+func TestTrayMenuPlacement(t *testing.T) {
+	origGetRect := notifyIconGetRect
+	origTaskbar := taskbarPos
+	origCursor := cursorPos
+	origBuild := windowsBuild
+	t.Cleanup(func() {
+		notifyIconGetRect = origGetRect
+		taskbarPos = origTaskbar
+		cursorPos = origCursor
+		windowsBuild = origBuild
+	})
+
+	bar := appBarData{Edge: 3, Rect: rect{0, 1032, 1920, 1080}}
+	taskbarPos = func() (appBarData, bool) { return bar, true }
+	cursorPos = func() point { return point{1685, 985} }
+
+	b := &Backend{trays: map[uint32]*tray{}}
+	tr := &tray{b: b, id: 1, added: true}
+	b.trays[tr.id] = tr
+
+	// Windows 11, icon pinned on the taskbar: centered above the taskbar with gap.
+	windowsBuild = func() uint32 { return 22631 }
+	notifyIconGetRect = func(uintptr, uint32) (rect, bool) {
+		return rect{1800, 1040, 1840, 1080}, true
+	}
+	pt, flags, ex, ok := tr.menuPlacement()
+	if !ok || ex == nil || flags != tpmCenterAlign|tpmBottomAlign|tpmVertical || pt.X != 1820 || pt.Y >= bar.Rect.Top {
+		t.Fatalf("win11 taskbar: got (%v, %#x, %v, %v), want centered above taskbar", pt, flags, ex, ok)
+	}
+
+	// Windows 11, icon inside the overflow drawer (does not overlap bar.Rect):
+	// anchored to the overflow icon opening upward within the work area.
+	notifyIconGetRect = func(uintptr, uint32) (rect, bool) {
+		return rect{1660, 960, 1700, 1000}, true
+	}
+	pt, flags, ex, ok = tr.menuPlacement()
+	if !ok || ex != nil || pt != (point{1680, 960}) || flags != tpmBottomAlign|tpmWorkArea {
+		t.Fatalf("win11 overflow: got (%v, %#x, %v, %v), want ({1680 960}, %#x, nil, true)", pt, flags, ex, ok, tpmBottomAlign|tpmWorkArea)
+	}
+
+	// Windows 10, icon on the taskbar: opens upward from the icon within work area.
+	windowsBuild = func() uint32 { return 19045 }
+	notifyIconGetRect = func(uintptr, uint32) (rect, bool) {
+		return rect{1800, 1040, 1824, 1080}, true
+	}
+	pt, flags, ex, ok = tr.menuPlacement()
+	if !ok || ex != nil || pt != (point{1812, 1040}) || flags != tpmBottomAlign|tpmWorkArea {
+		t.Fatalf("win10 taskbar: got (%v, %#x, %v, %v), want ({1812 1040}, %#x, nil, true)", pt, flags, ex, ok, tpmBottomAlign|tpmWorkArea)
+	}
+
+	// Overflow drawer already closed (Shell_NotifyIconGetRect reports no rect):
+	// menuPlacement returns false, and resolveMenuPlacement falls back to the
+	// cursor while still opening upward within the work area.
+	windowsBuild = func() uint32 { return 22631 }
+	notifyIconGetRect = func(uintptr, uint32) (rect, bool) { return rect{}, false }
+	if _, _, _, ok := tr.menuPlacement(); ok {
+		t.Fatal("closed overflow menuPlacement() = true, want false")
+	}
+	place := tr.resolveMenuPlacement()
+	if place.pt != (point{1685, 985}) || place.flags != tpmBottomAlign|tpmWorkArea || place.hasExcl {
+		t.Fatalf("closed overflow resolveMenuPlacement() = %+v, want cursor {1685 985} with upward work-area flags", place)
+	}
+}
+
+type trayMenuClickHandler struct {
+	platform.AppHandler
+	onClick func(uid int)
+}
+
+func (h *trayMenuClickHandler) MenuItemClicked(id int) {
+	if h.onClick != nil {
+		h.onClick(id)
+	}
+}
+
+// TestTrayPopUpMenuReopenKeepsAnchor verifies that reopening a tray menu from
+// a menu item's Click handler (synchronously or via posted work) keeps the
+// original icon anchor even after the overflow drawer closes and the cursor
+// moves to the clicked menu item, and that dismissal or a fresh tray click
+// clears the saved anchor.
+func TestTrayPopUpMenuReopenKeepsAnchor(t *testing.T) {
+	origGetRect := notifyIconGetRect
+	origTaskbar := taskbarPos
+	origCursor := cursorPos
+	origBuild := windowsBuild
+	origTrack := trayTrackPopup
+	t.Cleanup(func() {
+		notifyIconGetRect = origGetRect
+		taskbarPos = origTaskbar
+		cursorPos = origCursor
+		windowsBuild = origBuild
+		trayTrackPopup = origTrack
+	})
+
+	windowsBuild = func() uint32 { return 22631 }
+	bar := appBarData{Edge: 3, Rect: rect{0, 1032, 1920, 1080}}
+	taskbarPos = func() (appBarData, bool) { return bar, true }
+
+	overflowOpen := true
+	notifyIconGetRect = func(uintptr, uint32) (rect, bool) {
+		if !overflowOpen {
+			return rect{}, false
+		}
+		return rect{1660, 960, 1700, 1000}, true
+	}
+	cursor := point{1680, 980}
+	cursorPos = func() point { return cursor }
+
+	var h trayMenuClickHandler
+	b := &Backend{
+		h:     &h,
+		menus: newMenuTable(),
+		trays: map[uint32]*tray{},
+	}
+	menu := &platform.Menu{Items: []*platform.MenuItem{
+		{ID: 42, Label: "Notifications", Type: platform.MenuItemCheckbox, Visible: true, Enabled: true},
+	}}
+	tr := &tray{b: b, id: 1, added: true, menu: menu}
+	b.trays[tr.id] = tr
+
+	type popupCall struct {
+		pt      point
+		flags   uintptr
+		hasExcl bool
+	}
+	var calls []popupCall
+	var nextClicks int
+	trayTrackPopup = func(b *Backend, _ uintptr, _ uintptr, pt point, flags uintptr, exclude *rect) uint16 {
+		calls = append(calls, popupCall{pt: pt, flags: flags, hasExcl: exclude != nil})
+		// Once the popup shows, Windows closes the overflow drawer and the
+		// user moves the cursor up into the menu to click an item.
+		overflowOpen = false
+		if nextClicks > 0 {
+			nextClicks--
+			cursor = point{1780, 820 - int32(nextClicks)*32}
+			for cmd, e := range b.menus.entries {
+				if e.uid == 42 {
+					return cmd
+				}
+			}
+		}
+		return 0
+	}
+
+	// 1. Synchronous chained reopens from Click keep the original overflow anchor.
+	reopens := 2
+	h.onClick = func(uid int) {
+		if uid == 42 && reopens > 0 {
+			reopens--
+			tr.PopUpMenu(nil)
+		}
+	}
+	nextClicks = 2
+	tr.PopUpMenu(nil)
+
+	want := popupCall{pt: point{1680, 960}, flags: tpmBottomAlign | tpmWorkArea, hasExcl: false}
+	if len(calls) != 3 {
+		t.Fatalf("sync reopen calls = %d, want 3 (%+v)", len(calls), calls)
+	}
+	for i, c := range calls {
+		if c != want {
+			t.Errorf("call %d = %+v, want %+v (menu jumped or opened downward)", i, c, want)
+		}
+	}
+	if tr.reopen != nil {
+		t.Fatalf("after sync reopen dismissed, tr.reopen = %+v, want nil", tr.reopen)
+	}
+
+	// 2. Posted (async) reopen keeps the anchor, while a non-reopening click
+	// clears it once posted work runs.
+	calls = nil
+	overflowOpen = true
+	cursor = point{1680, 980}
+	h.onClick = func(int) {}
+	nextClicks = 1
+	tr.PopUpMenu(nil)
+	if tr.reopen == nil {
+		t.Fatal("expected tr.reopen to stay available for immediately posted PopUpMenu")
+	}
+	// Calling PopUpMenu before runPosted (as ui.Context.Post/wmAppDispatch does)
+	// reuses the original anchor even though overflowOpen is false and cursor moved.
+	nextClicks = 0
+	tr.PopUpMenu(nil)
+	if len(calls) != 2 || calls[0] != want || calls[1] != want {
+		t.Fatalf("posted reopen calls = %+v, want two identical calls %+v", calls, want)
+	}
+	b.runPosted()
+	if tr.reopen != nil {
+		t.Fatalf("after runPosted, tr.reopen = %+v, want nil", tr.reopen)
+	}
+
+	// 3. A click that does not reopen clears tr.reopen when runPosted drains.
+	overflowOpen = true
+	nextClicks = 1
+	tr.PopUpMenu(nil)
+	if tr.reopen == nil {
+		t.Fatal("expected pending tr.reopen before runPosted")
+	}
+	b.runPosted()
+	if tr.reopen != nil {
+		t.Fatalf("non-reopening click left tr.reopen = %+v after runPosted", tr.reopen)
+	}
+
+	// 4. A fresh tray icon click clears any pending tr.reopen before handling.
+	tr.reopen = &trayMenuPlace{pt: point{100, 100}}
+	b.trayMessage(tr.id, wmLButtonUp)
+	if tr.reopen != nil {
+		t.Fatalf("wmLButtonUp did not clear tr.reopen: %+v", tr.reopen)
+	}
+}

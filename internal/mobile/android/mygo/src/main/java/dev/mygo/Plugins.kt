@@ -164,8 +164,3 @@ object PluginHost {
         }
     }
 }
-
-/** A window showing a plugin's view, which a surface holds. */
-internal class PluginViewWindow(context: Context, id: Long, override val view: android.view.View) : HostWindow(context, id) {
-    override fun setBackground(argb: Int) = view.setBackgroundColor(argb)
-}

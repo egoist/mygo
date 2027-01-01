@@ -1026,6 +1026,16 @@ type WebViewPlacement struct {
 	// window, as over a parent window a flyout leaves live. A platform
 	// that cannot fades nothing (the page then shows whole).
 	Opacity float64
+	// Above has the view show above the surface, not through it: its
+	// frames leave no hole there, and what the view draws out of its box,
+	// as a shadow, shows too, cut by Clip, which is then what cuts the
+	// view and not the part of Frame that shows. Only a ViewSurface whose
+	// ViewsAbove reports true is asked to.
+	Above bool
+	// Backed has the window paint its background behind the view, in its
+	// box, while the surface goes over the views or under them
+	// (OnePlaneSurface).
+	Backed bool
 	// Covers are the boxes, within Clip, of what the content painted over
 	// the web view that takes the pointer: there the pointer is the
 	// surface's, elsewhere in Clip the web view's.
@@ -1061,7 +1071,7 @@ func (p *WebViewPlacement) Rounded() bool { return p.Radii != [4]float64{} }
 
 // At reports whether the pointer at x, y is the web view's.
 func (p *WebViewPlacement) At(x, y float64) bool {
-	if !p.Clip.Contains(x, y) {
+	if !p.Clip.Contains(x, y) || p.Above && !p.Frame.Contains(x, y) {
 		return false
 	}
 	for _, c := range p.Covers {

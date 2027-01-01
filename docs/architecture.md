@@ -1075,8 +1075,12 @@ is packaged on Debian 12+, Ubuntu 24.04+, and Ubuntu 22.04 via
   painted in it, for that one outline to be the menu's only border. Tray
   menus open on Windows 11 as the system's do, centered on the icon 12
   DIPs from the taskbar (`ABM_GETTASKBARPOS`, aligned by
-  `TrackPopupMenuEx` and kept off the taskbar by its `rcExclude`), and at
-  the pointer on Windows 10 or for an icon not on the taskbar.
+  `TrackPopupMenuEx` and kept off the taskbar by its `rcExclude`); for an
+  icon in the overflow drawer or on Windows 10 they open away from the
+  taskbar within the work area (`TPM_BOTTOMALIGN`/`TPM_WORKAREA`), anchored
+  to the icon (or the pointer when `Shell_NotifyIconGetRect` reports none),
+  and keep the same placement when reopened from a menu item's `Click`
+  handler.
   The bar grows from `WM_UAHMEASUREMENUITEM` and its items get inset
   backplates with rounded corners. A contrast theme keeps the system's
   colors: the bar is Windows' again, the popup items take the system's.
@@ -1526,14 +1530,25 @@ exclude `ios` and `android`, which their constraints otherwise include.
   refresh. Presented by Go's thread, the holes were a frame ahead of the views
   while scrolling. The next frame waits for the step, which keeps them in
   order, and which runs too while the UI thread waits for Go. Android's frames
-  go to a `SurfaceView` of their own, and do not. A finger dragging from a
+  go to a `SurfaceView` of their own, which reaches the screen apart from the
+  window, and what ties the two (`SurfaceSyncGroup` with a `SurfaceView`) is
+  not in its public API. While the surface shows a native view, its UI thread
+  waits for Go's frame (`FrameWithViews`), which moves the views before the
+  window draws for the same refresh. Sent without waiting, the views were
+  a frame or two behind in every frame of a fling, on Android 17's emulator;
+  waited for, they are in step in a quarter to a half of them and a frame behind
+  in most others, those in which the window's render thread runs late. Giving
+  the frame the window's presentation time changed nothing. A finger dragging from a
   native view scrolls the content around it, as in a `UIScrollView`: the
   surface's pan (`HeldPan`) has the gestures and touches of the view's
   controls wait until the drag goes vertical, which scrolls (Go gets a finger
   that went down where the drag started), or the finger lifts, goes sideways
   or rests for 150 ms, which leaves it to the view. It takes only a finger over
   content that scrolls (`ScrollsAt`), and waits itself for a view that pans,
-  such as a map. Web views scroll their pages (`ScrollToContainer`). Both hosts
+  such as a map. On Android the view's pane intercepts the drag
+  (`ScrollDrag`), the view getting `ACTION_CANCEL`, unless the finger rested for
+  the long press's time; a view that pans is one that answers
+  `canScrollVertically` or disallows the intercept. Web views scroll their pages (`ScrollToContainer`). Both hosts
   lay a view out at its element's size and scale it where a transform around
   the element does (`WebViewPlacement.Width`, `Height`), cut it to its `Radii`
   and fade it by its `Opacity`, as desktops do; Android before 11 cuts only
@@ -1541,9 +1556,11 @@ exclude `ios` and `android`, which their constraints otherwise include.
   module's view (a responder next to one of its views, without a parent) are
   children of the one showing the surface, and follow it as it moves to
   another screen of a stack (`adopt`). iOS gives the holder a `-1` z position, under the renderer's layer;
-  Android's `SurfaceView` goes over the window (`setZOrderOnTop`, made again the
-  first time, off the call that asked: the surface going waits for Go, which
-  waits for the call). Android pauses a web view the content doesn't show
+  Android's `SurfaceView` goes over the window for the views under it
+  (`setZOrderOnTop`; the surface is made again, translucent, as the first view
+  comes, off the call that asked: the surface going waits for Go, which waits
+  for the call), and the window draws the views in the order the content paints
+  them, over the surface's hole when they are above it. Android pauses a web view the content doesn't show
   (`WebView.onPause`) and resumes it when it shows again: under a clip that is
   gone its own visibility stays visible, the only one Chromium reads, so its
   page would stay visible and go on drawing frames, on the renderer thread an
@@ -5819,8 +5836,13 @@ closed window is retained.
     once a renderer made can make one, as a window drawing in software
     tries from time to time. It draws
     into a flip-model swap
-    chain on the surface's window, or, over a material, one for
-    DirectComposition shown on it, with WARP when no hardware device
+    chain for DirectComposition with premultiplied alpha shown on the
+    surface's window (`d3d11.NewComposed` over a material or embedded web
+    views, `d3d11.NewOpaqueComposed` for opaque windows so DWM composes
+    them instead of promoting them to independent flip and triggering game
+    overlays such as NVIDIA's, falling back to an HWND swap chain if
+    DirectComposition is unavailable or when `MYGO_UNCAPPED=1` requests
+    tearing), with WARP when no hardware device
     works. At most one frame waits ahead of the screen, not DXGI's three,
     and `Present` does not block for
     it: the swap chain's frame latency object (`latency.go`) tells room
@@ -6530,7 +6552,57 @@ make it work, and phones a fourth:
   A phone's host sends the sizes with the reply that makes the view and
   with `ViewResized`, so layout asks it (`MeasureView`), waiting for the UI
   thread, only the height at a width less than the view's, once for each.
-  Android's host gives views no size of their own yet.
+  Android's (`PluginView.kt`) measures a native module's view with no bounds,
+  and again on the next turn of the loop after it asked for layout
+  (`Pane.requestLayout`); a view within a pixel of its own size is laid out at
+  it, since sizes cross as float DIPs and the frame is rounded, and text would
+  wrap for want of the pixel.
+  *SwiftUI.* `NativeHostingView` (`internal/nativegen/hosting.go`) is generated
+  only into modules whose Swift names it, which every build looks for: in every
+  module with a view, it would load SwiftUI in apps that show none. It answers
+  `intrinsicContentSize` itself, from what SwiftUI takes of a huge space: an
+  axis it fills has none. SwiftUI's own constraints give text one line's height
+  on macOS, so the height at the width it has is a constraint of the view's,
+  set each time SwiftUI lays its view out, as it does when its content changes.
+  *Above.* `ui.NativeViewAbove` has the view placed above the surface
+  (`WebViewPlacement.Above`, where `ViewSurface.ViewsAbove` allows it): no
+  hole, its clip what the element is in rather than its box. `noteAbove` puts
+  their boxes in `scene.Scene.Above`, so that a frame moving one presents in
+  the transaction that moves it, as for holes. What the window paints over one,
+  as a menu, is known only once the frame is painted: `settleAbove` then looks
+  for operations after the view's layer that draw in its box
+  (`scene.Scene.DrawsIn`). Where the renderer can (`metal.Renderer.CanSplit`),
+  it sets `Scene.Split`, the first operation that draws over the views: all
+  that is over the topmost layer of the window holding one. The renderer draws
+  the operations from there on into a second `CAMetalLayer` over the views
+  (`internal/gpu/metal/upper.go`), in the same command buffer, and presents both
+  drawables in one step; the backdrops of its effects are what it drew so far
+  over the first drawable. The layer hides with the first frame that has nothing
+  for it, and goes as the window idles. Otherwise, and for the views of the
+  layers under that topmost one, the view goes back under the surface and
+  shows through a hole while something covers it (`webElem.through`), and the
+  frame paints again at once. An app links the second layer only with a native
+  view: `CanSplit`, which makes it, is reached from `settleAbove` alone.
+  Android's surface is over the window or under it whole
+  (`platform.OnePlaneSurface`), so its views are all above or all through: one
+  covered, or a `NativeView` or a web view in sight, takes the others with it.
+  The surface changes sides with what the window draws
+  (`SurfaceView.setZOrderOnTop`, which does so without a new surface from
+  Android 11; before, `ViewsAbove` is false), and the holes come with a frame,
+  which may show a refresh earlier or later: the views then vanished for a
+  frame as a menu closed, or stood in black boxes as one opened. So the window
+  first fills each view's box with its background behind it
+  (`WebViewPlacement.Backed`), over which neither the holes nor the surface
+  under the window show, and goes by steps (`plane` in `ui/webview.go`).
+  Going under: the frame that covers a view is held while the views are
+  backed, and the next has the holes and the surface over the window, which
+  Android 14 raises with that very frame (`applyTransactionToFrame`; before it,
+  the control may be over the menu for a frame). Coming above: the surface goes
+  under the window while the frames keep their holes, then the frames lose
+  them, then the background goes, each a few frames after the other.
+  *Disabled.* A view in a disabled element gets its whole clip as its
+  placement's `Covers`, where the pointer is the window's on every platform,
+  and fades by the element's opacity; the view itself isn't told.
   On macOS what `MyGoWebView` overrides for a page has no counterpart on a
   view of any class, so the hosting does it around the view, and never
   puts one in `byWebView`, whose views are WebKit's. A scroll or a key the

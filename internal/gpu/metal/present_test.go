@@ -148,8 +148,9 @@ func TestHoleFrames(t *testing.T) {
 	}
 	defer r.Release()
 	type hole struct {
-		rect scene.Rect
-		clip float32 // the clip's width, or 0 for none
+		rect  scene.Rect
+		clip  float32 // the clip's width, or 0 for none
+		above bool    // a view above the frame, which has no hole
 	}
 	frame := func(i int, holes ...hole) bool {
 		t.Helper()
@@ -158,6 +159,10 @@ func TestHoleFrames(t *testing.T) {
 		// What changes in each frame, as text being typed.
 		s.Ops = append(s.Ops, scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: float32(i % 50), W: 8, H: 8}, Color: scene.Color{R: 255, A: 255}})
 		for _, h := range holes {
+			if h.above {
+				s.Above = append(s.Above, h.rect)
+				continue
+			}
 			if h.clip > 0 {
 				s.Ops = append(s.Ops, scene.Op{Kind: scene.OpPushClip, Rect: scene.Rect{W: h.clip, H: 32}})
 			}
@@ -190,6 +195,10 @@ func TestHoleFrames(t *testing.T) {
 		{"the clip stays", []hole{{rect: scene.Rect{X: 9, Y: 8, W: 40, H: 16}, clip: 30}}, false},
 		{"it goes", nil, true},
 		{"no hole", nil, false},
+		{"a view shows above the frame", []hole{{rect: scene.Rect{X: 9, W: 40, H: 16}, above: true}}, true},
+		{"it stays above", []hole{{rect: scene.Rect{X: 9, W: 40, H: 16}, above: true}}, false},
+		{"it moves above", []hole{{rect: scene.Rect{X: 10, W: 40, H: 16}, above: true}}, true},
+		{"it goes through the frame", []hole{{rect: scene.Rect{X: 10, W: 40, H: 16}}}, true},
 	}
 	for i, step := range steps {
 		if got := frame(2+i, step.holes...); got != step.want {
