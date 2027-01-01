@@ -12,6 +12,7 @@ package dev.mygo
 import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
 import android.os.Build
@@ -77,39 +78,56 @@ object Navigation {
     class Tabs(context: Context, val id: Long) : FrameLayout(context) {
         val content = FrameLayout(context)
         val stacks = ArrayList<Stack>()
-        val bar: BottomNavigationView = object : BottomNavigationView(material(context)) {
+        internal val state = TabBarState<Bitmap>()
+        var bar: BottomNavigationView = createBar()
+            private set
+        private var barStart = bar.paddingStart
+        private var barTop = bar.paddingTop
+        private var barEnd = bar.paddingEnd
+        private var barBottom = bar.paddingBottom
+        var selected: Int
+            get() = state.selected
+            set(value) { state.selected = value }
+        val barHeight: Int
+            get() = state.effectiveHeight(bar.height)
+
+        init {
+            addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            configureBar(bar)
+            addView(bar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        }
+
+        private fun createBar(): BottomNavigationView = object : BottomNavigationView(material(context)) {
             override fun onTouchEvent(event: MotionEvent): Boolean {
                 super.onTouchEvent(event)
                 return true
             }
+        }.apply {
+            labelVisibilityMode = BottomNavigationView.LABEL_VISIBILITY_LABELED
         }
-        private val barStart = bar.paddingStart
-        private val barTop = bar.paddingTop
-        private val barEnd = bar.paddingEnd
-        private val barBottom = bar.paddingBottom
-        var selected = 0
 
-        init {
-            addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-            addView(bar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
-            bar.labelVisibilityMode = BottomNavigationView.LABEL_VISIBILITY_LABELED
+        private fun configureBar(v: BottomNavigationView) {
             // Material's BottomNavigationView pads itself with the deprecated
             // systemWindowInset* in its constructor, which includes the IME
             // under edge-to-edge adjustResize and lifts the tab bar above the
             // soft keyboard. Apply only system bars and display cutouts so the
             // bar stays at the bottom behind the keyboard while HostWindow
             // reports the IME overlap to Go.
-            ViewCompat.setOnApplyWindowInsetsListener(bar) { _, insets ->
-                insetBar(insets.getInsets(TAB_BAR_INSET_TYPES))
+            ViewCompat.setOnApplyWindowInsetsListener(v) { _, insets ->
+                if (bar === v) insetBar(insets.getInsets(TAB_BAR_INSET_TYPES))
                 insets
             }
-            bar.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
-                if (bottom - top != oldBottom - oldTop) {
+            v.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+                if (bar !== v) return@addOnLayoutChangeListener
+                val h = bottom - top
+                state.rememberHeight(h)
+                if (h != oldBottom - oldTop) {
                     for (s in stacks) for (p in s.pages) p.window.reportSize()
-                    bar.post { for (s in stacks) for (p in s.pages) p.window.insetsChanged() }
+                    v.post { if (bar === v) for (s in stacks) for (p in s.pages) p.window.insetsChanged() }
                 }
             }
-            bar.setOnItemSelectedListener { item ->
+            v.setOnItemSelectedListener { item ->
+                if (bar !== v) return@setOnItemSelectedListener false
                 val i = item.itemId
                 if (i != selected) {
                     select(i)
@@ -117,6 +135,61 @@ object Navigation {
                 }
                 true
             }
+        }
+
+        private fun bindItem(target: BottomNavigationView, index: Int, title: String, icon: Bitmap?) {
+            val item = target.menu.add(0, index, index, title)
+            if (icon != null) {
+                item.icon = BitmapDrawable(context.resources, icon)
+            }
+        }
+
+        fun addItem(title: String, icon: Bitmap?) {
+            val i = state.add(title, icon)
+            bindItem(bar, i, title, icon)
+        }
+
+        fun setItemTitle(i: Int, title: String) {
+            state.setTitle(i, title)
+            bar.menu.findItem(i)?.title = title
+        }
+
+        fun setBadge(i: Int, badge: String) {
+            state.setBadge(i, badge)
+            applyTabBadge(bar, i, badge)
+        }
+
+        /**
+         * Recreates [bar] in a fresh Material DayNight wrapper so its surface,
+         * icon tint, labels, active indicator, badges, and text sizing follow
+         * light/dark and font scale changes without recreating the Activity.
+         */
+        fun rebuildBar() {
+            val old = bar
+            state.rememberHeight(old.height)
+            val at = indexOfChild(old)
+            val lp = old.layoutParams ?: LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM)
+            val vis = old.visibility
+
+            val fresh = createBar()
+            barStart = fresh.paddingStart
+            barTop = fresh.paddingTop
+            barEnd = fresh.paddingEnd
+            barBottom = fresh.paddingBottom
+            fresh.visibility = vis
+
+            state.populate(
+                addItem = { index, title, icon -> bindItem(fresh, index, title, icon) },
+                applyBadge = { index, badge -> applyTabBadge(fresh, index, badge) },
+                selectItem = { index -> fresh.selectedItemId = index },
+            )
+
+            removeView(old)
+            bar = fresh
+            configureBar(fresh)
+            if (at >= 0) addView(fresh, at, lp) else addView(fresh, lp)
+            stacks.getOrNull(selected)?.pages?.lastOrNull()?.window?.let { tint(it) }
+            ViewCompat.requestApplyInsets(fresh)
         }
 
         fun insetBar(b: Insets) {
@@ -177,7 +250,7 @@ object Navigation {
         val idx = s.pages.indexOfFirst { it.window === w }
         if (idx < 0) return 0
         val pageHides = BooleanArray(s.pages.size) { hidesTabs(s.pages[it]) }
-        return tabBarOverlap(t.bar.height, pageHides, idx)
+        return tabBarOverlap(t.barHeight, pageHides, idx)
     }
 
     /**
@@ -456,9 +529,9 @@ object Navigation {
     }
 
     /**
-     * The system's theme or size of text changed. A toolbar takes its colors
-     * and the size of its title from the theme when it is made, so each is
-     * made again, in the theme of now, with what the old one showed.
+     * The system's theme or size of text changed. Toolbars and tab bars take
+     * their colors and text sizing from the theme when they are made, so each
+     * is made again, in the theme of now, with what the old one showed.
      */
     fun themeChanged() {
         for (s in stacks.values.toSet()) for ((i, p) in s.pages.withIndex()) {
@@ -471,6 +544,7 @@ object Navigation {
             p.toolbar = t
             barItems[p.window.id]?.let { setBarItems(p.window, it) }
         }
+        for (t in tabs.values) t.rebuildBar()
         for (s in sheets) styleSheetBackground(s)
         insetsChanged()
     }
@@ -496,13 +570,10 @@ object Navigation {
         stack.pages.add(p)
         stack.addView(p.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         stacks[w.id] = stack
-        val i = t.stacks.size
         t.stacks.add(stack)
         t.content.addView(stack, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        val item = t.bar.menu.add(0, i, i, title)
-        if (icon.isNotEmpty()) {
-            BitmapFactory.decodeByteArray(icon, 0, icon.size)?.let { item.icon = BitmapDrawable(w.context.resources, it) }
-        }
+        val bmp = if (icon.isNotEmpty()) BitmapFactory.decodeByteArray(icon, 0, icon.size) else null
+        t.addItem(title, bmp)
     }
 
     fun showTabs(id: Long) {
@@ -511,13 +582,12 @@ object Navigation {
         front(t)
     }
 
-    fun setBadge(id: Long, i: Int, badge: String) {
-        val t = tabs[id] ?: return
+    private fun applyTabBadge(bar: BottomNavigationView, i: Int, badge: String) {
         if (badge.isEmpty()) {
-            t.bar.removeBadge(i)
+            bar.removeBadge(i)
             return
         }
-        val b = t.bar.getOrCreateBadge(i)
+        val b = bar.getOrCreateBadge(i)
         val n = badge.toIntOrNull()
         if (n == null) {
             b.text = badge
@@ -527,13 +597,18 @@ object Navigation {
         }
     }
 
+    fun setBadge(id: Long, i: Int, badge: String) {
+        val t = tabs[id] ?: return
+        t.setBadge(i, badge)
+    }
+
     /**
      * setTabTitle changes what tab i's item reads, and the toolbar the tab's
      * stack shows while its window is at the root.
      */
     fun setTabTitle(id: Long, i: Int, title: String) {
         val t = tabs[id] ?: return
-        t.bar.menu.findItem(i)?.title = title
+        t.setItemTitle(i, title)
         val s = t.stacks.getOrNull(i) ?: return
         val p = s.pages.firstOrNull() ?: return
         if (p.window.id in routed) return // the router's page has the toolbar's title
@@ -1028,4 +1103,61 @@ internal fun tabBarOverlap(barHeight: Int, pageHidesTabs: BooleanArray, pageInde
         if (pageHidesTabs[i]) return 0
     }
     return barHeight
+}
+
+internal class TabBarItem<Icon>(var title: String, val icon: Icon?)
+
+/**
+ * Holds a [Navigation.Tabs] bar's items, badges, selection, and last measured
+ * height so [Navigation.Tabs.rebuildBar] can recreate [BottomNavigationView]
+ * under a new DayNight theme without losing tab state or bottom-inset height
+ * before the rebuilt bar finishes layout.
+ */
+internal class TabBarState<Icon> {
+    val items = ArrayList<TabBarItem<Icon>>()
+    val badges = LinkedHashMap<Int, String>()
+    var selected = 0
+    var lastHeight = 0
+
+    fun add(title: String, icon: Icon?): Int {
+        val index = items.size
+        items.add(TabBarItem(title, icon))
+        return index
+    }
+
+    fun setTitle(index: Int, title: String) {
+        items.getOrNull(index)?.title = title
+    }
+
+    fun setBadge(index: Int, badge: String) {
+        if (badge.isEmpty()) badges.remove(index) else badges[index] = badge
+    }
+
+    fun rememberHeight(height: Int) {
+        if (height > 0) lastHeight = height
+    }
+
+    fun effectiveHeight(measuredHeight: Int): Int =
+        if (measuredHeight > 0) measuredHeight else lastHeight
+
+    /**
+     * Replays items, badges, and selection onto a freshly created bar in order
+     * (items before badges and selection) so Material creates item views before
+     * attaching badges or marking the active tab.
+     */
+    fun populate(
+        addItem: (index: Int, title: String, icon: Icon?) -> Unit,
+        applyBadge: (index: Int, badge: String) -> Unit,
+        selectItem: (index: Int) -> Unit,
+    ) {
+        for ((i, item) in items.withIndex()) {
+            addItem(i, item.title, item.icon)
+        }
+        for ((i, badge) in badges) {
+            applyBadge(i, badge)
+        }
+        if (selected in items.indices) {
+            selectItem(selected)
+        }
+    }
 }
