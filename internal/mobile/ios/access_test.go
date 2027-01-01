@@ -55,6 +55,9 @@ private func place(_ id: Int, y: Double) -> [UInt8] {
     var w = WireWriter()
     w.int(id)
     for _ in 0..<2 { w.float(0); w.float(y); w.float(200); w.float(50) }
+    w.float(200); w.float(50)
+    for _ in 0..<4 { w.float(0) }
+    w.float(1)
     w.int(0)
     return w.buf
 }

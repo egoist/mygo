@@ -889,6 +889,31 @@ container it is in, as in a `UIScrollView`: a switch or a button gets the
 finger when it taps, drags sideways or rests for a moment first. A view
 that pans itself, such as a map or a scroll view, keeps its drags.
 
+A view made of a view controller, such as SwiftUI in a
+`UIHostingController`, goes in a `UIView` that keeps the controller and holds
+its view. MyGo makes it a child of the screen's view controller, so what it
+presents, such as a sheet, comes up over that screen:
+
+```swift
+final class CardView: UIView, Card {
+    private let host = UIHostingController(rootView: CardBody())
+
+    init() {
+        super.init(frame: .zero)
+        host.safeAreaRegions = [] // native UI keeps clear of the bars
+        host.view.frame = bounds
+        host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(host.view)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+    func close() throws {}
+}
+```
+
+Add the controller's view before native UI shows yours: one added later has
+no parent until its element shows in another screen.
+
 A view runs on the main thread, as AppKit wants, with no
 `//mygo:mainthread`. Make it once the app runs, in `App.WhenReady` or
 later; it is closed and released there too. Its callbacks run on the main thread too; set the

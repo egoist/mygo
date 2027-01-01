@@ -359,10 +359,59 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
         let clip = UIView()
         var box = CGRect.zero
         var covers: [CGRect] = []
+        private var radii: [CGFloat] = [0, 0, 0, 0]
+        /// The view controllers of what the window shows, which are the
+        /// screen's (adopt).
+        var controllers: [UIViewController] = []
         init(_ w: HostWindow) { window = w }
 
+        /// Shows the window at frame, in the clip view: laid out at size, as
+        /// the content lays it out, and scaled as a picture of it where a
+        /// transform around it scales it, its corners cut to radii, from the
+        /// top-left clockwise.
+        func place(_ frame: CGRect, size: CGSize, radii: [CGFloat]) {
+            var size = size
+            // On whole pixels, as the frame is, unless it is scaled.
+            if size.width <= 0 || size.height <= 0 || abs(size.width - frame.width) < 1 && abs(size.height - frame.height) < 1 { size = frame.size }
+            let resized = window.bounds.size != size
+            if resized { window.bounds.size = size }
+            window.center = CGPoint(x: frame.midX, y: frame.midY)
+            window.transform = size == frame.size ? .identity : CGAffineTransform(scaleX: frame.width / size.width, y: frame.height / size.height)
+            guard radii != self.radii || resized && window.layer.mask != nil else { return }
+            self.radii = radii
+            let layer = window.layer
+            let r = radii.max() ?? 0
+            window.clipsToBounds = r > 0
+            guard radii.allSatisfy({ $0 == 0 || $0 == r }) else {
+                layer.cornerRadius = 0
+                let m = CAShapeLayer()
+                m.path = corners(size).cgPath
+                layer.mask = m
+                return
+            }
+            layer.mask = nil
+            layer.cornerRadius = r
+            let each: [CACornerMask] = [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMaxXMaxYCorner, .layerMinXMaxYCorner]
+            layer.maskedCorners = CACornerMask(zip(each, radii).filter { $0.1 > 0 }.map { $0.0 })
+        }
+
+        /// The box of size cut to the window's corners.
+        private func corners(_ size: CGSize) -> UIBezierPath {
+            let (w, h) = (size.width, size.height)
+            let p = UIBezierPath()
+            let at = [CGPoint(x: radii[0], y: radii[0]), CGPoint(x: w - radii[1], y: radii[1]),
+                      CGPoint(x: w - radii[2], y: h - radii[2]), CGPoint(x: radii[3], y: h - radii[3])]
+            for (i, c) in at.enumerated() {
+                let a = CGFloat.pi * (1 + CGFloat(i) / 2)
+                p.addArc(withCenter: c, radius: radii[i], startAngle: a, endAngle: a + .pi / 2, clockwise: true)
+            }
+            p.close()
+            return p
+        }
+
         func takes(_ p: CGPoint) -> Bool {
-            !clip.isHidden && box.contains(p) && !covers.contains { $0.contains(p) }
+            guard !clip.isHidden && box.contains(p) && !covers.contains(where: { $0.contains(p) }) else { return false }
+            return radii.allSatisfy { $0 == 0 } || corners(window.bounds.size).contains(clip.superview!.convert(p, to: window))
         }
     }
 
@@ -383,13 +432,69 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
         h.clip.clipsToBounds = true
         h.clip.isHidden = true
         h.clip.addSubview(w)
+        adopt(h)
         underlay.addSubview(h.clip)
+        h.controllers.forEach { $0.didMove(toParent: $0.parent) }
         held.append(h)
+    }
+
+    /// The view controllers in the views of native modules the surface
+    /// holds, as SwiftUI's UIHostingController, are children of the one
+    /// showing the surface, as UIKit wants: they hear of appearing, and what
+    /// they present knows its screen.
+    private func adopt(_ h: Held) {
+        guard h.window is PluginViewWindow, let parent = controller else { return }
+        func find(_ v: UIView) {
+            if let c = v.next as? UIViewController {
+                if c.parent == nil, c !== parent {
+                    parent.addChild(c)
+                    h.controllers.append(c)
+                }
+                return
+            }
+            v.subviews.forEach(find)
+        }
+        h.window.subviews.forEach(find)
+    }
+
+    private func abandon(_ h: Held) {
+        for c in h.controllers {
+            c.willMove(toParent: nil)
+            c.removeFromParent()
+        }
+        h.controllers = []
+    }
+
+    /// The view controller whose view the surface is in.
+    private var controller: UIViewController? {
+        var r = superview?.next
+        while let u = r {
+            if let c = u as? UIViewController { return c }
+            r = u.next
+        }
+        return nil
+    }
+
+    // The surface moves from screen to screen of a stack (Navigation.move),
+    // and the view controllers in it with it.
+    override func willMove(toSuperview v: UIView?) {
+        super.willMove(toSuperview: v)
+        if v !== superview { held.forEach(abandon) }
+    }
+
+    override func didMoveToSuperview() {
+        super.didMoveToSuperview()
+        for h in held where h.controllers.isEmpty {
+            adopt(h)
+            h.controllers.forEach { $0.didMove(toParent: $0.parent) }
+        }
     }
 
     func release(_ w: HostWindow) {
         guard let i = held.firstIndex(where: { $0.window === w }) else { return }
+        held[i].controllers.forEach { $0.willMove(toParent: nil) }
         held[i].clip.removeFromSuperview()
+        held[i].controllers.forEach { $0.removeFromParent() }
         held.remove(at: i)
     }
 
@@ -401,11 +506,15 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
                 let id = r.int()
                 let frame = CGRect(x: r.float(), y: r.float(), width: r.float(), height: r.float())
                 let clip = CGRect(x: r.float(), y: r.float(), width: r.float(), height: r.float())
+                let size = CGSize(width: r.float(), height: r.float())
+                let radii = (0..<4).map { _ in CGFloat(r.float()) }
+                let opacity = r.float()
                 var covers: [CGRect] = []
                 for _ in 0..<r.int() { covers.append(CGRect(x: r.float(), y: r.float(), width: r.float(), height: r.float())) }
                 guard let h = held.first(where: { $0.window.id == id }) else { continue }
                 h.clip.frame = clip
-                h.window.frame = frame.offsetBy(dx: -clip.minX, dy: -clip.minY)
+                h.clip.alpha = opacity
+                h.place(frame.offsetBy(dx: -clip.minX, dy: -clip.minY), size: size, radii: radii)
                 h.window.reportSize()
                 h.box = clip
                 h.covers = covers

@@ -198,6 +198,33 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
         var box = Rect()
         var covers = emptyList<Rect>()
         private var shown: Boolean? = null
+        private var radii = FloatArray(4)
+
+        /**
+         * Cuts the view's corners to radii, in its pixels, from the top-left
+         * clockwise: each its own from Android 11, which clips to a path,
+         * and before it only where they are the same.
+         */
+        fun round(radii: FloatArray) {
+            if (radii.contentEquals(this.radii)) return
+            this.radii = radii
+            val same = radii.all { it == radii[0] }
+            val cut = radii.any { it > 0f } && (same || android.os.Build.VERSION.SDK_INT >= 30)
+            window.view.clipToOutline = cut
+            window.view.outlineProvider = if (!cut) android.view.ViewOutlineProvider.BACKGROUND else object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) {
+                    if (same) {
+                        o.setRoundRect(0, 0, v.width, v.height, radii[0])
+                        return
+                    }
+                    val p = android.graphics.Path()
+                    val each = FloatArray(8) { radii[it / 2] }
+                    p.addRoundRect(0f, 0f, v.width.toFloat(), v.height.toFloat(), each, android.graphics.Path.Direction.CW)
+                    if (android.os.Build.VERSION.SDK_INT >= 30) o.setPath(p)
+                }
+            }
+        }
+
         fun takes(x: Int, y: Int) = clip.visibility == View.VISIBLE && box.contains(x, y) && covers.none { it.contains(x, y) }
 
         /**
@@ -268,6 +295,10 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             val id = r.int()
             val frame = rect()
             val clip = rect()
+            val w = (r.float() * d).toInt()
+            val h0 = (r.float() * d).toInt()
+            val radii = FloatArray(4) { (r.float() * d).toFloat() }
+            val opacity = r.float().toFloat()
             val covers = List(r.int().toInt()) { rect() }
             val h = held.firstOrNull { it.window.id == id } ?: continue
             val lp = h.clip.layoutParams as android.widget.FrameLayout.LayoutParams
@@ -279,9 +310,19 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             val vp = h.window.view.layoutParams as android.widget.FrameLayout.LayoutParams
             vp.leftMargin = frame.left - clip.left
             vp.topMargin = frame.top - clip.top
-            vp.width = frame.width()
-            vp.height = frame.height()
+            // Laid out at the size the content gives it, and scaled as a
+            // picture of it where a transform around it scales it; on whole
+            // pixels, as the frame is, unless it is scaled.
+            val scaled = w > 0 && h0 > 0 && (kotlin.math.abs(w - frame.width()) > 1 || kotlin.math.abs(h0 - frame.height()) > 1)
+            vp.width = if (scaled) w else frame.width()
+            vp.height = if (scaled) h0 else frame.height()
             h.window.view.layoutParams = vp
+            h.window.view.pivotX = 0f
+            h.window.view.pivotY = 0f
+            h.window.view.scaleX = if (scaled) frame.width().toFloat() / w else 1f
+            h.window.view.scaleY = if (scaled) frame.height().toFloat() / h0 else 1f
+            h.round(radii)
+            h.clip.alpha = opacity
             h.window.view.post { h.window.reportSize() }
             h.box = clip
             h.covers = covers
@@ -312,6 +353,7 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
         from.getLocationInWindow(a)
         surface.getLocationInWindow(b)
         val copy = MotionEvent.obtain(e)
+        if (from.scaleX != 1f || from.scaleY != 1f) copy.transform(android.graphics.Matrix().apply { setScale(from.scaleX, from.scaleY) })
         copy.offsetLocation((a[0] - b[0]).toFloat(), (a[1] - b[1]).toFloat())
         surface.onTouchEvent(copy)
         copy.recycle()
@@ -324,6 +366,7 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
         from.getLocationInWindow(a)
         surface.getLocationInWindow(b)
         val copy = MotionEvent.obtain(e)
+        if (from.scaleX != 1f || from.scaleY != 1f) copy.transform(android.graphics.Matrix().apply { setScale(from.scaleX, from.scaleY) })
         copy.offsetLocation((a[0] - b[0]).toFloat(), (a[1] - b[1]).toFloat())
         val handled = surface.onGenericMotionEvent(copy)
         copy.recycle()

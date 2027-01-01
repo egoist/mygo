@@ -1533,7 +1533,14 @@ exclude `ios` and `android`, which their constraints otherwise include.
   that went down where the drag started), or the finger lifts, goes sideways
   or rests for 150 ms, which leaves it to the view. It takes only a finger over
   content that scrolls (`ScrollsAt`), and waits itself for a view that pans,
-  such as a map. Web views scroll their pages (`ScrollToContainer`). iOS gives the holder a `-1` z position, under the renderer's layer;
+  such as a map. Web views scroll their pages (`ScrollToContainer`). Both hosts
+  lay a view out at its element's size and scale it where a transform around
+  the element does (`WebViewPlacement.Width`, `Height`), cut it to its `Radii`
+  and fade it by its `Opacity`, as desktops do; Android before 11 cuts only
+  corners that are the same. On iOS the view controllers found in a native
+  module's view (a responder next to one of its views, without a parent) are
+  children of the one showing the surface, and follow it as it moves to
+  another screen of a stack (`adopt`). iOS gives the holder a `-1` z position, under the renderer's layer;
   Android's `SurfaceView` goes over the window (`setZOrderOnTop`, made again the
   first time, off the call that asked: the surface going waits for Go, which
   waits for the call). Android pauses a web view the content doesn't show

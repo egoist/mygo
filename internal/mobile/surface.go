@@ -435,6 +435,9 @@ func (s *surface) PlaceWebViews(views []platform.WebViewPlacement) {
 			w.Float(r.W)
 			w.Float(r.H)
 		}
+		for _, f := range []float64{p.Width, p.Height, p.Radii[0], p.Radii[1], p.Radii[2], p.Radii[3], p.Opacity} {
+			w.Float(f)
+		}
 		w.Int(len(p.Covers))
 		for _, r := range p.Covers {
 			w.Float(r.X)
