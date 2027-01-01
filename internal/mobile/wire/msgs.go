@@ -14,105 +14,106 @@ const (
 	CallMeasureView              = 8
 	CallFirstFrame               = 9
 	CallPlaceViews               = 10
-	CallShowWindow               = 11
-	CallHideWindow               = 12
-	CallCloseWindow              = 13
-	CallSetBackground            = 14
-	CallFocus                    = 15
-	CallSetTitle                 = 16
-	CallCreateTabs               = 17
-	CallAddTab                   = 18
-	CallShowTabs                 = 19
-	CallSelectTab                = 20
-	CallSetTabBadge              = 21
-	CallCloseTabs                = 22
-	CallPushWindow               = 23
-	CallPopWindow                = 24
-	CallSetStack                 = 25
-	CallStackShown               = 26
-	CallLoadURL                  = 27
-	CallLoadHTML                 = 28
-	CallReload                   = 29
-	CallStopLoading              = 30
-	CallGoBack                   = 31
-	CallGoForward                = 32
-	CallEval                     = 33
-	CallCallAsync                = 34
-	CallSetZoom                  = 35
-	CallSetUserAgent             = 36
-	CallSetUserScripts           = 37
-	CallCapturePage              = 38
-	CallUserAgent                = 39
-	CallSchemeRespond            = 40
-	CallSchemeData               = 41
-	CallSchemeFinish             = 42
-	CallSchemeFail               = 43
-	CallMessageBox               = 44
-	CallOpenFiles                = 45
-	CallShareFile                = 46
-	CallClipboardText            = 47
-	CallSetClipboardText         = 48
-	CallOpenURL                  = 49
-	CallSecretGet                = 50
-	CallSecretSet                = 51
-	CallSecretDelete             = 52
-	CallNotify                   = 53
-	CallRemoveNotification       = 54
-	CallRemoveAllNotifications   = 55
-	CallNotificationActionDone   = 56
-	CallKeepAwake                = 57
-	CallKeepRunning              = 58
-	CallNetworkStatus            = 59
-	CallWatchNetwork             = 60
-	CallBattery                  = 61
-	CallSetSystemBars            = 62
-	CallSetOrientations          = 63
-	CallShare                    = 64
-	CallSaveFile                 = 65
-	CallClipboardImage           = 66
-	CallSetClipboardImage        = 67
-	CallPopupMenu                = 68
-	CallSetBarItems              = 69
-	CallPluginCall               = 70
-	CallAudioOpen                = 71
-	CallAudioWrite               = 72
-	CallAudioClose               = 73
-	CallHaptic                   = 74
-	CallRequestFrame             = 75
-	CallSetTextInput             = 76
-	CallSetCursor                = 77
-	CallAccessibilityChanged     = 78
-	CallAnnounce                 = 79
-	CallShowMenu                 = 80
-	CallHideMenu                 = 81
-	CallSetBackAvailable         = 82
-	CallShowMagnifier            = 83
-	CallHideMagnifier            = 84
-	CallTextMetrics              = 85
-	CallMeasureText              = 86
-	CallTextAdvances             = 87
-	CallMeasureTextRun           = 88
-	CallDrawText                 = 89
-	CallRegisterFont             = 90
-	CallSetFrameRate             = 91
-	CallSetTabTitle              = 92
-	CallPresentSheet             = 93
-	CallDismissSheet             = 94
-	CallSetSheetDetent           = 95
-	CallSetTitleScroll           = 96
-	CallPictureInPicture         = 97
-	CallReleasePictureInPicture  = 98
-	CallTogglePictureInPicture   = 99
-	CallPictureInPictureRestored = 100
-	CallSetAppBadge              = 101
-	CallNewDataStore             = 102
-	CallCloseDataStore           = 103
-	CallListCookies              = 104
-	CallSetCookie                = 105
-	CallDeleteCookie             = 106
-	CallClearSiteData            = 107
-	CallClipboardHolds           = 108
-	CallUnregisterFont           = 109
+	CallDrawInWindow             = 11
+	CallShowWindow               = 12
+	CallHideWindow               = 13
+	CallCloseWindow              = 14
+	CallSetBackground            = 15
+	CallFocus                    = 16
+	CallSetTitle                 = 17
+	CallCreateTabs               = 18
+	CallAddTab                   = 19
+	CallShowTabs                 = 20
+	CallSelectTab                = 21
+	CallSetTabBadge              = 22
+	CallCloseTabs                = 23
+	CallPushWindow               = 24
+	CallPopWindow                = 25
+	CallSetStack                 = 26
+	CallStackShown               = 27
+	CallLoadURL                  = 28
+	CallLoadHTML                 = 29
+	CallReload                   = 30
+	CallStopLoading              = 31
+	CallGoBack                   = 32
+	CallGoForward                = 33
+	CallEval                     = 34
+	CallCallAsync                = 35
+	CallSetZoom                  = 36
+	CallSetUserAgent             = 37
+	CallSetUserScripts           = 38
+	CallCapturePage              = 39
+	CallUserAgent                = 40
+	CallSchemeRespond            = 41
+	CallSchemeData               = 42
+	CallSchemeFinish             = 43
+	CallSchemeFail               = 44
+	CallMessageBox               = 45
+	CallOpenFiles                = 46
+	CallShareFile                = 47
+	CallClipboardText            = 48
+	CallSetClipboardText         = 49
+	CallOpenURL                  = 50
+	CallSecretGet                = 51
+	CallSecretSet                = 52
+	CallSecretDelete             = 53
+	CallNotify                   = 54
+	CallRemoveNotification       = 55
+	CallRemoveAllNotifications   = 56
+	CallNotificationActionDone   = 57
+	CallKeepAwake                = 58
+	CallKeepRunning              = 59
+	CallNetworkStatus            = 60
+	CallWatchNetwork             = 61
+	CallBattery                  = 62
+	CallSetSystemBars            = 63
+	CallSetOrientations          = 64
+	CallShare                    = 65
+	CallSaveFile                 = 66
+	CallClipboardImage           = 67
+	CallSetClipboardImage        = 68
+	CallPopupMenu                = 69
+	CallSetBarItems              = 70
+	CallPluginCall               = 71
+	CallAudioOpen                = 72
+	CallAudioWrite               = 73
+	CallAudioClose               = 74
+	CallHaptic                   = 75
+	CallRequestFrame             = 76
+	CallSetTextInput             = 77
+	CallSetCursor                = 78
+	CallAccessibilityChanged     = 79
+	CallAnnounce                 = 80
+	CallShowMenu                 = 81
+	CallHideMenu                 = 82
+	CallSetBackAvailable         = 83
+	CallShowMagnifier            = 84
+	CallHideMagnifier            = 85
+	CallTextMetrics              = 86
+	CallMeasureText              = 87
+	CallTextAdvances             = 88
+	CallMeasureTextRun           = 89
+	CallDrawText                 = 90
+	CallRegisterFont             = 91
+	CallSetFrameRate             = 92
+	CallSetTabTitle              = 93
+	CallPresentSheet             = 94
+	CallDismissSheet             = 95
+	CallSetSheetDetent           = 96
+	CallSetTitleScroll           = 97
+	CallPictureInPicture         = 98
+	CallReleasePictureInPicture  = 99
+	CallTogglePictureInPicture   = 100
+	CallPictureInPictureRestored = 101
+	CallSetAppBadge              = 102
+	CallNewDataStore             = 103
+	CallCloseDataStore           = 104
+	CallListCookies              = 105
+	CallSetCookie                = 106
+	CallDeleteCookie             = 107
+	CallClearSiteData            = 108
+	CallClipboardHolds           = 109
+	CallUnregisterFont           = 110
 )
 
 // Numbers of events.
@@ -472,6 +473,27 @@ func (m *PlaceViews) Encode(w *Writer) {
 
 // Wait reports whether the caller waits for the host to run it.
 func (*PlaceViews) Wait() bool { return false }
+
+// DrawInWindow is the frames of a surface go into the host's window from now on, among the views it shows, as Android's do while it shows any: the ANativeWindow they go to, 0 for none.
+type DrawInWindow struct {
+	ID int
+}
+
+func (m *DrawInWindow) Encode(w *Writer) {
+	w.Uvarint(CallDrawInWindow)
+	w.Int(m.ID)
+}
+
+// Wait reports whether the caller waits for the host to run it.
+func (*DrawInWindow) Wait() bool { return true }
+
+type DrawInWindowReply struct {
+	Handle int
+}
+
+func (m *DrawInWindowReply) Decode(r *Reader) {
+	m.Handle = r.Int()
+}
 
 type ShowWindow struct {
 	ID int
@@ -3329,7 +3351,7 @@ func (m *ScrollsAtReply) Encode(w *Writer) {
 	w.Bool(m.Taken)
 }
 
-// FrameWithViewsEvent is Frame, which the host waits for, as Android's does while the surface shows views: the frame moves them (PlaceViews) before the window draws for the same refresh.
+// FrameWithViewsEvent is Frame, which the host waits for, as Android's does while the surface draws in its window (DrawInWindow): the window then draws the frame for the same refresh, with the views where it put them (PlaceViews).
 type FrameWithViewsEvent struct {
 	ID   int
 	Time float64

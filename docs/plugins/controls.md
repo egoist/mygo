@@ -76,11 +76,6 @@ menus and dialogs do. Scroll views cut them, and they move with what they
 are in. On a phone, a drag up or down that starts on a control scrolls the
 list it is in.
 
-Android moves its views and shows the window's drawing on their own, so a
-control in a list may be a frame behind its row while the list scrolls fast.
-Before Android 11 the controls show through the window's drawing, as
-`ui.NativeView` shows a view.
-
 Each is a view of the system's, which costs more than an element that `ui`
 draws. In a long list, use `ui`'s, or show only the rows on screen
 (`ui.List`).

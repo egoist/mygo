@@ -34,6 +34,10 @@ type surface struct {
 	// refresh is how many times a second the display refreshes.
 	refresh float64
 
+	// inWindow is the handle of the host's window, while the frames go into
+	// it among the views (DrawInWindow).
+	inWindow uintptr
+
 	pending bool // a frame asked of the host
 	gone    bool
 	// deferred is a frame the app in the background did not draw.
@@ -415,22 +419,33 @@ func (s *surface) EmbedView(view uintptr) (platform.WebView, error) {
 	return s.w.b.makeWindow(&platform.WindowOptions{}, s.w.h, s.w, nativeViewType, strconv.FormatUint(uint64(view), 10))
 }
 
-// ViewsAbove reports whether the host shows such views above the surface
-// too: on iOS, and on Android from 11 (viewsAbove).
-func (s *surface) ViewsAbove() bool { return viewsAbove }
+// ViewsAbove reports that the hosts show such views above the surface too.
+func (s *surface) ViewsAbove() bool { return true }
 
-// viewsAbove is false on an Android before 11, which puts a surface over
-// its window or under it only as it makes the surface (glue_android.go).
-var viewsAbove = true
+// viewsInWindow tells that frames which show views are drawn inside the
+// host's window, among the views, on Android: its surface is else a window
+// of its own, which reaches the screen apart from the one the views are in.
+var viewsInWindow = runtime.GOOS == "android"
 
-// ViewsInOnePlane reports that Android's views are all above the surface or
-// all under it (platform.OnePlaneSurface): they are in the window, which the
-// SurfaceView's surface is over or under.
-func (s *surface) ViewsInOnePlane() bool { return viewsInOnePlane }
-
-var viewsInOnePlane = runtime.GOOS == "android"
-
-var _ platform.OnePlaneSurface = (*surface)(nil)
+// DrawInWindow has the frame about to be presented, and those after it, go
+// into the window, where they do not yet. The host gives the surface back with
+// SurfaceChanged, a while after the last view went.
+func (s *surface) DrawInWindow() {
+	if !viewsInWindow || s.handle == 0 || s.handle == s.inWindow {
+		return
+	}
+	var r wire.DrawInWindowReply
+	s.w.b.call(&wire.DrawInWindow{ID: s.w.id}, &r)
+	if r.Handle == 0 {
+		return
+	}
+	s.inWindow = uintptr(r.Handle)
+	if s.handle == s.inWindow {
+		return
+	}
+	s.handle = s.inWindow
+	s.send(platform.SurfaceEvent{Kind: platform.SurfaceRenew})
+}
 
 // NaturalSize returns the size a native module's view takes by itself
 // (platform.SizedWebView).
@@ -468,7 +483,6 @@ func (s *surface) PlaceWebViews(views []platform.WebViewPlacement) {
 			w.Float(f)
 		}
 		w.Bool(p.Above)
-		w.Bool(p.Backed)
 		w.Int(len(p.Covers))
 		for _, r := range p.Covers {
 			w.Float(r.X)
@@ -1022,6 +1036,9 @@ func (b *Backend) handleSurface(op uint64, r *wire.Reader, w *wire.Writer) bool 
 		if s := sf(e.ID); s != nil {
 			old := s.handle
 			s.handle = uintptr(e.Handle)
+			if s.handle != s.inWindow {
+				s.inWindow = 0
+			}
 			if e.Refresh > 0 {
 				s.refresh = e.Refresh
 			}
@@ -1038,7 +1055,7 @@ func (b *Backend) handleSurface(op uint64, r *wire.Reader, w *wire.Writer) bool 
 		var e wire.SurfaceDestroyedEvent
 		e.Decode(r)
 		if s := sf(e.ID); s != nil && s.handle != 0 {
-			s.handle = 0
+			s.handle, s.inWindow = 0, 0
 			// The content lets go of what draws into the surface at once:
 			// on Android its EGL surface, keeping the context for the next.
 			s.send(platform.SurfaceEvent{Kind: platform.SurfaceRenew})

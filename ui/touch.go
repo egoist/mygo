@@ -2286,6 +2286,18 @@ func (f *fingers) stretch(id nodeID, box Rect) (scene.Affine, bool) {
 	return scene.Translation(px, py).Mul(scene.Scaling(sx, sy)).Mul(scene.Translation(-px, -py)), true
 }
 
+func (f *fingers) stretching() bool {
+	if overscrollKind != overscrollStretch {
+		return false
+	}
+	for _, o := range f.over {
+		if o.over != ([2]float32{}) {
+			return true
+		}
+	}
+	return false
+}
+
 // stretchLayer returns id's temporary overscroll stretch layer, creating
 // it on first use while stretch is active.
 func (f *fingers) stretchLayer(id nodeID) *stretchLayer {

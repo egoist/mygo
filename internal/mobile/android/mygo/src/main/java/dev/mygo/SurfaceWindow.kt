@@ -52,63 +52,101 @@ private fun stylusTilt(e: MotionEvent, pointer: Int, history: Int = -1): Pair<Lo
  * (Choreographer), the fingers, a hardware keyboard, the soft keyboard
  * (an InputConnection, with the composing text of input methods) and
  * TalkBack's questions.
+ *
+ * The frames go to a SurfaceView, the cheapest to show, until the content
+ * shows views of the platform. That one reaches the screen apart from the
+ * window the views are in, which would trail what is drawn around them: while
+ * any shows, the frames go to a Picture, which the window draws among them.
  */
 class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
     /** The window's number, which views' own id would shadow. */
     private val wid: Long = id
+    /** What takes the fingers, the keys and the focus. It draws nothing itself. */
     private val surface = Surface(context)
-    /** The surface, and under it or above it the views it holds. */
+    /** Shows the frames while no view does. */
+    private val screen = Screen(context)
+    /** Shows the frames in the window, while views show and a while after. */
+    private var picture: Picture? = null
+    /** The surface, and the views it holds under what it shows and above it. */
     private val box: android.widget.FrameLayout = object : android.widget.FrameLayout(context) {
         init { isChildrenDrawingOrderEnabled = true }
 
-        // The views in the order the content paints them, and the surface
-        // over them or under them: none of them moves for it in the box,
-        // which would end what a finger does on it. The surface's part in
-        // the window is the hole it shows through, when under.
+        // The views in the order the content paints them, and the frame
+        // between those under it and those above it: none of them moves in
+        // the box for it, which would end what a finger does on it.
         override fun getChildDrawingOrder(count: Int, i: Int): Int {
-            if (count != held.size + 1) return i
-            val at = if (above) i - 1 else i
-            return indexOfChild(held.getOrNull(at)?.clip ?: surface)
+            val o = order?.takeIf { it.size == count } ?: drawingOrder().also { order = it }
+            return o.getOrElse(i) { i }
+        }
+
+        private fun drawingOrder(): IntArray {
+            val (over, under) = held.partition { it.above }
+            return (listOf(screen) + under.map { it.clip } + listOfNotNull(picture) + surface + over.map { it.clip })
+                .map { indexOfChild(it) }.filter { it >= 0 }.toIntArray()
+        }
+
+        // Under a view that shows nothing yet, as a video before its first
+        // frame, is the content's color, not the surface's last frame.
+        override fun drawChild(canvas: android.graphics.Canvas, child: View, time: Long): Boolean {
+            val more = super.drawChild(canvas, child, time)
+            if (child === screen && picture?.visibility == View.VISIBLE) background?.draw(canvas)
+            return more
         }
 
         override fun onAttachedToWindow() {
             super.onAttachedToWindow()
             // Before the surface's own, which places it.
-            if (android.os.Build.VERSION.SDK_INT < 31) viewTreeObserver.addOnPreDrawListener(away)
+            viewTreeObserver.addOnPreDrawListener(preDraw)
         }
 
         override fun onDetachedFromWindow() {
-            viewTreeObserver.removeOnPreDrawListener(away)
+            viewTreeObserver.removeOnPreDrawListener(preDraw)
             super.onDetachedFromWindow()
         }
     }.apply {
-        addView(surface, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
+        for (v in listOf(screen, surface)) addView(v, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
+    }
+    /** The box's children in the order it draws them, null once that changed. */
+    private var order: IntArray? = null
+
+    private fun reorder() {
+        order = null
+        box.invalidate()
     }
 
-    /**
-     * Android 10 (and at times 11) shows a surface again as the app comes
-     * back to the front, whatever the views around it, so a window a view
-     * hides (its tab is not the one selected, a page was pushed over it,
-     * another stack is in front) would show over the one that is: while
-     * hidden, the surface stands far off the screen, where it goes then.
-     * Its frames stay, ready for when it shows.
-     */
-    private val away: android.view.ViewTreeObserver.OnPreDrawListener = android.view.ViewTreeObserver.OnPreDrawListener {
-        val x = if (box.isShown) 0f else 100_000f
-        if (surface.translationX != x) surface.translationX = x
-        true
+    private val preDraw = android.view.ViewTreeObserver.OnPreDrawListener {
+        // Android 10 (and at times 11) shows a surface again as the app comes
+        // back to the front, whatever the views around it, so a window a view
+        // hides (its tab is not the one selected, a page was pushed over it,
+        // another stack is in front) would show over the one that is: while
+        // hidden, the surface stands far off the screen, where it goes then.
+        // Its frames stay, ready for when it shows.
+        if (android.os.Build.VERSION.SDK_INT < 31) {
+            val x = if (box.isShown) 0f else 100_000f
+            if (screen.translationX != x) screen.translationX = x
+        }
+        drawsPicture()
     }
     override val view: View get() = box
+    /** The ANativeWindow Go was told of, the screen's or the picture's, 0 for none. */
     private var native = 0L
+    /** The screen's ANativeWindow while it has a surface. */
+    private var screenNative = 0L
     private var framePending = false
     private val frame = Choreographer.FrameCallback { frameTimeNanos ->
         framePending = false
         val at = frameTimeNanos / 1e9
-        // Views and frames reach the screen each on their own. Waited for, the
-        // frame moves the views before the window draws for this refresh, and
-        // both show together while the window draws in time: sent, the views
-        // were always a refresh behind or two.
-        if (held.any { it.visible && it.window is PluginViewWindow }) Go.ask(Event.frameWithViews(wid, at)) else Go.send(Event.frame(wid, at))
+        // Waited for, a frame in the window shows in the draw that follows
+        // this callback, with the views where it put them.
+        if (inPicture) askFrame(at) else Go.send(Event.frame(wid, at))
+    }
+
+    /** Whether Go draws into the picture. */
+    private val inPicture get() = native != 0L && native == picture?.native
+
+    private fun askFrame(at: Double) {
+        Go.ask(Event.frameWithViews(wid, at))
+        picture?.latch()
     }
 
     /** Whether Go presented a frame on the surface since it was made or resized (FirstFrame). */
@@ -140,6 +178,95 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
     fun drawn() {
         drawnOnSurface = true
         finishRedraws()
+        if (inPicture) {
+            val first = picture?.visibility != View.VISIBLE
+            picture?.visibility = View.VISIBLE
+            picture?.latch()
+            places?.let(::placeNow)
+            places = null
+            // Once the window has shown the picture over it.
+            if (first) afterFrames { if (inPicture && !leaving) screen.visibility = View.INVISIBLE }
+        } else if (leaving) {
+            // Once the surface shows, under the picture.
+            afterFrames { if (leaving && native == screenNative && drawnOnSurface) left() }
+        }
+    }
+
+    /** Runs f once what the window draws now has had the time to show. */
+    private fun afterFrames(f: () -> Unit) {
+        Choreographer.getInstance().postFrameCallback { Choreographer.getInstance().postFrameCallback { f() } }
+    }
+
+    /**
+     * Has Go's frames go into the window, for views to show among them, and
+     * returns the ANativeWindow they go to. The views, and the picture, show
+     * with Go's first frame on it, over the surface's last.
+     */
+    fun drawInWindow(): Long {
+        leaving = false
+        main.removeCallbacks(leave)
+        if (!surface.isAttachedToWindow || surface.width == 0 || surface.height == 0) return 0
+        val p = picture ?: Picture(context).also {
+            picture = it
+            it.visibility = View.INVISIBLE
+            box.addView(it, 1, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
+            reorder()
+        }
+        if (!p.open(surface.width, surface.height)) return 0
+        if (native != p.native) {
+            native = p.native
+            drawnOnSurface = false
+            drawBy = 0L
+        }
+        // What Go is told next may be of the surface before, as its size.
+        tellSurface(true)
+        return native
+    }
+
+    /** Where the content put its views, until Go's first frame on the picture. */
+    private var places: ByteArray? = null
+    /** The frames are on their way back to the SurfaceView. */
+    private var leaving = false
+    private val leave = Runnable {
+        if (picture != null && held.none { it.visible }) {
+            leaving = true
+            screen.visibility = View.VISIBLE // whose surface, once made, Go is told of
+        }
+    }
+
+    /** The frames go to the SurfaceView again: the picture goes. */
+    private fun left() {
+        leaving = false
+        main.removeCallbacks(leave)
+        val p = picture ?: return
+        p.suspend()
+        picture = null
+        box.removeView(p)
+        p.release()
+        reorder()
+        screen.visibility = View.VISIBLE
+    }
+
+    /** Has the frames go back to the SurfaceView, unless a view shows within a while. */
+    private fun leaveLater() {
+        main.removeCallbacks(leave)
+        if (picture != null && !leaving && held.none { it.visible }) main.postDelayed(leave, LEAVE_AFTER_MS)
+    }
+
+    /** When to stop waiting for Go's frame on a picture that shows, as uptimeMillis tells it. */
+    private var drawBy = 0L
+
+    /**
+     * Whether the window may draw now. A picture that shows and was resized,
+     * or whose window came back, first gets Go's frame, for the window not to
+     * show the one before, stretched or gone.
+     */
+    private fun drawsPicture(): Boolean {
+        if (!inPicture || drawnOnSurface || picture?.visibility != View.VISIBLE) return true
+        askFrame(System.nanoTime() / 1e9)
+        // The frame may have moved views, which are laid out first.
+        if (drawnOnSurface) return !box.isLayoutRequested
+        return android.os.SystemClock.uptimeMillis() > drawBy
     }
 
     private fun finishRedraws() {
@@ -159,6 +286,7 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
         val rate = surface.display?.refreshRate?.toDouble()?.takeIf { it > 0 } ?: 60.0
         if (!created && rate == hz) return
         hz = rate
+        listenToDisplay(true)
         if (created) {
             toldWidth = surface.width
             toldHeight = surface.height
@@ -205,8 +333,7 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
     /** Whether the content takes the system's back. */
     var backAvailable = false
 
-    // A SurfaceView's background would draw over its surface, hiding the
-    // frames: the page around it takes the color.
+    // Behind the surface, whose frames a color of its own would hide.
     override fun setBackground(argb: Int) {
         box.setBackgroundColor(argb)
     }
@@ -215,10 +342,11 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
     private inner class Clip(context: Context) : android.widget.FrameLayout(context) {
         override fun dispatchTouchEvent(e: MotionEvent): Boolean {
             // Above the surface the finger comes here first.
-            if (above && e.actionMasked == MotionEvent.ACTION_DOWN) {
+            val h = held.firstOrNull { it.clip === this }
+            if (h?.above == true && e.actionMasked == MotionEvent.ACTION_DOWN) {
                 val x = left + e.x
                 val y = top + e.y
-                if (held.none { it.clip === this && it.takes(x.toInt(), y.toInt()) }) return false
+                if (!h.takes(x.toInt(), y.toInt())) return false
                 Go.send(Event.viewPressed(wid, x / density, y / density))
             }
             return super.dispatchTouchEvent(e)
@@ -228,6 +356,8 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
     /** A view the surface holds, in a view that clips it. */
     private class Held(val window: HostWindow, val clip: android.widget.FrameLayout) {
         var box = Rect()
+        /** It shows above the frames, rather than through their holes. */
+        var above = false
         var covers = emptyList<Rect>()
             set(v) {
                 field = v
@@ -305,66 +435,17 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
     /** The views it holds, those shown in the order the content paints them. */
     private val held = ArrayList<Held>()
 
-    /**
-     * Whether the views show above the surface, which is then under the
-     * window, rather than through the holes of its frames: all of them do or
-     * none does (platform.OnePlaneSurface). From Android 11, before which a
-     * surface goes over the window or under it only as it is made.
-     */
-    private var above = android.os.Build.VERSION.SDK_INT >= 30
-
-    /** Whether the surface was made again for its frames to be transparent. */
-    private var clear = false
-
-    /** Whether the surface is currently Z-ordered above the window. */
-    private val zOnTop get() = clear && !above
-
-    /**
-     * When the surface is Z-ordered above the window (for held web/native views
-     * showing through it), keep its container above an overlaid tab bar so the
-     * surface does not paint over the bar. Normal surfaces and surfaces with
-     * views shown above them stay full height so HideTabs never resizes the
-     * SurfaceView.
-     */
-    override fun insetsChanged() {
-        val lp = box.layoutParams as? android.view.ViewGroup.MarginLayoutParams
-        val bottom = if (zOnTop) Navigation.tabBarBottom(this) else 0
-        if (lp != null && lp.bottomMargin != bottom) {
-            lp.bottomMargin = bottom
-            box.layoutParams = lp
-        }
-        reportSize()
-    }
-
-    /**
-     * Holds a view under the surface or above it. Under it, its frames are
-     * transparent where the content shows the view, for which the surface is
-     * made again the first time, and over the window.
-     */
+    /** Holds a view, under what the surface shows or above it. */
     fun hold(w: HostWindow) {
         w.holder = this
         (w.view.parent as? android.view.ViewGroup)?.removeView(w.view)
         val clip = Clip(context)
         // A view above shows what it draws out of its box, cut by the clip.
         clip.clipChildren = false
-        clip.addView(w.view, android.widget.FrameLayout.LayoutParams(0, 0))
-        // After the surface, which stays the first: the surface going waits
-        // for Go, which may add and remove views meanwhile, and Android then
-        // removes the child where the surface was.
-        box.addView(clip, android.widget.FrameLayout.LayoutParams(0, 0))
-        if (!clear) {
-            clear = true
-            // Not now: Go waits for this call, and the surface going waits
-            // for Go.
-            box.post {
-                surface.setZOrderOnTop(!above)
-                surface.holder.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
-                box.removeView(surface)
-                box.addView(surface, 0, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
-                insetsChanged()
-            }
-        }
+        clip.addView(w.view, android.widget.FrameLayout.LayoutParams(0, 0, android.view.Gravity.TOP or android.view.Gravity.LEFT))
         held.add(Held(w, clip).apply { show(false) })
+        box.addView(clip, android.widget.FrameLayout.LayoutParams(0, 0, android.view.Gravity.TOP or android.view.Gravity.LEFT))
+        reorder()
     }
 
     fun release(w: HostWindow) {
@@ -372,9 +453,17 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
         if (i < 0) return
         box.removeView(held[i].clip)
         held.removeAt(i)
+        reorder()
+        leaveLater()
     }
 
     fun placeViews(places: ByteArray) {
+        // Those of a frame drawn while the surface was about to come back.
+        if (leaving && places.isNotEmpty()) drawInWindow()
+        if (inPicture && !drawnOnSurface) this.places = places else placeNow(places)
+    }
+
+    private fun placeNow(places: ByteArray) {
         val r = WireReader(places)
         val d = density
         fun rect(): Rect {
@@ -385,8 +474,7 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             return Rect((x * d).roundToInt(), (y * d).roundToInt(), ((x + w) * d).roundToInt(), ((y + h) * d).roundToInt())
         }
         val shown = ArrayList<Held>()
-        var over = above
-        var behind = false
+        var turned = false
         while (!r.done()) {
             val id = r.int()
             val frame = rect()
@@ -395,9 +483,7 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             val h0 = (r.float() * d).roundToInt()
             val radii = FloatArray(4) { (r.float() * d).toFloat() }
             val opacity = r.float().toFloat()
-            over = r.bool()
-            val backed = r.bool()
-            behind = behind || backed
+            val above = r.bool()
             val covers = List(r.int().toInt()) { rect() }
             val h = held.firstOrNull { it.window.id == id } ?: continue
             lay(h.clip, clip.left, clip.top, clip.width(), clip.height())
@@ -405,65 +491,54 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             // picture of it where a transform around it scales it; on whole
             // pixels, as the frame is, unless it is scaled.
             val scaled = w > 0 && h0 > 0 && (kotlin.math.abs(w - frame.width()) > 1 || kotlin.math.abs(h0 - frame.height()) > 1)
-            lay(h.window.view, frame.left - clip.left, frame.top - clip.top, if (scaled) w else frame.width(), if (scaled) h0 else frame.height())
+            if (lay(h.window.view, frame.left - clip.left, frame.top - clip.top, if (scaled) w else frame.width(), if (scaled) h0 else frame.height())) {
+                h.window.view.post { h.window.reportSize() }
+            }
             h.window.view.pivotX = 0f
             h.window.view.pivotY = 0f
             h.window.view.scaleX = if (scaled) frame.width().toFloat() / w else 1f
             h.window.view.scaleY = if (scaled) frame.height().toFloat() / h0 else 1f
             h.round(radii)
             h.clip.alpha = opacity
-            (h.window as? PluginViewWindow)?.back(if (!backed) 0 else if (fill != 0) fill else HostImpl.themeColor(android.R.attr.colorBackground))
-            h.window.view.post { h.window.reportSize() }
             // Above, the clip goes past the view's own box, which alone takes
             // the finger.
-            h.box = if (over) Rect(clip).apply { if (!intersect(frame)) setEmpty() } else clip
+            turned = turned || h.above != above
+            h.above = above
+            h.box = if (above) Rect(clip).apply { if (!intersect(frame)) setEmpty() } else clip
             h.covers = covers
             h.show(true)
             shown.add(h)
         }
         val rest = held.filter { it !in shown }
         for (h in rest) h.show(false)
-        val order = rest + shown
-        if (order != held) {
+        val all = rest + shown
+        if (turned || all != held) {
             held.clear()
-            held.addAll(order)
-            box.invalidate()
+            held.addAll(all)
+            reorder()
         }
-        if (over && above && behind && !backing) raiseWithFrame()
-        backing = behind
-        if (over != above) {
-            above = over
-            surface.setZOrderOnTop(!above)
-            box.invalidate()
-            insetsChanged()
-        }
+        if (shown.isEmpty()) leaveLater() else main.removeCallbacks(leave)
     }
-
-    /** Whether the views are backed (WebViewPlacement.Backed). */
-    private var backing = false
 
     /**
-     * Has the surface go over the window with its next frame, which the views
-     * show through, from Android 14; setZOrderOnTop alone does so with what
-     * the window draws, which may show a refresh after that frame.
+     * Puts v at x, y of what it is in, w by h, and reports whether that resized
+     * it. One that only moves, as in each frame of a scroll, is not laid out.
      */
-    private fun raiseWithFrame() {
-        if (android.os.Build.VERSION.SDK_INT < 34 || native == 0L) return
-        try {
-            surface.applyTransactionToFrame(android.view.SurfaceControl.Transaction().setLayer(surface.surfaceControl, 1))
-        } catch (_: IllegalStateException) { // the surface went
-        }
-    }
-
-    /** Puts v at x, y of what it is in, w by h, laying out only what changes. */
-    private fun lay(v: View, x: Int, y: Int, w: Int, h: Int) {
+    private fun lay(v: View, x: Int, y: Int, w: Int, h: Int): Boolean {
         val lp = v.layoutParams as android.widget.FrameLayout.LayoutParams
-        if (lp.leftMargin == x && lp.topMargin == y && lp.width == w && lp.height == h) return
+        val dx = x - lp.leftMargin
+        val dy = y - lp.topMargin
         lp.leftMargin = x
         lp.topMargin = y
+        if (lp.width == w && lp.height == h) {
+            if (dx != 0) v.offsetLeftAndRight(dx)
+            if (dy != 0) v.offsetTopAndBottom(dy)
+            return false
+        }
         lp.width = w
         lp.height = h
         v.layoutParams = lp
+        return true
     }
 
     /** Whether the content scrolls by a finger at e of from, a view it holds, dragging up or down. */
@@ -478,7 +553,7 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
     private fun heldTakes(e: MotionEvent): Boolean {
         val x = e.x.toInt()
         val y = e.y.toInt()
-        if (above || held.none { it.takes(x, y) }) return false
+        if (held.none { !it.above && it.takes(x, y) }) return false
         if (e.actionMasked == MotionEvent.ACTION_DOWN) Go.send(Event.viewPressed(wid, e.x / density, e.y / density))
         return true
     }
@@ -519,17 +594,29 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
     override fun close() {
         if (framePending) Choreographer.getInstance().removeFrameCallback(frame)
         imeFocus.close()
-        listenToDisplay(false)
+        main.removeCallbacks(leave)
         finishRedraws()
-        releaseNative()
+        picture?.suspend()
+        releaseScreen()
+        listenToDisplay(false)
+        asksFastest(false)
     }
 
-    private fun releaseNative() {
-        if (native != 0L) {
+    /** Lets go of an ANativeWindow, which Go draws into no more. */
+    private fun releaseNative(window: Long) {
+        if (window == 0L) return
+        if (window == native) {
             Go.ask(Event.surfaceDestroyed(wid))
-            MyGoNative.releaseNativeWindow(native)
             native = 0
+            listenToDisplay(false)
         }
+        MyGoNative.releaseNativeWindow(window)
+    }
+
+    private fun releaseScreen() {
+        val w = screenNative
+        screenNative = 0
+        releaseNative(w)
     }
 
     private val density get() = HostImpl.density.toDouble()
@@ -664,19 +751,26 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
     fun hideMenu() { actionMode?.finish() }
 
     private var magnifier: Magnifier? = null // API 28
+    private var magnified: View? = null
 
     /** The system's magnifier of what is at a point. */
     fun showMagnifier(c: ShowMagnifierCall) {
         if (android.os.Build.VERSION.SDK_INT < 28) return
-        val m = magnifier ?: newMagnifier().also { magnifier = it }
+        // Of the surface it magnifies, or of the window.
+        val of = if (inPicture) surface else screen
+        val m = magnifier?.takeIf { magnified === of } ?: newMagnifier(of).also {
+            magnifier?.dismiss()
+            magnifier = it
+            magnified = of
+        }
         m.show((c.x * density).toFloat(), (c.y * density).toFloat())
     }
 
     /** A magnifier of the surface: its builder is API 29, Android 9 has the constructor. */
     @androidx.annotation.RequiresApi(28)
     @Suppress("DEPRECATION")
-    private fun newMagnifier(): Magnifier =
-        if (android.os.Build.VERSION.SDK_INT >= 29) Magnifier.Builder(surface).build() else Magnifier(surface)
+    private fun newMagnifier(of: View): Magnifier =
+        if (android.os.Build.VERSION.SDK_INT >= 29) Magnifier.Builder(of).build() else Magnifier(of)
 
     fun hideMagnifier() {
         if (android.os.Build.VERSION.SDK_INT >= 28) magnifier?.dismiss()
@@ -703,9 +797,197 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
         return n
     }
 
-    private inner class Surface(context: Context) : SurfaceView(context), SurfaceHolder.Callback2 {
+    /** The display's fastest refresh, null before Android 11, which takes no asking. */
+    private fun fastest(): Float? =
+        if (android.os.Build.VERSION.SDK_INT < 30) null else surface.display?.supportedModes?.maxOfOrNull { it.refreshRate }
+
+    /** Whether this window is one of those asking the activity's for the fastest refresh. */
+    private var asking = false
+
+    /**
+     * Asks the display for its fastest refresh, for frames in the window: no
+     * surface of theirs can, as the SurfaceView's does (preferFastest).
+     */
+    private fun asksFastest(on: Boolean) {
+        if (on == asking) return
+        asking = on
+        fastAsked += if (on) 1 else -1
+        val w = Native.activity?.window ?: return
+        val hz = if (fastAsked > 0) fastest() ?: 0f else 0f
+        if (w.attributes.preferredRefreshRate != hz) w.attributes = w.attributes.apply { preferredRefreshRate = hz }
+    }
+
+    /**
+     * Shows Go's frames as a part of what the window draws. The texture takes
+     * the last of the frames Go presented and holds none back, and the GPU,
+     * not a thread, waits for one to be drawn.
+     */
+    private inner class Picture(context: Context) : android.view.TextureView(context), android.view.TextureView.SurfaceTextureListener {
+        private var texture: android.graphics.SurfaceTexture? = null
+        private var out: android.view.Surface? = null
+        /** The ANativeWindow of the texture, 0 while the window is out of sight. */
+        var native = 0L
+            private set
+
+        init {
+            isOpaque = false // the holes the views show through
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            surfaceTextureListener = this
+        }
+
+        /** Makes what Go draws into, w by h, and reports whether there is one. */
+        fun open(w: Int, h: Int): Boolean {
+            val t = texture ?: android.graphics.SurfaceTexture(false).also {
+                texture = it
+                out = android.view.Surface(it)
+                setSurfaceTexture(it)
+            }
+            t.setDefaultBufferSize(w, h)
+            if (native == 0L) native = MyGoNative.nativeWindow(out!!)
+            asksFastest(native != 0L)
+            return native != 0L
+        }
+
+        /**
+         * Has the window's next draw show the last frame presented. By itself
+         * it does a refresh later, as the message telling of the frame waits for
+         * this one to be over.
+         */
+        fun latch() {
+            // What has the view take the frame, there being no call for it.
+            super.onSizeChanged(width, height, width, height)
+            invalidate()
+        }
+
+        /** Takes the ANativeWindow from Go; the last frame stays. */
+        fun suspend() {
+            val w = native
+            native = 0
+            releaseNative(w)
+        }
+
+        fun release() {
+            out?.release()
+            out = null
+        }
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            if (!inPicture || w == 0 || h == 0) return
+            drawBy = android.os.SystemClock.uptimeMillis() + FIRST_FRAME_WAIT_MS
+            tellResized(w, h)
+            reportSize()
+            requestFrame()
+        }
+
+        // The app went to the background, or a screen of a stack or a tab took
+        // the place of the window's, which its SurfaceView would lose its
+        // surface by; or it came back.
+        override fun onWindowVisibilityChanged(visibility: Int) {
+            super.onWindowVisibilityChanged(visibility)
+            if (picture !== this) return
+            if (visibility != View.VISIBLE) {
+                suspend()
+                // Nothing to wait for: the surface comes back with the window.
+                if (leaving) main.post { if (leaving && this@SurfaceWindow.native == 0L) left() }
+            } else if (native == 0L && !leaving && surface.width > 0 && open(surface.width, surface.height)) {
+                this@SurfaceWindow.native = native
+                drawnOnSurface = false
+                drawBy = android.os.SystemClock.uptimeMillis() + FIRST_FRAME_WAIT_MS
+                tellSurface(true)
+                requestFrame()
+            }
+        }
+
+        override fun onSurfaceTextureAvailable(t: android.graphics.SurfaceTexture, w: Int, h: Int) {}
+        override fun onSurfaceTextureSizeChanged(t: android.graphics.SurfaceTexture, w: Int, h: Int) {}
+        override fun onSurfaceTextureUpdated(t: android.graphics.SurfaceTexture) {}
+        override fun onSurfaceTextureDestroyed(t: android.graphics.SurfaceTexture): Boolean {
+            suspend()
+            release()
+            texture = null
+            return true
+        }
+    }
+
+    /** Shows Go's frames as a surface of their own, under the window. */
+    private inner class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback2 {
         init {
             holder.addCallback(this)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+
+        override fun surfaceCreated(h: SurfaceHolder) {
+            // The view takes keys from the start: without the focus, a TV
+            // remote's first arrow only moves the focus to it. A web view
+            // in focus as the surface comes back keeps it.
+            if (rootView.findFocus() == null) surface.requestFocus()
+            screenNative = MyGoNative.nativeWindow(h.surface)
+            if (picture != null && !leaving) return
+            native = screenNative
+            drawnOnSurface = false
+            tellSurface(true)
+        }
+
+        override fun surfaceRedrawNeeded(h: SurfaceHolder) {}
+
+        /**
+         * The window shows its draw with the surface once drawingFinished
+         * runs: for a surface just made or resized, after Go's first frame
+         * on it (drawn), rather than with the surface empty, black, or with
+         * the frame before the rotation, for a frame or more, as
+         * GLSurfaceView waits for its frame. Android's splash stays
+         * meanwhile, or the rotation's animation. A surface Go drew on
+         * already is done at once, as by default; and should Go draw
+         * nothing, the window shows after a while all the same.
+         */
+        override fun surfaceRedrawNeededAsync(h: SurfaceHolder, drawingFinished: Runnable) {
+            if (drawnOnSurface || native == 0L || native != screenNative) {
+                drawingFinished.run()
+                return
+            }
+            if (redraws.isEmpty()) main.postDelayed(redrawTimeout, FIRST_FRAME_WAIT_MS)
+            redraws.add(drawingFinished)
+            requestFrame()
+        }
+
+        override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, ht: Int) {
+            preferFastest(h)
+            if (native != screenNative) return
+            tellResized(w, ht)
+            reportSize()
+            requestFrame()
+        }
+
+        /**
+         * Asks the display for its fastest refresh, which Choreographer then
+         * gives. From Android 12, the two-argument form switches only where
+         * the switch is seamless, which a switch from 60 Hz to 120 Hz often
+         * is not: the app asks for it always.
+         */
+        private fun preferFastest(h: SurfaceHolder) {
+            if (android.os.Build.VERSION.SDK_INT < 30) return
+            val hz = fastest() ?: return
+            val s = h.surface
+            runCatching {
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    s.setFrameRate(hz, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, android.view.Surface.CHANGE_FRAME_RATE_ALWAYS)
+                } else {
+                    s.setFrameRate(hz, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+                }
+            }
+        }
+
+        override fun surfaceDestroyed(h: SurfaceHolder) {
+            // Nothing is left to wait for on this surface.
+            finishRedraws()
+            releaseScreen()
+        }
+    }
+
+    private inner class Surface(context: Context) : View(context) {
+        init {
+            setWillNotDraw(true) // nor counts as covering the surface
             isFocusable = true
             isFocusableInTouchMode = true
             // Native UI rings what has the focus itself: Android's own
@@ -723,66 +1005,6 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
         override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
             super.onWindowFocusChanged(hasWindowFocus)
             imeFocus.onWindowFocusChanged(hasWindowFocus)
-        }
-
-        override fun surfaceCreated(h: SurfaceHolder) {
-            // The view takes keys from the start: without the focus, a TV
-            // remote's first arrow only moves the focus to it. A web view
-            // in focus as the surface comes back keeps it.
-            if (rootView.findFocus() == null) requestFocus()
-            native = MyGoNative.nativeWindow(h.surface)
-            drawnOnSurface = false
-            tellSurface(true)
-            listenToDisplay(true)
-        }
-
-        override fun surfaceRedrawNeeded(h: SurfaceHolder) {}
-
-        /**
-         * The window shows its draw with the surface once drawingFinished
-         * runs: for a surface just made or resized, after Go's first frame
-         * on it (drawn), rather than with the surface empty, black, or with
-         * the frame before the rotation, for a frame or more, as
-         * GLSurfaceView waits for its frame. Android's splash stays
-         * meanwhile, or the rotation's animation. A surface Go drew on
-         * already is done at once, as by default; and should Go draw
-         * nothing, the window shows after a while all the same.
-         */
-        override fun surfaceRedrawNeededAsync(h: SurfaceHolder, drawingFinished: Runnable) {
-            if (drawnOnSurface || native == 0L) {
-                drawingFinished.run()
-                return
-            }
-            if (redraws.isEmpty()) main.postDelayed(redrawTimeout, FIRST_FRAME_WAIT_MS)
-            redraws.add(drawingFinished)
-            requestFrame()
-        }
-
-        override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, ht: Int) {
-            preferFastest(h)
-            tellResized(w, ht)
-            reportSize()
-            requestFrame()
-        }
-
-        /**
-         * Asks the display for its fastest refresh, which Choreographer then
-         * gives. From Android 12, the two-argument form switches only where
-         * the switch is seamless, which a switch from 60 Hz to 120 Hz often
-         * is not: the app asks for it always.
-         */
-        private fun preferFastest(h: SurfaceHolder) {
-            if (android.os.Build.VERSION.SDK_INT < 30) return
-            val modes = display?.supportedModes ?: return
-            val hz = modes.maxOfOrNull { it.refreshRate } ?: return
-            val s = h.surface
-            runCatching {
-                if (android.os.Build.VERSION.SDK_INT >= 31) {
-                    s.setFrameRate(hz, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, android.view.Surface.CHANGE_FRAME_RATE_ALWAYS)
-                } else {
-                    s.setFrameRate(hz, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
-                }
-            }
         }
 
         // Touch exploration hovers virtual nodes, as ExploreByTouchHelper does;
@@ -805,13 +1027,6 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             val pressure = if (kind == "pen") e.getPressure(0).toDouble() else 0.0
             Go.send(Event.touch(wid, 0, phase, kind, e.x / d, e.y / d, pressure, 0, e.eventTime / 1000.0, tiltX, tiltY, 0, mods(e.metaState)))
             return true
-        }
-
-        override fun surfaceDestroyed(h: SurfaceHolder) {
-            listenToDisplay(false)
-            // Nothing is left to wait for on this surface.
-            finishRedraws()
-            releaseNative()
         }
 
         // A finger on a view it holds passes through to it, under this view.
@@ -1502,6 +1717,12 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
          * surface Go has not drawn on yet.
          */
         const val FIRST_FRAME_WAIT_MS = 4000L
+
+        /** How long the frames stay in the window after its last view went, which may be back. */
+        private const val LEAVE_AFTER_MS = 1000L
+
+        /** How many windows ask for the fastest refresh (asksFastest). */
+        private var fastAsked = 0
 
         // A TV remote's OK is DPAD_CENTER, as a game pad's A is once Go
         // leaves it (the system's fallback): Enter, as Android's

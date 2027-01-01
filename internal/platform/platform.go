@@ -1032,10 +1032,6 @@ type WebViewPlacement struct {
 	// view and not the part of Frame that shows. Only a ViewSurface whose
 	// ViewsAbove reports true is asked to.
 	Above bool
-	// Backed has the window paint its background behind the view, in its
-	// box, while the surface goes over the views or under them
-	// (OnePlaneSurface).
-	Backed bool
 	// Covers are the boxes, within Clip, of what the content painted over
 	// the web view that takes the pointer: there the pointer is the
 	// surface's, elsewhere in Clip the web view's.

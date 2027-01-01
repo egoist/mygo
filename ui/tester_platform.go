@@ -21,7 +21,7 @@ type testPlatform struct {
 	embed func(h uintptr, gone func()) platform.WebView
 	// above says the window shows such views above its frames too.
 	// splits says it shows part of a frame over them.
-	above, splits, onePlane bool
+	above, splits bool
 	// drags and doubles count the moves of the window a DragWindow
 	// handle started, and the double clicks on one the window had.
 	drags, doubles int
@@ -63,9 +63,9 @@ func (h *testHost) embedView(view uintptr, gone func()) platform.WebView {
 
 func (h *testHost) viewsAbove() bool { return h.plat.above }
 
-func (h *testHost) viewsInOnePlane() bool { return h.plat.onePlane }
-
 func (h *testHost) splitsFrames() bool { return h.plat.splits }
+
+func (h *testHost) showsViews() {}
 
 func (h *testHost) placeWebViews(list []platform.WebViewPlacement) {
 	h.plat.placed = slices.Clone(list)

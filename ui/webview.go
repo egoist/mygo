@@ -98,9 +98,7 @@ func NativeView(v PlatformView) Element { return nativeView(v, false) }
 // What the window paints in the same layer is under it, even what comes
 // after it, its children too. The layers over it, popovers, menus and dialogs,
 // show over it. A dialog that holds a view above in turn is the one exception:
-// while it is open, this view shows as NativeView shows it. On Android all
-// the window's views do while anything shows over one of them, or a web view
-// or a NativeView shows, and before Android 11 always.
+// while it is open, this view shows as NativeView shows it.
 //
 // It shows all it draws, cut by what the element is in, as a scroll view, and
 // to the element's own corners only when it has a Radius.
@@ -170,12 +168,11 @@ type webHost interface {
 	// viewsAbove reports whether a view embedded can show above the
 	// surface.
 	viewsAbove() bool
-	// viewsInOnePlane reports whether the views are all above the surface
-	// or all under it (platform.OnePlaneSurface).
-	viewsInOnePlane() bool
 	// splitsFrames reports whether the window shows part of a frame over
 	// such views (scene.Scene.Split).
 	splitsFrames() bool
+	// showsViews tells that the frame about to be presented shows web views.
+	showsViews()
 	// placeWebViews shows the web views where the last frame shows them.
 	placeWebViews(list []platform.WebViewPlacement)
 }
@@ -194,14 +191,15 @@ func (h *windowHost) viewsAbove() bool {
 	return ok && s.ViewsAbove()
 }
 
-func (h *windowHost) viewsInOnePlane() bool {
-	s, ok := h.conn.Surface.(platform.OnePlaneSurface)
-	return ok && s.ViewsInOnePlane()
-}
-
 func (h *windowHost) splitsFrames() bool {
 	r, ok := h.gpu.(interface{ CanSplit() bool })
 	return ok && r.CanSplit()
+}
+
+func (h *windowHost) showsViews() {
+	if s, ok := h.conn.Surface.(platform.InWindowSurface); ok {
+		s.DrawInWindow()
+	}
 }
 
 func (h *windowHost) placeWebViews(list []platform.WebViewPlacement) {
@@ -226,10 +224,9 @@ type webViews struct {
 	// placed is what the window was last told.
 	placed []platform.WebViewPlacement
 	shown  []*webElem
-	// plane is where the views above the surface show where they are all on
-	// one side of it, and left how many frames it has yet to last.
-	plane plane
-	left  int
+	// stretched is that they were placed where Android's overscroll
+	// stretched some content.
+	stretched bool
 }
 
 // webElem is an element showing a web view.
@@ -260,92 +257,7 @@ type fader interface{ fadedOut(id nodeID) }
 
 // settler paints the frame again where views of the platform go above it
 // or through it (webViews.settleAbove).
-type settler interface {
-	settleAbove() bool
-	// holdsFrame reports whether the frame is not to show, the next
-	// showing what it does (planeBacking).
-	holdsFrame() bool
-}
-
-// plane is where the window shows its views, where they are all above the
-// surface or all under it (platform.OnePlaneSurface). The surface changes
-// sides with what the window draws, and the holes come with a frame, which may
-// show a refresh before it or after it. So the window backs each view with
-// its background meanwhile, over which neither shows.
-type plane uint8
-
-const (
-	planeAbove plane = iota // above the surface
-	// planeBacking: about to go under it. The views are backed, and the
-	// frame, which covers one of them without holes, is held for the next.
-	planeBacking
-	planeUnder // showing through the frames
-	// planeRising: above it again, backed, while the frames keep their holes.
-	planeRising
-	// planeSettling: above it, backed, while the frame with no holes shows.
-	planeSettling
-)
-
-// planeFrames is how many frames a change of the surface's side, or of the
-// holes, has to show in.
-const planeFrames = 3
-
-// under has the views show under the surface, or above it, by way of the
-// planes between, and reports whether the frame has holes for them.
-func (w *webViews) under(want bool) bool {
-	switch w.plane {
-	case planeAbove:
-		if want {
-			w.plane = planeUnder
-			if slices.ContainsFunc(w.placed, func(p platform.WebViewPlacement) bool { return p.Above }) {
-				w.plane = planeBacking
-			}
-			w.dirty = true
-		}
-	case planeBacking: // until stepPlane, as the host readied the surface
-	case planeUnder:
-		if !want {
-			w.plane, w.left, w.dirty = planeRising, planeFrames, true
-		}
-	default:
-		if want {
-			w.plane, w.dirty = planeUnder, true
-		}
-	}
-	return w.plane == planeUnder || w.plane == planeRising
-}
-
-func (w *webViews) holdsFrame() bool { return w.plane == planeBacking }
-
-// stepPlane goes on to the next plane after a frame, and has a frame follow
-// while there is one.
-func (w *webViews) stepPlane() {
-	switch w.plane {
-	case planeAbove, planeUnder:
-		return
-	case planeBacking:
-		w.plane = planeUnder
-	default:
-		if w.left--; w.left == 0 {
-			if w.plane == planeRising {
-				w.plane, w.left = planeSettling, planeFrames
-			} else {
-				w.plane = planeAbove
-			}
-		}
-	}
-	e, next := w.e, false
-	for _, we := range w.elems {
-		if we.above && e.alive(we.id, we.gen) {
-			e.mark(we.id, dirtyPaint)
-			next = true
-		}
-	}
-	if !next {
-		w.plane = planeAbove
-	}
-	w.dirty = true
-}
+type settler interface{ settleAbove() bool }
 
 // fadedOut has the web views in id, faded out whole, placed where they
 // are at an opacity of none, for the host to fade their pages away by.
@@ -373,10 +285,7 @@ func (e *engine) webs() *webViews {
 	e.web = w
 	e.beforeFrame(w.placeGrowing)
 	e.beforeFrame(w.noteAbove)
-	e.afterFrame(func() {
-		w.place()
-		w.stepPlane()
-	})
+	e.afterFrame(w.place)
 	e.on(platform.WebViewPress, w.press)
 	e.on(platform.WebViewKey, w.key)
 	e.on(platform.WebViewTabOut, w.tabOut)
@@ -485,15 +394,13 @@ func (w *webViews) hole(p *Painter, we *webElem, r Rect) {
 // above the surface, as a menu. Where the renderer can, that shows in a
 // layer of its own over them (scene.Scene.Split), all that is over the
 // topmost layer of the window with such a view; else, and for the views of
-// the layers under that one, they show through the frame meanwhile. Where
-// the views are all above the surface or all under it, one that shows
-// through it, as a web view does, has all of them do (plane). It reports whether
-// that changed, for the frame to paint again, with their holes or without.
+// the layers under that one, they show through the frame meanwhile. It
+// reports whether that changed, for the frame to paint again, with their
+// holes or without.
 func (w *webViews) settleAbove() bool {
 	e := w.e
 	s := e.prev
 	s.Split = 0
-	h, hosted := e.host.(webHost)
 	// end is where the scene has painted the layer id is in.
 	end := func(id nodeID) int {
 		if n := e.n(e.topOf(id)); n.painted {
@@ -502,7 +409,7 @@ func (w *webViews) settleAbove() bool {
 		return len(s.Ops)
 	}
 	up := len(s.Ops)
-	if hosted && h.splitsFrames() {
+	if h, ok := e.host.(webHost); ok && h.splitsFrames() {
 		up = 0
 		for _, we := range w.elems {
 			if we.above && e.alive(we.id, we.gen) && e.shown(we.id) {
@@ -510,23 +417,14 @@ func (w *webViews) settleAbove() bool {
 			}
 		}
 	}
-	boxOf := func(we *webElem) scene.Rect {
-		b := e.posedRect(we.id, e.contentBox(we.id))
-		return scene.Rect{X: b.X * e.scale, Y: b.Y * e.scale, W: b.W * e.scale, H: b.H * e.scale}
-	}
-	// one is that the views are in one plane, and all that it is under the
-	// surface.
-	one := hosted && h.viewsAbove() && h.viewsInOnePlane()
-	all := one && w.under(slices.ContainsFunc(w.elems, func(we *webElem) bool {
-		return w.inSight(we) && (!we.above || s.DrawsIn(end(we.id), up, boxOf(we)))
-	}))
 	changed := false
 	for _, we := range w.elems {
 		if !we.above || !e.alive(we.id, we.gen) {
 			continue
 		}
-		box := boxOf(we)
-		through := all || !one && s.DrawsIn(end(we.id), up, box)
+		b := w.shownRect(we.id, e.contentBox(we.id))
+		box := scene.Rect{X: b.X * e.scale, Y: b.Y * e.scale, W: b.W * e.scale, H: b.H * e.scale}
+		through := s.DrawsIn(end(we.id), up, box)
 		if through != we.through {
 			we.through, w.dirty, changed = through, true, true
 			e.mark(we.id, dirtyPaint)
@@ -536,13 +434,6 @@ func (w *webViews) settleAbove() bool {
 		}
 	}
 	return changed
-}
-
-// inSight reports whether the frame shows any of we's view.
-func (w *webViews) inSight(we *webElem) bool {
-	e := w.e
-	return e.alive(we.id, we.gen) && e.shown(we.id) && e.n(we.id).painted &&
-		!e.shownClip(we.id).Intersect(e.posedRect(we.id, e.contentBox(we.id))).Empty()
 }
 
 // noteAbove tells the frame where views show above it (scene.Above).
@@ -609,7 +500,10 @@ func (w *webViews) placePhase(growingOnly bool) {
 	if len(w.views) > 0 {
 		w.views = slices.DeleteFunc(w.views, func(p *platformView) bool { return p.gone })
 	}
-	if !w.dirty && w.moved == e.moved {
+	// Android's stretch moves what shows past its end, and nothing else.
+	stretched := w.stretched
+	w.stretched = e.touch != nil && e.touch.stretching()
+	if !w.dirty && w.moved == e.moved && !stretched && !w.stretched {
 		// Nothing moved; a web view destroyed, given to another window,
 		// or whose swap chain resized since makes placement run again.
 		for _, we := range w.shown {
@@ -670,10 +564,10 @@ func (w *webViews) placePhase(growingOnly bool) {
 		// size: a picture of it, as the platform shows it. What clips it
 		// and covers it does where it shows, as a scroll view around.
 		lw, lh := b.W, b.H
-		b = e.posedRect(we.id, b)
+		b = w.shownRect(we.id, b)
 		cut := e.shownClip(we.id)
 		clip := cut.Intersect(b)
-		above := we.above && (!we.through || w.plane == planeRising)
+		above := we.above && !we.through
 		if above {
 			// What it draws out of its box shows as far as this from it.
 			const reach = 64
@@ -698,7 +592,7 @@ func (w *webViews) placePhase(growingOnly bool) {
 		}
 		b, clip = px(b), px(clip)
 		p := platform.WebViewPlacement{WebView: n, Frame: rectF(b), Clip: rectF(clip),
-			Width: float64(lw), Height: float64(lh), Opacity: float64(we.opacity), Above: above, Backed: we.above && w.plane != planeAbove}
+			Width: float64(lw), Height: float64(lh), Opacity: float64(we.opacity), Above: above}
 		for i, r := range e.holeRadii(we.id, e.absRect(we.id), s) {
 			p.Radii[i] = float64(r / s)
 		}
@@ -716,6 +610,9 @@ func (w *webViews) placePhase(growingOnly bool) {
 		w.shown = shown
 		return
 	}
+	if growingOnly && len(list) > 0 {
+		h.showsViews()
+	}
 	if growingOnly && !placementsGrow(w.placed, list) {
 		if contentChanged {
 			w.dirty = true
@@ -729,6 +626,36 @@ func (w *webViews) placePhase(growingOnly bool) {
 	w.shown = shown
 	w.placed = list
 	h.placeWebViews(list)
+}
+
+// shownRect is posedRect, where Android's stretch of the content around id
+// shows r too.
+func (w *webViews) shownRect(id nodeID, r Rect) Rect {
+	e := w.e
+	if e.touch == nil || !e.touch.stretching() {
+		return e.posedRect(id, r)
+	}
+	for a := id; a != 0; a = e.n(a).parent {
+		if e.n(a).kind == kindGroup {
+			continue
+		}
+		if a != id {
+			if m, ok := e.touch.stretch(a, e.absRect(a)); ok {
+				b := m.Bounds(rectScene(r))
+				r = Rect{b.X, b.Y, b.W, b.H}
+			}
+		}
+		if e.n(a).flags&(flagPosed|flagMoving) != 0 {
+			if m, ok := e.matrixOf(a, e.absRect(a)); ok {
+				b := m.Bounds(rectScene(r))
+				r = Rect{b.X, b.Y, b.W, b.H}
+			}
+		}
+		if e.n(a).lifted {
+			break // flying, out of what is around it
+		}
+	}
+	return r
 }
 
 // disabled reports whether an element shows a view while it, or one around
@@ -780,7 +707,7 @@ func rectFCovers(outer, inner platform.RectF) bool {
 // samePlacement reports whether a and b place a web view alike.
 func samePlacement(a, b platform.WebViewPlacement) bool {
 	return a.WebView == b.WebView && a.Frame == b.Frame && a.Clip == b.Clip && a.Width == b.Width &&
-		a.Height == b.Height && a.Above == b.Above && a.Backed == b.Backed && a.Radii == b.Radii && a.Opacity == b.Opacity && slices.Equal(a.Covers, b.Covers)
+		a.Height == b.Height && a.Above == b.Above && a.Radii == b.Radii && a.Opacity == b.Opacity && slices.Equal(a.Covers, b.Covers)
 }
 
 // covers returns the boxes, within clip, where what paints over id and

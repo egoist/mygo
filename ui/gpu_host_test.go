@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/surface"
+	"github.com/egoist/mygo/internal/viewhost"
 	"github.com/egoist/mygo/style"
 )
 
@@ -453,6 +454,62 @@ func (g *renewGPU) Attach(n platform.SurfaceNative) error {
 	}
 	g.attached = append(g.attached, n)
 	return nil
+}
+
+// inWindowSurface is a surface whose frames go into the window once they
+// show views, as Android's: that renews its native objects.
+type inWindowSurface struct {
+	renewSurface
+	h     *windowHost
+	asked int
+}
+
+func (s *inWindowSurface) EmbedView(uintptr) (platform.WebView, error) { return nil, nil }
+func (s *inWindowSurface) ViewsAbove() bool                            { return true }
+func (s *inWindowSurface) PlaceWebViews([]platform.WebViewPlacement)   {}
+func (s *inWindowSurface) DrawInWindow() {
+	s.asked++
+	if s.native.Window != 2 {
+		s.native.Window = 2
+		s.h.event(platform.SurfaceEvent{Kind: platform.SurfaceRenew})
+	}
+}
+
+// The first frame that shows a view goes whole into the window, rather than
+// to the surface it was painted for: nothing else may ask for another, and
+// the view would show in none.
+func TestFirstFrameWithViewsGoesInWindow(t *testing.T) {
+	control := &testControl{w: 80, h: 30}
+	embed := viewhost.Embed
+	viewhost.Embed = func(platform.Surface, uintptr, func()) platform.WebView { return control }
+	t.Cleanup(func() { viewhost.Embed = embed })
+	for _, atFirst := range []bool{true, false} {
+		show := NewSignal(atFirst)
+		g := &renewGPU{}
+		h, _, frame := windowGPUHost(t, func() {
+			Text("Drawn")
+			Show(show, func() { NativeViewAbove(&fakeView{h: 1}) })
+		}, func() (gpuRenderer, error) { return g, nil })
+		s := &inWindowSurface{h: h, native: platform.SurfaceNative{Window: 1}}
+		h.conn.Surface = s
+		frame()
+		if !atFirst {
+			if s.asked != 0 || s.native.Window != 1 {
+				t.Fatalf("a frame without views asked %d times for the window", s.asked)
+			}
+			show.Set(true)
+			frame()
+			if g.frames != 2 || g.detached != 1 || !slices.Equal(g.attached, []platform.SurfaceNative{{Window: 2}}) {
+				t.Fatalf("the view showed: %d frames, detached %d times, attached to %v", g.frames, g.detached, g.attached)
+			}
+		}
+		if h.gpu != gpuRenderer(g) || h.parked != nil || s.native.Window != 2 || s.pixels != 0 {
+			t.Errorf("at first %v: the frame with the view did not go into the window", atFirst)
+		}
+		if want := map[bool]int{true: 1, false: 2}[atFirst]; s.firstFrames != want {
+			t.Errorf("at first %v: told of %d first frames, want %d", atFirst, s.firstFrames, want)
+		}
+	}
 }
 
 // A renderer that outlives the surface's native objects is kept as they

@@ -526,7 +526,6 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
                 let radii = (0..<4).map { _ in CGFloat(r.float()) }
                 let opacity = r.float()
                 let above = r.bool()
-                _ = r.bool() // Backed, which Android asks for
                 var covers: [CGRect] = []
                 for _ in 0..<r.int() { covers.append(CGRect(x: r.float(), y: r.float(), width: r.float(), height: r.float())) }
                 guard let h = held.first(where: { $0.window.id == id }) else { continue }

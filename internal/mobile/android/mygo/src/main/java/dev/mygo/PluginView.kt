@@ -29,6 +29,9 @@ internal class PluginViewWindow(context: Context, id: Long, private val content:
     private var cut = Size(0, 0)
     private val main = Handler(Looper.getMainLooper())
     private var checking = false
+    /** The view asked for layout since it was measured, as its own size may have changed. */
+    private var stale = false
+    private var laying = false
 
     /** The size the view takes by itself, in DIPs. */
     val width get() = own.width / HostImpl.density.toDouble()
@@ -36,26 +39,22 @@ internal class PluginViewWindow(context: Context, id: Long, private val content:
 
     init {
         (content.parent as? ViewGroup)?.removeView(content)
+        laying = true
         pane.addView(content, content.layoutParams ?: ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        laying = false
         measure()
     }
 
     override fun setBackground(argb: Int) = content.setBackgroundColor(argb)
 
-    private var backed = 0
-
-    /** Fills the view's box behind it, or not, for 0 (WebViewPlacement.Backed). */
-    fun back(argb: Int) {
-        if (argb == backed) return
-        backed = argb
-        pane.background = if (argb == 0) null else android.graphics.drawable.ColorDrawable(argb)
-    }
-
     private fun measure() {
         if (!sized) return
         val lp = content.layoutParams
         fun spec(asked: Int) = if (asked > 0) MeasureSpec.makeMeasureSpec(asked, MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        laying = true
         content.measure(spec(lp.width), spec(lp.height))
+        laying = false
+        stale = false
         own = Size(
             if (lp.width == ViewGroup.LayoutParams.MATCH_PARENT) 0 else content.measuredWidth,
             if (lp.height == ViewGroup.LayoutParams.MATCH_PARENT) 0 else content.measuredHeight,
@@ -68,7 +67,9 @@ internal class PluginViewWindow(context: Context, id: Long, private val content:
         if (content.parent !== pane || own.height <= 0) return height
         val px = pixelsWithin(w, HostImpl.density.toDouble())
         if (px <= 0) return height
+        laying = true
         content.measure(MeasureSpec.makeMeasureSpec(px, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        laying = false
         cut = Size(px, content.measuredHeight)
         pane.restore()
         return cut.height / HostImpl.density.toDouble()
@@ -79,7 +80,7 @@ internal class PluginViewWindow(context: Context, id: Long, private val content:
      * at the width asked last, once what runs now has set all it sets.
      */
     fun check() {
-        if (!sized || checking) return
+        if (!sized || !stale || checking) return
         checking = true
         main.post {
             checking = false
@@ -98,7 +99,6 @@ internal class PluginViewWindow(context: Context, id: Long, private val content:
         private var down: MotionEvent? = null
         /** The finger is the content's. */
         private var handed = false
-        private var laying = false
 
         init {
             // What the view draws out of its box shows, as a ripple or a shadow.
@@ -139,7 +139,9 @@ internal class PluginViewWindow(context: Context, id: Long, private val content:
         // The view asks for layout as its own size may have changed.
         override fun requestLayout() {
             super.requestLayout()
-            if (!laying && childCount > 0) check()
+            if (laying || childCount == 0) return // as the constructor asks
+            stale = true
+            check()
         }
 
         // To the view, the content that scrolls around it is a container that

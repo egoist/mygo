@@ -175,7 +175,7 @@ func makeAnalyzer() throws -> any Analyzer {
 - `native.View`：实现是平台的视图，用 `ui.NativeView` 显示在原生 UI 中（见[视图](#视图)）。
 - `io.Closer`，或 `Close() error` 方法：对象在 Go 关闭它时被释放（见[对象](#对象)）。
 
-**线程。** 接口前的注释 `//mygo:mainthread` 使其所有方法在主线程上运行；放在方法前则只作用于该方法。在 Swift 中它们是 `@MainActor`；Rust 和 Zig 的实现则在主线程上被调用。视图无需该指令就在主线程上运行。
+**线程。** 接口前的注释 `//mygo:mainthread` 使其所有方法在主线程上运行；放在方法前则只作用于该方法。在 Swift 中它们是 `@MainActor`；Rust 和 Zig 的实现则在主线程上被调用。视图无需该指令就在主线程上运行。在手机上，Go 有自己的线程，这样的方法如果没有任何返回值（连错误也没有），也不接受上下文或对象，Go 就不等待它：Go 继续运行，主线程按顺序执行它，先于之后调用的方法。
 
 接口及其方法、类型的 Go 文档注释会变成生成代码的文档注释，因此每个实现读到相同的契约。
 
@@ -694,7 +694,7 @@ ui.NativeViewAbove(a.compose).Style(s.Position(s.Absolute), s.Bottom(24), s.Righ
 
 窗口要在上面绘制的视图用 `NativeView`，例如控件下方的视频；控件用 `NativeViewAbove`。在 macOS 和 iOS 上，当菜单在这样的视图上方打开时，窗口在此期间会多用一个图层。如果对话框盖住该视图，而对话框中又有另一个位于之上的视图，该视图会像 `NativeView` 那样显示。
 
-在 Android 上，一个窗口的视图要么全部位于绘制内容之上，要么全部不是。当菜单或对话框盖住其中一个视图，或窗口中显示着网页视图或 `NativeView` 时，所有视图都会像 `NativeView` 那样显示：视图绘制到盒子之外的部分会被裁掉，它的背后是窗口的背景。在 Android 11 之前始终如此。
+在 Android 上，被菜单或对话框盖住的视图在此期间会像 `NativeView` 那样显示：视图绘制到盒子之外的部分会被裁掉，它的背后是窗口的背景。
 
 #### 视图的大小
 

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -197,100 +198,53 @@ func TestNativeViewDisabled(t *testing.T) {
 	}
 }
 
-// Where the views are all above the surface or all under it, as Android's,
-// one that shows through the frame has the others show through it too, while
-// it is in sight: what is over another view, or a web view.
-func TestNativeViewAboveOnePlane(t *testing.T) {
-	first, second, page := &testControl{w: 80, h: 30}, &testControl{w: 60, h: 20}, newTestWebView()
-	show, menu := NewSignal(false), NewSignal(false)
+// Android's stretch of content past its end takes the views in it along: one
+// shows where the window draws its element, as large.
+func TestNativeViewStretches(t *testing.T) {
+	withOverscroll(t, overscrollStretch)
+	v := &testControl{w: 80, h: 30}
+	show := NewSignal(false)
 	tt := NewTester(func() {
-		ScrollView().Style(style.Width(300), style.Height(200)).Children(func() {
-			spacer := Box().Style(style.Width(80), style.Height(40), style.NoShrink(true))
-			Popover(spacer, menu, func(Element) { Text("Menu").Style(style.Padding(20)) })
-			Show(show, func() {
-				NativeViewAbove(&fakeView{h: 1}).Style(style.AlignSelf(style.Start), style.NoShrink(true))
-				Box().Style(style.Height(80), style.NoShrink(true))
-				NativeViewAbove(&fakeView{h: 2}).Style(style.AlignSelf(style.Start), style.NoShrink(true))
-			})
+		ScrollView().Style(style.Width(240), style.Height(300)).Children(func() {
 			Box().Style(style.Height(100), style.NoShrink(true))
-			WebView(page).Style(style.Height(100), style.NoShrink(true))
+			Show(show, func() { NativeViewAbove(&fakeView{h: 1}).Style(style.AlignSelf(style.Start), style.NoShrink(true)) })
+			Box().Style(style.Height(600), style.NoShrink(true))
 		})
-	}, 300, 400)
-	tt.h.plat.embed = func(h uintptr, _ func()) platform.WebView {
-		if h == 1 {
-			return first
-		}
-		return second
-	}
-	tt.h.plat.above, tt.h.plat.onePlane = true, true
+	}, 240, 300)
+	defer tt.Close()
+	tt.h.plat.embed = func(uintptr, func()) platform.WebView { return v }
+	tt.h.plat.above = true
 	show.Set(true)
 	tt.Frame()
-	check := func(when string, want bool) {
+	at := func() platform.WebViewPlacement {
 		t.Helper()
-		for i, v := range []*testControl{first, second} {
-			if p, ok := webPlacedNative(tt, v); !ok || p.Above != want {
-				t.Errorf("%s: view %d placed %+v, %v; want above %v", when, i+1, p, ok, want)
-			}
+		p, ok := webPlacedNative(tt, v)
+		if !ok {
+			t.Fatal("the view is not placed")
 		}
-		holes := 0
-		for _, op := range tt.e.prev.Ops {
-			if op.Kind == scene.OpHole {
-				holes++
-			}
-		}
-		if want && holes > 1 || !want && holes < 2 { // the page's is drawn out of sight too
-			t.Errorf("%s: %d holes", when, holes)
-		}
+		return p
 	}
-	// frames runs n frames and tells how each differs from the one before:
-	// where the first view is, backed or not, and what the frame does.
-	frames := func(n int) (out []string) {
-		for range n {
-			tt.Frame()
-			p, _ := webPlacedNative(tt, first)
-			at := "under"
-			if p.Above {
-				at = "above"
-			}
-			if p.Backed {
-				at += ", backed"
-			}
-			if slices.ContainsFunc(tt.e.prev.Ops, func(op scene.Op) bool { return op.Kind == scene.OpHole && op.Rect.Y < 100 }) {
-				at += ", holes"
-			}
-			if tt.h.last != tt.e.prev {
-				at += ", held"
-			}
-			if len(out) == 0 || out[len(out)-1] != at {
-				out = append(out, at)
-			}
-		}
-		return out
+	rest := at().Frame
+	tt.FingerDown(Point{120, 50})
+	for _, y := range []float32{60, 140, 200} {
+		tt.Advance(16 * time.Millisecond)
+		tt.FingerMove(Point{120, y})
 	}
-	check("at first, the page out of sight", true)
-	// No frame with its hole shows before the window backs the view, nor one
-	// without while the surface is over it.
-	menu.Set(true)
-	if got, want := frames(5), []string{"above, backed, held", "under, backed, holes"}; !slices.Equal(got, want) {
-		t.Errorf("a menu opened in frames %q, want %q", got, want)
+	tt.Frame()
+	over := tt.e.touch.(*fingers).over
+	if len(over) != 1 {
+		t.Fatalf("%d containers past their end, want 1", len(over))
 	}
-	check("a menu over the first", false)
-	tt.Advance(time.Second)
-	menu.Set(false)
-	got := frames(60)
-	if len(got) > 0 && got[0] == "under, backed, holes" {
-		got = got[1:] // the menu going
+	var by float64
+	for _, o := range over {
+		by = 1 + math.Abs(float64(o.over[1]))/300*stretchShare
 	}
-	if want := []string{"above, backed, holes", "above, backed", "above"}; !slices.Equal(got, want) {
-		t.Errorf("the menu closed in frames %q, want %q", got, want)
+	if p := at(); by == 1 || math.Abs(p.Frame.Y-rest.Y*by) > 1 || math.Abs(p.Frame.H-rest.H*by) > 1 || p.Height != rest.H {
+		t.Errorf("stretched by %.3f the view is at %+v, %v high by itself, want %+v so stretched", by, p.Frame, p.Height, rest)
 	}
-	check("the menu closed", true)
-	tt.Scroll(Point{250, 50}, 0, 100)
-	tt.Advance(time.Second)
-	if p, ok := webPlacedNative(tt, second); !ok || p.Above {
-		t.Errorf("the page in sight: placed %+v, %v; want it through the surface", p, ok)
+	tt.FingerUp(Point{120, 200})
+	tt.Advance(2 * time.Second)
+	if p := at(); p.Frame != rest {
+		t.Errorf("back at rest the view is at %+v, want %+v", p.Frame, rest)
 	}
-	tt.Scroll(Point{250, 50}, 0, -100)
-	tt.Advance(time.Second)
-	check("the page out of sight again", true)
 }

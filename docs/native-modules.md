@@ -252,7 +252,10 @@ Go's own way, by embedding:
 **Threads.** A comment `//mygo:mainthread` before an interface runs all its
 methods on the main thread; before a method, that method. In Swift they are
 `@MainActor`; Rust and Zig are called on the main thread. Views run on the
-main thread without it.
+main thread without it. On phones, where Go has a thread of its own, such a
+method that returns nothing, not even an error, and takes no context or
+object is not waited for: Go goes on, and the main thread runs it in its turn,
+before the ones called after it.
 
 The Go doc comments of the interfaces, their methods and their types become
 the documentation comments of the generated code, so every implementation
@@ -966,11 +969,9 @@ takes the window a second layer for as long as it is open. Where a dialog is
 open over the view and holds another view above, the view shows as
 `NativeView` shows it.
 
-On Android all the views of a window are above its drawing, or none is. While
-a menu or a dialog is over one of them, or a web view or a `NativeView` shows
-in the window, all of them show as `NativeView` shows them: what one draws out
-of its box is cut, and the window's background is behind it. So they do before
-Android 11.
+On Android a view that a menu or a dialog is over shows as `NativeView` shows
+it meanwhile: what it draws out of its box is cut, and the window's background
+is behind it.
 
 #### The size of a view
 

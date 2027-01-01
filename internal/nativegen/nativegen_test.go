@@ -381,3 +381,25 @@ func TestLateObjectsClose(t *testing.T) {
 		t.Errorf("G, which returns no object, reads a late result:\n%s", g)
 	}
 }
+
+// A method of an object of the main thread that returns nothing is sent,
+// for a phone not to wait for its UI thread; one that returns something is
+// called, as is one the caller lends memory to.
+func TestMainThreadMethodsSent(t *testing.T) {
+	for dir, want := range map[string]bool{
+		"../../plugins/controls/internal/systemcontrols": true,
+		"../../native/internal/roundtrip":                false,
+	} {
+		m, err := Load(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		src, err := GenerateGo(m, nil, SwiftPlatforms{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(string(src), ".Send("); got != want {
+			t.Errorf("%s: sends methods %v, want %v", dir, got, want)
+		}
+	}
+}
