@@ -1,0 +1,16 @@
+{
+  "libraries": [
+    {
+      "name": "Systemcontrols",
+      "release": "https://github.com/egoist/mygo/releases/download/native-systemcontrols",
+      "files": {
+        "darwin-universal": {
+          "name": "Systemcontrols-darwin-universal.tar.gz",
+          "url": "https://github.com/egoist/mygo/releases/download/native-systemcontrols/Systemcontrols-darwin-universal-a5fbe6ffba1d.tar.gz",
+          "sha256": "a5fbe6ffba1da6dcb68213caa48f0e0eb4b5c046f1e3f434caeeba7c459aa812",
+          "sourceHash": "a2d0b7586ad4f37c1c192c1954dc56bf03a2db2b152f2f31e86ca8ccc972eb99"
+        }
+      }
+    }
+  ]
+}

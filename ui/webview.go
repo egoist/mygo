@@ -75,7 +75,8 @@ func WebView(v NativeWebView) Element {
 // from layout there, and stretches across its parent.
 //
 // The view takes the pointer where it shows, and the keyboard once
-// clicked or tabbed into, as any view of the platform. A view whose
+// clicked or tabbed into, as any view of the platform. Disabled takes the
+// pointer from it and dims it, as any element. A view whose
 // element is not in the window hides and keeps its state; one closed
 // leaves the window. Where views of the platform cannot show, as in
 // browsers, the element shows nothing.
@@ -231,6 +232,8 @@ type webElem struct {
 	// (NativeViewAbove), and through that something the window paints is
 	// over it, so that it shows through a hole meanwhile (settleAbove).
 	above, through bool
+	// off is that it was disabled as the view was placed.
+	off bool
 	// faded says an element around it, or it, faded out whole in the
 	// frame that painted it last, which painted no hole.
 	faded bool
@@ -491,7 +494,7 @@ func (w *webViews) placePhase(growingOnly bool) {
 		// or whose swap chain resized since makes placement run again.
 		for _, we := range w.shown {
 			n := w.native(we)
-			if n != we.native {
+			if n != we.native || we.off != w.disabled(we) {
 				w.dirty = true
 				break
 			}
@@ -560,7 +563,10 @@ func (w *webViews) placePhase(growingOnly bool) {
 			continue
 		}
 		var covers []platform.RectF
-		if above {
+		if we.off = w.disabled(we); we.off {
+			// The pointer on it is the window's, as on anything disabled.
+			covers = []platform.RectF{rectF(clip)}
+		} else if above {
 			covers = e.layerCovers(nil, we.id, clip.Intersect(b))
 		} else {
 			covers = e.covers(we.id, clip)
@@ -603,6 +609,12 @@ func (w *webViews) placePhase(growingOnly bool) {
 	w.shown = shown
 	w.placed = list
 	h.placeWebViews(list)
+}
+
+// disabled reports whether an element shows a view while it, or one around
+// it, is disabled.
+func (w *webViews) disabled(we *webElem) bool {
+	return w.e.alive(we.id, we.gen) && w.e.n(we.id).state&stateDisabled != 0
 }
 
 // aboveLast returns the placements with the views above the surface after

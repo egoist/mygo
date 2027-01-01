@@ -6557,6 +6557,9 @@ make it work, and phones a fourth:
   shows through a hole while something covers it (`webElem.through`), and the
   frame paints again at once. An app links the second layer only with a native
   view: `CanSplit`, which makes it, is reached from `settleAbove` alone.
+  *Disabled.* A view in a disabled element gets its whole clip as its
+  placement's `Covers`, where the pointer is the window's on every platform,
+  and fades by the element's opacity; the view itself isn't told.
   On macOS what `MyGoWebView` overrides for a page has no counterpart on a
   view of any class, so the hosting does it around the view, and never
   puts one in `byWebView`, whose views are WebKit's. A scroll or a key the

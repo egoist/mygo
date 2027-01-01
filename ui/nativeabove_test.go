@@ -169,3 +169,30 @@ func TestNativeViewAboveSplit(t *testing.T) {
 	tt.Advance(time.Second)
 	check("the dialog closed", below, true, false)
 }
+
+// A view in an element disabled takes no pointer, and takes it again once
+// enabled, though nothing moved.
+func TestNativeViewDisabled(t *testing.T) {
+	native := &testControl{w: 80, h: 30}
+	show, off := NewSignal(false), NewSignal(false)
+	tt := NewTester(func() {
+		Column().Children(func() {
+			Show(show, func() { NativeViewAbove(&fakeView{h: 1}).Style(style.AlignSelf(style.Start)) })
+		}).Disabled(off).DimDisabled(false)
+	}, 300, 200)
+	tt.h.plat.embed = func(uintptr, func()) platform.WebView { return native }
+	for _, above := range []bool{true, false} {
+		show.Set(false)
+		tt.Frame()
+		tt.h.plat.above = above
+		show.Set(true)
+		tt.Frame()
+		for _, disabled := range []bool{false, true, false} {
+			off.Set(disabled)
+			tt.Frame()
+			if p, ok := webPlacedNative(tt, native); !ok || p.Above != above || p.At(40, 15) == disabled {
+				t.Errorf("above %v, disabled %v: placed %+v, %v, takes the pointer %v", above, disabled, p, ok, p.At(40, 15))
+			}
+		}
+	}
+}

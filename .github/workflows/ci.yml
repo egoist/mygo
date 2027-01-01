@@ -245,6 +245,10 @@ jobs:
         if: steps.sqlitecore-cache.outputs.cache-hit == 'true'
         shell: bash
         run: touch "${{ steps.sqlitecore.outputs.path }}"
+      # AppKit's controls, which the controls plugin's end-to-end test uses.
+      - name: Build the controls plugin's native module
+        if: runner.os == 'macOS'
+        run: go run ./cmd/mygo native build -target host plugins/controls/internal/systemcontrols
       # cmd/mygo builds and packages apps, which takes the macOS and
       # Windows runners about six minutes and, on a slow one beside the
       # other packages, past go test's ten: the same tests, more time.

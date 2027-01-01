@@ -954,6 +954,12 @@ a `Radius`. In exchange, nothing the window paints in the same layer shows over
 it, its children neither. Popovers, menus and dialogs do show over it, with the
 view as it is under them.
 
+`Disabled` on a native view's element, or on one it is in, dims the view and
+takes the pointer from it, above the drawing or not.
+
+[The controls plugin](plugins/controls.md) has the system's common controls,
+made this way.
+
 Use `NativeView` for what the window draws on, as a video under its controls,
 and `NativeViewAbove` for controls. On macOS and iOS a menu over such a view
 takes the window a second layer for as long as it is open. Where a dialog is
