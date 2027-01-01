@@ -327,8 +327,15 @@ func TestRTFLinks(t *testing.T) {
 		{`HYPERLINK \\n "https://e.com/a"`, "https://e.com/a"},
 		{`HYPERLINK "https://e.com/a#b" \\l "b"`, "https://e.com/a#b"},
 		{`HYPERLINK \\l "b"`, "#b"},
+		{`HYPERLINK \\l "_Toc123" \\* MERGEFORMAT`, "#_Toc123"},
+		{`HYPERLINK \\* MERGEFORMAT "https://e.com/a"`, "https://e.com/a"},
+		{`HYPERLINK \\l "b"}{\*\datafield 00d0c9ea`, "#b"},
+		{`HYPERLINK https://e.com/a}{\*\datafield 00d0c9ea`, "https://e.com/a"},
+		{`HYPERLINK \\o "Say \\"hi\\"" "https://e.com/a"`, "https://e.com/a"},
+		{`HYPERLINK "https://e.com/a" \\o "see \\"\\l x\\""`, "https://e.com/a"},
 		{`HYPERLINK "javascript:alert(1)" \\l "b"`, ""},
 		{`HYPERLINK`, ""},
+		{`HYPERLINKX "https://e.com/a"`, ""},
 		{`PAGEREF b`, ""},
 	} {
 		at := ParseRTF([]byte(`{\rtf1{\field{\*\fldinst{` + c.inst + `}}{\fldrslt x}}}`))

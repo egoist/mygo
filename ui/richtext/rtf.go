@@ -66,13 +66,15 @@ func (r *rtfReader) flush() {
 func (r *rtfReader) emit(s string) {
 	st := &r.state
 	switch {
+	case st.skip:
+		return
 	case st.list:
 		r.marker.WriteString(s)
 		return
 	case st.field == "inst":
 		r.inst += s
 		return
-	case st.skip, st.hide:
+	case st.hide:
 		return
 	}
 	a := st.a
@@ -348,7 +350,7 @@ func (r *rtfReader) skipFallback() {
 // fragment. Without a URL, \l links to a bookmark of the document.
 func hyperlink(inst string) string {
 	rest, ok := strings.CutPrefix(strings.TrimSpace(inst), "HYPERLINK")
-	if !ok {
+	if !ok || (rest != "" && rest[0] != ' ' && rest[0] != '\t' && rest[0] != '\r' && rest[0] != '\n') {
 		return ""
 	}
 	var url, place, arg string
@@ -357,8 +359,8 @@ func hyperlink(inst string) string {
 		switch arg {
 		case "\\l":
 			place, rest = fieldArg(rest)
-		case "\\o", "\\t":
-			// A tooltip or the name of a frame.
+		case "\\o", "\\t", "\\*":
+			// A tooltip, the name of a frame, or a format switch (e.g. \* MERGEFORMAT).
 			_, rest = fieldArg(rest)
 		default:
 			if url == "" && !strings.HasPrefix(arg, "\\") {
@@ -377,8 +379,14 @@ func hyperlink(inst string) string {
 func fieldArg(s string) (arg, rest string) {
 	s = strings.TrimSpace(s)
 	if quoted, ok := strings.CutPrefix(s, "\""); ok {
-		if arg, rest, ok = strings.Cut(quoted, "\""); ok {
-			return arg, strings.TrimSpace(rest)
+		for i := 0; i < len(quoted); i++ {
+			if quoted[i] == '\\' && i+1 < len(quoted) {
+				i++
+				continue
+			}
+			if quoted[i] == '"' {
+				return quoted[:i], strings.TrimSpace(quoted[i+1:])
+			}
 		}
 	}
 	if i := strings.IndexAny(s, " \t\r\n"); i >= 0 {
