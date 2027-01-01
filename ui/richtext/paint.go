@@ -73,7 +73,7 @@ func (ed *editor) draw(id uint64, p *ui.Painter, r ui.Rect) {
 		for k := range pv.runs {
 			rl := &pv.runs[k]
 			a, b := max(start-r0, 0), min(rl.end-r0, len(l.Runes))
-			if (rl.under || rl.strike) && a < b {
+			if (rl.under || rl.strike) && rl.attachment == nil && a < b {
 				c := base
 				if rl.color.IsSet() {
 					c = rl.color

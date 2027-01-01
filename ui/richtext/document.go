@@ -218,21 +218,44 @@ func (d *Document) typingAttributes() Attributes {
 // from start to end of t.
 func typingAttributes(t Text, start, end int) Attributes {
 	if start < end {
-		a := t.AttributesAt(start)
-		a.Attachment = nil
-		return a
+		if a := t.AttributesAt(start); a.Attachment == nil {
+			return a
+		}
+		// Replacing or deleting an attachment does not carry its attributes
+		// onto newly typed text: fall back to surrounding non-attachment text.
 	}
-	ps, _ := t.ParagraphRange(start)
-	if start == ps {
-		return t.AttributesAt(start).extending()
+	start = max(0, min(start, t.Len()))
+	p := t.paraAt(start)
+	ps := t.paraStart(p)
+	para := seqAt(t.seq(), p)
+	local := start - ps
+	if para.n == 0 {
+		return runLast(para.runs).a.extending()
 	}
-	before, after := t.AttributesAt(start-1), t.AttributesAt(start)
-	if _, pe := t.ParagraphRange(start); start == pe {
-		// The newline: a link or code ends with the line, as a selection
-		// of whole lines formats newlines too.
-		after = Attributes{}
+	if local == 0 {
+		if a, ok := para.textAttrsFrom(0); ok {
+			return a.extending()
+		}
+		return Attributes{}
+	}
+	before := para.attributesAt(local - 1)
+	if before.Attachment != nil {
+		if a, ok := para.textAttrsBefore(local - 1); ok {
+			return a.extending()
+		}
+		if a, ok := para.textAttrsFrom(local); ok {
+			return a.extending()
+		}
+		return Attributes{}
+	}
+	var after Attributes
+	if local < para.n {
+		after = para.attributesAt(local)
 	}
 	a := before.extending()
+	if after.Attachment != nil {
+		return a
+	}
 	// What does not extend holds inside: between two runes of a link.
 	if before.Link == after.Link {
 		a.Link = before.Link

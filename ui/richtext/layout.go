@@ -547,6 +547,7 @@ func (lk *look) runLookOf(a Attributes, st ParagraphStyle) (runLook, text.Span) 
 	if at := a.Attachment; at != nil {
 		r.attachment = at
 		r.ow, r.oh = at.size()
+		r.under, r.strike = false, false
 	}
 	return r, sp
 }

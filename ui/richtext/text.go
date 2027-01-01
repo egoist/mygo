@@ -69,12 +69,15 @@ type Attributes struct {
 // Bold reports whether the run is bold: its weight is 600 or more.
 func (a Attributes) Bold() bool { return a.Weight >= 600 }
 
-// extends reports whether typing right after a run with the attributes
-// continues it. Links, code and tags hold only what they hold, as
-// NSTextView and the expand rules of Peritext and Loro leave them; every
-// other attribute carries on to what is typed after it.
+// extending returns the attributes typing right after a run with a
+// continues: links, code, tags and attachments hold only what they hold,
+// as NSTextView and the expand rules of Peritext and Loro leave them;
+// every other attribute of a text run carries on to what is typed after it.
 func (a Attributes) extending() Attributes {
-	a.Link, a.Code, a.Tag, a.Attachment = "", false, "", nil
+	if a.Attachment != nil {
+		return Attributes{}
+	}
+	a.Link, a.Code, a.Tag = "", false, ""
 	return a
 }
 
@@ -731,6 +734,48 @@ func (p *richPara) attributesAt(i int) Attributes {
 	}
 	_, _, r := seqLocate(p.runs, max(i, 0)+1)
 	return r.a
+}
+
+// textAttrsBefore returns the attributes of the last non-attachment rune in p
+// at or before local, if any.
+func (p *richPara) textAttrsBefore(local int) (Attributes, bool) {
+	if local < 0 || p.n == 0 {
+		return Attributes{}, false
+	}
+	idx, _, _ := seqLocate(p.runs, min(local, p.n-1)+1)
+	var found Attributes
+	ok := false
+	seqEachBack(p.runs, idx, func(_ int, r *attrRun) bool {
+		if r.a.Attachment == nil {
+			found, ok = r.a, true
+			return false
+		}
+		return true
+	})
+	return found, ok
+}
+
+// textAttrsFrom returns the attributes of the first non-attachment rune in p
+// at or after local (before its end), if any.
+func (p *richPara) textAttrsFrom(local int) (Attributes, bool) {
+	if local >= p.n {
+		return Attributes{}, false
+	}
+	idx, off, _ := seqLocate(p.runs, max(local, 0)+1)
+	var found Attributes
+	ok := false
+	seqEach(p.runs, idx, func(_ int, r *attrRun) bool {
+		if off >= p.n {
+			return false
+		}
+		if r.a.Attachment == nil {
+			found, ok = r.a, true
+			return false
+		}
+		off += r.n
+		return off < p.n
+	})
+	return found, ok
 }
 
 // ParagraphStyleAt returns the style of the paragraph holding rune i.
