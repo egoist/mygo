@@ -963,8 +963,14 @@ made this way.
 Use `NativeView` for what the window draws on, as a video under its controls,
 and `NativeViewAbove` for controls. On macOS and iOS a menu over such a view
 takes the window a second layer for as long as it is open. Where a dialog is
-open over the view and holds another view above, and on Android, the view
-shows as `NativeView` shows it.
+open over the view and holds another view above, the view shows as
+`NativeView` shows it.
+
+On Android all the views of a window are above its drawing, or none is. While
+a menu or a dialog is over one of them, or a web view or a `NativeView` shows
+in the window, all of them show as `NativeView` shows them: what one draws out
+of its box is cut, and the window's background is behind it. So they do before
+Android 11.
 
 #### The size of a view
 
@@ -986,9 +992,10 @@ ui.NativeView(a.chart).Style(s.Height(240)) // a view with no size of its own
 ```
 
 The view's own size is its `intrinsicContentSize`, along each axis it has
-one, or else what the constraints inside it come to. A view whose text
-wraps, as a `UILabel` whose `numberOfLines` is 0, is as high as its lines
-at the width it gets; in a row short of room it keeps its width unless
+one, or else what the constraints inside it come to; on Android, what it
+measures with no bounds. A view whose text
+wraps, as a `UILabel` whose `numberOfLines` is 0 or a `TextView`, is as high
+as its lines at the width it gets; in a row short of room it keeps its width unless
 `s.MinWidth(0)` lets it shrink. Along an axis without one, the view
 stretches across its parent, and along the parent it needs a size, or
 `s.Grow(1)`. Sizes the style gives win.
@@ -998,8 +1005,23 @@ of its own: don't constrain it to others. For MyGo to hear of a change, the
 view says so as it does to Auto Layout: a custom view that answers
 `intrinsicContentSize` calls `invalidateIntrinsicContentSize()`, and one
 made of others holds them with constraints, to its four edges.
-`NativeHostingView` does it for SwiftUI. On Android views take their size from
-the style.
+`NativeHostingView` does it for SwiftUI.
+
+On Android a view that calls `requestLayout()` is measured again, as the
+system's do when their content changes. `onMeasure` is asked with
+`UNSPECIFIED` for the view's own size. In its `layoutParams`, a width or a
+height in pixels is the view's own along that axis, and `MATCH_PARENT` says it
+has none there.
+
+#### Views in what scrolls
+
+On a phone, a finger that goes down on a native view and drags up or down
+scrolls what the view is in, as in the system's own lists, and the view gets a
+canceled touch. A tap, a drag sideways and a finger that rests first are the
+view's. A view that scrolls itself, such as a map, keeps its drags: a
+`UIScrollView` or one with a pan gesture on iOS, and on Android one that
+answers true to `canScrollVertically`, or calls `requestDisallowInterceptTouchEvent`
+on its parent as the finger goes down.
 
 A view runs on the main thread, as AppKit wants, with no
 `//mygo:mainthread`. Make it once the app runs, in `App.WhenReady` or

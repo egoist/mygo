@@ -469,7 +469,10 @@ object HostImpl : HostCalls {
             val w = when {
                 c.surface -> SurfaceWindow(context, c.id)
                 c.viewType.isNotEmpty() -> PluginViewWindow(context, c.id, PluginHost.makeView(c.viewType, context, c.id, c.viewArgs)
-                    ?: throw IllegalArgumentException("no view ${c.viewType} in this app"))
+                    ?: throw IllegalArgumentException("no view ${c.viewType} in this app"), sized = c.viewType == "mygo.native").also {
+                    r.width = it.width
+                    r.height = it.height
+                }
                 else -> WebWindow(context, c)
             }
             if (c.hasBackground) {
@@ -484,8 +487,7 @@ object HostImpl : HostCalls {
         return r
     }
 
-    /** Views have no size of their own here yet: CreateWindow answers none. */
-    override fun measureView(c: MeasureViewCall) = MeasureViewReply()
+    override fun measureView(c: MeasureViewCall) = MeasureViewReply((windows[c.id] as? PluginViewWindow)?.heightAt(c.width) ?: 0.0)
     override fun placeViews(c: PlaceViewsCall) { surface(c.id)?.placeViews(c.places) }
 
     override fun showWindow(c: ShowWindowCall) {

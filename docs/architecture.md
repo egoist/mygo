@@ -1526,14 +1526,25 @@ exclude `ios` and `android`, which their constraints otherwise include.
   refresh. Presented by Go's thread, the holes were a frame ahead of the views
   while scrolling. The next frame waits for the step, which keeps them in
   order, and which runs too while the UI thread waits for Go. Android's frames
-  go to a `SurfaceView` of their own, and do not. A finger dragging from a
+  go to a `SurfaceView` of their own, which reaches the screen apart from the
+  window, and what ties the two (`SurfaceSyncGroup` with a `SurfaceView`) is
+  not in its public API. While the surface shows a native view, its UI thread
+  waits for Go's frame (`FrameWithViews`), which moves the views before the
+  window draws for the same refresh. Sent without waiting, the views were
+  a frame or two behind in every frame of a fling, on Android 17's emulator;
+  waited for, they are in step in a quarter to a half of them and a frame behind
+  in most others, those in which the window's render thread runs late. Giving
+  the frame the window's presentation time changed nothing. A finger dragging from a
   native view scrolls the content around it, as in a `UIScrollView`: the
   surface's pan (`HeldPan`) has the gestures and touches of the view's
   controls wait until the drag goes vertical, which scrolls (Go gets a finger
   that went down where the drag started), or the finger lifts, goes sideways
   or rests for 150 ms, which leaves it to the view. It takes only a finger over
   content that scrolls (`ScrollsAt`), and waits itself for a view that pans,
-  such as a map. Web views scroll their pages (`ScrollToContainer`). Both hosts
+  such as a map. On Android the view's pane intercepts the drag
+  (`ScrollDrag`), the view getting `ACTION_CANCEL`, unless the finger rested for
+  the long press's time; a view that pans is one that answers
+  `canScrollVertically` or disallows the intercept. Web views scroll their pages (`ScrollToContainer`). Both hosts
   lay a view out at its element's size and scale it where a transform around
   the element does (`WebViewPlacement.Width`, `Height`), cut it to its `Radii`
   and fade it by its `Opacity`, as desktops do; Android before 11 cuts only
@@ -1541,9 +1552,11 @@ exclude `ios` and `android`, which their constraints otherwise include.
   module's view (a responder next to one of its views, without a parent) are
   children of the one showing the surface, and follow it as it moves to
   another screen of a stack (`adopt`). iOS gives the holder a `-1` z position, under the renderer's layer;
-  Android's `SurfaceView` goes over the window (`setZOrderOnTop`, made again the
-  first time, off the call that asked: the surface going waits for Go, which
-  waits for the call). Android pauses a web view the content doesn't show
+  Android's `SurfaceView` goes over the window for the views under it
+  (`setZOrderOnTop`; the surface is made again, translucent, as the first view
+  comes, off the call that asked: the surface going waits for Go, which waits
+  for the call), and the window draws the views in the order the content paints
+  them, over the surface's hole when they are above it. Android pauses a web view the content doesn't show
   (`WebView.onPause`) and resumes it when it shows again: under a clip that is
   gone its own visibility stays visible, the only one Chromium reads, so its
   page would stay visible and go on drawing frames, on the renderer thread an
@@ -6530,7 +6543,11 @@ make it work, and phones a fourth:
   A phone's host sends the sizes with the reply that makes the view and
   with `ViewResized`, so layout asks it (`MeasureView`), waiting for the UI
   thread, only the height at a width less than the view's, once for each.
-  Android's host gives views no size of their own yet.
+  Android's (`PluginView.kt`) measures a native module's view with no bounds,
+  and again on the next turn of the loop after it asked for layout
+  (`Pane.requestLayout`); a view within a pixel of its own size is laid out at
+  it, since sizes cross as float DIPs and the frame is rounded, and text would
+  wrap for want of the pixel.
   *SwiftUI.* `NativeHostingView` (`internal/nativegen/hosting.go`) is generated
   only into modules whose Swift names it, which every build looks for: in every
   module with a view, it would load SwiftUI in apps that show none. It answers
@@ -6557,6 +6574,23 @@ make it work, and phones a fourth:
   shows through a hole while something covers it (`webElem.through`), and the
   frame paints again at once. An app links the second layer only with a native
   view: `CanSplit`, which makes it, is reached from `settleAbove` alone.
+  Android's surface is over the window or under it whole
+  (`platform.OnePlaneSurface`), so its views are all above or all through: one
+  covered, or a `NativeView` or a web view in sight, takes the others with it.
+  The surface changes sides with what the window draws
+  (`SurfaceView.setZOrderOnTop`, which does so without a new surface from
+  Android 11; before, `ViewsAbove` is false), and the holes come with a frame,
+  which may show a refresh earlier or later: the views then vanished for a
+  frame as a menu closed, or stood in black boxes as one opened. So the window
+  first fills each view's box with its background behind it
+  (`WebViewPlacement.Backed`), over which neither the holes nor the surface
+  under the window show, and goes by steps (`plane` in `ui/webview.go`).
+  Going under: the frame that covers a view is held while the views are
+  backed, and the next has the holes and the surface over the window, which
+  Android 14 raises with that very frame (`applyTransactionToFrame`; before it,
+  the control may be over the menu for a frame). Coming above: the surface goes
+  under the window while the frames keep their holes, then the frames lose
+  them, then the background goes, each a few frames after the other.
   *Disabled.* A view in a disabled element gets its whole clip as its
   placement's `Covers`, where the pointer is the window's on every platform,
   and fades by the element's opacity; the view itself isn't told.

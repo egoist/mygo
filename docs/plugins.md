@@ -35,7 +35,8 @@ JavaScript package whose functions call them. The app uses the Go half with
   macOS, drawn by the system. It is all Go.
 - [System controls](plugins/controls.md): the system's own buttons,
   switches, sliders, segmented controls and date pickers in native UI,
-  AppKit's on macOS and UIKit's on iOS, and MyGo's elsewhere.
+  AppKit's on macOS, UIKit's on iOS and Material's on Android, and MyGo's
+  elsewhere.
 - [Automation](plugins/automation.md): a socket through which another
   process, an end-to-end test runner or an agent, drives the running app:
   its windows, the elements of their native UI, input, menus, scripts in

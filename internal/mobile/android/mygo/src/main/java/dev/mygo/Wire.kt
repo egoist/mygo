@@ -2506,10 +2506,18 @@ object Event {
         w.float(dy)
         return w.toByteArray()
     }
+    /** Frame, which the host waits for, as Android's does while the surface shows views: the frame moves them (PlaceViews) before the window draws for the same refresh */
+    @JvmStatic fun frameWithViews(id: Long, time: Double): ByteArray {
+        val w = WireWriter()
+        w.uvarint(69)
+        w.int(id)
+        w.float(time)
+        return w.toByteArray()
+    }
     /** Player's video went into or out of picture in picture */
     @JvmStatic fun pictureInPictureChanged(player: Long, active: Boolean): ByteArray {
         val w = WireWriter()
-        w.uvarint(69)
+        w.uvarint(70)
         w.int(player)
         w.bool(active)
         return w.toByteArray()
@@ -2517,14 +2525,14 @@ object Event {
     /** the user asked for Player's video back from picture in picture; the host completes it on PictureInPictureRestored */
     @JvmStatic fun pictureInPictureRestore(player: Long): ByteArray {
         val w = WireWriter()
-        w.uvarint(70)
+        w.uvarint(71)
         w.int(player)
         return w.toByteArray()
     }
     /** text or a link shared with the app on Android */
     @JvmStatic fun openShare(text: String, url: String): ByteArray {
         val w = WireWriter()
-        w.uvarint(71)
+        w.uvarint(72)
         w.string(text)
         w.string(url)
         return w.toByteArray()
@@ -2532,7 +2540,7 @@ object Event {
     /** the user tapped the back button of the screen with Key and PreventPop on iOS */
     @JvmStatic fun stackPopAttempt(id: Long, key: String): ByteArray {
         val w = WireWriter()
-        w.uvarint(72)
+        w.uvarint(73)
         w.int(id)
         w.string(key)
         return w.toByteArray()
@@ -2540,7 +2548,7 @@ object Event {
     /** the answer to a call of a website data store: Cookies are ListCookies' lines; Unsupported tells the store cannot do what was asked */
     @JvmStatic fun siteDataDone(req: Long, cookies: List<String>, error: String, unsupported: Boolean): ByteArray {
         val w = WireWriter()
-        w.uvarint(73)
+        w.uvarint(74)
         w.int(req)
         w.strings(cookies)
         w.string(error)
@@ -2723,5 +2731,10 @@ class ScrollsAtReply(
 ) {
     constructor(r: WireReader) : this() {
         taken = r.bool()
+    }
+}
+
+class FrameWithViewsReply() {
+    constructor(r: WireReader) : this() {
     }
 }

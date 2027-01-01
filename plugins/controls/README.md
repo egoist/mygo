@@ -1,8 +1,8 @@
 # controls
 
 The system's own controls for [MyGo](https://github.com/egoist/mygo) apps of
-native UI: AppKit's on macOS and UIKit's on iOS, their glass buttons
-included, and package `ui`'s elsewhere.
+native UI: AppKit's on macOS, UIKit's on iOS, their glass buttons included,
+Material's on Android, and package `ui`'s elsewhere.
 
 ```go
 import "github.com/egoist/mygo/plugins/controls"

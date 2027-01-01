@@ -416,8 +416,21 @@ func (s *surface) EmbedView(view uintptr) (platform.WebView, error) {
 }
 
 // ViewsAbove reports whether the host shows such views above the surface
-// too: on iOS. Android's surface is a window above its views.
-func (s *surface) ViewsAbove() bool { return runtime.GOOS != "android" }
+// too: on iOS, and on Android from 11 (viewsAbove).
+func (s *surface) ViewsAbove() bool { return viewsAbove }
+
+// viewsAbove is false on an Android before 11, which puts a surface over
+// its window or under it only as it makes the surface (glue_android.go).
+var viewsAbove = true
+
+// ViewsInOnePlane reports that Android's views are all above the surface or
+// all under it (platform.OnePlaneSurface): they are in the window, which the
+// SurfaceView's surface is over or under.
+func (s *surface) ViewsInOnePlane() bool { return viewsInOnePlane }
+
+var viewsInOnePlane = runtime.GOOS == "android"
+
+var _ platform.OnePlaneSurface = (*surface)(nil)
 
 // NaturalSize returns the size a native module's view takes by itself
 // (platform.SizedWebView).
@@ -455,6 +468,7 @@ func (s *surface) PlaceWebViews(views []platform.WebViewPlacement) {
 			w.Float(f)
 		}
 		w.Bool(p.Above)
+		w.Bool(p.Backed)
 		w.Int(len(p.Covers))
 		for _, r := range p.Covers {
 			w.Float(r.X)
@@ -996,7 +1010,7 @@ func (b *Backend) handleSurface(op uint64, r *wire.Reader, w *wire.Writer) bool 
 		if h := b.pips[uintptr(e.Player)]; h != nil {
 			h.PictureInPictureRestore()
 		}
-	case wire.EventFrame:
+	case wire.EventFrame, wire.EventFrameWithViews:
 		var e wire.FrameEvent
 		e.Decode(r)
 		if s := sf(e.ID); s != nil {

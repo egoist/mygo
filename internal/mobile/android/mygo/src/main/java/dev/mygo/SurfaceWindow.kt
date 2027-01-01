@@ -28,6 +28,7 @@ import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.math.sin
 
@@ -56,8 +57,20 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
     /** The window's number, which views' own id would shadow. */
     private val wid: Long = id
     private val surface = Surface(context)
-    /** The surface, and under it the views it holds. */
+    /** The surface, and under it or above it the views it holds. */
     private val box: android.widget.FrameLayout = object : android.widget.FrameLayout(context) {
+        init { isChildrenDrawingOrderEnabled = true }
+
+        // The views in the order the content paints them, and the surface
+        // over them or under them: none of them moves for it in the box,
+        // which would end what a finger does on it. The surface's part in
+        // the window is the hole it shows through, when under.
+        override fun getChildDrawingOrder(count: Int, i: Int): Int {
+            if (count != held.size + 1) return i
+            val at = if (above) i - 1 else i
+            return indexOfChild(held.getOrNull(at)?.clip ?: surface)
+        }
+
         override fun onAttachedToWindow() {
             super.onAttachedToWindow()
             // Before the surface's own, which places it.
@@ -90,7 +103,12 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
     private var framePending = false
     private val frame = Choreographer.FrameCallback { frameTimeNanos ->
         framePending = false
-        Go.send(Event.frame(wid, frameTimeNanos / 1e9))
+        val at = frameTimeNanos / 1e9
+        // Views and frames reach the screen each on their own. Waited for, the
+        // frame moves the views before the window draws for this refresh, and
+        // both show together while the window draws in time: sent, the views
+        // were always a refresh behind or two.
+        if (held.any { it.visible && it.window is PluginViewWindow }) Go.ask(Event.frameWithViews(wid, at)) else Go.send(Event.frame(wid, at))
     }
 
     /** Whether Go presented a frame on the surface since it was made or resized (FirstFrame). */
@@ -193,11 +211,33 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
         box.setBackgroundColor(argb)
     }
 
+    /** What clips a view the surface holds, which gets only the fingers that are the view's. */
+    private inner class Clip(context: Context) : android.widget.FrameLayout(context) {
+        override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+            // Above the surface the finger comes here first.
+            if (above && e.actionMasked == MotionEvent.ACTION_DOWN) {
+                val x = left + e.x
+                val y = top + e.y
+                if (held.none { it.clip === this && it.takes(x.toInt(), y.toInt()) }) return false
+                Go.send(Event.viewPressed(wid, x / density, y / density))
+            }
+            return super.dispatchTouchEvent(e)
+        }
+    }
+
     /** A view the surface holds, in a view that clips it. */
     private class Held(val window: HostWindow, val clip: android.widget.FrameLayout) {
         var box = Rect()
         var covers = emptyList<Rect>()
+            set(v) {
+                field = v
+                // The window's own over all of it, as a dialog or what disables
+                // it: TalkBack would press it all the same.
+                clip.importantForAccessibility = if (v.any { it.contains(box) }) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                    else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            }
         private var shown: Boolean? = null
+        val visible get() = shown == true
         private var radii = FloatArray(4)
 
         /**
@@ -255,34 +295,52 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             if (shown == on) return
             shown = on
             clip.visibility = if (on) View.VISIBLE else View.GONE
+            if (on) (window as? PluginViewWindow)?.check()
             val w = window as? WebWindow ?: return
             if (!w.throttles) return
             w.paused = !on
         }
     }
 
+    /** The views it holds, those shown in the order the content paints them. */
     private val held = ArrayList<Held>()
 
     /**
-     * Holds a view under the surface, whose frames are transparent where the
-     * content shows it: the surface goes over the window, which it does only as
-     * it is made, so it is made again the first time.
+     * Whether the views show above the surface, which is then under the
+     * window, rather than through the holes of its frames: all of them do or
+     * none does (platform.OnePlaneSurface). From Android 11, before which a
+     * surface goes over the window or under it only as it is made.
+     */
+    private var above = android.os.Build.VERSION.SDK_INT >= 30
+
+    /** Whether the surface was made again for its frames to be transparent. */
+    private var clear = false
+
+    /**
+     * Holds a view under the surface or above it. Under it, its frames are
+     * transparent where the content shows the view, for which the surface is
+     * made again the first time, and over the window.
      */
     fun hold(w: HostWindow) {
         w.holder = this
         (w.view.parent as? android.view.ViewGroup)?.removeView(w.view)
-        val clip = android.widget.FrameLayout(context)
-        clip.clipChildren = true
+        val clip = Clip(context)
+        // A view above shows what it draws out of its box, cut by the clip.
+        clip.clipChildren = false
         clip.addView(w.view, android.widget.FrameLayout.LayoutParams(0, 0))
-        box.addView(clip, 0, android.widget.FrameLayout.LayoutParams(0, 0))
-        if (held.isEmpty()) {
+        // After the surface, which stays the first: the surface going waits
+        // for Go, which may add and remove views meanwhile, and Android then
+        // removes the child where the surface was.
+        box.addView(clip, android.widget.FrameLayout.LayoutParams(0, 0))
+        if (!clear) {
+            clear = true
             // Not now: Go waits for this call, and the surface going waits
             // for Go.
             box.post {
-                surface.setZOrderOnTop(true)
+                surface.setZOrderOnTop(!above)
                 surface.holder.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
                 box.removeView(surface)
-                box.addView(surface, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
+                box.addView(surface, 0, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
             }
         }
         held.add(Held(w, clip).apply { show(false) })
@@ -303,68 +361,108 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             val y = r.float()
             val w = r.float()
             val h = r.float()
-            return Rect((x * d).toInt(), (y * d).toInt(), ((x + w) * d).toInt(), ((y + h) * d).toInt())
+            return Rect((x * d).roundToInt(), (y * d).roundToInt(), ((x + w) * d).roundToInt(), ((y + h) * d).roundToInt())
         }
-        val shown = HashSet<Held>()
-        var order = 0
+        val shown = ArrayList<Held>()
+        var over = above
+        var behind = false
         while (!r.done()) {
             val id = r.int()
             val frame = rect()
             val clip = rect()
-            val w = (r.float() * d).toInt()
-            val h0 = (r.float() * d).toInt()
+            val w = (r.float() * d).roundToInt()
+            val h0 = (r.float() * d).roundToInt()
             val radii = FloatArray(4) { (r.float() * d).toFloat() }
             val opacity = r.float().toFloat()
-            r.bool() // above the surface, which Go asks of iOS alone
+            over = r.bool()
+            val backed = r.bool()
+            behind = behind || backed
             val covers = List(r.int().toInt()) { rect() }
             val h = held.firstOrNull { it.window.id == id } ?: continue
-            val lp = h.clip.layoutParams as android.widget.FrameLayout.LayoutParams
-            lp.leftMargin = clip.left
-            lp.topMargin = clip.top
-            lp.width = clip.width()
-            lp.height = clip.height()
-            h.clip.layoutParams = lp
-            val vp = h.window.view.layoutParams as android.widget.FrameLayout.LayoutParams
-            vp.leftMargin = frame.left - clip.left
-            vp.topMargin = frame.top - clip.top
+            lay(h.clip, clip.left, clip.top, clip.width(), clip.height())
             // Laid out at the size the content gives it, and scaled as a
             // picture of it where a transform around it scales it; on whole
             // pixels, as the frame is, unless it is scaled.
             val scaled = w > 0 && h0 > 0 && (kotlin.math.abs(w - frame.width()) > 1 || kotlin.math.abs(h0 - frame.height()) > 1)
-            vp.width = if (scaled) w else frame.width()
-            vp.height = if (scaled) h0 else frame.height()
-            h.window.view.layoutParams = vp
+            lay(h.window.view, frame.left - clip.left, frame.top - clip.top, if (scaled) w else frame.width(), if (scaled) h0 else frame.height())
             h.window.view.pivotX = 0f
             h.window.view.pivotY = 0f
             h.window.view.scaleX = if (scaled) frame.width().toFloat() / w else 1f
             h.window.view.scaleY = if (scaled) frame.height().toFloat() / h0 else 1f
             h.round(radii)
             h.clip.alpha = opacity
+            (h.window as? PluginViewWindow)?.back(if (!backed) 0 else if (fill != 0) fill else HostImpl.themeColor(android.R.attr.colorBackground))
             h.window.view.post { h.window.reportSize() }
-            h.box = clip
+            // Above, the clip goes past the view's own box, which alone takes
+            // the finger.
+            h.box = if (over) Rect(clip).apply { if (!intersect(frame)) setEmpty() } else clip
             h.covers = covers
             h.show(true)
-            if (box.indexOfChild(h.clip) != order) {
-                box.removeView(h.clip)
-                box.addView(h.clip, order)
-            }
-            order++
             shown.add(h)
         }
-        for (h in held) if (h !in shown) h.show(false)
+        val rest = held.filter { it !in shown }
+        for (h in rest) h.show(false)
+        val order = rest + shown
+        if (order != held) {
+            held.clear()
+            held.addAll(order)
+            box.invalidate()
+        }
+        if (over && above && behind && !backing) raiseWithFrame()
+        backing = behind
+        if (over != above) {
+            above = over
+            surface.setZOrderOnTop(!above)
+            box.invalidate()
+        }
+    }
+
+    /** Whether the views are backed (WebViewPlacement.Backed). */
+    private var backing = false
+
+    /**
+     * Has the surface go over the window with its next frame, which the views
+     * show through, from Android 14; setZOrderOnTop alone does so with what
+     * the window draws, which may show a refresh after that frame.
+     */
+    private fun raiseWithFrame() {
+        if (android.os.Build.VERSION.SDK_INT < 34 || native == 0L) return
+        try {
+            surface.applyTransactionToFrame(android.view.SurfaceControl.Transaction().setLayer(surface.surfaceControl, 1))
+        } catch (_: IllegalStateException) { // the surface went
+        }
+    }
+
+    /** Puts v at x, y of what it is in, w by h, laying out only what changes. */
+    private fun lay(v: View, x: Int, y: Int, w: Int, h: Int) {
+        val lp = v.layoutParams as android.widget.FrameLayout.LayoutParams
+        if (lp.leftMargin == x && lp.topMargin == y && lp.width == w && lp.height == h) return
+        lp.leftMargin = x
+        lp.topMargin = y
+        lp.width = w
+        lp.height = h
+        v.layoutParams = lp
+    }
+
+    /** Whether the content scrolls by a finger at e of from, a view it holds, dragging up or down. */
+    fun scrollsAt(e: MotionEvent, from: View): Boolean {
+        val p = onSurface(e, from)
+        val r = Go.ask(Event.scrollsAt(wid, p.x / density, p.y / density, -1.0))
+        p.recycle()
+        return r != null && ScrollsAtReply(r).taken
     }
 
     /** A finger going down on a view it holds, which gets it: the content hears of it. */
     private fun heldTakes(e: MotionEvent): Boolean {
         val x = e.x.toInt()
         val y = e.y.toInt()
-        if (held.asReversed().none { it.takes(x, y) }) return false
+        if (above || held.none { it.takes(x, y) }) return false
         if (e.actionMasked == MotionEvent.ACTION_DOWN) Go.send(Event.viewPressed(wid, e.x / density, e.y / density))
         return true
     }
 
-    /** Forwards a touch event from a ScrollToContainer child view into surface coordinates. */
-    fun forwardTouch(e: MotionEvent, from: View) {
+    /** A copy of e, an event of the view from, in the surface's coordinates. */
+    private fun onSurface(e: MotionEvent, from: View): MotionEvent {
         val a = IntArray(2)
         val b = IntArray(2)
         from.getLocationInWindow(a)
@@ -372,19 +470,19 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
         val copy = MotionEvent.obtain(e)
         if (from.scaleX != 1f || from.scaleY != 1f) copy.transform(android.graphics.Matrix().apply { setScale(from.scaleX, from.scaleY) })
         copy.offsetLocation((a[0] - b[0]).toFloat(), (a[1] - b[1]).toFloat())
+        return copy
+    }
+
+    /** Gives the content a finger on a view it holds that scrolls it. */
+    fun forwardTouch(e: MotionEvent, from: View) {
+        val copy = onSurface(e, from)
         surface.onTouchEvent(copy)
         copy.recycle()
     }
 
     /** Forwards a pointer wheel scroll event from a ScrollToContainer child view. */
     fun forwardScroll(e: MotionEvent, from: View): Boolean {
-        val a = IntArray(2)
-        val b = IntArray(2)
-        from.getLocationInWindow(a)
-        surface.getLocationInWindow(b)
-        val copy = MotionEvent.obtain(e)
-        if (from.scaleX != 1f || from.scaleY != 1f) copy.transform(android.graphics.Matrix().apply { setScale(from.scaleX, from.scaleY) })
-        copy.offsetLocation((a[0] - b[0]).toFloat(), (a[1] - b[1]).toFloat())
+        val copy = onSurface(e, from)
         val handled = surface.onGenericMotionEvent(copy)
         copy.recycle()
         return handled

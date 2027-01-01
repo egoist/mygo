@@ -1,6 +1,6 @@
-// The system's controls in native UI (plugins/controls): AppKit's on macOS
-// and UIKit's on iOS, next to what the window draws, and package ui's own
-// elsewhere. A glass button floats over the list.
+// The system's controls in native UI (plugins/controls): AppKit's on macOS,
+// UIKit's on iOS and Material's on Android, next to what the window draws,
+// and package ui's own elsewhere. A glass button floats over the list.
 //
 //	go run ./cmd/mygo dev examples/controls
 package main

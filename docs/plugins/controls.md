@@ -1,11 +1,11 @@
 # System controls
 
 The controls plugin shows the system's own controls in native UI: AppKit's
-on macOS and UIKit's on iOS, where package `ui` draws its own. Use it where
-an app should have exactly the system's look and feel, such as a settings
-page on iPhone, or a glass button floating over a list. Where the system has
-none of these controls to host (Windows, Linux, Android and browsers), each
-function returns package `ui`'s widget, so a view is written once.
+on macOS, UIKit's on iOS and Material's on Android, where package `ui` draws
+its own. Use it where an app should have exactly the system's look and feel,
+such as a settings page on a phone, or a button floating over a list. Where
+the system has none of these controls to host (Windows, Linux and browsers),
+each function returns package `ui`'s widget, so a view is written once.
 
 ```go
 import "github.com/egoist/mygo/plugins/controls"
@@ -24,13 +24,17 @@ that calls it, as those of `ui` do, bound to the same signals, and the
 control goes with the view. Its size is the control's own where the style
 gives none.
 
-| controls | macOS | iOS | Elsewhere |
-|---|---|---|---|
-| `Button(label, onClick, options...)` | `NSButton` | `UIButton` | `ui.Button`, `ui.PrimaryButton` |
-| `Switch(on, label)` | `NSSwitch` | `UISwitch` | `ui.Switch` |
-| `Slider(value, lo, hi)` | `NSSlider` | `UISlider` | `ui.Slider` |
-| `Segmented(selected, labels...)` | `NSSegmentedControl` | `UISegmentedControl` | `ui.Segmented` |
-| `DatePicker(date)` | `NSDatePicker` | `UIDatePicker` | `ui.DateInput` |
+| controls | macOS | iOS | Android | Elsewhere |
+|---|---|---|---|---|
+| `Button(label, onClick, options...)` | `NSButton` | `UIButton` | `MaterialButton` | `ui.Button`, `ui.PrimaryButton` |
+| `Switch(on, label)` | `NSSwitch` | `UISwitch` | `MaterialSwitch` | `ui.Switch` |
+| `Slider(value, lo, hi)` | `NSSlider` | `UISlider` | Material's `Slider` | `ui.Slider` |
+| `Segmented(selected, labels...)` | `NSSegmentedControl` | `UISegmentedControl` | `MaterialButtonToggleGroup` | `ui.Segmented` |
+| `DatePicker(date)` | `NSDatePicker` | `UIDatePicker` | a button that opens a `DatePickerDialog` | `ui.DateInput` |
+
+On Android the controls are those of Material 3, in the colors of the user's
+wallpaper from Android 12. They follow the app's light or dark appearance and
+the system's text size.
 
 `Switch` names its control for assistive technology with its label, and a
 button is named by its own. Name the others with `Label`, as above.
@@ -44,12 +48,13 @@ from it.
 
 | Field | |
 |---|---|
-| `Look` | `Standard`; `Prominent`, filled in the accent; `Glass` and `ProminentGlass`, which before macOS 26 and iOS 26 are `Standard` and `Prominent` |
+| `Look` | `Standard`; `Prominent`, filled in the accent; `Glass` and `ProminentGlass`, which on Android and before macOS 26 and iOS 26 are `Standard` and `Prominent` |
 | `Large` | the system's large size |
-| `Symbol` | the name of an SF Symbol before the label |
+| `Symbol` | the name of an SF Symbol before the label, on macOS and iOS |
 | `IconOnly` | the symbol alone, with the label as its name and, on macOS, its tooltip |
 
-`ui`'s buttons have no SF Symbols: they show the label, with `IconOnly` too.
+Android's buttons and `ui`'s have no SF Symbols: they show the label, with
+`IconOnly` too. Android's standard button is Material's tonal one.
 
 A glass button shows what the window draws under it. Float it over a list
 with a position:
@@ -68,7 +73,13 @@ The controls are views above the window's drawing
 ([`ui.NativeViewAbove`](../native-modules.md#views-above-the-windows-drawing)):
 nothing the window paints in the same layer covers them, while popovers,
 menus and dialogs do. Scroll views cut them, and they move with what they
-are in.
+are in. On a phone, a drag up or down that starts on a control scrolls the
+list it is in.
+
+Android moves its views and shows the window's drawing on their own, so a
+control in a list may be a frame behind its row while the list scrolls fast.
+Before Android 11 the controls show through the window's drawing, as
+`ui.NativeView` shows a view.
 
 Each is a view of the system's, which costs more than an element that `ui`
 draws. In a long list, use `ui`'s, or show only the rows on screen
@@ -88,4 +99,5 @@ The example is `examples/controls`:
 ```sh
 go run ./cmd/mygo dev examples/controls
 go run ./cmd/mygo dev -platform ios examples/controls
+go run ./cmd/mygo dev -platform android examples/controls
 ```

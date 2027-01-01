@@ -1,5 +1,6 @@
 // Package systemcontrols is the native module of package controls: the
-// system's controls, AppKit's on macOS and UIKit's on iOS.
+// system's controls, AppKit's on macOS, UIKit's on iOS and Material's on
+// Android.
 package systemcontrols
 
 import (

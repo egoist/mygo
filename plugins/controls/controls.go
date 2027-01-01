@@ -1,6 +1,7 @@
 // Package controls shows the system's own controls in native UI: AppKit's
-// on macOS and UIKit's on iOS, in place of those package ui draws, for an
-// app that wants the system's look and feel for them, its glass included.
+// on macOS, UIKit's on iOS and Material's on Android, in place of those
+// package ui draws, for an app that wants the system's look and feel for
+// them, its glass included.
 //
 //	controls.Switch(app.wifi, "Wi-Fi")
 //	controls.Slider(app.volume, 0, 1)
@@ -8,7 +9,7 @@
 //
 // Each is an element of the view, made in it as those of package ui, bound
 // to the same signals, and gone with what made it. Elsewhere, on Windows,
-// Linux, Android and in browsers, each is package ui's.
+// Linux and in browsers, each is package ui's.
 //
 // They show above what the window draws (ui.NativeViewAbove).
 package controls
@@ -42,7 +43,7 @@ func system[T interface{ Close() error }](make func() (T, error)) (v T, ok bool)
 	v, err := make()
 	if err != nil {
 		if !errors.Is(err, errors.ErrUnsupported) {
-			// As under go run, which builds no Swift.
+			// As under go run, which builds no native module.
 			warnOnce.Do(func() { log.Printf("controls: drawing package ui's: %v", err) })
 		}
 		return v, false
@@ -83,7 +84,7 @@ const (
 	// accent, as ui.PrimaryButton.
 	Prominent
 	// Glass is a button of the system's glass, for one that floats over what
-	// the window draws: Standard before macOS 26 and iOS 26.
+	// the window draws: Standard on Android and before macOS 26 and iOS 26.
 	Glass
 	// ProminentGlass is glass in the accent: Prominent before those.
 	ProminentGlass
@@ -94,11 +95,12 @@ type ButtonOptions struct {
 	Look Look
 	// Large makes it the system's large size.
 	Large bool
-	// Symbol is the name of an SF Symbol to show before the label.
+	// Symbol is the name of an SF Symbol to show before the label, on macOS
+	// and iOS.
 	Symbol string
 	// IconOnly shows the symbol alone: the label is its name for assistive
-	// technology, and its tooltip on macOS. Where the button is package ui's,
-	// which has no such symbols, it shows the label.
+	// technology, and its tooltip on macOS. Where the button is Android's
+	// or package ui's, which have no such symbols, it shows the label.
 	IconOnly bool
 }
 

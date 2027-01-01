@@ -1278,7 +1278,9 @@ func (e *engine) frame(now time.Time) {
 	for _, fn := range e.beforePresent {
 		fn()
 	}
-	e.host.present(e.prev)
+	if w, ok := e.web.(settler); !ok || !w.holdsFrame() {
+		e.host.present(e.prev)
+	}
 	e.fstats.lap(phasePresent)
 	if len(e.framed) > 0 || e.tracks != nil {
 		// What the frame showed, as sizes (Element.Size) and scroll

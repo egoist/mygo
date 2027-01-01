@@ -692,7 +692,9 @@ ui.NativeViewAbove(a.compose).Style(s.Position(s.Absolute), s.Bottom(24), s.Righ
 
 [controls 插件](plugins/controls.md)以这种方式提供系统的常用控件。
 
-窗口要在上面绘制的视图用 `NativeView`，例如控件下方的视频；控件用 `NativeViewAbove`。在 macOS 和 iOS 上，当菜单在这样的视图上方打开时，窗口在此期间会多用一个图层。如果对话框盖住该视图，而对话框中又有另一个位于之上的视图，以及在 Android 上，该视图会像 `NativeView` 那样显示。
+窗口要在上面绘制的视图用 `NativeView`，例如控件下方的视频；控件用 `NativeViewAbove`。在 macOS 和 iOS 上，当菜单在这样的视图上方打开时，窗口在此期间会多用一个图层。如果对话框盖住该视图，而对话框中又有另一个位于之上的视图，该视图会像 `NativeView` 那样显示。
+
+在 Android 上，一个窗口的视图要么全部位于绘制内容之上，要么全部不是。当菜单或对话框盖住其中一个视图，或窗口中显示着网页视图或 `NativeView` 时，所有视图都会像 `NativeView` 那样显示：视图绘制到盒子之外的部分会被裁掉，它的背后是窗口的背景。在 Android 11 之前始终如此。
 
 #### 视图的大小
 
@@ -710,9 +712,15 @@ ui.NativeView(a.slider) // as high as a slider is
 ui.NativeView(a.chart).Style(s.Height(240)) // a view with no size of its own
 ```
 
-视图自身的大小，在它有 `intrinsicContentSize` 的轴上就是该值，否则由它内部的约束决定。文本会换行的视图，例如 `numberOfLines` 为 0 的 `UILabel`，高度是它在所得宽度下各行的高度；在空间不足的行中它保持自己的宽度，除非用 `s.MinWidth(0)` 允许它缩小。在没有自身大小的轴上，视图在与父元素交叉的方向拉伸，而沿父元素的方向需要指定大小或 `s.Grow(1)`。样式给出的大小优先。
+视图自身的大小，在它有 `intrinsicContentSize` 的轴上就是该值，否则由它内部的约束决定；在 Android 上，是它不受限制时测量出的大小。文本会换行的视图，例如 `numberOfLines` 为 0 的 `UILabel` 或 `TextView`，高度是它在所得宽度下各行的高度；在空间不足的行中它保持自己的宽度，除非用 `s.MinWidth(0)` 允许它缩小。在没有自身大小的轴上，视图在与父元素交叉的方向拉伸，而沿父元素的方向需要指定大小或 `s.Grow(1)`。样式给出的大小优先。
 
-有自身大小的视图，MyGo 会在它自己的一个视图中用 Auto Layout 布局：不要把它与其他视图约束在一起。要让 MyGo 得知变化，视图应像告知 Auto Layout 一样告知它：实现了 `intrinsicContentSize` 的自定义视图调用 `invalidateIntrinsicContentSize()`，由其他视图组成的视图则用约束把它们固定到自己的四条边。`NativeHostingView` 会为 SwiftUI 做到这一点。在 Android 上，视图的大小取自样式。
+有自身大小的视图，MyGo 会在它自己的一个视图中用 Auto Layout 布局：不要把它与其他视图约束在一起。要让 MyGo 得知变化，视图应像告知 Auto Layout 一样告知它：实现了 `intrinsicContentSize` 的自定义视图调用 `invalidateIntrinsicContentSize()`，由其他视图组成的视图则用约束把它们固定到自己的四条边。`NativeHostingView` 会为 SwiftUI 做到这一点。
+
+在 Android 上，调用 `requestLayout()` 的视图会重新测量，系统的视图在内容变化时就是这样做的。询问视图自身的大小时，`onMeasure` 收到的是 `UNSPECIFIED`。在它的 `layoutParams` 中，以像素给出的宽度或高度就是视图在该轴上自身的大小，`MATCH_PARENT` 则表示它在该轴上没有自身大小。
+
+#### 滚动内容中的视图
+
+在手机上，手指落在原生视图上并上下拖动时，会滚动视图所在的内容，与系统自己的列表一样，视图则收到一次取消的触摸。轻点、左右拖动，以及先停留的手指归视图所有。自己会滚动的视图，例如地图，保留自己的拖动：在 iOS 上是 `UIScrollView` 或带有平移手势的视图；在 Android 上是对 `canScrollVertically` 作出肯定回答的视图，或在手指落下时对父视图调用 `requestDisallowInterceptTouchEvent` 的视图。
 
 原生视图按 AppKit 的要求在主线程上运行，无需 `//mygo:mainthread`。应在应用启动后，即 `App.WhenReady` 中或之后创建；关闭和释放也在主线程上进行。它的回调同样在主线程上运行；在回调中设置窗口视图显示的信号来显示变化。
 

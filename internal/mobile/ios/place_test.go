@@ -34,6 +34,7 @@ private func place(_ id: Int, _ frame: CGRect, size: CGSize, radii: [Double] = [
     radii.forEach { w.float($0) }
     w.float(opacity)
     w.bool(above)
+    w.bool(false) // backed
     w.int(0)
     return w.buf
 }

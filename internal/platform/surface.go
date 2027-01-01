@@ -172,6 +172,18 @@ type ViewSurface interface {
 	ViewsAbove() bool
 }
 
+// OnePlaneSurface is a ViewSurface whose views are all above it or all
+// under it, as Android's: the window is one plane, which the surface goes
+// over or under whole. Where one view must show through the frames, all do.
+//
+// The window and the surface reach the screen each on their own, so that a
+// hole and the surface's change of side may show a refresh apart. Around one,
+// the views are WebViewPlacement.Backed.
+type OnePlaneSurface interface {
+	// ViewsInOnePlane reports whether they are.
+	ViewsInOnePlane() bool
+}
+
 // HandoffSurface is a Surface whose views move on another thread than the
 // content draws on, as iOS's: a frame that moves them is presented there,
 // with them.
