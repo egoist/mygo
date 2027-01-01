@@ -406,12 +406,13 @@ func (e *avEngine) poll() {
 	}
 	switch msgInt(e.item, sel("status")) {
 	case avStatusFailed:
-		e.state = ui.VideoFailed
-		msg := "AVFoundation could not play the video"
-		if err := send(e.item, "error"); err != 0 {
-			msg = goString(send(err, "localizedDescription"))
+		if e.state == ui.VideoFailed {
+			return
 		}
-		e.err = errors.New("video: " + msg)
+		e.state, e.err = ui.VideoFailed, errors.New("video: AVFoundation could not play the video")
+		if err := send(e.item, "error"); err != 0 {
+			e.err = avFault(goString(send(err, "domain")), msgInt(err, sel("code")), goString(send(err, "localizedDescription")))
+		}
 		return
 	case avStatusReadyToPlay:
 	default:
@@ -433,7 +434,7 @@ func (e *avEngine) poll() {
 		// and MJPEG in AVI on macOS 26, their tracks decodable. The
 		// output is asked first: Frame, which may take its picture
 		// meanwhile, said so before taking it.
-		e.state, e.err = ui.VideoFailed, errors.New("video: the system played the video to its end without a picture")
+		e.state, e.err = ui.VideoFailed, errNoPictures()
 		send(e.player, "pause")
 		return
 	}
@@ -544,7 +545,7 @@ func (e *avEngine) videoTrack() (interval time.Duration, noPicture error) {
 	tracks := send(asset, "tracksWithMediaType:", avMediaTypeVideo)
 	if tracks == 0 || msgInt(tracks, sel("count")) == 0 {
 		if all := send(asset, "tracks"); all != 0 && msgInt(all, sel("count")) > 0 {
-			return interval, errors.New("video: the system reads no video track in the video")
+			return interval, &PlayError{Kind: ErrFormat, Detail: "it reads the sound alone"}
 		}
 		return interval, nil
 	}
@@ -556,11 +557,11 @@ func (e *avEngine) videoTrack() (interval time.Duration, noPicture error) {
 		interval = time.Duration(float64(time.Second) / float64(fps) / 2)
 	}
 	if !msgBool(track, sel("isDecodable")) {
-		codec := "its codec"
+		codec := ""
 		if descs := send(track, "formatDescriptions"); descs != 0 && msgInt(descs, sel("count")) > 0 {
 			codec = fourCC(cmMediaSubType(uintptr(send(descs, "firstObject"))))
 		}
-		return interval, errors.New("video: the system has no decoder for the video (" + codec + ")")
+		return interval, &PlayError{Kind: ErrNoDecoder, Codec: codec}
 	}
 	return interval, nil
 }

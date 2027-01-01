@@ -176,6 +176,150 @@ func (msgs Messages) ListIndent(change string, n int, level int) string {
 	return Catalog.Format(msgs.locale, "listIndent", map[string]any{"change": change, "n": n, "level": level})
 }
 
+// HistoryUnavailable says "{direction, select, undo {Nothing to undo} other {Nothing to redo}}"
+// in the language the app shows.
+//
+// Announced when the rich text editor has no undo or redo step.
+func HistoryUnavailable(direction string) string {
+	return Catalog.Say("historyUnavailable", map[string]any{"direction": direction})
+}
+
+// HistoryUnavailable says "{direction, select, undo {Nothing to undo} other {Nothing to redo}}"
+// in the language of msgs.
+//
+// Announced when the rich text editor has no undo or redo step.
+func (msgs Messages) HistoryUnavailable(direction string) string {
+	return Catalog.Format(msgs.locale, "historyUnavailable", map[string]any{"direction": direction})
+}
+
+// HistoryChange says "{direction, select, undo {Undo} other {Redo}}: {change, select, inserted {inserted {content}} restored {restored {con…"
+// in the language the app shows.
+//
+// Announces the effect of an undo or redo in the rich text editor.
+func HistoryChange(direction string, change string, content string) string {
+	return Catalog.Say("historyChange", map[string]any{"direction": direction, "change": change, "content": content})
+}
+
+// HistoryChange says "{direction, select, undo {Undo} other {Redo}}: {change, select, inserted {inserted {content}} restored {restored {con…"
+// in the language of msgs.
+//
+// Announces the effect of an undo or redo in the rich text editor.
+func (msgs Messages) HistoryChange(direction string, change string, content string) string {
+	return Catalog.Format(msgs.locale, "historyChange", map[string]any{"direction": direction, "change": change, "content": content})
+}
+
+// HistoryReplace says "{direction, select, undo {Undo} other {Redo}}: replaced {before} with {after}"
+// in the language the app shows.
+//
+// Announces text replaced by undo or redo.
+func HistoryReplace(direction string, before string, after string) string {
+	return Catalog.Say("historyReplace", map[string]any{"direction": direction, "before": before, "after": after})
+}
+
+// HistoryReplace says "{direction, select, undo {Undo} other {Redo}}: replaced {before} with {after}"
+// in the language of msgs.
+//
+// Announces text replaced by undo or redo.
+func (msgs Messages) HistoryReplace(direction string, before string, after string) string {
+	return Catalog.Format(msgs.locale, "historyReplace", map[string]any{"direction": direction, "before": before, "after": after})
+}
+
+// HistoryIndent says "{direction, select, undo {Undo} other {Redo}}: {change, select, indent {indented} other {outdented}} {n, plural, =1 {…"
+// in the language the app shows.
+//
+// Announces how undo or redo changed the indentation of list items.
+func HistoryIndent(direction string, change string, n int, level int) string {
+	return Catalog.Say("historyIndent", map[string]any{"direction": direction, "change": change, "n": n, "level": level})
+}
+
+// HistoryIndent says "{direction, select, undo {Undo} other {Redo}}: {change, select, indent {indented} other {outdented}} {n, plural, =1 {…"
+// in the language of msgs.
+//
+// Announces how undo or redo changed the indentation of list items.
+func (msgs Messages) HistoryIndent(direction string, change string, n int, level int) string {
+	return Catalog.Format(msgs.locale, "historyIndent", map[string]any{"direction": direction, "change": change, "n": n, "level": level})
+}
+
+// HistoryCharacters says "{n, plural, one {# character} other {# characters}}"
+// in the language the app shows.
+//
+// Describes a long text change without reading the whole text.
+func HistoryCharacters(n int) string {
+	return Catalog.Say("historyCharacters", map[string]any{"n": n})
+}
+
+// HistoryCharacters says "{n, plural, one {# character} other {# characters}}"
+// in the language of msgs.
+//
+// Describes a long text change without reading the whole text.
+func (msgs Messages) HistoryCharacters(n int) string {
+	return Catalog.Format(msgs.locale, "historyCharacters", map[string]any{"n": n})
+}
+
+// HistoryWhitespace says "{n, plural, one {# whitespace character} other {# whitespace characters}}"
+// in the language the app shows.
+//
+// Describes a text change containing only whitespace.
+func HistoryWhitespace(n int) string {
+	return Catalog.Say("historyWhitespace", map[string]any{"n": n})
+}
+
+// HistoryWhitespace says "{n, plural, one {# whitespace character} other {# whitespace characters}}"
+// in the language of msgs.
+//
+// Describes a text change containing only whitespace.
+func (msgs Messages) HistoryWhitespace(n int) string {
+	return Catalog.Format(msgs.locale, "historyWhitespace", map[string]any{"n": n})
+}
+
+// HistoryLineBreak says "a line break"
+// in the language the app shows.
+//
+// Describes a line break changed by undo or redo.
+func HistoryLineBreak() string {
+	return Catalog.Say("historyLineBreak", nil)
+}
+
+// HistoryLineBreak says "a line break"
+// in the language of msgs.
+//
+// Describes a line break changed by undo or redo.
+func (msgs Messages) HistoryLineBreak() string {
+	return Catalog.Format(msgs.locale, "historyLineBreak", nil)
+}
+
+// HistoryTab says "a tab"
+// in the language the app shows.
+//
+// Describes a tab changed by undo or redo.
+func HistoryTab() string {
+	return Catalog.Say("historyTab", nil)
+}
+
+// HistoryTab says "a tab"
+// in the language of msgs.
+//
+// Describes a tab changed by undo or redo.
+func (msgs Messages) HistoryTab() string {
+	return Catalog.Format(msgs.locale, "historyTab", nil)
+}
+
+// HistorySpace says "a space"
+// in the language the app shows.
+//
+// Describes a space changed by undo or redo.
+func HistorySpace() string {
+	return Catalog.Say("historySpace", nil)
+}
+
+// HistorySpace says "a space"
+// in the language of msgs.
+//
+// Describes a space changed by undo or redo.
+func (msgs Messages) HistorySpace() string {
+	return Catalog.Format(msgs.locale, "historySpace", nil)
+}
+
 // PreviousMonth says "Previous month"
 // in the language the app shows.
 //

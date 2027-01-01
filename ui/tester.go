@@ -600,6 +600,89 @@ func (t *Tester) Find(s string) (Rect, bool) {
 	return t.e.windowRect(t.e.shownBox(id)), true
 }
 
+// ScrollIntoView scrolls the scroll containers around the element
+// labeled or showing s so it is in view, using the same candidate
+// order as Click: the first match that takes clicks, else the first
+// match in Find's order. It ends with a frame so Find, Click and
+// RightClick see the new positions immediately. Returns an error when
+// no element shows s.
+func (t *Tester) ScrollIntoView(s string) error {
+	e := t.e
+	ids := t.findAll(s)
+	if len(ids) == 0 {
+		return fmt.Errorf("ui: no element labeled %q among %q", s, t.Texts())
+	}
+	id := t.scrollTarget(ids)
+	el := Element{c: e.ctx, id: id, gen: e.n(id).gen}
+	el.ScrollIntoView(ScrollIntoViewOptions{})
+	t.Frame()
+	// If the element is still scrolled out of view (for instance, taller
+	// than its viewport) or its center landed under a scroll bar or sticky
+	// header at the edge, center it in its scroll containers.
+	if id = el.node(); id != 0 && !t.targetVisible(id) {
+		el.ScrollIntoView(ScrollIntoViewOptions{Align: style.Center})
+		t.Frame()
+	}
+	return nil
+}
+
+func (t *Tester) scrollTarget(ids []nodeID) nodeID {
+	e := t.e
+	var clickable, scrolledClickable, scrolledPlain nodeID
+	for _, id := range ids {
+		want := e.pressTarget(id)
+		r := e.shownBox(id)
+		scrolled := !t.reachable(r) && t.unreachableMiss(id, r) == missScrolled ||
+			t.reachable(r) && t.clipMiss(id, r.Center()) == missScrolled
+		if want != 0 {
+			if t.targetVisible(id) {
+				return id
+			}
+			if scrolled && scrolledClickable == 0 {
+				scrolledClickable = id
+			}
+			if clickable == 0 {
+				clickable = id
+			}
+		} else if scrolled && scrolledPlain == 0 {
+			scrolledPlain = id
+		}
+	}
+	if scrolledClickable != 0 {
+		return scrolledClickable
+	}
+	if clickable != 0 {
+		return clickable
+	}
+	if scrolledPlain != 0 {
+		return scrolledPlain
+	}
+	return ids[0]
+}
+
+func (t *Tester) targetVisible(id nodeID) bool {
+	e := t.e
+	r := e.shownBox(id)
+	if !t.reachable(r) || t.clipMiss(id, r.Center()) != 0 {
+		return false
+	}
+	if taken, own := t.pageTakes(id, r); taken {
+		return own
+	}
+	if _, under := e.hitUnder(r.Center()); under != 0 {
+		if bar, _, _ := e.barAt(under, r.Center()); bar != 0 {
+			return false
+		}
+	}
+	h := e.hit(r.Center())
+	e.hitScroller = 0
+	want, got := e.pressTarget(id), e.pressTarget(h)
+	if e.n(id).kind == kindRun && h != 0 && h == e.paraOf(e.n(id).parent) {
+		got = want
+	}
+	return want == 0 || got == want
+}
+
 // Click clicks the middle of the element labeled or showing s, as it
 // shows (Find). Of several, it clicks the one a user means: the first,
 // in Find's order, that takes clicks (a button, a row with OnClick, a
@@ -635,7 +718,7 @@ const (
 func (m clickMiss) String() string {
 	var parts []string
 	if m&missScrolled != 0 {
-		parts = append(parts, "it is scrolled out of view (scroll it into view first)")
+		parts = append(parts, "it is scrolled out of view (call ScrollIntoView first)")
 	}
 	if m&missClipped != 0 {
 		parts = append(parts, "it is clipped out of view")

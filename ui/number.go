@@ -10,14 +10,17 @@ import (
 	"github.com/egoist/mygo/style"
 )
 
-// numberInputStyle and stepStyle are the looks of a number input's text
-// field and stepping buttons, under the app's.
+// numberRowStyle, numberInputStyle and stepStyle are the looks of a
+// number input's row, text field and stepping buttons, under the app's.
 var (
+	numberRowStyle = &lazyStyle{make: func() style.Attr {
+		return style.Of(style.Direction(style.Horizontal), style.Align(style.Stretch), style.Gap(4), style.NoShrink(true), themedControlHeight())
+	}}
 	numberInputStyle = &lazyStyle{make: func() style.Attr {
-		return style.Of(inputStyle.get(), style.Width(80), style.MinWidth(0), style.MinHeight(0))
+		return style.Of(inputStyle.get(), noThemedControlHeight(), style.Width(80), style.MinWidth(0), style.MinHeight(0))
 	}}
 	stepStyle = &lazyStyle{make: func() style.Attr {
-		return style.Of(buttonStyle.get(), style.Padding(4, 8))
+		return style.Of(buttonStyle.get(), noThemedControlHeight(), style.Padding(4, 8))
 	}}
 )
 
@@ -109,7 +112,7 @@ func NumberInput(value *Signal[float64], lo, hi, step float64, options ...Number
 	text := NewSignal(format(value.Peek()))
 	// shown is the value the text was last made from, or that typing set.
 	shown := value.Peek()
-	row := c.add(kindBox).baseStyle(style.Direction(style.Horizontal), style.Align(style.Stretch), style.Gap(4), style.NoShrink(true)).Role(RoleGroup)
+	row := c.add(kindBox).baseStyle(numberRowStyle.get()).Role(RoleGroup)
 	set := func(v float64) {
 		shown = v
 		setByUser(c.e, row.id, value, v)
@@ -297,7 +300,7 @@ func DecimalInput(value *Signal[string], lo, hi, step string) *NumberInputElemen
 	text := NewSignal(display(value.Peek()))
 	fault := NewSignal(decimalFine)
 	shown := value.Peek()
-	row := c.add(kindBox).baseStyle(style.Direction(style.Horizontal), style.Align(style.Stretch), style.Gap(4), style.NoShrink(true)).Role(RoleGroup)
+	row := c.add(kindBox).baseStyle(numberRowStyle.get()).Role(RoleGroup)
 	set := func(v *big.Int) {
 		if d.min != nil && v.Cmp(d.min) < 0 {
 			v = d.min

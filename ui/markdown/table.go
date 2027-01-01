@@ -13,19 +13,35 @@ import (
 // table is being written, so that its columns do not jump as its cells
 // fill, and the widths of its cells' text, by the cells' rows.
 type tableState struct {
-	widths *ui.Signal[[]float32]
-	cells  map[*blockRow]cellWidth
-	// buf is where a sync measures the widths.
-	buf   []float32
-	base  spanStyle
-	lines bool
+	cols  *ui.Signal[tableCols]
+	cells map[*blockRow]cellWidth
+	// buf and minBuf are where a sync measures the natural and minimum widths.
+	buf    []float32
+	minBuf []float32
+	base   spanStyle
+	lines  bool
+}
+
+// tableCols are a table's column widths: natural widths capped by
+// Theme.TableMaxColumn, and, when Theme.TableFill or Theme.TableFit is set,
+// minimum widths (each column's widest unbreakable word) and their sums.
+type tableCols struct {
+	widths    []float32
+	minWidths []float32
+	sumNat    float32
+	sumMin    float32
+}
+
+func equalTableCols(a, b tableCols) bool {
+	return slices.Equal(a.widths, b.widths) && slices.Equal(a.minWidths, b.minWidths)
 }
 
 // cellWidth is the width of a cell's text as it was at a revision.
 type cellWidth struct {
-	rev   uint32
-	end   int
-	width float32
+	rev      uint32
+	end      int
+	width    float32
+	minWidth float32
 }
 
 // syncTable makes a table's rows and cells follow it, and its columns'
@@ -37,22 +53,33 @@ func (st *viewState) syncTable(r *blockRow, j int, base spanStyle) {
 	b := d.Block(j)
 	ts := r.tab
 	if ts == nil {
-		ts = &tableState{widths: ui.NewSignalFunc[[]float32](nil, slices.Equal), cells: map[*blockRow]cellWidth{}}
+		ts = &tableState{cols: ui.NewSignalFunc(tableCols{}, equalTableCols), cells: map[*blockRow]cellWidth{}}
 		r.tab = ts
 	}
 	cols := len(b.Align)
 	padX := th.em(th.TableCellPadding[0])
 	maxW := th.em(th.TableMaxColumn)
-	// The widths are measured in the table's buffer, and become the
+	flex := th.TableFill || th.TableFit
+	// The widths are measured in the table's buffers, and become the
 	// columns' only as they change.
 	widths := slices.Grow(ts.buf[:0], cols)[:cols]
 	clear(widths)
+	var minWidths []float32
+	if flex {
+		minWidths = slices.Grow(ts.minBuf[:0], cols)[:cols]
+		clear(minWidths)
+	}
 	// A table that ends the document stays open once written.
 	writing := b.Open && d.Streaming()
 	if writing {
-		copy(widths, ts.widths.Peek())
+		cur := ts.cols.Peek()
+		copy(widths, cur.widths)
+		if flex {
+			copy(minWidths, cur.minWidths)
+		}
 	}
 	ts.buf = widths
+	ts.minBuf = minWidths
 	rows := st.kidsOf(r)
 	keep := 0
 	// For small tables, the regular sync costs less than managing a
@@ -110,11 +137,15 @@ func (st *viewState) syncTable(r *blockRow, j int, base spanStyle) {
 			if !ok || built && (cw.rev != cb.Revision() || cw.end != cb.End || cb.Healed() || !cr.para.fading) {
 				// As wide as what the cell shows: its spans, code in its
 				// own font, and its objects.
-				cw = cellWidth{cb.Revision(), cb.End, st.measure(&cr.para, s)}
+				w, minW := st.measure(&cr.para, s, flex)
+				cw = cellWidth{cb.Revision(), cb.End, w, minW}
 				ts.cells[cr] = cw
 			}
 			k := cells.n
 			widths[k] = max(widths[k], min(cw.width, maxW)+2*padX+1)
+			if flex {
+				minWidths[k] = max(minWidths[k], min(cw.minWidth, maxW)+2*padX+1)
+			}
 			cells.add(cr)
 		}
 		if keep != 0 {
@@ -145,13 +176,31 @@ func (st *viewState) syncTable(r *blockRow, j int, base spanStyle) {
 		}
 		publishKids(r, &rows)
 	}
-	if !slices.Equal(widths, ts.widths.Peek()) {
-		ts.widths.Set(slices.Clone(widths))
+	next := tableCols{widths: widths}
+	if flex {
+		var sumNat, sumMin float32
+		for k := range widths {
+			minWidths[k] = min(minWidths[k], widths[k])
+			sumNat += widths[k]
+			sumMin += minWidths[k]
+		}
+		next.minWidths = minWidths
+		next.sumNat = sumNat
+		next.sumMin = sumMin
+	}
+	if !equalTableCols(next, ts.cols.Peek()) {
+		next.widths = slices.Clone(widths)
+		if flex {
+			next.minWidths = slices.Clone(minWidths)
+		}
+		ts.cols.Set(next)
 	}
 }
 
-// measure returns the width of paragraph p in base style s, on one line.
-func (st *viewState) measure(p *para, s spanStyle) float32 {
+// measure returns the width of paragraph p in base style s, on one line,
+// and, when needMin is true, its minimum content width (its widest
+// unbreakable word or inline object).
+func (st *viewState) measure(p *para, s spanStyle, needMin bool) (width, minWidth float32) {
 	th := &st.th
 	spans := p.spans
 	if len(p.objects) > 0 {
@@ -163,8 +212,12 @@ func (st *viewState) measure(p *para, s spanStyle) float32 {
 			}
 		}
 	}
-	l := st.c.ShapeRichText(spans, style.Of(style.Font(th.Font), style.FontSize(th.FontSize), style.FontWeight(s.weight)), 0)
-	return l.Width
+	attrs := style.Of(style.Font(th.Font), style.FontSize(th.FontSize), style.FontWeight(s.weight))
+	width = st.c.ShapeRichText(spans, attrs, 0).Width
+	if needMin {
+		minWidth = min(st.c.ShapeRichTextWith(spans, attrs, ui.TextShape{Width: 0.01, NoBreakWords: true}).Width, width)
+	}
+	return width, minWidth
 }
 
 // A column rule paints only inside its cell. A Draw has unknown bounds
@@ -189,8 +242,31 @@ func (st *viewState) table(r *blockRow) {
 	ts := r.tab
 	padX, padY := th.em(th.TableCellPadding[0]), th.em(th.TableCellPadding[1])
 	border := th.TableBorder
-	ui.Column().Style(style.Overflow(style.ScrollX), style.Align(style.Start)).Children(func() {
-		grid := ui.Column().Style(style.BorderWidth(1), style.BorderColor(border), style.Radius(th.em(0.3)), style.Overflow(style.Clip), style.NoShrink(true)).Role(ui.RoleTable)
+	flex := th.TableFill || th.TableFit
+	// With TableFill or TableFit, a horizontal scroll container resolves
+	// the grid's percentage MinWidth/MaxWidth against the viewport while
+	// still letting a fixed pixel MinWidth win over MaxWidth(Fill).
+	var scroller ui.Element
+	if flex {
+		scroller = ui.Row()
+	} else {
+		scroller = ui.Column()
+	}
+	scroller.Style(style.Overflow(style.ScrollX), style.Align(style.Start)).Children(func() {
+		gridStyle := style.Of(style.BorderWidth(1), style.BorderColor(border), style.Radius(th.em(0.3)), style.Overflow(style.Clip), style.NoShrink(true))
+		if th.TableFill {
+			gridStyle = style.Of(gridStyle,
+				style.MinWidth(style.Fill),
+				style.Width(func() float32 { return ts.cols.Get().sumMin + 2 }),
+			)
+		} else if th.TableFit {
+			gridStyle = style.Of(gridStyle,
+				style.MaxWidth(style.Fill),
+				style.Width(func() float32 { return ts.cols.Get().sumNat + 2 }),
+				style.MinWidth(func() float32 { return ts.cols.Get().sumMin + 2 }),
+			)
+		}
+		grid := ui.Column().Style(gridStyle).Role(ui.RoleTable)
 		grid.Children(func() {
 			ui.For(kidsSignal(r), rowKey, func(row *blockRow) {
 				header := row.key.header
@@ -217,9 +293,27 @@ func (st *viewState) table(r *blockRow) {
 						}
 						box := ui.Column().Role(role).Style(style.Dynamic(func() style.Attr {
 							k := cell.number.Get()
-							s := style.Of(style.Padding(padY, padX), style.NoShrink(true))
-							if w := ts.widths.Get(); k < len(w) {
-								s = style.Of(s, style.Width(w[k]))
+							c := ts.cols.Get()
+							s := style.Padding(padY, padX)
+							if k >= len(c.widths) {
+								return style.Of(s, style.NoShrink(true))
+							}
+							nat := c.widths[k]
+							if !flex {
+								return style.Of(s, style.NoShrink(true), style.Width(nat))
+							}
+							minW := c.minWidths[k]
+							s = style.Of(s, style.Basis(nat), style.MinWidth(minW))
+							if th.TableFill {
+								s = style.Of(s, style.Grow(nat))
+							}
+							if slack := nat - minW; slack > 0 {
+								// flex weights Shrink by basis minus horizontal padding;
+								// dividing by it makes each column's shrink weight equal
+								// its slack (nat - minW), matching CSS table distribution.
+								s = style.Of(s, style.Shrink(slack/max(nat-2*padX, 1)))
+							} else {
+								s = style.Of(s, style.NoShrink(true))
 							}
 							return s
 						}))

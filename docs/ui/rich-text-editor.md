@@ -393,6 +393,9 @@ command also toggles a task without moving the caret and requests an
 announcement of the new state. Markdown shortcuts announce the paragraph
 or inline format they create. Explicit inline Format commands announce their
 resulting on/off state, while paragraph Format commands, indent, and outdent
-announce their result. A block's element is inside the editor.
-Screen-reader behavior depends on the client and should be verified with the
-intended screen reader.
+announce their result. The editor's undo and redo commands announce short
+changed text or the number of characters for long changes, and use the
+step's name when the change is too complex to describe reliably. With no
+step available, they announce that there is nothing to undo or redo. A
+block's element is inside the editor. Screen-reader behavior depends on the
+client and should be verified with the intended screen reader.

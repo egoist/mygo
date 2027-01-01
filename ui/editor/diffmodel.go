@@ -32,11 +32,22 @@ type diffModel struct {
 	eol bool
 	// ignoreWhitespace pairs lines by their non-whitespace bytes.
 	ignoreWhitespace bool
+	// Cached whitespace-only hunks between real hunks when ignoreWhitespace is set.
+	wsKey   wsCacheKey
+	wsHunks []diff.Hunk
+	wsLines int
+	wsValid bool
 	// job compares the whole texts off the main thread, nil when none
 	// does: until it is done the texts are the buffers' as they are now,
 	// and the hunks the last ones, moved through the edits since (carry),
 	// of the versions oldVer and newVer.
 	job *diffJob
+}
+
+// wsCacheKey identifies the state wsHunks and wsLines were computed for.
+type wsCacheKey struct {
+	oldVer, newVer, version uint64
+	eol, ignore             bool
 }
 
 // diffJob is a comparison of the whole texts on a goroutine of its own:
@@ -389,6 +400,180 @@ func (d *diffModel) compareLines(a, b []string) []diff.Hunk {
 		return diff.LinesBy(a, b, withoutLineWhitespace)
 	}
 	return diff.Lines(a, b)
+}
+
+// isLineWhitespace reports whether b is ASCII whitespace within a line.
+func isLineWhitespace(b byte) bool {
+	return b == ' ' || b == '\t' || b == '\r' || b == '\v' || b == '\f'
+}
+
+// sameWithoutLineWhitespace reports whether a and b have the same non-whitespace bytes.
+func sameWithoutLineWhitespace(a, b string) bool {
+	i, j := 0, 0
+	for {
+		for i < len(a) && isLineWhitespace(a[i]) {
+			i++
+		}
+		for j < len(b) && isLineWhitespace(b[j]) {
+			j++
+		}
+		if i == len(a) || j == len(b) {
+			return i == len(a) && j == len(b)
+		}
+		if a[i] != b[j] {
+			return false
+		}
+		i++
+		j++
+	}
+}
+
+// whitespaceDiff compares two lines that share the same non-whitespace bytes
+// and returns the changed ASCII whitespace byte ranges in a and b.
+// It returns ok=false if the lines differ in any non-whitespace byte.
+func whitespaceDiff(a, b string) (ra, rb []diffRange, ok bool) {
+	i, j := 0, 0
+	for {
+		i0, j0 := i, j
+		for i < len(a) && isLineWhitespace(a[i]) {
+			i++
+		}
+		for j < len(b) && isLineWhitespace(b[j]) {
+			j++
+		}
+		if wsA, wsB := a[i0:i], b[j0:j]; wsA != wsB {
+			p := 0
+			for p < len(wsA) && p < len(wsB) && wsA[p] == wsB[p] {
+				p++
+			}
+			s := 0
+			for s < len(wsA)-p && s < len(wsB)-p && wsA[len(wsA)-1-s] == wsB[len(wsB)-1-s] {
+				s++
+			}
+			if aStart, aEnd := i0+p, i-s; aStart < aEnd {
+				ra = append(ra, diffRange{aStart, aEnd})
+			}
+			if bStart, bEnd := j0+p, j-s; bStart < bEnd {
+				rb = append(rb, diffRange{bStart, bEnd})
+			}
+		}
+		if i == len(a) || j == len(b) {
+			if i != len(a) || j != len(b) {
+				return nil, nil, false
+			}
+			return ra, rb, true
+		}
+		if a[i] != b[j] {
+			return nil, nil, false
+		}
+		i++
+		j++
+	}
+}
+
+// whitespacePair returns the raw old and new text of paired line (outside any
+// real hunk) when IgnoreWhitespace is active and the two sides differ only in
+// ASCII whitespace.
+func (d *diffModel) whitespacePair(line int, old bool) (a, b string, ok bool) {
+	if !d.ignoreWhitespace || d.old == nil || d.new == nil || d.old == d.new {
+		return "", "", false
+	}
+	var oldLine, newLine int
+	if old {
+		oldLine = line
+		newLine, ok = d.newLineOf(line)
+	} else {
+		newLine = line
+		oldLine, ok = d.oldLineOf(line)
+	}
+	if !ok || oldLine < 0 || newLine < 0 || oldLine >= d.count(d.oldText) || newLine >= d.count(d.newText) {
+		return "", "", false
+	}
+	a, b = d.oldText.Line(oldLine), d.newText.Line(newLine)
+	if a == b {
+		return "", "", false
+	}
+	if d.comparing() && !sameWithoutLineWhitespace(a, b) {
+		return "", "", false
+	}
+	return a, b, true
+}
+
+// isWhitespaceChange reports whether paired line (outside any real hunk)
+// differs from its counterpart only in ASCII whitespace.
+func (d *diffModel) isWhitespaceChange(line int, old bool) bool {
+	_, _, ok := d.whitespacePair(line, old)
+	return ok
+}
+
+// whitespaceWords returns the changed ASCII whitespace byte ranges on paired
+// line (outside any real hunk) when IgnoreWhitespace is active.
+func (d *diffModel) whitespaceWords(line int, old bool) []diffRange {
+	a, b, ok := d.whitespacePair(line, old)
+	if !ok {
+		return nil
+	}
+	ra, rb, ok := whitespaceDiff(a, b)
+	if !ok {
+		return nil
+	}
+	if old {
+		return ra
+	}
+	return rb
+}
+
+// whitespaceHunks returns contiguous runs of paired unchanged lines that
+// differ only in ASCII whitespace when IgnoreWhitespace is active, along
+// with the total count of such lines.
+func (d *diffModel) whitespaceHunks() ([]diff.Hunk, int) {
+	if !d.ignoreWhitespace || d.old == nil || d.new == nil || d.old == d.new {
+		return nil, 0
+	}
+	key := wsCacheKey{
+		oldVer:  d.oldVer,
+		newVer:  d.newVer,
+		version: d.version,
+		eol:     d.eol,
+		ignore:  d.ignoreWhitespace,
+	}
+	if d.wsValid && d.wsKey == key {
+		return d.wsHunks, d.wsLines
+	}
+	nOld, nNew := d.count(d.oldText), d.count(d.newText)
+	var out []diff.Hunk
+	total := 0
+	scanGap := func(a0, b0, n int) {
+		runStart := -1
+		for k := range n {
+			a, b := d.oldText.Line(a0+k), d.newText.Line(b0+k)
+			differs := a != b && (!d.comparing() || sameWithoutLineWhitespace(a, b))
+			if differs {
+				total++
+				if runStart < 0 {
+					runStart = k
+				}
+			} else if runStart >= 0 {
+				out = append(out, diff.Hunk{A0: a0 + runStart, A1: a0 + k, B0: b0 + runStart, B1: b0 + k})
+				runStart = -1
+			}
+		}
+		if runStart >= 0 {
+			out = append(out, diff.Hunk{A0: a0 + runStart, A1: a0 + n, B0: b0 + runStart, B1: b0 + n})
+		}
+	}
+	a, b := 0, 0
+	for _, h := range d.hunks {
+		if n := min(h.A0-a, h.B0-b); n > 0 {
+			scanGap(a, b, n)
+		}
+		a, b = h.A1, h.B1
+	}
+	if n := min(nOld-a, nNew-b); n > 0 {
+		scanGap(a, b, n)
+	}
+	d.wsKey, d.wsHunks, d.wsLines, d.wsValid = key, out, total, true
+	return out, total
 }
 
 // lineWhitespace is the ASCII whitespace within a line.

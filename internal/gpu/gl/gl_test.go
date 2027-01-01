@@ -139,11 +139,31 @@ func TestPresentsFramesDrawnInMemory(t *testing.T) {
 		t.Run(api.name, func(t *testing.T) {
 			s := gputest.Scene()
 			read := offscreen(t, api.es, s.Width, s.Height)
+			soft, err := SoftwareContext()
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, err := New()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if soft != r.Software() {
+				t.Errorf("SoftwareContext() = %v, want %v", soft, r.Software())
+			}
+			r.Release()
 			want := raster.NewImage(s.Width, s.Height)
 			raster.Render(want, s)
 			var p Presenter
-			// Twice: the second frame reuses the texture.
-			for range 2 {
+			defer p.Release()
+			// Twice: the second frame reuses the texture; a third after
+			// Release recreates it cleanly.
+			for i := range 3 {
+				if i == 2 {
+					p.Release()
+					if p.tex != 0 || p.fb != 0 || p.rgba != nil {
+						t.Fatal("Release left presenter resources behind")
+					}
+				}
 				if err := p.Present(want.Pix, want.Stride, want.W, want.H); err != nil {
 					t.Fatal(err)
 				}

@@ -1089,7 +1089,9 @@ func (e *engine) clampScroll(id nodeID) {
 		// It showed its end as last laid out: it shows it still, in this
 		// frame, however much what it holds grew or it shrank.
 		end := max(sc.contentH-n.h, 0)
-		if sc.scrollY >= sc.endY-0.5 {
+		// A wheel notch can be on its way up before the first movement.
+		// Do not follow new content over the reader's scroll in that frame.
+		if sc.scrollY >= sc.endY-0.5 && !e.wheelingUp(id) {
 			sy = end
 		}
 		sc.endY = end

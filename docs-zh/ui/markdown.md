@@ -343,7 +343,7 @@ opts.Theme = &markdown.Theme{
 }
 ```
 
-`Theme` 配置字体和行高（`Font`、`FontSize`、`LineHeight`、`CodeFont`、`CodeLineHeight`）、颜色（`Text`、`Muted`、`Link`、`Strong`、`Code`、`CodeBackground`、`Rule`、`Mark`、`Checkbox`）、字重（`StrongWeight`、`LinkWeight`）、代码字号（`CodeSize`、`InlineCodeSize`）、间距（`BlockSpacing`、`ItemSpacing`、`ListIndent`）、标题（`Headings`）、块引用和 GitHub 提示块（`QuoteBar`、`QuoteText`、`QuoteBarWidth`、`Alerts`）、代码块（`CodeBlockBackground`、`CodeBlockBorder`、`CodeBlockRadius`、`CodeBlockPadding`、`CodeColors` / `markdown.DefaultCodeColors()`）以及表格（`TableBorder`、`TableHeader`、`TableStripe`、`TableCellPadding`、`TableMaxColumn`）。以 em 为单位的长度随 `FontSize` 缩放。
+`Theme` 配置字体和行高（`Font`、`FontSize`、`LineHeight`、`CodeFont`、`CodeLineHeight`）、颜色（`Text`、`Muted`、`Link`、`Strong`、`Code`、`CodeBackground`、`Rule`、`Mark`、`Checkbox`）、字重（`StrongWeight`、`LinkWeight`）、代码字号（`CodeSize`、`InlineCodeSize`）、间距（`BlockSpacing`、`ItemSpacing`、`ListIndent`）、标题（`Headings`）、块引用和 GitHub 提示块（`QuoteBar`、`QuoteText`、`QuoteBarWidth`、`Alerts`）、代码块（`CodeBlockBackground`、`CodeBlockBorder`、`CodeBlockRadius`、`CodeBlockPadding`、`CodeColors` / `markdown.DefaultCodeColors()`）以及表格（`TableBorder`、`TableHeader`、`TableStripe`、`TableCellPadding`、`TableMaxColumn`、`TableFill`、`TableFit`）。以 em 为单位的长度随 `FontSize` 缩放。
 
 ## 辅助功能
 

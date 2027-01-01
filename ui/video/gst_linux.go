@@ -3,7 +3,6 @@
 package video
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"runtime"
@@ -89,6 +88,7 @@ var (
 	gstStructureGetString    func(s uintptr, field string) uintptr
 	gstStructureGetValue     func(s uintptr, field string) uintptr
 	gstStructureGetName      func(s uintptr) uintptr
+	gstStructureGetBoolean   func(s uintptr, field string, v *int32) bool
 	gstValueGetCaps          func(v uintptr) uintptr
 	gstCapsGetStructure      func(caps uintptr, index uint32) uintptr
 	gstBufferGetVideoMeta    func(buf uintptr) uintptr
@@ -107,6 +107,7 @@ var (
 	gValueSetFlags           func(v *gValue, f uint32)
 	gTypeFromName            func(name string) uintptr
 	gErrorFree               func(err uintptr)
+	gQuarkToString           func(quark uint32) uintptr
 	gFree                    func(p uintptr)
 )
 
@@ -235,6 +236,7 @@ func loadGStreamer() error {
 		purego.RegisterLibFunc(&gstStructureGetString, gst, "gst_structure_get_string")
 		purego.RegisterLibFunc(&gstStructureGetValue, gst, "gst_structure_get_value")
 		purego.RegisterLibFunc(&gstStructureGetName, gst, "gst_structure_get_name")
+		purego.RegisterLibFunc(&gstStructureGetBoolean, gst, "gst_structure_get_boolean")
 		purego.RegisterLibFunc(&gstValueGetCaps, gst, "gst_value_get_caps")
 		purego.RegisterLibFunc(&gstCapsGetStructure, gst, "gst_caps_get_structure")
 		purego.RegisterLibFunc(&gstBufferGetVideoMeta, video, "gst_buffer_get_video_meta")
@@ -253,6 +255,7 @@ func loadGStreamer() error {
 		purego.RegisterLibFunc(&gValueSetFlags, gobject, "g_value_set_flags")
 		purego.RegisterLibFunc(&gTypeFromName, gobject, "g_type_from_name")
 		purego.RegisterLibFunc(&gErrorFree, glib, "g_error_free")
+		purego.RegisterLibFunc(&gQuarkToString, glib, "g_quark_to_string")
 		purego.RegisterLibFunc(&gFree, glib, "g_free")
 		gstInit(0, 0)
 	})
@@ -408,7 +411,8 @@ type gstEngine struct {
 	// percent is how full a stream's buffer is, below 100 while it
 	// waits for data.
 	buffering bool
-	// noDecoder is the media type of the video GStreamer has no decoder
+	// noDecoder is the media type of the video, or of its container,
+	// GStreamer has no decoder
 	// for, as "video/x-av1", which playbin leaves out, playing the
 	// sound: the video fails as it prerolls with no video.
 	noDecoder string
@@ -901,7 +905,7 @@ func (e *gstEngine) handle(msg uintptr, kind uint32) {
 	switch kind {
 	case gstMessageElement:
 		t := missingDecoder(msg)
-		if !strings.HasPrefix(t, "video/") {
+		if !strings.HasPrefix(t, "video/") && !strings.HasPrefix(t, "image/") && !gstContainer(t) {
 			return // another element's message, or a missing decoder of sound, which plays without
 		}
 		e.noDecoder = t
@@ -912,7 +916,7 @@ func (e *gstEngine) handle(msg uintptr, kind uint32) {
 		e.prerolled, e.seeking, e.changing = true, false, false
 		if first && e.noDecoder != "" && e.videoStreams() == 0 {
 			// The sound plays, and no picture comes.
-			e.state, e.err = ui.VideoFailed, errors.New("video: GStreamer has no decoder for "+e.noDecoder)
+			e.state, e.err = ui.VideoFailed, gstMissing(e.noDecoder, "")
 			gstElementSetState(e.pipe, gstStatePaused)
 			break
 		}
@@ -933,7 +937,7 @@ func (e *gstEngine) handle(msg uintptr, kind uint32) {
 			// for a file of sound alone, or one whose frames GStreamer's AVI
 			// demuxer dropped: it never was ready, and fails, as with
 			// AVFoundation. One that loops would play again with none.
-			e.state, e.err = ui.VideoFailed, errors.New("video: the system played the video to its end without a picture")
+			e.state, e.err = ui.VideoFailed, errNoPictures()
 			e.applyState()
 			break
 		}
@@ -945,8 +949,13 @@ func (e *gstEngine) handle(msg uintptr, kind uint32) {
 	case gstMessageError:
 		var gerr, debug uintptr
 		gstMessageParseError(msg, &gerr, &debug)
-		text := "GStreamer could not play the video"
+		text, domain, code := "GStreamer could not play the video", "", int32(0)
 		if gerr != 0 {
+			// A GError: the quark of its domain, its code, its text.
+			if p := (*byte)(cptr(gQuarkToString(*(*uint32)(cptr(gerr))))); p != nil {
+				domain = goString(p)
+			}
+			code = *(*int32)(unsafe.Add(cptr(gerr), 4))
 			if p := *(**byte)(unsafe.Add(cptr(gerr), 8)); p != nil {
 				text = goString(p)
 			}
@@ -959,7 +968,11 @@ func (e *gstEngine) handle(msg uintptr, kind uint32) {
 			// The first error says why: those of the elements before the
 			// one that failed, which stop as it does, come after it, and
 			// say "Internal data stream error." alone.
-			e.state, e.err = ui.VideoFailed, errors.New("video: "+text)
+			missing := ""
+			if e.state == ui.VideoLoading {
+				missing = e.noDecoder
+			}
+			e.state, e.err = ui.VideoFailed, gstFault(domain, code, text, missing)
 		}
 		e.seeking, e.changing = false, false
 	case gstMessageBuffering:
@@ -1033,7 +1046,14 @@ func missingDecoder(msg uintptr) string {
 	if cs == 0 {
 		return ""
 	}
-	return goString((*byte)(cptr(gstStructureGetName(cs))))
+	t := goString((*byte)(cptr(gstStructureGetName(cs))))
+	if t == "video/mpeg" && gstStructureGetValue(cs, "systemstream") != 0 {
+		var on int32
+		if gstStructureGetBoolean(cs, "systemstream", &on) && on != 0 {
+			return "video/mpeg-sys" // an MPEG program stream, not the MPEG video in it
+		}
+	}
+	return t
 }
 
 // videoStreams is the video streams the playbin decodes (n-video).

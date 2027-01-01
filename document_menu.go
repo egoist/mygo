@@ -35,9 +35,9 @@ func documentRole(role MenuRole, win *Window) {
 		var err error
 		switch role {
 		case RoleSave:
-			err = b.saveInteractive(false)
+			err = b.saveInteractiveAndReport(false, SaveActionSave)
 		case RoleSaveAs:
-			err = b.saveInteractive(true)
+			err = b.saveInteractiveAndReport(true, SaveActionSaveAs)
 		case RoleDuplicate:
 			b.duplicate()
 		case RoleRename:

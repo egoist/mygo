@@ -51,10 +51,14 @@ empty line after the final newline so typing can append lines.
 
 Set `IgnoreWhitespace: true` to review a re-indented block with only its
 other changes marked. It ignores ASCII whitespace within each line when
-matching lines, so whitespace-only edits are treated as unchanged in the
-view, `Hunks()`, and `Stats()`. The view still displays the original text
-of each side wherever those lines are visible, and the highlights within
-changed lines leave out whitespace around the words changed. Added or
+matching lines, so whitespace-only edits stay out of `Hunks()` and `Stats()`
+and keep re-indented blocks paired on the same row in split view (or shown
+once in unified view). Wherever those paired lines are visible, they get a
+lighter tint (unless `NoBackground`) and highlight only the changed
+whitespace in place (unless `Inline` is `DiffInlineNone`), while highlights
+within changed lines leave out whitespace around the words changed.
+`WhitespaceHunks()` and `WhitespaceLines()` report the whitespace-only
+ranges and line count separately so an app can display both. Added or
 removed lines and the read-only viewer's missing-final-newline marker are
 still compared.
 

@@ -1709,7 +1709,7 @@ func (v *virtual[T, K]) layout(full bool) {
 // it are above the view, and what changes there moves the content and
 // that row alike, so it does not glide.
 func (v *virtual[T, K]) followEnd(justify style.Alignment) float64 {
-	if !v.following || v.userMoved || v.want >= 0 || v.n == 0 {
+	if !v.following || v.userMoved || v.want >= 0 || v.n == 0 || v.e.wheelingUp(v.id) {
 		v.ends.seen = false
 		return 0
 	}

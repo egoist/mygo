@@ -520,3 +520,134 @@ func TestClickErrorReportsSpecificCause(t *testing.T) {
 		}
 	})
 }
+
+// ScrollIntoView scrolls a control's scroll containers to bring it into
+// view so Click and RightClick can reach it without guessing scroll
+// coordinates (#5052).
+func TestTesterScrollIntoView(t *testing.T) {
+	t.Run("below fold in vertical ScrollView", func(t *testing.T) {
+		clicked := false
+		tt := NewTester(func() {
+			ScrollView().Style(style.Width(300), style.Height(200)).Children(func() {
+				Column().Style(style.Gap(4)).Children(func() {
+					for range 40 {
+						Text("row").Style(style.FontSize(11))
+					}
+					Button("Deep action").OnClick(func() { clicked = true })
+				})
+			})
+		}, 320, 220)
+		if err := tt.Click("Deep action"); err == nil || !strings.Contains(err.Error(), "ScrollIntoView") {
+			t.Fatalf("Click before ScrollIntoView = %v, want ScrollIntoView hint", err)
+		}
+		if err := tt.ScrollIntoView("Deep action"); err != nil {
+			t.Fatalf("ScrollIntoView failed: %v", err)
+		}
+		if err := tt.Click("Deep action"); err != nil {
+			t.Fatalf("Click after ScrollIntoView failed: %v", err)
+		}
+		if !clicked {
+			t.Fatal("OnClick did not fire")
+		}
+	})
+
+	t.Run("horizontal and nested ScrollViews", func(t *testing.T) {
+		clicked := false
+		tt := NewTester(func() {
+			ScrollView().Style(style.Width(200), style.Height(120)).Children(func() {
+				Column().Children(func() {
+					Box().Style(style.Height(300), style.NoShrink(true))
+					ScrollView().Style(style.Width(180), style.Height(60), style.Overflow(style.ScrollX), style.NoShrink(true)).Children(func() {
+						Row().Children(func() {
+							Box().Style(style.Width(400), style.Height(40), style.NoShrink(true))
+							Button("Far corner").Style(style.Width(100), style.Height(40), style.NoShrink(true)).OnClick(func() { clicked = true })
+						})
+					})
+				})
+			})
+		}, 240, 160)
+		if err := tt.Click("Far corner"); err == nil {
+			t.Fatal("Click before ScrollIntoView should fail")
+		}
+		if err := tt.ScrollIntoView("Far corner"); err != nil {
+			t.Fatalf("ScrollIntoView failed: %v", err)
+		}
+		if err := tt.Click("Far corner"); err != nil {
+			t.Fatalf("Click after ScrollIntoView failed: %v", err)
+		}
+		if !clicked {
+			t.Fatal("nested OnClick did not fire")
+		}
+	})
+
+	t.Run("prefers clickable match over visible plain text", func(t *testing.T) {
+		clicked := false
+		tt := NewTester(func() {
+			Column().Children(func() {
+				Text("Apply")
+				ScrollView().Style(style.Width(200), style.Height(80)).Children(func() {
+					Column().Children(func() {
+						Box().Style(style.Height(240), style.NoShrink(true))
+						Button("Apply").Style(style.Height(32), style.NoShrink(true)).OnClick(func() { clicked = true })
+					})
+				})
+			})
+		}, 240, 140)
+		if err := tt.ScrollIntoView("Apply"); err != nil {
+			t.Fatalf("ScrollIntoView failed: %v", err)
+		}
+		if err := tt.Click("Apply"); err != nil {
+			t.Fatalf("Click after ScrollIntoView failed: %v", err)
+		}
+		if !clicked {
+			t.Fatal("Apply button was not clicked")
+		}
+	})
+
+	t.Run("taller than viewport centers so Click reaches middle", func(t *testing.T) {
+		clicked := false
+		tt := NewTester(func() {
+			ScrollView().Style(style.Width(200), style.Height(120)).Children(func() {
+				Column().Children(func() {
+					Box().Style(style.Height(100), style.NoShrink(true))
+					Button("").Label("Tall card").Style(style.Width(180), style.Height(300), style.NoShrink(true)).OnClick(func() { clicked = true })
+					Box().Style(style.Height(100), style.NoShrink(true))
+				})
+			})
+		}, 220, 140)
+		if err := tt.ScrollIntoView("Tall card"); err != nil {
+			t.Fatalf("ScrollIntoView failed: %v", err)
+		}
+		if err := tt.Click("Tall card"); err != nil {
+			t.Fatalf("Click on tall card after ScrollIntoView failed: %v", err)
+		}
+		if !clicked {
+			t.Fatal("Tall card OnClick did not fire")
+		}
+	})
+
+	t.Run("already visible keeps scroll offset", func(t *testing.T) {
+		state := NewScrollState()
+		tt := NewTester(func() {
+			ScrollView().TrackScroll(state).Style(style.Width(200), style.Height(160)).Children(func() {
+				Column().Children(func() {
+					Button("Top").Style(style.Height(32), style.NoShrink(true)).OnClick(func() {})
+					Box().Style(style.Height(400), style.NoShrink(true))
+				})
+			})
+		}, 220, 180)
+		if err := tt.ScrollIntoView("Top"); err != nil {
+			t.Fatalf("ScrollIntoView failed: %v", err)
+		}
+		if state.Y() != 0 {
+			t.Errorf("already visible element moved scroll offset to %v", state.Y())
+		}
+	})
+
+	t.Run("missing element returns error", func(t *testing.T) {
+		tt := NewTester(func() { Text("Only here") }, 200, 100)
+		if err := tt.ScrollIntoView("Missing"); err == nil {
+			t.Fatal("ScrollIntoView on missing element returned nil")
+		}
+	})
+}

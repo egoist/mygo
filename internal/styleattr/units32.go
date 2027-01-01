@@ -160,6 +160,7 @@ const (
 	OffBackfaceHidden      uintptr = 664
 	OffCollapse            uintptr = 665
 	OffCursor              uintptr = 666
+	OffControlHeight       uintptr = 667
 	OffBlur                uintptr = 668
 	OffAutoFlow            uintptr = 672
 	OffNaturalRatio        uintptr = 673
@@ -318,6 +319,7 @@ var Units = [NUnits]Unit{
 	{664, 1, UnitBytes},
 	{665, 1, UnitBytes},
 	{666, 1, UnitBytes},
+	{667, 1, UnitBytes},
 	{668, 4, UnitBytes},
 	{672, 1, UnitBytes},
 	{673, 1, UnitBytes},

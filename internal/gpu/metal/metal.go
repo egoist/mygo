@@ -107,6 +107,7 @@ const (
 	blendOneMinusSrc1Color = 16
 	blendOneMinusSrc1A     = 18
 	filterLinear           = 1
+	statusCompleted        = 4
 	statusError            = 5
 	// commandBufferErrorTimeout is MTLCommandBufferErrorTimeout, the code
 	// of a frame the watchdog killed because the GPU never finished it.
@@ -664,7 +665,9 @@ func (r *Renderer) init() (err error) {
 
 // initGPU makes what only drawing on the GPU needs. A window presenting
 // CPU frames needs the device and layer alone: neither a command queue
-// nor shaders, samplers and textures.
+// nor shaders, samplers and textures. Releasing the queue while idle
+// (releaseIdleQueue) keeps sampler and empty in place so the next frame
+// recreates only the command queue.
 func (r *Renderer) initGPU() error {
 	if r.queue != 0 {
 		return nil
@@ -674,19 +677,24 @@ func (r *Renderer) initGPU() error {
 		return errors.New("metal: no command queue")
 	}
 	defer release(&queue)
-	sd := send(send(class("MTLSamplerDescriptor"), "alloc"), "init")
-	defer release(&sd)
-	send(sd, "setMinFilter:", filterLinear)
-	send(sd, "setMagFilter:", filterLinear)
-	sampler := send(r.device, "newSamplerStateWithDescriptor:", sd)
-	defer release(&sampler)
-	empty := r.newTexture(1, 1, pixelFormatRGBA8Unorm, usageShaderRead, []byte{0, 0, 0, 0}, 4)
-	defer release(&empty)
-	if empty == 0 || sampler == 0 {
-		return errors.New("metal: cannot create a texture")
+	if r.sampler == 0 {
+		sd := send(send(class("MTLSamplerDescriptor"), "alloc"), "init")
+		defer release(&sd)
+		send(sd, "setMinFilter:", filterLinear)
+		send(sd, "setMagFilter:", filterLinear)
+		r.sampler = send(r.device, "newSamplerStateWithDescriptor:", sd)
+		if r.sampler == 0 {
+			return errors.New("metal: cannot create a sampler")
+		}
 	}
-	r.queue, r.sampler, r.empty = queue, sampler, empty
-	queue, sampler, empty = 0, 0, 0
+	if r.empty == 0 {
+		r.empty = r.newTexture(1, 1, pixelFormatRGBA8Unorm, usageShaderRead, []byte{0, 0, 0, 0}, 4)
+		if r.empty == 0 {
+			return errors.New("metal: cannot create a texture")
+		}
+	}
+	r.queue = queue
+	queue = 0
 	return nil
 }
 
@@ -2004,6 +2012,7 @@ func (r *Renderer) render(s *scene.Scene) error {
 		// drawn into it once the presenter has it.
 		return r.stash(s, damage, known)
 	}
+	prefetch := r.lastRender.IsZero() || time.Since(r.lastRender) < prefetchWindow
 	var drawable id
 	cb, err := r.drawFrame(s, damage, known, func() id {
 		if sync != r.synced {
@@ -2042,8 +2051,13 @@ func (r *Renderer) render(s *scene.Scene) error {
 	} else {
 		send(cb, "presentDrawable:", drawable)
 		send(cb, "commit")
-		// The next frame's drawable, while this one is shown.
-		r.pre.start(r.layer)
+		// The next frame's drawable, while this one is shown, when frames
+		// are arriving close together (animations, scrolling). Sparse
+		// updates farther apart skip prefetch so the layer does not keep a
+		// third full-size IOSurface allocated between ticks (#5097).
+		if prefetch {
+			r.pre.start(r.layer)
+		}
 	}
 	r.track(cb)
 	r.lastRender = time.Now()
@@ -2235,6 +2249,25 @@ func (r *Renderer) releaseTextures() {
 	r.b.Opaque = true // Release empties the builder
 }
 
+// queueTrimAfter is how long a window draws nothing before its Metal
+// command queue is released while keeping drawables, atlases, pipelines
+// and partial-redraw state intact. Apple's Metal driver holds tens of
+// megabytes of unmapped graphics memory per command queue for ~2 s after
+// the last submission, so sparse updates (e.g. a label ticking every 2 s)
+// would otherwise keep that working set resident continuously (#5097).
+// 60 ms stays above 24/30/60/120 Hz frame intervals so animations and
+// scrolling never recreate the queue, while keeping P95 footprint low
+// across sparse updates; recreating the queue on the next sparse frame
+// costs ~0.5 ms instead of a full trim's 4–10 ms (#4239).
+const queueTrimAfter = 60 * time.Millisecond
+
+// prefetchWindow is the maximum gap between consecutive frames that still
+// eagerly prefetches the next drawable on the presenter thread. Sparse
+// updates farther apart do not need a third in-flight drawable; skipping
+// prefetch avoids allocating an extra full-window IOSurface while
+// continuous animations still prefetch from their second frame on.
+const prefetchWindow = 250 * time.Millisecond
+
 // trimAfter is how long a window draws nothing before its spare drawables
 // go: about when the Metal driver frees its own memory of frames.
 const trimAfter = 2 * time.Second
@@ -2266,9 +2299,10 @@ func (r *Renderer) SetOccluded(on bool) {
 	}
 }
 
-// armTrim has the renderer's timer trim the drawables once it draws
-// nothing for trimAfter, or occludedTrimAfter while occluded, unless it is
-// armed to fire sooner.
+// armTrim has the renderer's timer release its idle command queue after
+// queueTrimAfter and trim the drawables once it draws nothing for
+// trimAfter, or occludedTrimAfter while occluded, unless it is armed to
+// fire sooner.
 func (r *Renderer) armTrim() {
 	// The timer fires on the main run loop, which on iOS is UIKit's
 	// thread, not the one drawing: the system's memory warnings trim there
@@ -2293,6 +2327,9 @@ func (r *Renderer) armTrim() {
 	if r.occluded {
 		after = occludedTrimAfter
 	}
+	if r.queue != 0 && queueTrimAfter < after {
+		after = queueTrimAfter
+	}
 	if at := time.Now().Add(after); !r.trimArmed || at.Before(r.trimAt) {
 		r.setTrimTimer(at)
 	}
@@ -2302,6 +2339,9 @@ func (r *Renderer) armTrim() {
 // can coalesce the idle cleanup wakeup with other system wakeups.
 func (r *Renderer) setTrimTimer(at time.Time) {
 	r.trimAt, r.trimArmed = at, true
+	if r.trimTimer == 0 {
+		return
+	}
 	wait := time.Until(at).Seconds()
 	cfRunLoopTimerSetNextFireDate(r.trimTimer, cfAbsoluteTimeGetCurrent()+wait)
 	if cfRunLoopTimerSetTolerance != nil && wait > 0 {
@@ -2309,16 +2349,76 @@ func (r *Renderer) setTrimTimer(at time.Time) {
 	}
 }
 
-// trimIfIdle trims the drawables if the window drew nothing for the time
-// trimWait gives, and waits for the rest of it otherwise.
+// trimIfIdle releases the idle command queue once queueTrimWait is 0, and
+// trims the drawables once trimWait is 0; otherwise it waits for the
+// sooner of the two.
 func (r *Renderer) trimIfIdle() {
 	r.trimArmed = false
-	if wait := trimWait(time.Since(r.lastRender), r.occluded, r.pending.cb != 0 || r.pre.busy()); wait > 0 {
-		r.setTrimTimer(time.Now().Add(wait))
+	if r.trimmed {
+		if r.trimTimer != 0 {
+			cfRunLoopTimerSetNextFireDate(r.trimTimer, cfAbsoluteTimeGetCurrent()+1e9)
+		}
 		return
 	}
-	cfRunLoopTimerSetNextFireDate(r.trimTimer, cfAbsoluteTimeGetCurrent()+1e9)
-	r.trim()
+	since := time.Since(r.lastRender)
+	busy := r.pending.cb != 0 || r.pre.busy()
+	wait := trimWait(since, r.occluded, busy)
+	if wait == 0 {
+		if r.trimTimer != 0 {
+			cfRunLoopTimerSetNextFireDate(r.trimTimer, cfAbsoluteTimeGetCurrent()+1e9)
+		}
+		r.trim()
+		return
+	}
+	next := wait
+	if r.queue != 0 {
+		if qWait := queueTrimWait(since, busy || r.gpuBusy()); qWait == 0 {
+			r.releaseIdleQueue()
+		} else if qWait < next {
+			next = qWait
+		}
+	}
+	r.setTrimTimer(time.Now().Add(next))
+}
+
+// gpuBusy reports whether any submitted command buffer has not finished
+// on the GPU yet.
+func (r *Renderer) gpuBusy() bool {
+	for _, cb := range r.inflight {
+		if cb != 0 && int(send(cb, "status")) < statusCompleted {
+			return true
+		}
+	}
+	return false
+}
+
+// releaseIdleQueue drains completed command buffers and releases the
+// Metal command queue while keeping drawables, atlases, pipelines,
+// sampler and partial-redraw state intact. Only called when no frame is
+// pending and all in-flight command buffers have already completed.
+func (r *Renderer) releaseIdleQueue() {
+	if r.queue == 0 {
+		return
+	}
+	pool(func() {
+		r.waitLast()
+		release(&r.queue)
+	})
+}
+
+// queueTrimWait returns how long a renderer whose last frame drew since
+// ago waits before releasing its idle command queue, 0 for none. A frame
+// waiting for its drawable, a fetch in flight, or unfinished GPU work
+// (busy) defers the release by queueTrimAfter so the main thread never
+// blocks waiting on the GPU.
+func queueTrimWait(since time.Duration, busy bool) time.Duration {
+	switch {
+	case since < queueTrimAfter:
+		return queueTrimAfter - since
+	case busy:
+		return queueTrimAfter
+	}
+	return 0
 }
 
 // trimWait returns how long a renderer whose last frame drew since ago
@@ -2364,6 +2464,7 @@ func (r *Renderer) trim() {
 	pool(func() {
 		r.waitLast()
 		r.releaseTextures()
+		release(&r.queue)
 		r.ages.Reset()
 		r.diff.Release()
 		tx := class("CATransaction")

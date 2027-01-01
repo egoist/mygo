@@ -397,26 +397,40 @@ func (b *docBase) saveOrShow() error {
 // true, and what to do when its file can't be written or another app
 // changed it.
 func (b *docBase) saveInteractive(as bool) error {
+	_, err := b.saveInteractiveResult(as)
+	return err
+}
+
+// saveInteractiveAndReport saves b and reports a successful explicit write.
+func (b *docBase) saveInteractiveAndReport(as bool, action SaveAction) error {
+	wrote, err := b.saveInteractiveResult(as)
+	if wrote {
+		b.saved(action)
+	}
+	return err
+}
+
+// saveInteractiveResult saves b and reports whether it wrote a file.
+func (b *docBase) saveInteractiveResult(as bool) (bool, error) {
 	b.mu.Lock()
 	path, readOnly := b.path, b.readOnly
 	b.mu.Unlock()
 	if as || path == "" {
 		target, err := b.askPath("", "", "")
 		if err != nil {
-			return err
+			return false, err
 		}
-		_, err = b.write(target, writeSaveAs)
-		return err
+		return b.write(target, writeSaveAs)
 	}
 	if !readOnly {
-		_, err := b.write(path, writeSave)
+		wrote, err := b.write(path, writeSave)
 		switch {
 		case errors.Is(err, ErrDocumentChanged):
 			return b.resolveConflict(path)
 		case errors.Is(err, fs.ErrPermission):
 			readOnly = true
 		default:
-			return err
+			return wrote, err
 		}
 	}
 	tx := menuMessages()
@@ -427,13 +441,13 @@ func (b *docBase) saveInteractive(as bool) error {
 		Detail:  tx.ReadOnlyDetail(),
 	})
 	if err != nil || r.Button != 0 {
-		return ErrCanceled
+		return false, ErrCanceled
 	}
-	return b.saveInteractive(true)
+	return b.saveInteractiveResult(true)
 }
 
 // resolveConflict asks what to do when another app changed b's file.
-func (b *docBase) resolveConflict(path string) error {
+func (b *docBase) resolveConflict(path string) (bool, error) {
 	tx := menuMessages()
 	buttons, saveAt, revertAt, cancelAt := saveButtons(tx.SaveAnyway(), tx.RevertDocument())
 	r, err := Dialog.Message(MessageOptions{
@@ -442,16 +456,15 @@ func (b *docBase) resolveConflict(path string) error {
 		Detail:  tx.ChangedOnDiskDetail(),
 	})
 	if err != nil {
-		return err
+		return false, err
 	}
 	switch r.Button {
 	case saveAt:
-		_, err := b.write(path, writeOverwrite)
-		return err
+		return b.write(path, writeOverwrite)
 	case revertAt:
-		return b.reload()
+		return false, b.reload()
 	}
-	return ErrCanceled
+	return false, ErrCanceled
 }
 
 // askPath asks where to save b, or to rename it (title and button
