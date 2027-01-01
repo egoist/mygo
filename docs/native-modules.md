@@ -911,8 +911,8 @@ final class CardView: UIView, Card {
 }
 ```
 
-Add the controller's view before native UI shows yours: one added later has
-no parent until its element shows in another screen.
+Add the controller's view before the constructor returns, as here. MyGo looks
+for controllers as it takes the view in and as the view comes back on screen.
 
 A view runs on the main thread, as AppKit wants, with no
 `//mygo:mainthread`. Make it once the app runs, in `App.WhenReady` or

@@ -484,10 +484,14 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
 
     override func didMoveToSuperview() {
         super.didMoveToSuperview()
-        for h in held where h.controllers.isEmpty {
-            adopt(h)
-            h.controllers.forEach { $0.didMove(toParent: $0.parent) }
-        }
+        held.forEach(parent)
+    }
+
+    /// Adopts what h holds since, already in the surface.
+    private func parent(_ h: Held) {
+        let had = h.controllers.count
+        adopt(h)
+        h.controllers[had...].forEach { $0.didMove(toParent: $0.parent) }
     }
 
     func release(_ w: HostWindow) {
@@ -518,7 +522,10 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
                 h.window.reportSize()
                 h.box = clip
                 h.covers = covers
-                h.clip.isHidden = false
+                if h.clip.isHidden {
+                    h.clip.isHidden = false
+                    parent(h)
+                }
                 underlay.bringSubviewToFront(h.clip)
                 shown.append(h)
             }

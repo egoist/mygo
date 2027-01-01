@@ -102,8 +102,14 @@ func runProbe() {
     second.view.addSubview(surface)
     check("the next screen's", card.host.parent, second)
     check("gone from the first", first.children, [])
+    // One the view holds since, as it comes back on screen.
+    let late = UIHostingController(rootView: Text("Late"))
+    card.addSubview(late.view)
+    surface.placeViews(place(8, CGRect(x: 0, y: 0, width: 200, height: 100), size: CGSize(width: 200, height: 100)))
+    check("added since", late.parent, second)
     surface.release(held)
     check("released", card.host.parent, nil)
+    check("released since", late.parent, nil)
     exit(failures == 0 ? 0 : 1)
 }
 `
