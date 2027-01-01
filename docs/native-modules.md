@@ -889,35 +889,51 @@ container it is in, as in a `UIScrollView`: a switch or a button gets the
 finger when it taps, drags sideways or rests for a moment first. A view
 that pans itself, such as a map or a scroll view, keeps its drags.
 
-A view made of a view controller, such as SwiftUI in a
-`UIHostingController`, goes in a `UIView` that keeps the controller and holds
-its view. MyGo makes it a child of the screen's view controller, so what it
-presents, such as a sheet, comes up over that screen:
+#### SwiftUI
+
+A view made of SwiftUI extends `NativeHostingView`, which MyGo generates into
+a module whose Swift names it, on macOS and iOS. Keep what Go sets in a
+model that the SwiftUI observes:
 
 ```swift
-final class CardView: UIView, Card {
-    private let host = UIHostingController(rootView: CardBody())
+import SwiftUI
 
-    init() {
-        super.init(frame: .zero)
-        host.safeAreaRegions = [] // native UI keeps clear of the bars
-        host.sizingOptions = .intrinsicContentSize
-        let view = host.view!
-        view.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(view)
-        NSLayoutConstraint.activate([
-            view.leadingAnchor.constraint(equalTo: leadingAnchor), view.trailingAnchor.constraint(equalTo: trailingAnchor),
-            view.topAnchor.constraint(equalTo: topAnchor), view.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
-    }
+@MainActor func makeCard() -> any Card { CardView() }
 
-    required init?(coder: NSCoder) { fatalError() }
+final class CardModel: ObservableObject {
+    @Published var title = ""
+}
+
+struct CardBody: View {
+    @ObservedObject var model: CardModel
+    var body: some View { Label(model.title, systemImage: "star").padding() }
+}
+
+final class CardView: NativeHostingView<CardBody>, Card {
+    let model = CardModel()
+    init() { super.init(CardBody(model: model)) }
+    func setTitle(title: String) { model.title = title }
     func close() throws {}
 }
 ```
 
-Add the controller's view before the constructor returns, as here. MyGo looks
-for controllers as it takes the view in and as the view comes back on screen.
+Its background is clear: shown with [`ui.NativeViewAbove`](#views-above-the-windows-drawing),
+what the window draws shows behind the SwiftUI, and with `ui.NativeView` the
+window's background does. It has [the size](#the-size-of-a-view) the SwiftUI
+takes: a label its own, and as high as it wraps where it is narrower. Along
+an axis the SwiftUI fills, as with `.frame(maxWidth: .infinity)` or a
+`Spacer`, it stretches across its parent. A sheet it presents comes up over
+the window's screen. Setting `content` shows another view of the same type.
+
+The class is there once MyGo generated it: after you name it the first time,
+run `mygo generate`, or `mygo dev`, for Xcode to know it. On macOS 12 and iOS
+15 and older, text that wraps keeps the height of one line.
+
+Any other view made of a view controller goes in a `UIView` that keeps the
+controller and holds its view, added before the constructor returns. MyGo makes
+it a child of the screen's view controller, so what it presents comes up over
+that screen. It looks for controllers as it takes the view in and as the
+view comes back on screen.
 
 #### Views above the window's drawing
 
@@ -975,10 +991,8 @@ MyGo lays out a view that has a size of its own with Auto Layout, in a view
 of its own: don't constrain it to others. For MyGo to hear of a change, the
 view says so as it does to Auto Layout: a custom view that answers
 `intrinsicContentSize` calls `invalidateIntrinsicContentSize()`, and one
-made of others holds them with constraints, to its four edges, as `CardView`
-does above. SwiftUI sets `sizingOptions` to tell its own; on macOS an
-`NSHostingView` does without, but tells the height of one line for text that
-wraps, so give such a view its height. On Android views take their size from
+made of others holds them with constraints, to its four edges.
+`NativeHostingView` does it for SwiftUI. On Android views take their size from
 the style.
 
 A view runs on the main thread, as AppKit wants, with no

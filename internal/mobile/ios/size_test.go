@@ -2,13 +2,17 @@
 
 package ios
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/egoist/mygo/internal/nativegen"
+)
 
 // TestNaturalSize verifies the size views of native modules take by
 // themselves (PluginViewWindow), where they show, and that Go hears of its
 // changes.
 func TestNaturalSize(t *testing.T) {
-	runHostProbe(t, sizeTestProbeSwift)
+	runHostProbe(t, sizeTestProbeSwift+"\ntypealias NativeView = UIView\n"+nativegen.SwiftHosting)
 }
 
 const sizeTestProbeSwift = `
@@ -58,6 +62,11 @@ private final class Card: UIView {
     required init?(coder: NSCoder) { fatalError() }
 }
 
+private final class Hosted: NativeHostingView<Words> {
+    let model = Model()
+    init() { super.init(Words(model: model)) }
+}
+
 private func place(_ id: Int, _ size: CGSize) -> [UInt8] {
     var w = WireWriter()
     w.int(id)
@@ -70,7 +79,7 @@ private func place(_ id: Int, _ size: CGSize) -> [UInt8] {
     return w.buf
 }
 
-@_cdecl("run_probe")
+@_cdecl("run_probe") @MainActor
 func runProbe() {
     let block: @convention(block) (AnyObject) -> AnyObject = { _ in fakeApp }
     method_setImplementation(class_getClassMethod(UIApplication.self, #selector(getter: UIApplication.shared))!, imp_implementationWithBlock(block))
@@ -113,12 +122,13 @@ func runProbe() {
     let filled = UIButton(configuration: config)
     let label = UILabel()
     label.text = "Go"
-    let card = Card()
+    let card = Card(), hosted = Hosted()
     let cases: [(String, UIView, (String) -> Void)] = [
         ("a button", plain, { plain.setTitle($0, for: .normal) }),
         ("a configured button", filled, { filled.configuration?.title = $0 }),
         ("a label", label, { label.text = $0 }),
         ("SwiftUI", card, { card.model.text = $0 }),
+        ("NativeHostingView", hosted, { hosted.model.text = $0 }),
     ]
     for (name, view, set) in cases {
         let w = hold(view)
@@ -183,6 +193,32 @@ func runProbe() {
         }
         check(name != "a paragraph" || w.height(at: 200) > 5 * w.natural.height, "\(name) is \(w.height(at: 200)) high at 200")
         check(name == "a paragraph" || abs(h.view.frame.width - 200) < 1, "\(name) shows at \(h.view.frame)")
+    }
+
+    // In NativeHostingView, as SwiftUI has it: what fills an axis has no
+    // size along it, and text is as high as its lines, fewer too.
+    let lines = Hosted()
+    lines.model.text = words
+    let lw = hold(lines)
+    let tallest = lw.height(at: 200)
+    check(tallest > 5 * lw.natural.height, "hosted text of \(lw.natural) is \(tallest) high at 200")
+    surface.placeViews(place(lw.id, CGSize(width: 200, height: tallest)))
+    _ = told()
+    lines.model.text = String(repeating: "word ", count: 20)
+    check(told() > 0 && lw.height(at: 200) < tallest / 2, "hosted text did not tell of fewer lines: \(lw.height(at: 200)) at 200, from \(tallest)")
+    for (name, c, height) in [
+        ("a row with a spacer", AnyView(HStack { Text("a"); Spacer(); Text("b") }), 15.0..<30.0),
+        ("a slider", AnyView(Slider(value: .constant(0.5))), 15..<60),
+        ("a color", AnyView(Color.red), 0..<0.1),
+    ] {
+        let v = NativeHostingView(c), w = hold(v)
+        for when in ["by itself", "once shown"] {
+            check(w.natural.width == 0 && height.contains(w.natural.height), "\(name) hosted is \(w.natural) \(when)")
+            let h = w.natural.height > 0 ? w.natural.height : 70
+            surface.placeViews(place(w.id, CGSize(width: 200, height: h)))
+            _ = told()
+            check(near(v.frame.size, 200, h), "\(name) hosted shows at \(v.frame)")
+        }
     }
 
     // A height alone, and no size at all.

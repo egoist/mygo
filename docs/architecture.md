@@ -6531,6 +6531,13 @@ make it work, and phones a fourth:
   with `ViewResized`, so layout asks it (`MeasureView`), waiting for the UI
   thread, only the height at a width less than the view's, once for each.
   Android's host gives views no size of their own yet.
+  *SwiftUI.* `NativeHostingView` (`internal/nativegen/hosting.go`) is generated
+  only into modules whose Swift names it, which every build looks for: in every
+  module with a view, it would load SwiftUI in apps that show none. It answers
+  `intrinsicContentSize` itself, from what SwiftUI takes of a huge space: an
+  axis it fills has none. SwiftUI's own constraints give text one line's height
+  on macOS, so the height at the width it has is a constraint of the view's,
+  set each time SwiftUI lays its view out, as it does when its content changes.
   *Above.* `ui.NativeViewAbove` has the view placed above the surface
   (`WebViewPlacement.Above`, where `ViewSurface.ViewsAbove` allows it): no
   hole, its clip what the element is in rather than its box. `noteAbove` puts

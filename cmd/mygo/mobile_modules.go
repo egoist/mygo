@@ -82,7 +82,7 @@ func (c *Config) phoneModules(goos string, debug bool) ([]*phoneModule, error) {
 				return nil, fmt.Errorf("native module %s:\n%w", rel, err)
 			}
 			if len(stale) > 0 {
-				return nil, fmt.Errorf("the generated files of native module %s are older than its interfaces (%s): regenerate them with mygo dev, or mygo native check %s, and commit them", rel, relPathTo(c.root, stale[0]), rel)
+				return nil, fmt.Errorf("the generated files of native module %s are out of date (%s): regenerate them with mygo dev, or mygo native check %s, and commit them", rel, relPathTo(c.root, stale[0]), rel)
 			}
 		}
 		m, err := nativegen.Load(dir)
