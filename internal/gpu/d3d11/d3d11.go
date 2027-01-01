@@ -333,8 +333,13 @@ type Renderer struct {
 
 	// composed tells that the swap chain shows on the window through
 	// DirectComposition, with its alpha, as the content of visual, the
-	// root of dcomp's target for the window.
-	composed              bool
+	// root of dcomp's target for the window. opaque marks a renderer whose
+	// frames are opaque (NewOpaqueComposed): it still presents through
+	// DirectComposition with premultiplied alpha, forces the back buffer's
+	// clear alpha to 1, fills beyondFrame with the background while
+	// resizing, and falls back to an HWND swap chain if DirectComposition
+	// is unavailable.
+	composed, opaque      bool
 	dcomp, target, visual uintptr
 
 	// swapChain2 is the swap chain's IDXGISwapChain2 (Windows 8.1), bw×bh
@@ -508,21 +513,30 @@ func partialDisabled() bool {
 // New creates a renderer drawing into the window hwnd, on the GPU or, when
 // there is none, with Windows' software rasterizer (WARP). Its frames are
 // opaque: what they leave transparent shows black.
-func New(hwnd uintptr) (*Renderer, error) { return newRenderer(hwnd, false, false) }
+func New(hwnd uintptr) (*Renderer, error) { return newRenderer(hwnd, false, false, false) }
 
 // NewComposed creates a renderer whose frames show on the window hwnd
 // through DirectComposition, premultiplied by their alpha, over what is
 // behind the window's content: in a window without a redirection bitmap
 // (WS_EX_NOREDIRECTIONBITMAP), its system backdrop, as Mica.
-func NewComposed(hwnd uintptr) (*Renderer, error) { return newRenderer(hwnd, true, false) }
+func NewComposed(hwnd uintptr) (*Renderer, error) { return newRenderer(hwnd, true, false, false) }
+
+// NewOpaqueComposed creates an opaque renderer whose frames show on the
+// window hwnd through DirectComposition with premultiplied alpha, keeping
+// back-buffer alpha opaque and falling back to an HWND swap chain when
+// DirectComposition is unavailable. Presenting through DirectComposition
+// with premultiplied alpha keeps DWM composing the window instead of
+// promoting it to independent flip, which prevents game overlays such as
+// the NVIDIA App overlay from hooking desktop windows as games (#5131).
+func NewOpaqueComposed(hwnd uintptr) (*Renderer, error) { return newRenderer(hwnd, true, true, false) }
 
 // newRenderer creates a renderer of hwnd, on the device renderers share,
 // or on one of its own when own (ownDevice).
-func newRenderer(hwnd uintptr, composed, own bool) (*Renderer, error) {
+func newRenderer(hwnd uintptr, composed, opaque, own bool) (*Renderer, error) {
 	if hwnd == 0 {
 		return nil, errors.New("d3d11: no window")
 	}
-	r := &Renderer{hwnd: hwnd, composed: composed, uncapped: pacing.Uncapped, images: map[uint64]*texture{}}
+	r := &Renderer{hwnd: hwnd, composed: composed, opaque: opaque, uncapped: pacing.Uncapped, images: map[uint64]*texture{}}
 	acquire := acquireDevice
 	if own {
 		acquire = ownDevice
@@ -626,9 +640,17 @@ func (r *Renderer) buffers(w, h, bw, bh, n int) error {
 			BufferUsage: 0x20, BufferCount: uint32(n), Scaling: scalingStretch, SwapEffect: 3 /* flip sequential */, Flags: r.swapChainFlags()}
 		if r.composed {
 			if err := r.composeSwapChain(desc); err != nil {
-				return err
+				if !r.opaque {
+					return err
+				}
+				// DirectComposition is unavailable: fall back to an HWND
+				// swap chain for an opaque window.
+				r.composed = false
+				r.tearing = r.uncapped && tearingSupported(r.factory)
+				desc.Flags = r.swapChainFlags()
 			}
-		} else {
+		}
+		if !r.composed {
 			// The window's swap chain shows its frame unscaled, from the
 			// top left corner, and its background beyond (setBackground):
 			// where the window grew before the frame of its new size
@@ -708,19 +730,21 @@ const (
 	scalingNone    = 1
 )
 
-// setBackground makes the window's swap chain show c beyond its buffers
+// setBackground remembers the content's background (scene.Scene.Background)
+// for opaque windows, and on an HWND swap chain sets it beyond the buffers
 // (IDXGISwapChain1::SetBackgroundColor), where the window is larger than
-// them, as it grows until the frame of its size presents: the content's
-// background (scene.Scene.Background), opaque, or black without one. A swap
-// chain for composition has none. It costs a comparison but when c
-// changes, and reports whether it did.
+// them, as it grows until the frame of its size presents: opaque, or black
+// without one. A transparent swap chain for composition has none. It costs
+// a comparison but when c changes, and reports whether it did.
 func (r *Renderer) setBackground(c scene.Color) bool {
-	if r.composed || r.swapChain == 0 || r.bgSet && c == r.bg {
+	if r.composed && !r.opaque || r.swapChain == 0 || r.bgSet && c == r.bg {
 		return false
 	}
 	r.bg, r.bgSet = c, true
-	rgba := r.background()
-	call(r.swapChain, scSetBackgroundColor, uintptr(unsafe.Pointer(&rgba)))
+	if !r.composed {
+		rgba := r.background()
+		call(r.swapChain, scSetBackgroundColor, uintptr(unsafe.Pointer(&rgba)))
+	}
 	return true
 }
 
@@ -767,7 +791,7 @@ func beyondFrame(w, h, bw, bh int) (parts [2]gpu.Scissor, n int) {
 // larger frame left there. Without ClearView, it clears the frame with the
 // background too, which the content fills it with anyway.
 func (r *Renderer) clearWhole(rtv uintptr, s *scene.Scene, clear [4]float32) {
-	beyond := rtv == r.rtv && r.unscaled && r.bg.A == 255 && (s.Width < r.bw || s.Height < r.bh)
+	beyond := rtv == r.rtv && (r.unscaled || r.opaque) && r.bg.A == 255 && (s.Width < r.bw || s.Height < r.bh)
 	bg := r.background()
 	if beyond && r.ctx1 == 0 {
 		clear = bg
@@ -792,23 +816,40 @@ func (r *Renderer) setSourceSize(w, h int) error {
 	return nil
 }
 
+// createCompositionDevice creates an IDCompositionDevice for dxgiDev; tests
+// replace it to simulate DirectComposition being unavailable.
+var createCompositionDevice = func(dxgiDev uintptr, dcomp *uintptr) error {
+	if err := procDCompositionCreateDevice.Find(); err != nil {
+		return fmt.Errorf("d3d11: no DirectComposition: %w", err)
+	}
+	hr, _, _ := procDCompositionCreateDevice.Call(dxgiDev, uintptr(unsafe.Pointer(&iidIDCompositionDevice)), uintptr(unsafe.Pointer(dcomp)))
+	if failed(hr) {
+		return fmt.Errorf("d3d11: cannot create the DirectComposition device: %#x", uint32(hr))
+	}
+	return nil
+}
+
 // composeSwapChain creates a swap chain for DirectComposition, whose
 // pixels are premultiplied by their alpha, and shows it on the window: the
 // content of the visual at the root of a target for the window, on a
 // DirectComposition device of the renderer's own. The swap chain's frames
 // show as it presents them, with no commit.
-func (r *Renderer) composeSwapChain(desc swapChainDesc1) error {
-	if err := procDCompositionCreateDevice.Find(); err != nil {
-		return fmt.Errorf("d3d11: no DirectComposition: %w", err)
-	}
+func (r *Renderer) composeSwapChain(desc swapChainDesc1) (err error) {
+	defer func() {
+		if err != nil {
+			for _, p := range []*uintptr{&r.visual, &r.target, &r.dcomp, &r.swapChain} {
+				free(p)
+			}
+		}
+	}()
 	var dxgiDev uintptr
 	if failed(call(r.device, 0, uintptr(unsafe.Pointer(&iidIDXGIDevice)), uintptr(unsafe.Pointer(&dxgiDev)))) {
 		return errors.New("d3d11: no DXGI device")
 	}
-	hr, _, _ := procDCompositionCreateDevice.Call(dxgiDev, uintptr(unsafe.Pointer(&iidIDCompositionDevice)), uintptr(unsafe.Pointer(&r.dcomp)))
+	err = createCompositionDevice(dxgiDev, &r.dcomp)
 	free(&dxgiDev)
-	if failed(hr) {
-		return fmt.Errorf("d3d11: cannot create the DirectComposition device: %#x", uint32(hr))
+	if err != nil {
+		return err
 	}
 	// A swap chain for composition flips in sequence and stretches, the
 	// only ways it takes.
@@ -834,8 +875,8 @@ func (r *Renderer) composeSwapChain(desc swapChainDesc1) error {
 	return nil
 }
 
-// Composed reports whether the frames show through DirectComposition, with
-// their alpha (NewComposed).
+// Composed reports whether the frames show through DirectComposition
+// (NewComposed, or NewOpaqueComposed when DirectComposition is available).
 func (r *Renderer) Composed() bool { return r.composed }
 
 // Software reports whether the renderer draws with WARP, on the CPU, for
@@ -1416,6 +1457,9 @@ func (r *Renderer) drawBuilt(s *scene.Scene, b *gpu.Builder, rtv uintptr, part *
 	ctx := r.ctx
 	ctxCall(ctx, ctxOMSetRenderTargets, 1, uintptr(unsafe.Pointer(&rtv)), 0)
 	clear := s.Clear.Premul(1)
+	if rtv == r.rtv && r.opaque {
+		clear[3] = 1
+	}
 	if part != nil {
 		ctxCall(r.ctx1, ctx1ClearView, rtv, uintptr(unsafe.Pointer(&clear[0])), uintptr(unsafe.Pointer(&areas[0])), uintptr(len(areas)))
 	} else {

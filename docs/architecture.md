@@ -5792,8 +5792,13 @@ closed window is retained.
     once a renderer made can make one, as a window drawing in software
     tries from time to time. It draws
     into a flip-model swap
-    chain on the surface's window, or, over a material, one for
-    DirectComposition shown on it, with WARP when no hardware device
+    chain for DirectComposition with premultiplied alpha shown on the
+    surface's window (`d3d11.NewComposed` over a material or embedded web
+    views, `d3d11.NewOpaqueComposed` for opaque windows so DWM composes
+    them instead of promoting them to independent flip and triggering game
+    overlays such as NVIDIA's, falling back to an HWND swap chain if
+    DirectComposition is unavailable or when `MYGO_UNCAPPED=1` requests
+    tearing), with WARP when no hardware device
     works. At most one frame waits ahead of the screen, not DXGI's three,
     and `Present` does not block for
     it: the swap chain's frame latency object (`latency.go`) tells room

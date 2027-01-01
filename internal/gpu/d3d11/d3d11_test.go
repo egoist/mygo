@@ -3,6 +3,7 @@
 package d3d11
 
 import (
+	"errors"
 	"fmt"
 	"runtime"
 	"slices"
@@ -154,7 +155,7 @@ func TestResizeSettles(t *testing.T) {
 	defer runtime.UnlockOSThread()
 	defer func(d time.Duration) { settleDelay = d }(settleDelay)
 	settleDelay = 50 * time.Millisecond
-	for _, newRenderer := range []func(uintptr) (*Renderer, error){New, NewComposed} {
+	for _, newRenderer := range []func(uintptr) (*Renderer, error){New, NewComposed, NewOpaqueComposed} {
 		r, err := newRenderer(hiddenWindow(t, 200, 150))
 		if err != nil {
 			t.Skip("no Direct3D 11:", err)
@@ -169,6 +170,9 @@ func resizeSettles(t *testing.T, r *Renderer) {
 	kind := "window"
 	if r.composed {
 		kind = "composition"
+		if r.opaque {
+			kind = "opaque composition"
+		}
 	}
 	bg := scene.Color{R: 24, G: 24, B: 27, A: 255}
 	frame := func(w, h int) {
@@ -176,7 +180,7 @@ func resizeSettles(t *testing.T, r *Renderer) {
 		if err := r.draw(&scene.Scene{Width: w, Height: h, Background: bg}); err != nil {
 			t.Fatal(err)
 		}
-		if r.unscaled {
+		if r.unscaled || r.opaque {
 			// What the buffers hold beyond the frame shows where the
 			// window grows before the next frame presents.
 			pix, stride, err := r.readPart(r.bw, r.bh)
@@ -188,7 +192,7 @@ func resizeSettles(t *testing.T, r *Renderer) {
 					continue // in the frame, or beyond the buffers
 				}
 				px := pix[p[1]*stride+p[0]*4:]
-				if got := [3]byte{px[2], px[1], px[0]}; got != [3]byte{bg.R, bg.G, bg.B} {
+				if got := [4]byte{px[2], px[1], px[0], px[3]}; got != [4]byte{bg.R, bg.G, bg.B, 255} {
 					t.Fatalf("%s: a %dx%d frame in %dx%d buffers: pixel %v beyond it is %v; want the background %v", kind, w, h, r.bw, r.bh, p, got, bg)
 				}
 			}
@@ -448,6 +452,136 @@ func TestComposed(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.Release()
+	}
+}
+
+// TestOpaqueComposed checks that NewOpaqueComposed presents opaque windows
+// through DirectComposition with premultiplied alpha (#5131), keeps back-buffer
+// alpha opaque on both whole and partial frames while preserving alpha in
+// offscreen canvases, and releases its DirectComposition target cleanly so a
+// later NewComposed renderer (for embedded web views) can take over the HWND.
+func TestOpaqueComposed(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	hwnd := hiddenWindow(t, 64, 48)
+	r, err := NewOpaqueComposed(hwnd)
+	if err != nil {
+		t.Skip("no Direct3D 11:", err)
+	}
+	// Transparent clear on an opaque composed window must produce opaque black.
+	if err := r.Render(&scene.Scene{Width: 64, Height: 48}); err != nil {
+		r.Release()
+		t.Fatal(err)
+	}
+	if !r.Composed() || r.target == 0 || r.visual == 0 || r.dcomp == 0 {
+		r.Release()
+		t.Fatalf("NewOpaqueComposed: composed=%v target=%#x visual=%#x dcomp=%#x; want DirectComposition active",
+			r.Composed(), r.target, r.visual, r.dcomp)
+	}
+	const scGetDesc1 = 18 // IDXGISwapChain1
+	var desc swapChainDesc1
+	call(r.swapChain, scGetDesc1, uintptr(unsafe.Pointer(&desc)))
+	if desc.AlphaMode != 1 || desc.SwapEffect != 3 {
+		r.Release()
+		t.Fatalf("NewOpaqueComposed: AlphaMode=%d SwapEffect=%d; want premultiplied (1) flip sequential (3)", desc.AlphaMode, desc.SwapEffect)
+	}
+	if err := r.draw(&scene.Scene{Width: 64, Height: 48}); err != nil {
+		r.Release()
+		t.Fatal(err)
+	}
+	if pix, _ := r.readBack(t); len(pix) < 4 || [4]byte(pix[:4]) != [4]byte{0, 0, 0, 255} {
+		r.Release()
+		t.Fatalf("transparent clear on opaque composed renderer read %v; want opaque black [0 0 0 255]", pix[:min(len(pix), 4)])
+	}
+	// Partial frame: dirty rect keeps opaque alpha too.
+	r.held = true
+	s := &scene.Scene{
+		Width: 64, Height: 48,
+		Ops: []scene.Op{{Kind: scene.OpFill, Rect: scene.Rect{X: 0, Y: 0, W: 16, H: 16}, Color: scene.Color{R: 100, G: 0, B: 0, A: 128}}},
+	}
+	if _, err := r.drawFrame(s); err != nil {
+		r.Release()
+		t.Fatal(err)
+	}
+	if pix, stride := r.readBack(t); pix[3] != 255 || pix[20*stride+20*4+3] != 255 {
+		r.Release()
+		t.Fatalf("partial frame alpha: dirty=%d untouched=%d; want both 255", pix[3], pix[20*stride+20*4+3])
+	}
+	// An offscreen canvas inside an opaque composed renderer still keeps its
+	// own alpha so blending it over an opaque background shows the background.
+	cv := scene.NewCanvas(16, 16)
+	cv.Scene.Ops = []scene.Op{{Kind: scene.OpFill, Rect: scene.Rect{X: 0, Y: 0, W: 8, H: 16}, Color: scene.Color{R: 200, G: 0, B: 0, A: 255}}}
+	s2 := &scene.Scene{
+		Width: 64, Height: 48,
+		Clear: scene.Color{R: 0, G: 180, B: 0, A: 255},
+	}
+	idx := s2.AddImage(cv)
+	s2.Canvases = append(s2.Canvases, cv)
+	s2.Ops = append(s2.Ops, scene.Op{Kind: scene.OpImage, Rect: scene.Rect{X: 0, Y: 0, W: 16, H: 16}, ImageIdx: idx, Src: scene.Rect{W: 16, H: 16}})
+	if err := r.draw(s2); err != nil {
+		r.Release()
+		t.Fatal(err)
+	}
+	// Pixel (12, 4) is in the transparent right half of the canvas: it must show
+	// the green background behind the canvas, not opaque black.
+	pix, stride := r.readBack(t)
+	p := pix[4*stride+12*4:]
+	if p[1] < 170 || p[2] > 10 || p[3] != 255 {
+		r.Release()
+		t.Fatalf("offscreen canvas transparent region read BGRA=%v; want green background with alpha 255", p[:4])
+	}
+	r.Release()
+
+	// After releasing NewOpaqueComposed, NewComposed can take over the same HWND.
+	rc, err := NewComposed(hwnd)
+	if err != nil {
+		t.Fatalf("NewComposed after NewOpaqueComposed: %v", err)
+	}
+	defer rc.Release()
+	if err := rc.Render(&scene.Scene{Width: 64, Height: 48}); err != nil {
+		t.Fatalf("NewComposed.Render after NewOpaqueComposed: %v", err)
+	}
+}
+
+// TestOpaqueComposedFallback checks that NewOpaqueComposed falls back cleanly
+// to an HWND swap chain when DirectComposition is unavailable, while
+// NewComposed still reports the error.
+func TestOpaqueComposedFallback(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	prev := createCompositionDevice
+	createCompositionDevice = func(uintptr, *uintptr) error { return errors.New("no DirectComposition") }
+	defer func() { createCompositionDevice = prev }()
+
+	hwnd := hiddenWindow(t, 64, 48)
+	rc, err := NewComposed(hwnd)
+	if err != nil {
+		t.Skip("no Direct3D 11:", err)
+	}
+	if err := rc.draw(&scene.Scene{Width: 64, Height: 48}); err == nil {
+		rc.Release()
+		t.Fatal("NewComposed succeeded without DirectComposition")
+	}
+	rc.Release()
+
+	r, err := NewOpaqueComposed(hwnd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Release()
+	bg := scene.Color{R: 30, G: 40, B: 50, A: 255}
+	if err := r.Render(&scene.Scene{Width: 64, Height: 48, Background: bg}); err != nil {
+		t.Fatalf("NewOpaqueComposed fallback failed: %v", err)
+	}
+	if r.Composed() || r.dcomp != 0 || r.target != 0 || r.visual != 0 || r.swapChain == 0 {
+		t.Fatalf("fallback state: composed=%v dcomp=%#x target=%#x visual=%#x swapChain=%#x",
+			r.Composed(), r.dcomp, r.target, r.visual, r.swapChain)
+	}
+	if err := r.draw(&scene.Scene{Width: 64, Height: 48, Background: bg}); err != nil {
+		t.Fatal(err)
+	}
+	if pix, _ := r.readBack(t); len(pix) < 4 || pix[3] != 255 {
+		t.Fatalf("fallback pixel read %v; want alpha 255", pix[:min(len(pix), 4)])
 	}
 }
 
