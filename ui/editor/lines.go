@@ -556,7 +556,12 @@ func (ed *editor) manipulateLines(cmd Command) bool {
 	var edits []Edit
 	for _, sp := range spans {
 		a, z := r.LineStart(sp.from), r.LineEnd(sp.to)
-		lines := strings.Split(r.Slice(a, z), "\n")
+		text := r.Slice(a, z)
+		if cmd == UniqueLines {
+			edits = append(edits, Edit{Start: a, End: z, Text: uniqueLineText(text)})
+			continue
+		}
+		lines := strings.Split(text, "\n")
 		switch cmd {
 		case SortLines:
 			slices.Sort(lines)
@@ -564,15 +569,6 @@ func (ed *editor) manipulateLines(cmd Command) bool {
 			slices.SortStableFunc(lines, func(x, y string) int { return strings.Compare(strings.ToLower(x), strings.ToLower(y)) })
 		case ReverseLines:
 			slices.Reverse(lines)
-		case UniqueLines:
-			seen := map[string]bool{}
-			lines = slices.DeleteFunc(lines, func(s string) bool {
-				if seen[s] {
-					return true
-				}
-				seen[s] = true
-				return false
-			})
 		}
 		edits = append(edits, Edit{Start: a, End: z, Text: strings.Join(lines, "\n")})
 	}
@@ -607,6 +603,145 @@ func (ed *editor) manipulateLines(cmd Command) bool {
 		}
 		return sels
 	})
+}
+
+// uniqueLineText keeps the first occurrence of each line. Record only the
+// spans to remove, so unchanged text needs no copy and the result is sized
+// once, regardless of the ratio of distinct to repeated lines.
+func uniqueLineText(s string) string {
+	type span struct{ start, end int }
+	// Small edits keep their removal ranges on the stack. Larger edits
+	// grow in fixed chunks without copying already recorded ranges.
+	var scratch [8]span
+	const chunkSize = 256
+	var chunks []*[chunkSize]span
+	count := 0
+	var lastDrop *span
+	seen := map[string]int{}
+	start, removed := 0, 0
+	last := ""
+	adjacent := true
+	cycles := 4 // Bound periodicity probes on irregular input.
+	for rest := s; ; {
+		line, next, more := strings.Cut(rest, "\n")
+		if start == 0 && !more {
+			return s
+		}
+		// Consecutive equal lines need not touch the map again.
+		same := adjacent && start > 0 && line == last
+		adjacent = true
+		prev, duplicate := 0, same
+		if !same {
+			if len(seen) <= 32 {
+				// Keep the prior byte offset while periodic runs are worth probing.
+				prev, duplicate = seen[line]
+				if !duplicate {
+					seen[line] = start
+				}
+			} else {
+				// For larger sets, insert and compare the size instead of
+				// hashing each new line twice.
+				n := len(seen)
+				seen[line] = start
+				duplicate = len(seen) == n
+			}
+		}
+		if duplicate {
+			a, b := start-1, start+len(line)
+			if same && more {
+				end := repeatedLineEnd(s, b+1, len(line)+1)
+				b, next = end-1, s[end:]
+			} else if cycles > 0 && more && len(seen) <= 32 && prev < start && len(s)-start >= 256 {
+				cycles--
+				unit := start - prev
+				if unit <= len(s)-start && s[prev:start] == s[start:start+unit] {
+					end := repeatedLineEnd(s, start+unit, unit)
+					b, next = end-1, s[end:]
+					adjacent = false
+				} else {
+					seen[line] = start
+				}
+			}
+			if more && ((cycles == 0 && len(seen) <= 32) || (lastDrop != nil && lastDrop.end == a && a-lastDrop.start >= 64)) {
+				next, more = skipSeen(next, seen)
+				if more {
+					b = len(s) - len(next) - 1
+					adjacent = false
+				} else {
+					b = len(s)
+				}
+			}
+			removed += b - a
+			if lastDrop != nil && lastDrop.end == a {
+				lastDrop.end = b
+			} else {
+				if count < len(scratch) {
+					lastDrop = &scratch[count]
+				} else {
+					i := count - len(scratch)
+					if i%chunkSize == 0 {
+						chunks = append(chunks, new([chunkSize]span))
+					}
+					lastDrop = &chunks[len(chunks)-1][i%chunkSize]
+				}
+				count++
+				*lastDrop = span{a, b}
+			}
+		}
+		if !more {
+			break
+		}
+		last, start, rest = line, len(s)-len(next), next
+	}
+	if removed == 0 {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s) - removed)
+	start = 0
+	for _, d := range scratch[:min(count, len(scratch))] {
+		b.WriteString(s[start:d.start])
+		start = d.end
+	}
+	for i, c := range chunks {
+		for _, d := range c[:min(chunkSize, count-len(scratch)-i*chunkSize)] {
+			b.WriteString(s[start:d.start])
+			start = d.end
+		}
+	}
+	b.WriteString(s[start:])
+	return b.String()
+}
+
+// skipSeen skips complete lines already in the set, stopping at the next new line.
+func skipSeen(s string, seen map[string]int) (string, bool) {
+	for {
+		line, next, more := strings.Cut(s, "\n")
+		if _, ok := seen[line]; !ok {
+			return s, true
+		}
+		if !more {
+			return "", false
+		}
+		s = next
+	}
+}
+
+// repeatedLineEnd starts after two identical blocks of complete lines.
+// Grow the comparison block while whole copies match, then use smaller
+// blocks to finish the run without stepping over a different line.
+func repeatedLineEnd(s string, end, unit int) int {
+	size := 2 * unit
+	for size <= len(s)-end && s[end-size:end] == s[end:end+size] {
+		end += size
+		size *= 2
+	}
+	for size /= 2; size >= unit; size /= 2 {
+		if size <= len(s)-end && s[end-size:end] == s[end:end+size] {
+			end += size
+		}
+	}
+	return end
 }
 
 // convertCase converts the case of each selection, or of the word at a
