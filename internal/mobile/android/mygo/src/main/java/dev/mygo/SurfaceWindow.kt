@@ -315,6 +315,7 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             val h0 = (r.float() * d).toInt()
             val radii = FloatArray(4) { (r.float() * d).toFloat() }
             val opacity = r.float().toFloat()
+            r.bool() // above the surface, which Go asks of iOS alone
             val covers = List(r.int().toInt()) { rect() }
             val h = held.firstOrNull { it.window.id == id } ?: continue
             val lp = h.clip.layoutParams as android.widget.FrameLayout.LayoutParams

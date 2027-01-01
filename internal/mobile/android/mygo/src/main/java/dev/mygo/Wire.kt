@@ -1648,7 +1648,7 @@ interface HostCalls {
     fun measureView(c: MeasureViewCall): MeasureViewReply
     /** the window's content presented its first frame */
     fun firstFrame(c: FirstFrameCall)
-    /** where a surface shows the windows it holds (Parent), under it, in the order painted; the others hide. Places: encoded by Go (encodePlaces) */
+    /** where a surface shows the windows it holds (Parent), under it or above it, in the order painted; the others hide. Places: encoded by Go (encodePlaces) */
     fun placeViews(c: PlaceViewsCall)
     fun showWindow(c: ShowWindowCall)
     fun hideWindow(c: HideWindowCall)

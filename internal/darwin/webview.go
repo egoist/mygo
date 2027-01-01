@@ -99,7 +99,7 @@ func (s *surface) EmbedView(view uintptr) (platform.WebView, error) {
 		retain(v.web)
 		send(v.web, "removeFromSuperview")
 		send(v.web, "setAutoresizingMask:", 0)
-		v.clip = msgInitRect(send(class("MyGoClipView"), "alloc"), sel("initWithFrame:"), NSRect{})
+		v.clip = msgInitRect(send(class("MyGoNativeClip"), "alloc"), sel("initWithFrame:"), NSRect{})
 		send(v.clip, "setWantsLayer:", 1)
 		send(send(v.clip, "layer"), "setMasksToBounds:", 1)
 		send(v.clip, "setAutoresizingMask:", nsViewMinYMargin)
@@ -113,8 +113,15 @@ func (s *surface) EmbedView(view uintptr) (platform.WebView, error) {
 	return v, nil
 }
 
+// ViewsAbove reports that such a view shows above the surface too
+// (platform.ViewSurface).
+func (s *surface) ViewsAbove() bool { return true }
+
 // nsWindowBelow is NSWindowBelow, for addSubview:positioned:relativeTo:.
 const nsWindowBelow = ^uintptr(0)
+
+// nsWindowAbove is NSWindowAbove.
+const nsWindowAbove = uintptr(1)
 
 // clipBackground fills the pane with c until the page paints, inside the
 // page's corners.
@@ -160,6 +167,15 @@ func (s *surface) PlaceWebViews(views []platform.WebViewPlacement) {
 				msgSetRect(v.web, sel("setFrame:"), NSRect{Size: NSSize{pw, ph}})
 			}
 			v.roundPane(p.Radii, pw, ph)
+			if v.above != p.Above || p.Above {
+				// Above the surface it shows what it draws out of its box.
+				masks := uintptr(1)
+				if p.Above && !p.Rounded() {
+					masks = 0
+				}
+				send(send(v.pane, "layer"), "setMasksToBounds:", masks)
+				v.above = p.Above
+			}
 			// The placement's opacity fades the page itself, over what is
 			// behind the window too, as a flyout over a parent left live.
 			// The layer's own opacity is a 32-bit float, which a double's
@@ -328,30 +344,54 @@ func (w *window) unmask(layer id) {
 }
 
 // stackWebViews puts the clip views of the web views shown in the order
-// the content painted them, under the surface, unless they are.
+// the content painted them, under the surface, or above it for those it
+// places there, unless they are.
 func (s *surface) stackWebViews(shown []*window) {
-	if len(shown) < 2 {
+	if len(shown) == 0 {
 		return
+	}
+	// From the bottom: those under the surface, it, and those above it,
+	// which come last of the placements.
+	above := len(shown)
+	for above > 0 && shown[above-1].above {
+		above--
+	}
+	order := make([]id, 0, len(shown)+1)
+	for i, v := range shown {
+		if i == above {
+			order = append(order, s.view)
+		}
+		order = append(order, v.clip)
+	}
+	if above == len(shown) {
+		order = append(order, s.view)
 	}
 	subviews := send(s.w.view, "subviews")
 	n := sendInt(subviews, "count")
 	at := 0
 	for i := range n {
-		if at < len(shown) && send(subviews, "objectAtIndex:", uintptr(i)) == shown[at].clip {
+		if at < len(order) && send(subviews, "objectAtIndex:", uintptr(i)) == order[at] {
 			at++
 		}
 	}
-	if at == len(shown) {
+	if at == len(order) {
 		return
 	}
 	// Moving a view out of its superview takes the keyboard from it: the
 	// first responder goes back to it.
 	first := send(s.w.win, "firstResponder")
-	for _, v := range shown {
+	put := func(v *window, where uintptr) {
 		retain(v.clip)
 		send(v.clip, "removeFromSuperview")
-		send(s.w.view, "addSubview:positioned:relativeTo:", uintptr(v.clip), nsWindowBelow, uintptr(s.view))
+		send(s.w.view, "addSubview:positioned:relativeTo:", uintptr(v.clip), where, uintptr(s.view))
 		release(v.clip)
+	}
+	for _, v := range shown[:above] {
+		put(v, nsWindowBelow)
+	}
+	// Each right above the surface, under those before.
+	for _, v := range slices.Backward(shown[above:]) {
+		put(v, nsWindowAbove)
 	}
 	if first != 0 && first != send(s.w.win, "firstResponder") {
 		send(s.w.win, "makeFirstResponder:", uintptr(first))

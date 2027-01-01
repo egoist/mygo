@@ -292,6 +292,7 @@ func runNativeViewChecks() error {
 	check(!slices.Contains(parents(button), el), "a closed view is still in its element")
 
 	checkNativeSizes(check, newHost(), newHost())
+	checkNativeAbove(check, newHost())
 
 	if len(problems) > 0 {
 		return fmt.Errorf("%s", strings.Join(problems, "\n"))
@@ -402,4 +403,63 @@ func checkNativeSizes(check func(bool, string, ...any), host, other *nativeViewH
 	check(sizedViews[button] == nil && sizedViews[text] == onText, "a view closed is still laid out, or another no longer is")
 	resized(host)
 	check(sizedViews[button] == nil, "a view closed is laid out again")
+}
+
+// checkNativeAbove checks that a view of a native module the content places
+// above its surface is there, draws out of its box and takes the pointer
+// inside it alone, and goes back under the surface.
+func checkNativeAbove(check func(bool, string, ...any), host *nativeViewHost) {
+	s := host.w.surface
+	embed := func() (id, *window) {
+		button := send(class("NSButton"), "buttonWithTitle:target:action:", uintptr(nsString("OK")), 0, 0)
+		v, err := s.EmbedView(uintptr(button))
+		check(err == nil, "EmbedView: %v", err)
+		return button, v.(*window)
+	}
+	first, onFirst := embed()
+	second, onSecond := embed()
+	box := platform.RectF{X: 20, Y: 20, W: 60, H: 30}
+	in := platform.RectF{W: 200, H: 200}
+	at := func(v *window, above bool) platform.WebViewPlacement {
+		p := platform.WebViewPlacement{WebView: v, Frame: box, Clip: box, Width: box.W, Height: box.H, Opacity: 1}
+		if above {
+			p.Above, p.Clip = true, in
+		}
+		return p
+	}
+	// order is where the surface and the clip views are, from the bottom.
+	order := func(views ...id) bool {
+		subviews := send(host.w.view, "subviews")
+		n := 0
+		for i := range sendInt(subviews, "count") {
+			if n < len(views) && send(subviews, "objectAtIndex:", uintptr(i)) == views[n] {
+				n++
+			}
+		}
+		return n == len(views)
+	}
+	hit := func(x, y float64) id {
+		p := msgPointFromView(s.view, sel("convertPoint:toView:"), NSPoint{x, y}, send(host.w.view, "superview"))
+		return msgHitTest(host.w.view, sel("hitTest:"), p)
+	}
+	masks := func(v *window) bool { return sendBool(send(v.pane, "layer"), "masksToBounds") }
+	s.PlaceWebViews([]platform.WebViewPlacement{at(onFirst, false), at(onSecond, true)})
+	check(order(onFirst.clip, s.view, onSecond.clip), "the views are not under the surface and above it")
+	check(masks(onFirst) && !masks(onSecond), "the view above is cut to its box, or that under is not")
+	check(hit(30, 30) == second, "the view above does not take the pointer: %x does", hit(30, 30))
+	check(hit(100, 30) == s.view, "next to the view above, the pointer is not the surface's: %x takes it", hit(100, 30))
+	s.PlaceWebViews([]platform.WebViewPlacement{at(onSecond, true), at(onFirst, true)})
+	check(order(s.view, onSecond.clip, onFirst.clip), "two views above are not in the order painted")
+	check(hit(30, 30) == first, "the last painted does not take the pointer")
+	send(host.w.win, "makeFirstResponder:", uintptr(first))
+	s.PlaceWebViews([]platform.WebViewPlacement{at(onFirst, false)})
+	check(order(onFirst.clip, s.view) && masks(onFirst), "the view is not under the surface again, cut to its box")
+	check(hit(30, 30) == first, "under the surface again, it does not take the pointer")
+	check(send(host.w.win, "firstResponder") == first, "going under the surface took its keyboard")
+	rounded := at(onFirst, true)
+	rounded.Radii = [4]float64{8, 8, 8, 8}
+	s.PlaceWebViews([]platform.WebViewPlacement{rounded})
+	check(masks(onFirst), "a view above with corners is not cut to them")
+	onFirst.Close()
+	onSecond.Close()
 }

@@ -26,13 +26,14 @@ private final class FakeApp: NSObject {
 
 private let fakeApp = FakeApp()
 
-private func place(_ id: Int, _ frame: CGRect, size: CGSize, radii: [Double] = [0, 0, 0, 0], opacity: Double = 1) -> [UInt8] {
+private func place(_ id: Int, _ frame: CGRect, size: CGSize, radii: [Double] = [0, 0, 0, 0], opacity: Double = 1, above: Bool = false) -> [UInt8] {
     var w = WireWriter()
     w.int(id)
     for _ in 0..<2 { w.float(frame.minX); w.float(frame.minY); w.float(frame.width); w.float(frame.height) }
     w.float(size.width); w.float(size.height)
     radii.forEach { w.float($0) }
     w.float(opacity)
+    w.bool(above)
     w.int(0)
     return w.buf
 }
@@ -89,6 +90,18 @@ func runProbe() {
     let mask = (native.layer.mask as? CAShapeLayer)?.path
     check("masked", [CGPoint(x: 5, y: 5), CGPoint(x: 197, y: 3), CGPoint(x: 194, y: 6), CGPoint(x: 1, y: 99)].map { mask?.contains($0) ?? true }, [false, true, true, true])
     surface.placeViews(place(7, CGRect(x: 0, y: 0, width: 200, height: 100), size: CGSize(width: 200, height: 100)))
+    // Above the surface, where it draws out of its box, and takes fingers
+    // in it alone.
+    var above = place(7, CGRect(x: 50, y: 60, width: 200, height: 100), size: CGSize(width: 200, height: 100), above: true)
+    above.replaceSubrange(33..<65, with: { var w = WireWriter(); for v in [0.0, 0, 400, 400] { w.float(v) }; return w.buf }())
+    surface.placeViews(above)
+    check("above", native.superview!.superview!.layer.zPosition, 1)
+    check("shown at, above", view.convert(view.bounds, to: surface), CGRect(x: 50, y: 60, width: 200, height: 100))
+    check("cut by what it is in", native.superview!.frame, CGRect(x: 0, y: 0, width: 400, height: 400))
+    check("a finger in it, above", surface.hitTest(CGPoint(x: 60, y: 70), with: nil), view)
+    check("a finger next to it", surface.hitTest(CGPoint(x: 40, y: 70), with: nil), surface)
+    surface.placeViews(place(7, CGRect(x: 0, y: 0, width: 200, height: 100), size: CGSize(width: 200, height: 100)))
+    check("under again", native.superview!.superview!.layer.zPosition, -1)
     check("square", native.layer.mask == nil && native.layer.cornerRadius == 0 && !native.clipsToBounds, true)
     check("unscaled again", native.transform, .identity)
 

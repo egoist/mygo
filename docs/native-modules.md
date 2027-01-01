@@ -919,6 +919,31 @@ final class CardView: UIView, Card {
 Add the controller's view before the constructor returns, as here. MyGo looks
 for controllers as it takes the view in and as the view comes back on screen.
 
+#### Views above the window's drawing
+
+`ui.NativeView` shows a view through the frame, cut to its box, so that the
+window can draw over it. Some controls are more than their box: a button of
+the system's glass shows what is behind it, a raised one casts a shadow, and
+AppKit draws the focus ring around a field. `ui.NativeViewAbove` puts the view
+above what the window draws instead:
+
+```go
+// A glass button floating over the list the window draws.
+ui.NativeViewAbove(a.compose).Style(s.Position(s.Absolute), s.Bottom(24), s.Right(24))
+```
+
+The glass refracts the list, and the shadow shows whole, cut only by what the
+element is in, as a scroll view, and to the element's corners only if it has
+a `Radius`. In exchange, nothing the window paints in the same layer shows over
+it, its children neither. Popovers, menus and dialogs do show over it, with the
+view as it is under them.
+
+Use `NativeView` for what the window draws on, as a video under its controls,
+and `NativeViewAbove` for controls. On macOS and iOS a menu over such a view
+takes the window a second layer for as long as it is open. Where a dialog is
+open over the view and holds another view above, and on Android, the view
+shows as `NativeView` shows it.
+
 #### The size of a view
 
 A control needs no size from the app: where the style gives it none, the

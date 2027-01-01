@@ -50,6 +50,20 @@ func registerNativePaneClass() {
 			}
 		}),
 	})
+	// Above the surface, the clip view takes up more than the view it
+	// shows: the pointer is the view's only where the placement says.
+	classDef("MyGoNativeClip", "MyGoClipView", nil, []objc.MethodDef{
+		method("hitTest:", func(self id, cmd objc.SEL, p NSPoint) id {
+			if w := clipWebView(self); w != nil && w.above && w.host.surface != nil {
+				s := w.host.surface
+				at := msgPointFromView(s.view, sel("convertPoint:fromView:"), p, send(self, "superview"))
+				if s.webViewAt(at.X, at.Y) != w {
+					return 0
+				}
+			}
+			return sendSuperPoint(self, "MyGoNativeClip", cmd, p)
+		}),
+	})
 }
 
 // NaturalSize returns the size the view takes by itself

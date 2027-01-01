@@ -65,6 +65,7 @@ private func place(_ id: Int, _ size: CGSize) -> [UInt8] {
     w.float(size.width); w.float(size.height)
     for _ in 0..<4 { w.float(0) }
     w.float(1)
+    w.bool(false)
     w.int(0)
     return w.buf
 }

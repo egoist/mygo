@@ -55,7 +55,7 @@ var calls = []msg{
 	{name: "MeasureView", doc: "the height a view a surface holds takes at Width, narrower than the size it takes by itself, which CreateWindow answers and ViewResized tells (Width and Height, 0 for none)", wait: true,
 		args: []field{f("ID", "int"), f("Width", "float")}, reply: []field{f("Height", "float")}},
 	{name: "FirstFrame", doc: "the window's content presented its first frame", args: []field{f("ID", "int")}},
-	{name: "PlaceViews", doc: "where a surface shows the windows it holds (Parent), under it, in the order painted; the others hide. Places: encoded by Go (encodePlaces)",
+	{name: "PlaceViews", doc: "where a surface shows the windows it holds (Parent), under it or above it, in the order painted; the others hide. Places: encoded by Go (encodePlaces)",
 		args: []field{f("ID", "int"), f("Places", "bytes")}},
 	{name: "ShowWindow", args: []field{f("ID", "int")}},
 	{name: "HideWindow", args: []field{f("ID", "int")}},

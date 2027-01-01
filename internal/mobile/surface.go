@@ -415,6 +415,10 @@ func (s *surface) EmbedView(view uintptr) (platform.WebView, error) {
 	return s.w.b.makeWindow(&platform.WindowOptions{}, s.w.h, s.w, nativeViewType, strconv.FormatUint(uint64(view), 10))
 }
 
+// ViewsAbove reports whether the host shows such views above the surface
+// too: on iOS. Android's surface is a window above its views.
+func (s *surface) ViewsAbove() bool { return runtime.GOOS != "android" }
+
 // NaturalSize returns the size a native module's view takes by itself
 // (platform.SizedWebView).
 func (w *window) NaturalSize() (float64, float64) { return w.naturalW, w.naturalH }
@@ -450,6 +454,7 @@ func (s *surface) PlaceWebViews(views []platform.WebViewPlacement) {
 		for _, f := range []float64{p.Width, p.Height, p.Radii[0], p.Radii[1], p.Radii[2], p.Radii[3], p.Opacity} {
 			w.Float(f)
 		}
+		w.Bool(p.Above)
 		w.Int(len(p.Covers))
 		for _, r := range p.Covers {
 			w.Float(r.X)

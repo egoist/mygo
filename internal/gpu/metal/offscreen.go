@@ -5,7 +5,9 @@ package metal
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"time"
+	"unsafe"
 
 	"github.com/ebitengine/purego"
 
@@ -14,14 +16,70 @@ import (
 
 // RenderOffscreen draws s with a renderer of its own into a texture,
 // without a layer, and returns its premultiplied BGRA rows: for tests, as
-// packages drawing effects have.
+// packages drawing effects have. A scene that splits (scene.Scene.Split)
+// draws in two parts, and they return as the layers show them, one over
+// the other.
 func RenderOffscreen(s *scene.Scene) ([]byte, error) {
 	r, err := newRenderer()
 	if err != nil {
 		return nil, err
 	}
 	defer r.Release()
+	if s.Split > 0 {
+		return r.renderSplit(s)
+	}
 	return r.renderOffscreen(s)
+}
+
+// renderSplit draws the two parts of s, and returns the one over the
+// views over the other.
+func (r *Renderer) renderSplit(s *scene.Scene) (pix []byte, err error) {
+	u := &upper{r: r}
+	r.up = u
+	under, over := u.split(s)
+	pool(func() {
+		r.cur = &r.formats[0]
+		var texs [2]id
+		for i := range texs {
+			texs[i] = r.newTexture(s.Width, s.Height, pixelFormatBGRA8Unorm, usageRenderTarget|usageShaderRead, nil, 0)
+			if texs[i] == 0 {
+				err = errors.New("metal: cannot create a target")
+				return
+			}
+			defer release(&texs[i])
+		}
+		var cb id
+		if cb, err = r.encode(under, texs[0]); err != nil {
+			return
+		}
+		if err = u.drawInto(cb, over, texs[1], texs[0]); err != nil {
+			return
+		}
+		if runtime.GOOS != "ios" {
+			blit := send(cb, "blitCommandEncoder")
+			send(blit, "synchronizeResource:", texs[0])
+			send(blit, "synchronizeResource:", texs[1])
+			send(blit, "endEncoding")
+		}
+		send(cb, "commit")
+		send(cb, "waitUntilCompleted")
+		if int(send(cb, "status")) == statusError {
+			err = fmt.Errorf("metal: the frame failed: %s", describe(send(cb, "error")))
+			return
+		}
+		var parts [2][]byte
+		for i, tex := range texs {
+			parts[i] = make([]byte, s.Width*s.Height*4)
+			msgGetBytes(tex, sel("getBytes:bytesPerRow:fromRegion:mipmapLevel:"), unsafe.Pointer(&parts[i][0]), uint(s.Width*4),
+				mtlRegion{W: uint(s.Width), H: uint(s.Height), D: 1}, 0)
+		}
+		pix = parts[0]
+		for i, c := range parts[1] {
+			a := int(parts[1][i|3])
+			pix[i] = uint8(min(int(c)+(int(pix[i])*(255-a)+127)/255, 255))
+		}
+	})
+	return pix, err
 }
 
 // Offscreen draws frames with a renderer of its own into a texture,

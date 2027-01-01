@@ -1262,6 +1262,10 @@ func (e *engine) frame(now time.Time) {
 		e.layout()
 	}
 	e.paint()
+	if w, ok := e.web.(settler); ok && w.settleAbove() {
+		e.paint()
+		w.settleAbove()
+	}
 	if e.closing {
 		return
 	}

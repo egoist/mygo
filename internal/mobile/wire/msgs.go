@@ -457,7 +457,7 @@ func (m *FirstFrame) Encode(w *Writer) {
 // Wait reports whether the caller waits for the host to run it.
 func (*FirstFrame) Wait() bool { return false }
 
-// PlaceViews is where a surface shows the windows it holds (Parent), under it, in the order painted; the others hide. Places: encoded by Go (encodePlaces).
+// PlaceViews is where a surface shows the windows it holds (Parent), under it or above it, in the order painted; the others hide. Places: encoded by Go (encodePlaces).
 type PlaceViews struct {
 	ID     int
 	Places []byte

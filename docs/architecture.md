@@ -6531,6 +6531,25 @@ make it work, and phones a fourth:
   with `ViewResized`, so layout asks it (`MeasureView`), waiting for the UI
   thread, only the height at a width less than the view's, once for each.
   Android's host gives views no size of their own yet.
+  *Above.* `ui.NativeViewAbove` has the view placed above the surface
+  (`WebViewPlacement.Above`, where `ViewSurface.ViewsAbove` allows it): no
+  hole, its clip what the element is in rather than its box. `noteAbove` puts
+  their boxes in `scene.Scene.Above`, so that a frame moving one presents in
+  the transaction that moves it, as for holes. What the window paints over one,
+  as a menu, is known only once the frame is painted: `settleAbove` then looks
+  for operations after the view's layer that draw in its box
+  (`scene.Scene.DrawsIn`). Where the renderer can (`metal.Renderer.CanSplit`),
+  it sets `Scene.Split`, the first operation that draws over the views: all
+  that is over the topmost layer of the window holding one. The renderer draws
+  the operations from there on into a second `CAMetalLayer` over the views
+  (`internal/gpu/metal/upper.go`), in the same command buffer, and presents both
+  drawables in one step; the backdrops of its effects are what it drew so far
+  over the first drawable. The layer hides with the first frame that has nothing
+  for it, and goes as the window idles. Otherwise, and for the views of the
+  layers under that topmost one, the view goes back under the surface and
+  shows through a hole while something covers it (`webElem.through`), and the
+  frame paints again at once. An app links the second layer only with a native
+  view: `CanSplit`, which makes it, is reached from `settleAbove` alone.
   On macOS what `MyGoWebView` overrides for a page has no counterpart on a
   view of any class, so the hosting does it around the view, and never
   puts one in `byWebView`, whose views are WebKit's. A scroll or a key the
