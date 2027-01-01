@@ -1694,8 +1694,24 @@ func (v *virtual[T, K]) layout(full bool) {
 		// measured at, which is not shrunk.
 		const hair = 0.01
 		want := float32(v.content) + t + b
-		if _, fixed := st.Height.Resolve(inf); !fixed && want != n.hh && (want <= n.h+hair || n.hh <= n.h+hair) {
-			e.mark(v.id, dirtyLayout)
+		if _, fixed := st.Height.Resolve(inf); !fixed && want != n.hh {
+			if want <= n.h+hair || n.hh <= n.h+hair {
+				e.mark(v.id, dirtyLayout)
+			} else {
+				// Still shrunk to n.h, so no layout is needed now, but keep
+				// the cached height current for when its parent grows.
+				n.hh = want
+				for q := n.parent; q != 0; q = e.nodes[q].parent {
+					qn := &e.nodes[q]
+					if qn.flags&flagVirtual != 0 || qn.ipass == 0 && qn.hpass == 0 {
+						break
+					}
+					qn.ipass, qn.hpass, qn.hConst = 0, 0, false
+					if e.altHeight != nil {
+						delete(e.altHeight, q)
+					}
+				}
+			}
 		}
 	}
 }

@@ -683,8 +683,14 @@ func (e *engine) contentHeightWithConst(id nodeID, s *cstyle, m *layMeta, cw flo
 		h := e.textHeight(id, max(cw, 1))
 		return h, e.textHeightConst(id, max(cw, 1))
 	case n.flags&flagVirtual != 0:
+		// contentSize does not depend on width; when layout at a new width
+		// changes the container's content height, virt.layout marks it
+		// dirtyLayout, clearing hpass and hConst on it and its ancestors.
+		// Treating it as width-independent keeps a width change in the same
+		// frame as setItems or Relayout from caching the stale height under
+		// the old width in altHeight.
 		_, h := e.ext[id].scroll.virt.contentSize()
-		return h, false
+		return h, true
 	}
 	if meas := e.measurer(id); meas != nil {
 		_, h := meas.measureContent(cw, inf)
