@@ -225,7 +225,23 @@ class SurfaceWindow(context: Context, id: Long) : HostWindow(context, id) {
             }
         }
 
-        fun takes(x: Int, y: Int) = clip.visibility == View.VISIBLE && box.contains(x, y) && covers.none { it.contains(x, y) }
+        fun takes(x: Int, y: Int): Boolean {
+            if (clip.visibility != View.VISIBLE || !box.contains(x, y) || covers.any { it.contains(x, y) }) return false
+            val v = window.view
+            return insideCorners((x + 0.5f - box.left - v.left) / v.scaleX, (y + 0.5f - box.top - v.top) / v.scaleY, v.width.toFloat(), v.height.toFloat())
+        }
+
+        /** Whether x, y of the view, w by h, is inside its corners (platform.InsideCorners). */
+        private fun insideCorners(x: Float, y: Float, w: Float, h: Float): Boolean {
+            for (i in 0..3) {
+                val r = radii[i]
+                if (r <= 0f) continue
+                val dx = if (i == 0 || i == 3) r - x else x - (w - r)
+                val dy = if (i < 2) r - y else y - (h - r)
+                if (dx > 0f && dy > 0f && dx * dx + dy * dy > r * r) return false
+            }
+            return true
+        }
 
         /**
          * Shows the view or hides it, and pauses a web view while it is

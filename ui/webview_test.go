@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
@@ -477,6 +478,46 @@ func TestWebViewScaled(t *testing.T) {
 	p, ok = webPlaced(tt, page)
 	if !ok || p.Frame != (platform.RectF{X: 60, Y: 50, W: 140, H: 100}) || p.Width != 280 || p.Height != 200 || p.Clip.W != 140 {
 		t.Errorf("scaled by half, placed %+v", p)
+	}
+}
+
+// TestWebViewScaledClipped scrolls web views that a transform scales: the
+// scroll view around them cuts them where they show, and what is over them
+// covers them there, not where the layout has them.
+func TestWebViewScaledClipped(t *testing.T) {
+	half, twice := newTestWebView(), newTestWebView()
+	scaled := func(v *testWebView, scale float32) {
+		Box().Style(style.Width(200), style.Height(120), style.NoShrink(true),
+			style.Pose(style.Transform{Scale: scale, OriginX: style.Frac(0), OriginY: style.Frac(0)})).Children(func() {
+			WebView(v).Style(style.Width(200), style.Height(120)).Children(func() {
+				Box().Style(style.Position(style.Absolute), style.Left(100), style.Top(60), style.Width(40), style.Height(20)).OnClick(func() {})
+			})
+		})
+	}
+	tt := NewTester(func() {
+		ScrollView().Style(style.Width(300), style.Height(200)).Children(func() {
+			Box().Style(style.Height(130), style.NoShrink(true))
+			scaled(half, 0.5)
+			scaled(twice, 2)
+			Box().Style(style.Height(400), style.NoShrink(true))
+		})
+		// Outside the transforms, over the corner where half shows.
+		Box().Style(style.Position(style.Absolute), style.Left(80), style.Top(180), style.Width(100), style.Height(100)).OnClick(func() {})
+	}, 300, 400)
+	// 130 to 190 as it shows, in the 200 of the scroll view; 130 to 250 as
+	// it is laid out.
+	p, ok := webPlaced(tt, half)
+	if want := (platform.RectF{Y: 130, W: 100, H: 60}); !ok || p.Frame != want || p.Clip != want {
+		t.Errorf("half, placed %+v, %v: want all of it, %+v", p, ok, want)
+	}
+	if want := []platform.RectF{{X: 50, Y: 160, W: 20, H: 10}, {X: 80, Y: 180, W: 20, H: 10}}; !slices.Equal(p.Covers, want) {
+		t.Errorf("half is covered at %+v, want %+v", p.Covers, want)
+	}
+	tt.Scroll(Point{250, 50}, 0, 150)
+	// 100 to 340 as it shows, cut at 200 and at 300 across.
+	p, ok = webPlaced(tt, twice)
+	if want := (platform.RectF{Y: 100, W: 300, H: 100}); !ok || p.Clip != want || p.Frame.H != 240 {
+		t.Errorf("twice, placed %+v, %v: want the clip %+v", p, ok, want)
 	}
 }
 
