@@ -469,3 +469,59 @@ func TestContentWindowWebViewUnhandledKeysInFrame(t *testing.T) {
 	}
 	eventually(t, "J the frame leaves to reach the window's shortcut", func() bool { return js.Load() == 1 })
 }
+
+// TestContentWindowWebViewKeyboardFollowsFocus opens a dialog with a
+// shortcut pressed while a text field of a web view's page has the
+// keyboard: what is typed next goes to the dialog's input, which has the
+// focus, not to the page, and to the page's field again once it closes.
+func TestContentWindowWebViewKeyboardFollowsFocus(t *testing.T) {
+	view := ui.NewSignal[*mygo.WebView](nil)
+	open, query := ui.NewSignal(false), ui.NewSignal("")
+	var shown atomic.Int32
+	w := newWindow(t, mygo.WindowOptions{Title: "Web view keyboard", Width: 400, Height: 300, Content: ui.View(func() {
+		ui.Shortcut(ui.Cmd, ui.KeyK, func() { open.Set(true) })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Draw(countFrames(&shown)).
+			Children(func() { webViewSlot(view, style.Grow(1)) })
+		ui.Dialog(open, func(ui.Element) { ui.TextInput(query).Label("Search") })
+	})})
+	v, err := w.NewWebView(mygo.WebViewOptions{Page: mygo.PageOptions{Untrusted: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mygo.RunOnMain(func() { shown.Store(0); view.Set(v) })
+	v.Page().LoadHTML(`<input id=i><script>document.getElementById("i").focus(); window.ready = true</script>`, "")
+	waitForPage(t, v.Page(), "window.ready")
+	eventually(t, "a frame showing the web view", func() bool { return shown.Load() >= 1 })
+	w.Focus()
+	v.Focus()
+	waitForPage(t, v.Page(), "document.hasFocus() && document.activeElement.id === 'i'")
+	press := func(letter byte, cmd bool) {
+		t.Helper()
+		if !pressLetter(w, letter, cmd) {
+			t.Skip("key automation not available on this platform")
+		}
+	}
+	read := func(s *ui.Signal[string]) (text string) {
+		mygo.RunOnMain(func() { text = s.Peek() })
+		return text
+	}
+
+	press('L', false)
+	waitForPage(t, v.Page(), "document.getElementById('i').value === 'l'")
+	press('K', true)
+	eventually(t, "the dialog to take the page's keyboard", func() (had bool) {
+		mygo.RunOnMain(func() { had = open.Peek() })
+		return had
+	})
+	waitForPage(t, v.Page(), "!document.hasFocus()")
+	press('J', false)
+	eventually(t, "J typed into the dialog's input", func() bool { return read(query) == "j" })
+
+	w.Update(func() { open.Set(false) })
+	waitForPage(t, v.Page(), "document.hasFocus() && document.activeElement.id === 'i'")
+	press('J', false)
+	waitForPage(t, v.Page(), "document.getElementById('i').value === 'lj'")
+	if q := read(query); q != "j" {
+		t.Errorf("the dialog's input holds %q after it closed, want what was typed into it", q)
+	}
+}

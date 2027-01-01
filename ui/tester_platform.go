@@ -40,7 +40,11 @@ type testPlatform struct {
 	// menuKeys are the shortcuts of the window's menus, by item
 	// (SetMenuShortcut).
 	capturing bool
-	menuKeys  map[KeyShortcut]string
+	// pageKeyboard is that a web view has the keyboard, and keyboards
+	// counts how often the content took it back (webHost.takeKeyboard).
+	pageKeyboard bool
+	keyboards    int
+	menuKeys     map[KeyShortcut]string
 }
 
 // DraggedData is a drag of data an element started (Element.DragData),
@@ -66,6 +70,15 @@ func (h *testHost) viewsAbove() bool { return h.plat.above }
 func (h *testHost) splitsFrames() bool { return h.plat.splits }
 
 func (h *testHost) showsViews() {}
+
+func (h *testHost) takeKeyboard() bool {
+	had := h.plat.pageKeyboard
+	if had {
+		h.plat.pageKeyboard = false
+		h.plat.keyboards++
+	}
+	return had
+}
 
 func (h *testHost) placeWebViews(list []platform.WebViewPlacement) {
 	h.plat.placed = slices.Clone(list)

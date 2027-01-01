@@ -173,6 +173,9 @@ type webHost interface {
 	splitsFrames() bool
 	// showsViews tells that the frame about to be presented shows web views.
 	showsViews()
+	// takeKeyboard gives the content the keyboard a web view has, and
+	// reports whether one had it.
+	takeKeyboard() bool
 	// placeWebViews shows the web views where the last frame shows them.
 	placeWebViews(list []platform.WebViewPlacement)
 }
@@ -202,6 +205,11 @@ func (h *windowHost) showsViews() {
 	}
 }
 
+func (h *windowHost) takeKeyboard() bool {
+	s, ok := h.conn.Surface.(platform.KeyboardSurface)
+	return ok && s.TakeKeyboard()
+}
+
 func (h *windowHost) placeWebViews(list []platform.WebViewPlacement) {
 	if h.conn.PlaceWebViews != nil {
 		h.conn.PlaceWebViews(list)
@@ -227,6 +235,12 @@ type webViews struct {
 	// stretched is that they were placed where Android's overscroll
 	// stretched some content.
 	stretched bool
+	// heard is that the focus is moving to the element of a page that has
+	// the keyboard (enter); follows that the focus moved as a frame
+	// was made, after which the keyboard follows it; taken that the
+	// content took the keyboard from a page, which gets it back with the
+	// focus.
+	heard, follows, taken bool
 }
 
 // webElem is an element showing a web view.
@@ -286,9 +300,15 @@ func (e *engine) webs() *webViews {
 	e.beforeFrame(w.placeGrowing)
 	e.beforeFrame(w.noteAbove)
 	e.afterFrame(w.place)
+	e.afterFrame(func() {
+		if w.follows {
+			w.follow()
+		}
+	})
 	e.on(platform.WebViewPress, w.press)
 	e.on(platform.WebViewKey, w.key)
 	e.on(platform.WebViewTabOut, w.tabOut)
+	e.on(platform.WebViewFocus, w.focus)
 	e.on(platform.WebViewResize, w.resized)
 	return w
 }
@@ -768,6 +788,86 @@ func (w *webViews) elemOf(n platform.WebView) *webElem {
 	return nil
 }
 
+// keyboardFollower has the keyboard follow the focus between the content
+// and the pages of its web views (webViews), once a window has any.
+type keyboardFollower interface {
+	focusSet(from, to nodeID)
+	activated()
+}
+
+// focusSet hears the focus set to to, from from, which may be the same.
+// The keyboard follows at once, or as the frame being made is done: the
+// platform tells the content it has the keyboard as it gets it.
+func (w *webViews) focusSet(from, to nodeID) {
+	if w.heard || to == 0 && !w.shows(from) {
+		return
+	}
+	if w.e.inFrame {
+		w.follows = true
+		return
+	}
+	w.follow()
+}
+
+// shows reports whether id is an element showing a web view.
+func (w *webViews) shows(id nodeID) bool {
+	x := w.e.ext[id]
+	return x != nil && webElemOf(x.widget) != nil
+}
+
+// follow moves the keyboard where the focus is: from a page to the
+// content, as a dialog opens over the page, and back to the page whose
+// element has the focus again, as it closes. A window not active, which
+// the platform may activate as its page takes the keyboard, gives it none.
+func (w *webViews) follow() {
+	w.follows = false
+	e := w.e
+	h, ok := e.host.(webHost)
+	if !ok || e.closed {
+		return
+	}
+	if !w.shows(e.focused) {
+		w.taken = h.takeKeyboard() || w.taken
+		return
+	}
+	if !w.taken || e.inactive {
+		return
+	}
+	if n := w.native(webElemOf(e.ext[e.focused].widget)); n != nil {
+		w.taken = false
+		n.Focus()
+	}
+}
+
+// activated gives the page the keyboard it is owed since the focus went
+// back to its element in the window not active (follow).
+func (w *webViews) activated() {
+	if w.taken && w.shows(w.e.focused) {
+		w.follow()
+	}
+}
+
+// enter moves the focus to the element id showing a web view whose page
+// has the keyboard, which needs none given.
+func (w *webViews) enter(id nodeID) {
+	e, heard := w.e, w.heard
+	w.heard, w.follows, w.taken = true, false, false
+	e.setFocus(id, false)
+	w.heard = heard
+	if e.focused != id {
+		w.focusSet(id, e.focused) // an OnFocus moved it on
+	}
+}
+
+// focus moves the focus to the element showing the web view whose page the
+// app gave the keyboard.
+func (w *webViews) focus(ev platform.SurfaceEvent) bool {
+	if we := w.elemOf(ev.WebView); we != nil {
+		w.enter(we.id)
+	}
+	return false
+}
+
 // press handles a press that went to a web view: the elements under it
 // hover, the layers it is outside of close, and the focus goes to the web
 // view's element, as its page has the keyboard, but nothing is pressed.
@@ -785,7 +885,7 @@ func (w *webViews) press(ev platform.SurfaceEvent) bool {
 	for id := e.hit(p); id != 0; id = e.n(id).parent {
 		if x := e.ext[id]; x != nil {
 			if webElemOf(x.widget) != nil {
-				e.setFocus(id, false)
+				w.enter(id)
 				return false
 			}
 		}
@@ -806,7 +906,7 @@ func (w *webViews) key(ev platform.SurfaceEvent) bool {
 		return false // no element shows it now
 	}
 	e := w.e
-	e.setFocus(we.id, false)
+	w.enter(we.id)
 	return e.key(KeyEvent{Key: Key(ev.Key), Code: KeyCode(ev.Code), Mods: Modifiers(ev.Mods), Repeat: ev.Repeat})
 }
 
@@ -818,7 +918,7 @@ func (w *webViews) tabOut(ev platform.SurfaceEvent) bool {
 		return false
 	}
 	e := w.e
-	e.setFocus(we.id, false)
+	w.enter(we.id)
 	e.moveFocus(ev.Mods&platform.ModShift != 0)
 	return false
 }

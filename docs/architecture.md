@@ -4943,7 +4943,13 @@ closed window is retained.
   key the page leaves unhandled comes as `WebViewKey`: the engine moves
   the focus to the web view's element, if it was elsewhere, and takes the
   key as from the keyboard (`webViewKey`), so that the shortcuts around
-  the element and the window's see it; Tab never comes. The
+  the element and the window's see it; Tab never comes. The keyboard
+  follows the focus (`webViews.follow`): as it moves to an element of the
+  content with no press there, as into a dialog a shortcut opens, the
+  content takes the keyboard from the page (`KeyboardSurface`), and gives
+  it back (`WebView.Focus`) as the focus returns to the web view's
+  element. `mygo.WebView.Focus` moves the focus there too
+  (`WebViewFocus`). The
   access tree has a node for each page, inside its element
   (`AccessNode.WebView`), which the backends fill with the page's own
   accessibility, as SwiftUI's `WebView` is in place. Backends:

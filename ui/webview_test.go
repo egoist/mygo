@@ -23,9 +23,12 @@ func (v *testWebView) SurfaceWebView(*surface.Conn) platform.WebView { return v.
 type testNative struct {
 	platform.WebView
 	tabbed, back, closed bool
+	// focused counts the keyboard given to it (Focus).
+	focused int
 }
 
 func (n *testNative) TabInto(back bool) { n.tabbed, n.back = true, back }
+func (n *testNative) Focus()            { n.focused++ }
 func (n *testNative) Close()            { n.closed = true }
 
 // webPlaced returns where the last frame showed v, if it did.
@@ -618,4 +621,105 @@ func TestWebViewPlaceOrder(t *testing.T) {
 	top.Set(20)
 	height.Set(200)
 	check("expand both ends", []string{"place", "present"})
+}
+
+// The keyboard follows the focus the app moves from a web view's element,
+// as a dialog opening does, which the page would else keep typing into,
+// and goes back to the page as the dialog closes. Keys the page leaves and
+// presses on it move the focus to its element and no keyboard: it has it.
+func TestWebViewKeyboardFollowsFocus(t *testing.T) {
+	page := newTestWebView()
+	open := NewSignal(false)
+	query := NewSignal("")
+	tt := NewTester(func() {
+		Shortcut(Cmd, KeyK, func() { open.Set(true) })
+		Column().Style(fill).Children(func() {
+			Button("Before")
+			WebView(page).Style(style.Grow(1))
+		})
+		Dialog(open, func(Element) { TextInput(query).Label("Search") })
+	}, 400, 300)
+	took := func() int { return tt.h.plat.keyboards }
+	if !pressWebView(tt, Point{200, 200}) {
+		t.Fatal("no web view at the press")
+	}
+	tt.h.plat.pageKeyboard = true // the platform gives it to the page pressed
+	if took() != 0 || page.n.focused != 0 {
+		t.Fatalf("a press on the page moved the keyboard: taken %d times, given %d", took(), page.n.focused)
+	}
+	tt.send(platform.SurfaceEvent{Kind: platform.WebViewKey, Key: platform.KeyK, Mods: platform.Modifiers(Cmd), WebView: page.n})
+	tt.Frame()
+	if !tt.Focused("Search") {
+		t.Fatal("the dialog's input does not have the focus")
+	}
+	if took() != 1 || tt.h.plat.pageKeyboard {
+		t.Errorf("the dialog opened over the page took its keyboard %d times, want once", took())
+	}
+	open.Set(false)
+	tt.Frame()
+	if page.n.focused != 1 {
+		t.Errorf("the dialog closing gave the page the keyboard %d times, want once", page.n.focused)
+	}
+}
+
+// A dialog over native UI that never had the page's keyboard gives the
+// page none as it closes, and the page an app focuses itself
+// (platform.WebViewFocus) keeps the keyboard as what had the focus goes.
+func TestWebViewKeyboardKept(t *testing.T) {
+	page := newTestWebView()
+	open := NewSignal(false)
+	tt := NewTester(func() {
+		Column().Style(fill).Children(func() {
+			Button("Open").OnClick(func() { open.Set(true) })
+			WebView(page).Style(style.Grow(1))
+		})
+		Dialog(open, func(Element) { Button("Done") })
+	}, 400, 300)
+	if err := tt.Focus("Open"); err != nil {
+		t.Fatal(err)
+	}
+	open.Set(true)
+	tt.Frame()
+	open.Set(false)
+	tt.Frame()
+	if n := tt.h.plat.keyboards; n != 0 || page.n.focused != 0 {
+		t.Errorf("a dialog over native UI moved the page's keyboard: taken %d times, given %d", n, page.n.focused)
+	}
+	// A dialog's handler focuses the page and closes the dialog, which is
+	// open still as the page takes the keyboard.
+	open.Set(true)
+	tt.Frame()
+	tt.h.plat.pageKeyboard = true
+	tt.send(platform.SurfaceEvent{Kind: platform.WebViewFocus, WebView: page.n})
+	open.Set(false)
+	tt.Frame()
+	if !tt.h.plat.pageKeyboard {
+		t.Error("the page the app focused lost the keyboard as the dialog closed")
+	}
+}
+
+// A dialog that closes while the window is not active gives the page the
+// keyboard as the window is active again, not before: the platform may
+// activate the window of a page that takes it.
+func TestWebViewKeyboardBackWhenActive(t *testing.T) {
+	page := newTestWebView()
+	open := NewSignal(false)
+	tt := NewTester(func() {
+		Column().Style(fill).Children(func() { WebView(page).Style(style.Grow(1)) })
+		Dialog(open, func(Element) { Button("Done") })
+	}, 400, 300)
+	pressWebView(tt, Point{200, 200})
+	tt.h.plat.pageKeyboard = true
+	open.Set(true)
+	tt.Frame()
+	tt.e.setActive(false)
+	open.Set(false)
+	tt.Frame()
+	if page.n.focused != 0 {
+		t.Fatal("the page took the keyboard in a window not active")
+	}
+	tt.e.setActive(true)
+	if page.n.focused != 1 {
+		t.Errorf("the page got the keyboard %d times as the window became active, want once", page.n.focused)
+	}
 }

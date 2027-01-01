@@ -355,6 +355,17 @@ func (w *window) TabInto(back bool) {
 	}
 }
 
+// TakeKeyboard gives the content the keyboard a web view has
+// (platform.KeyboardSurface): the focus of its window, active or not.
+func (s *surface) TakeKeyboard() bool {
+	for _, v := range s.w.webViews {
+		if !v.closed && gtkWidgetIsFocus(v.web) {
+			return gtkWidgetGrabFocus(s.area)
+		}
+	}
+	return false
+}
+
 // isTabKeyval reports whether keyval is Tab, Shift+Tab (ISO_Left_Tab) or
 // keypad Tab.
 func isTabKeyval(keyval uint32) bool {

@@ -115,6 +115,19 @@ func (v *WebView) TabInto(back bool) {
 	v.mu.Unlock()
 }
 
+// TakeKeyboard gives the content the keyboard a web view has
+// (platform.KeyboardSurface).
+func (s *Surface) TakeKeyboard() bool {
+	took := false
+	for _, v := range s.WebViews() {
+		v.mu.Lock()
+		took = took || v.Focused
+		v.Focused = false
+		v.mu.Unlock()
+	}
+	return took
+}
+
 // TabOut moves the keyboard out of the web view as Tab past its page's
 // last element does, or Shift+Tab past its first when back.
 func (v *WebView) TabOut(back bool) {

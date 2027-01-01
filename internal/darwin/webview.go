@@ -439,6 +439,21 @@ func (w *window) hasKeyboard() bool {
 		sendBool(r, "isDescendantOf:", uintptr(w.web))
 }
 
+// TakeKeyboard gives the content the keyboard a web view or an embedded
+// view has (platform.KeyboardSurface).
+func (s *surface) TakeKeyboard() bool {
+	took := false
+	withPool(func() {
+		for _, v := range s.w.webViews {
+			if !v.closed && v.hasKeyboard() {
+				took = sendBool(s.w.win, "makeFirstResponder:", uintptr(s.view))
+				return
+			}
+		}
+	})
+	return took
+}
+
 // pressed tells the content of the window that a button went down on the
 // web view w, which takes the press.
 func (w *window) pressed(ev id, button int) {

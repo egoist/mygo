@@ -71,6 +71,9 @@ func (e *engine) setActive(on bool) {
 	if a, ok := e.activeSig.(*reactive.Signal[bool]); ok {
 		e.handle(func() { a.Set(on) })
 	}
+	if w, ok := e.web.(keyboardFollower); ok && on {
+		w.activated()
+	}
 }
 
 // drawnTheme returns the theme the window draws t as: t while it is drawn

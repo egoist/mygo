@@ -908,6 +908,16 @@ func (w *window) focusedWebView() *window {
 	return nil
 }
 
+// TakeKeyboard gives the content the keyboard a web view has
+// (platform.KeyboardSurface). One that has it has it in the active window.
+func (s *surface) TakeKeyboard() bool {
+	if s.w.closed || s.w.destroying || s.w.focusedWebView() == nil {
+		return false
+	}
+	procSetFocus.Call(s.hwnd)
+	return true
+}
+
 // top returns the window that shows w: its host for a web view.
 func (w *window) top() *window {
 	if w.host != nil {

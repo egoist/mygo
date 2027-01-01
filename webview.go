@@ -155,6 +155,9 @@ func (v *WebView) Focus() {
 		}
 		v.w.host.focusShown = nil
 		n.web.Focus()
+		// The element showing it has the focus, so that the focus going
+		// elsewhere takes the keyboard along.
+		(&windowHandler{v.w.host}).SurfaceEvent(platform.SurfaceEvent{Kind: platform.WebViewFocus, WebView: n.web})
 	})
 }
 

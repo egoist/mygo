@@ -172,6 +172,16 @@ type ViewSurface interface {
 	ViewsAbove() bool
 }
 
+// KeyboardSurface is a Surface whose web views and embedded views take the
+// keyboard from its content, as the desktops' do.
+type KeyboardSurface interface {
+	// TakeKeyboard gives the content the keyboard one of the surface's
+	// views has, as the focus moves to an element of the content with no
+	// press there, and reports whether one had it. It does nothing
+	// otherwise: it takes no keyboard from another window or app.
+	TakeKeyboard() bool
+}
+
 // InWindowSurface is a Surface whose frames can go into the window itself,
 // among the views it shows, as Android's: as a surface of their own they
 // reach the screen apart from the views.
@@ -776,6 +786,10 @@ const (
 	// than an enclosing native sheet: WindowHandler.SurfaceEvent reports
 	// it, and changes nothing.
 	SurfaceScrollsAt
+	// WebViewFocus reports that the app gave the page of WebView the
+	// keyboard (WebView.Focus): the content moves the focus to the web
+	// view's element. The core sends it, not the backends.
+	WebViewFocus
 )
 
 // EditCommands are the menu roles of edit commands, which native UI takes as
@@ -864,7 +878,8 @@ type SurfaceEvent struct {
 	// TouchDown, TouchMove, TouchUp and TouchCancel.
 	ID     uint64
 	Action AccessActionKind
-	// WebView is WebViewTabOut's, WebViewKey's and WebViewResize's.
+	// WebView is WebViewTabOut's, WebViewKey's, WebViewResize's and
+	// WebViewFocus'.
 	WebView WebView
 	// Canceled marks a PointerUp of a finger the system took away, as a second
 	// finger or its own gesture does: it clicks nothing and throws nothing.
