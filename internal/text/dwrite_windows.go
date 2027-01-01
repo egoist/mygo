@@ -490,14 +490,18 @@ type dwrite struct {
 	}
 }
 
-// appFont is a font file the app registers: its own families, the
-// families the app gave it, its own when it gave none, and its faces under
-// the one it gave, when that is not its own.
+// appFont is a font file the app registers: its backing data, its own
+// families, the families the app gave it, its own when it gave none, its
+// alias when registered under a single custom family, and its faces under
+// the one it gave when that is not its own.
 type appFont struct {
-	file  uintptr
-	names []string
-	gave  []string
-	given []givenFace
+	data   []byte
+	file   uintptr
+	names  []string
+	gave   []string
+	family string // explicit family argument passed to register, or ""
+	alias  string // alias in e.aliases for family, when family != ""
+	given  []givenFace
 }
 
 // givenFace is a face of the app's fonts under a family the app gave it,
@@ -2948,15 +2952,20 @@ func (e *dwrite) register(data []byte, family string) error {
 		e.loader = loader
 	}
 	// With an owner, the loader keeps a pointer to the data rather than
-	// a copy of it (fontData).
+	// a copy of it (fontData). Release our temporary reference once
+	// CreateInMemoryFontFileReference returns; DirectWrite holds its own
+	// AddRef while the font file or any face created from it is alive.
 	owner := keepFontData(data)
 	var file uintptr
-	if hr := call(e.loader, loaderCreateInMemoryFontFileReference, e.factory, uintptr(unsafe.Pointer(&data[0])), uintptr(len(data)), owner, uintptr(unsafe.Pointer(&file))); failed(hr) {
+	hr := call(e.loader, loaderCreateInMemoryFontFileReference, e.factory, uintptr(unsafe.Pointer(&data[0])), uintptr(len(data)), owner, uintptr(unsafe.Pointer(&file)))
+	release(owner)
+	if failed(hr) {
 		return fmt.Errorf("mygo: cannot add font (HRESULT %#08x)", uint32(hr))
 	}
 	set, err := e.fileSet(file)
 	if err != nil {
 		release(file)
+		_ = e.rebuildAppFonts(e.app)
 		return err
 	}
 	var names []string
@@ -2967,12 +2976,13 @@ func (e *dwrite) register(data []byte, family string) error {
 	if len(names) == 0 {
 		release(set)
 		release(file)
+		_ = e.rebuildAppFonts(e.app)
 		return errors.New("mygo: cannot add font: not a font DirectWrite reads")
 	}
 	// A family the app gives holds only the files registered under it, as
 	// on macOS: their faces again, under it rather than their own family,
 	// unless it is their own (#1224).
-	font := appFont{file: file, names: names, gave: names}
+	font := appFont{data: data, file: file, names: names, gave: names, family: family}
 	alias := names[0]
 	if family != "" {
 		font.gave = []string{family}
@@ -2985,8 +2995,12 @@ func (e *dwrite) register(data []byte, family string) error {
 		if font.given = givenFaces(set, alias); len(font.given) == 0 {
 			release(set)
 			release(file)
+			_ = e.rebuildAppFonts(e.app)
 			return errors.New("mygo: cannot add font under another family name")
 		}
+	}
+	if family != "" {
+		font.alias = alias
 	}
 	release(set)
 	coll, err := e.newCollection(append(e.app, font))
@@ -2995,6 +3009,7 @@ func (e *dwrite) register(data []byte, family string) error {
 			release(f.ref)
 		}
 		release(file)
+		_ = e.rebuildAppFonts(e.app)
 		return err
 	}
 	e.app = append(e.app, font)
@@ -3018,48 +3033,209 @@ func (e *dwrite) register(data []byte, family string) error {
 			delete(e.formats, k)
 		}
 	}
-	for k := range e.faces {
+	for k, face := range e.faces {
 		if k.custom {
+			release(face.face)
 			delete(e.faces, k)
 		}
 	}
 	return nil
 }
 
-// fontData is the owner of the data of the fonts engines register, for
-// their in-memory loaders to read in place: without an owner, a loader
-// copies the data, and each engine has a loader of its own, as each
-// Tester's has, so a font took its size again in every Tester (#1902).
-// The data stays where it is, pinned for the process (pinFontData), and
-// owner is the IUnknown each loader holds while it reads it: a COM object
-// of Go whose methods are created once (callbacks are never freed), which
-// counts its references but never lets go of the data.
+// unregister removes fonts registered under family from the custom
+// collection and rebuilds the in-memory font file loader without them so
+// DirectWrite releases the removed files' owner IUnknowns and unpins their
+// backing buffers.
+func (e *dwrite) unregister(family string) error {
+	if len(e.app) == 0 {
+		return nil
+	}
+	var kept []appFont
+	matched := false
+	for _, f := range e.app {
+		if !slices.ContainsFunc(f.gave, func(g string) bool { return strings.EqualFold(g, family) }) {
+			kept = append(kept, f)
+			continue
+		}
+		matched = true
+		remGave := slices.DeleteFunc(slices.Clone(f.gave), func(g string) bool { return strings.EqualFold(g, family) })
+		if len(remGave) > 0 {
+			f.gave = remGave
+			kept = append(kept, f)
+		}
+	}
+	if !matched {
+		return nil
+	}
+	return e.rebuildAppFonts(kept)
+}
+
+// rebuildAppFonts replaces e.loader and e.custom with a fresh in-memory
+// loader containing only fonts. IDWriteInMemoryFontFileLoader holds a
+// reference to every ownerObject ever added to it until the loader itself
+// is unregistered and released, so rebuilding the loader is required for
+// DirectWrite to drop removed or rejected font buffers.
+func (e *dwrite) rebuildAppFonts(fonts []appFont) error {
+	var newLoader, newColl uintptr
+	var newApp []appFont
+	if len(fonts) > 0 {
+		if hr := call(e.factory5, factory5CreateInMemoryFontFileLoader, uintptr(unsafe.Pointer(&newLoader))); failed(hr) {
+			return fmt.Errorf("mygo: cannot rebuild font loader (HRESULT %#08x)", uint32(hr))
+		}
+		if hr := call(e.factory, factoryRegisterFontFileLoader, newLoader); failed(hr) {
+			release(newLoader)
+			return fmt.Errorf("mygo: cannot rebuild font loader (HRESULT %#08x)", uint32(hr))
+		}
+		cleanupNew := func() {
+			for _, f := range newApp {
+				for _, g := range f.given {
+					release(g.ref)
+				}
+				release(f.file)
+			}
+			call(e.factory, factoryUnregisterFontFileLoader, newLoader)
+			release(newLoader)
+		}
+		newApp = make([]appFont, 0, len(fonts))
+		for _, f := range fonts {
+			owner := keepFontData(f.data)
+			var file uintptr
+			hr := call(newLoader, loaderCreateInMemoryFontFileReference, e.factory, uintptr(unsafe.Pointer(&f.data[0])), uintptr(len(f.data)), owner, uintptr(unsafe.Pointer(&file)))
+			release(owner)
+			if failed(hr) {
+				cleanupNew()
+				return fmt.Errorf("mygo: cannot rebuild font file (HRESULT %#08x)", uint32(hr))
+			}
+			nf := appFont{
+				data:   f.data,
+				file:   file,
+				names:  f.names,
+				gave:   f.gave,
+				family: f.family,
+				alias:  f.alias,
+			}
+			if f.family != "" && len(f.names) > 0 && !strings.EqualFold(f.family, f.names[0]) {
+				set, err := e.fileSet(file)
+				if err != nil {
+					release(file)
+					cleanupNew()
+					return err
+				}
+				nf.given = givenFaces(set, f.alias)
+				release(set)
+				if len(nf.given) == 0 {
+					release(file)
+					cleanupNew()
+					return errors.New("mygo: cannot rebuild font under another family name")
+				}
+			}
+			newApp = append(newApp, nf)
+		}
+		var err error
+		newColl, err = e.newCollection(newApp)
+		if err != nil {
+			cleanupNew()
+			return err
+		}
+	}
+
+	oldLoader := e.loader
+	oldCustom := e.custom
+	oldApp := e.app
+
+	e.loader = newLoader
+	e.custom = newColl
+	e.app = newApp
+	clear(e.aliases)
+	e.names = e.names[:0]
+	for _, f := range e.app {
+		for _, name := range f.names {
+			e.aliases[strings.ToLower(name)] = name
+		}
+		if f.family != "" {
+			e.aliases[strings.ToLower(f.family)] = f.alias
+			e.names = append(e.names, f.family)
+		} else {
+			e.names = append(e.names, f.gave...)
+		}
+	}
+	clear(e.picks)
+	for k, f := range e.formats {
+		if k.custom {
+			release(f)
+			delete(e.formats, k)
+		}
+	}
+	for k, face := range e.faces {
+		if k.custom {
+			release(face.face)
+			delete(e.faces, k)
+		}
+	}
+	e.forgetFonts()
+
+	release(oldCustom)
+	for _, f := range oldApp {
+		for _, g := range f.given {
+			release(g.ref)
+		}
+		release(f.file)
+	}
+	if oldLoader != 0 {
+		call(e.factory, factoryUnregisterFontFileLoader, oldLoader)
+		release(oldLoader)
+	}
+	return nil
+}
+
+// fontData manages per-buffer COM IUnknown owners for DirectWrite's
+// in-memory font file loader: without an owner, the loader copies the
+// bytes, and each engine has a loader of its own (#1902). Each distinct
+// data slice gets a pinned fontOwner whose COM reference count starts at
+// 1 for the caller; DirectWrite calls AddRef while any font file or face
+// uses it, and when Release drops refs to 0 the owner unpins itself and
+// releases its reference in pinFontData so Go's GC can reclaim the bytes.
 var fontData struct {
-	mu    sync.Mutex
-	vtbl  [3]uintptr
-	owner fontOwner
+	mu     sync.Mutex
+	vtbl   [3]uintptr
+	owners map[uintptr]*fontOwner
 }
 
 type fontOwner struct {
-	vtbl *[3]uintptr
-	refs atomic.Int64
+	vtbl   *[3]uintptr
+	refs   atomic.Int64
+	ptr    uintptr
+	pinner runtime.Pinner
 }
 
-// keepFontData pins data for the process and returns the owner of it to
-// give DirectWrite.
+// keepFontData pins data and returns an IUnknown owner with one reference
+// held by the caller (which must call release(owner) once DirectWrite has
+// AddRef'd it).
 func keepFontData(data []byte) uintptr {
-	pinFontData(data)
+	p := &data[0]
+	key := uintptr(unsafe.Pointer(p))
 	fontData.mu.Lock()
 	defer fontData.mu.Unlock()
-	if fontData.owner.vtbl == nil {
+	if fontData.vtbl[0] == 0 {
 		fontData.vtbl = [3]uintptr{
 			syscall.NewCallback(fontOwnerQueryInterface),
 			syscall.NewCallback(fontOwnerAddRef),
 			syscall.NewCallback(fontOwnerRelease),
 		}
-		fontData.owner.vtbl = &fontData.vtbl
 	}
-	return uintptr(unsafe.Pointer(&fontData.owner))
+	if o := fontData.owners[key]; o != nil {
+		o.refs.Add(1)
+		return uintptr(unsafe.Pointer(o))
+	}
+	if fontData.owners == nil {
+		fontData.owners = map[uintptr]*fontOwner{}
+	}
+	pinFontData(data)
+	o := &fontOwner{vtbl: &fontData.vtbl, ptr: key}
+	o.refs.Store(1)
+	o.pinner.Pin(o)
+	fontData.owners[key] = o
+	return uintptr(unsafe.Pointer(o))
 }
 
 func fontOwnerQueryInterface(this, iid, out uintptr) uintptr {
@@ -3077,7 +3253,19 @@ func fontOwnerAddRef(this uintptr) uintptr {
 }
 
 func fontOwnerRelease(this uintptr) uintptr {
-	return uintptr(uint32((*fontOwner)(ptr(this)).refs.Add(-1)))
+	o := (*fontOwner)(ptr(this))
+	n := o.refs.Add(-1)
+	if n == 0 {
+		fontData.mu.Lock()
+		// Recheck under the lock in case keepFontData raced in and revived it.
+		if o.refs.Load() == 0 && fontData.owners[o.ptr] == o {
+			delete(fontData.owners, o.ptr)
+			unpinFontData(o.ptr)
+			o.pinner.Unpin()
+		}
+		fontData.mu.Unlock()
+	}
+	return uintptr(uint32(n))
 }
 
 // newCollection returns a font collection of the app's fonts.

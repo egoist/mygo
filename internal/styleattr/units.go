@@ -6,7 +6,7 @@ package styleattr
 // words.
 const (
 	MaskWords = 3
-	NUnits    = 153
+	NUnits    = 155
 )
 
 // The units of a resolved style, by their names.
@@ -156,14 +156,16 @@ const (
 	UBackfaceHidden      = 142
 	UCollapse            = 143
 	UCursor              = 144
-	UBlur                = 145
-	UAutoFlow            = 146
-	UOrder               = 147
-	UHitSlopTop          = 148
-	UHitSlopRight        = 149
-	UHitSlopBottom       = 150
-	UHitSlopLeft         = 151
-	UHitSlopFlags        = 152
+	UControlHeight       = 145
+	UBlur                = 146
+	UAutoFlow            = 147
+	UNaturalRatio        = 148
+	UOrder               = 149
+	UHitSlopTop          = 150
+	UHitSlopRight        = 151
+	UHitSlopBottom       = 152
+	UHitSlopLeft         = 153
+	UHitSlopFlags        = 154
 )
 
 // UnitNames are the names of the units, which the inspector reads.
@@ -313,8 +315,10 @@ var UnitNames = [NUnits]string{
 	"BackfaceHidden",
 	"Collapse",
 	"Cursor",
+	"controlHeight",
 	"Blur",
 	"AutoFlow",
+	"naturalRatio",
 	"Order",
 	"HitSlopTop",
 	"HitSlopRight",

@@ -927,10 +927,7 @@ func TestCoreTextRegisterKeepsFontDataInPlace(t *testing.T) {
 	if i, m := width("iiiiiiii"), width("mmmmmmmm"); i < m-0.5 || i > m+0.5 {
 		t.Errorf("text does not use the registered font: %v wide, %v in it", i, m)
 	}
-	pinnedFonts.mu.Lock()
-	pinned := pinnedFonts.pinned[&data[0]]
-	pinnedFonts.mu.Unlock()
-	if !pinned {
+	if !isFontDataPinned(data) {
 		t.Error("the font's data is not pinned")
 	}
 	d := cfFontData(data)

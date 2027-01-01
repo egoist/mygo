@@ -128,11 +128,11 @@ var recorderLooksMade *recorderLooks
 func recorderLooksOf() *recorderLooks {
 	return looks(&recorderLooksMade, func() *recorderLooks {
 		return &recorderLooks{
-			row: style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.MinWidth(140), style.NoShrink(true),
+			row: style.Of(style.Direction(style.Horizontal), style.Align(style.Stretch), style.MinWidth(140), style.NoShrink(true), themedControlHeight(),
 				style.Disabled(style.Opacity(0.45))),
 			// A text input's look, centering what it shows, with room
 			// for the clear button at its end and as much at its start.
-			field: style.Of(inputStyle.get(), style.Grow(1), style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.Center),
+			field: style.Of(inputStyle.get(), noThemedControlHeight(), style.Grow(1), style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.Center),
 				style.Padding(6, 26), style.Cursor(style.CursorDefault), style.Disabled(style.Opacity(1))),
 			clear: style.Of(style.Width(16), style.Height(16), style.Radius(8), style.Background(style.Palette.TextMuted.Alpha(0.5)), style.Cursor(style.CursorDefault),
 				style.Hover(style.Background(style.Palette.TextMuted.Alpha(0.7)))),

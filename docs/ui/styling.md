@@ -458,7 +458,7 @@ c.SetTheme(&t)
 - `c.SetThemes(light, dark)` follows the system's light/dark setting with
   your own pair of themes (`c.SetThemes(nil, nil)` resets to defaults).
 - `ui.Theme` holds `Dark`, the 20 palette colors, `Radius`, `FontSize`,
-  `Font`, `Spacing`, `FocusRingWidth`, `FocusRingOffset`,
+  `Font`, `Spacing`, `ControlHeight`, `FocusRingWidth`, `FocusRingOffset`,
   `ScrollbarWidth`, `ScrollbarStyle`, `TooltipDelay` (default `0.6s`;
   negative shows immediately) and `TooltipWarm` (how long after a tip the
   next shows immediately; negative never).
@@ -484,6 +484,17 @@ ui.Icon(star).Style(s.Width(t.Rem(1.25)))
   table rows. Corners made rounder or squarer than a button's (a menu's 8,
   a segment's 4) move with it, to no less than 0. A radius set with
   `s.Radius` on an element stays as it is.
+- `Theme.ControlHeight` (0 by default) sets the shared outer height in
+  DIPs of the built-in single-line controls in the theme, the window's or
+  a `Themed`'s (`Button`, `PrimaryButton`, `SplitButton`,
+  `PrimarySplitButton`, `TextInput`, `Select`, `MultiSelect`, `Combobox`,
+  `Autocomplete`, `SearchField`, `NumberInput`, `DecimalInput`,
+  `DateInput`, `DateRangeInput`, `TimeInput`, `ShortcutRecorder`,
+  `Segmented`, `Tabs`, `Toggle`, `ToggleGroup`, `MenuButton` and
+  `PopoverMenuButton`; `TokenField` and wrapped `Tabs` take it as their
+  minimum height). When zero, those controls share one natural height
+  derived from their text and padding. An explicit `s.Height` on an
+  element overrides it.
 - `ScrollbarStyle` styles the window's scroll bars (see
   [Scroll view](scroll.md#scroll-bars)).
 - Keyboard-focused controls automatically draw a focus ring in
@@ -519,8 +530,17 @@ ui.Effect(func() {
 })
 ```
 
-A window not taking the keyboard draws the accent in
-`Theme.InactiveAccent` (see [Windows](windows.md#active-hidden-and-region)).
+A window not taking the keyboard fades the accent to
+`Theme.InactiveAccent` (neutral gray on `LightTheme` and `DarkTheme`,
+kept by `WithAccent` as AppKit fades any accent in an inactive window;
+see [Windows](windows.md#active-hidden-and-region)). To keep a brand
+accent in unfocused windows too, clear `InactiveAccent` to the zero
+color:
+
+```go
+brand := ui.LightTheme().WithAccent(s.Hex("#0078d4"))
+brand.InactiveAccent = s.Color{}
+```
 
 ### Component theme values
 

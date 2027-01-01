@@ -77,6 +77,11 @@ type window struct {
 	// clip is the box a web view under a surface is in, which cuts it to
 	// its corners (webview.go).
 	clip ptr
+	// lastTabTime and lastTabKeycode remember the Tab press that last
+	// reached an embedded web view, so tabOut can ignore the duplicate
+	// press GTK before 4.14 re-delivers to the newly focused surface.
+	lastTabTime, lastTabKeycode uint32
+	hasLastTab                  bool
 	// pageScale is how much the content scales a web view's page, which
 	// WebKit zooms by over the page's own zoom, and corners the radii,
 	// in its allocation's DIPs, its drawing is cut to (webview.go).
@@ -308,6 +313,11 @@ func (b *Backend) NewWindow(o *platform.WindowOptions, h platform.WindowHandler)
 		gtkOverlaySetChild(w.controls.overlay, content)
 	} else {
 		gtkBoxAppend(w.box, content)
+	}
+	if s := w.surface; s != nil && s.offload == 0 {
+		// The window holds the widget now: without a GtkGraphicsOffload,
+		// drop the reference newWidget returned.
+		gObjectUnref(s.area)
 	}
 	if b.appMenu != nil && w.hasAppMenu() {
 		w.installMenu(b.appMenu)
@@ -1075,12 +1085,26 @@ func (w *window) mapsActive() {
 	}
 }
 
-// willShow makes Bounds report where GTK asks for a window about to show
-// until the window manager put it there.
+// clearInitialMinimize clears GTK's sticky minimize_initially flag on an
+// unmapped GtkWindow. gtk_window_minimize sets minimize_initially even on
+// a window that is already mapped and GTK never clears it on map, unmap
+// or present, so re-showing a once-minimized window would send
+// xdg_toplevel.set_minimized again. While the window is unmapped,
+// gtk_window_unminimize only resets that flag without presenting.
+func (w *window) clearInitialMinimize() {
+	if !w.popover && !w.layer && !gtkWidgetGetVisible(w.win) {
+		gtkWindowUnminimize(w.win)
+	}
+}
+
+// willShow clears GTK's sticky minimize_initially flag and makes Bounds
+// report where GTK asks for a window about to show until the window
+// manager put it there.
 func (w *window) willShow() {
 	if gtkWidgetGetVisible(w.win) {
 		return
 	}
+	w.clearInitialMinimize()
 	w.framed, w.frameKnown = false, false // until the window manager frames it again
 	if !w.b.windowManager(w.win) {
 		return
@@ -1104,6 +1128,7 @@ func (w *window) Hide() {
 	}
 	w.layerRestore = false
 	gtkWidgetSetVisible(w.win, false)
+	w.clearInitialMinimize()
 	w.leaveFlyout()
 }
 
@@ -1946,6 +1971,13 @@ func (w *window) webEvent(event ptr) bool {
 		return w.edgeEvent(event, typ)
 	case gdkButtonRelease:
 		return w.edgeRelease(event)
+	case gdkKeyPress:
+		if w.host != nil && isTabKeyval(gdkKeyEventGetKeyval(event)) {
+			w.lastTabTime = gdkEventGetTime(event)
+			w.lastTabKeycode = gdkKeyEventGetKeycode(event)
+			w.hasLastTab = true
+		}
+		return false
 	case gdkGrabBroken:
 		w.dragPending = false
 		w.endLayerMove()
@@ -1974,8 +2006,9 @@ func (w *window) edgeRelease(event ptr) bool {
 // (typ gdkButtonPress or gdkMotionNotify), before the page or the surface:
 // it takes note of presses, which StartDrag and context menus take, and
 // the edges of a frameless window take them to resize it, showing their
-// cursor as the pointer moves over them. It reports whether it took the
-// event.
+// cursor as the pointer moves over them. Motion with a button down is the
+// press's, over an edge and past it too: the edges leave it to the content.
+// It reports whether it took the event.
 func (w *window) edgeEvent(event ptr, typ int32) bool {
 	sx, sy := surfacePoint(event)
 	if w.host != nil {
@@ -1994,7 +2027,7 @@ func (w *window) edgeEvent(event ptr, typ int32) bool {
 			return true
 		}
 		edge := int32(-1)
-		if w.undecorated() {
+		if w.undecorated() && state&(7<<8) == 0 { // GDK_BUTTON1_MASK to GDK_BUTTON3_MASK
 			edge = w.resizeEdge(px, py)
 			w.showResizeCursor(edge)
 		}
@@ -2087,7 +2120,12 @@ func initWindowCallbacks() {
 			w.watchCapabilities(s)
 		}
 		if s := w.gdkSurface(); s != 0 && (w.surface != nil || w.web != 0) {
-			connect(s, "notify::scale", cbSurfaceScale, data)
+			// GdkSurface:scale came in GTK 4.12: before, scale-factor.
+			if gdkSurfaceGetScale != nil {
+				connect(s, "notify::scale", cbSurfaceScale, data)
+			} else {
+				connect(s, "notify::scale-factor", cbSurfaceScale, data)
+			}
 		}
 		if w.untitled {
 			w.untitled = false

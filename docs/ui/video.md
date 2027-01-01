@@ -209,8 +209,8 @@ allowing an app to fall back to a GIF.
 What formats play depends on the system: H.264 and AAC in MP4 play
 everywhere. Linux requires `gstreamer1.0-plugins-base`, plus
 `gstreamer1.0-libav` (or another H.264 decoder) for H.264, and
-`gstreamer1.0-plugins-bad` for MPEG-TS, MPEG-PS, HLS and AV1; missing
-decoders report an error through `Err()`. On Linux, non-HLS HTTP videos
+`gstreamer1.0-plugins-bad` for MPEG-TS, MPEG-PS, HLS and AV1; what is
+missing shows in [`Err()`](#when-a-video-does-not-play). On Linux, non-HLS HTTP videos
 buffer up to 32 MB in the user's cache directory for seeking, cleaned up
 on close. The package names the Linux packages it needs in its manifest, so the
 packages of an app that imports it depend on the base and good plugins and
@@ -240,6 +240,45 @@ files with an `sdtp` box can blank until the next keyframe after `Seek`;
 use fragmented MP4 (`-movflags +frag_keyframe+empty_moov+default_base_moof`)
 when seeking matters. In browsers, videos with sound may start muted
 until the user interacts with the page.
+
+### When a video does not play
+
+A video the system cannot play fails: `Err()` returns a `*video.PlayError`,
+which `errors.Is` tells to be one of three:
+
+| Error | The system | For example |
+| --- | --- | --- |
+| `video.ErrFormat` | does not read the container, or finds no picture in it | Matroska on macOS, MPEG-TS on a Linux without gst-plugins-bad |
+| `video.ErrNoDecoder` | has no decoder for the picture's codec | VP9 on macOS, HEVC on a Windows without its extension |
+| `video.ErrDecode` | has a decoder, which failed or gave no picture | a damaged file |
+
+`Missing` names what would play the video once installed, for the app to
+offer in its own words: a set of GStreamer's plugins on Linux, or the
+product ID of an extension in the Microsoft Store on Windows.
+
+```go
+var e *video.PlayError
+switch err := app.movie.Err(); {
+case errors.As(err, &e) && e.Missing != "" && runtime.GOOS == "windows":
+	app.offer("ms-windows-store://pdp/?ProductId=" + e.Missing) // "9NMZLZ57R3T7", HEVC's
+case errors.As(err, &e) && e.Missing != "":
+	app.offer(e.Missing) // "gst-libav"
+case errors.Is(err, errors.ErrUnsupported): // ErrFormat or ErrNoDecoder
+	app.say("This system does not play this video.")
+}
+```
+
+`Codec` is the system's name of the codec or the container, `"vp09"` or
+`"video/mpegts"`, and `Detail` the framework's own words, both for a log.
+Media Foundation does not name the codec: on Windows it is found in files
+and bytes in MP4, MOV, Matroska and WebM, and `Missing` with it, not over
+HTTP. Browsers do not tell a container from a codec, and say `ErrFormat` for
+both.
+
+Any other error is none of the three: a file that is not there, a server
+that does not answer. `video.ErrUnsupported`, which `video.Open` returns
+rather than `Err()`, is a system that plays no video at all. A sound the
+system does not decode stops nothing: the video plays without it.
 
 ## Picture in picture
 

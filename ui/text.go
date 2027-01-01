@@ -460,7 +460,22 @@ var singleTextRejectMask = [sa.MaskWords]uint64{
 
 //go:noinline
 func (tc *textCache) fits(width float32) bool {
-	return tc.ok && tc.l != nil && (tc.width == width || sameUnwrapped(tc.l) || tc.l.Width <= width && tc.l.Lines != nil && !tc.l.Truncated && len(tc.l.Lines) <= 1 && atLeft(tc.l))
+	if !tc.ok || tc.l == nil {
+		return false
+	}
+	if tc.width == width || sameUnwrapped(tc.l) {
+		return true
+	}
+	if tc.l.Lines == nil || len(tc.l.Lines) > 1 || !atLeft(tc.l) {
+		return false
+	}
+	if !tc.l.Truncated {
+		return tc.l.Width <= width
+	}
+	// A single truncated line shaped at tc.width is identical for any
+	// width in [l.Width, tc.width]: the cut line still fits and the next
+	// glyph still does not.
+	return width >= tc.l.Width && width <= tc.width
 }
 
 //go:noinline

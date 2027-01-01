@@ -3,8 +3,6 @@ package video
 import (
 	"bytes"
 	"encoding/binary"
-	"errors"
-	"fmt"
 	"io"
 	"os"
 )
@@ -37,7 +35,7 @@ func errUnsupportedWindowsH264(profile uint32) error {
 		return nil
 	}
 	if name, unsupported := unsupportedWindowsH264Profile(uint8(profile)); unsupported {
-		return fmt.Errorf("video: H.264 %s profile is not supported by Windows Media Foundation (%w)", name, errors.ErrUnsupported)
+		return &PlayError{Kind: ErrNoDecoder, Codec: "avc1", Detail: "Media Foundation decodes no H.264 of the " + name + " profile"}
 	}
 	return nil
 }

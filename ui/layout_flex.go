@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/internal/gridlayout"
 	sa "github.com/egoist/mygo/internal/styleattr"
 	"github.com/egoist/mygo/style"
@@ -19,8 +21,56 @@ import (
 // known, where percentages do not apply), no smaller than the padding and
 // border, as in CSS.
 func clampW(s *cstyle, w, cb float32) float32 {
+	if s.naturalRatio {
+		w = s.ratioClampW(w, cb)
+	}
 	l, _, r, _ := s.edges()
 	return max(clampSize(w, s.MinWidth, s.MaxWidth, cb), l+r)
+}
+
+// ratioClampW bounds w, an automatic width, by s's MinHeight and
+// MaxHeight through its AspectRatio (ratioWidthBounds): where the width
+// is the room a column stretches the element across, or an Image's
+// picture's (naturalRatio). In a row, an element is as wide as its
+// content and its ratio gives its height, as before 1.0.
+func (s *cstyle) ratioClampW(w, cb float32) float32 {
+	if s.AspectRatio <= 0 || s.MinHeight == 0 && s.MaxHeight == 0 {
+		return w
+	}
+	lo, hi := s.ratioWidthBounds(cb)
+	return max(min(w, hi), lo)
+}
+
+// ratioWidthBounds returns the least and the most width that s's
+// MinHeight and MaxHeight, in DIPs, make through its AspectRatio, as
+// CSS's min and max sizes transferred through an aspect ratio
+// (css-sizing-4 §4.4): only of a width that is not definite, an
+// automatic one (or an Image's picture's, naturalRatio), the least
+// capped by a MaxWidth in DIPs, the most floored by a MinWidth and the
+// least. 0 and inf for none.
+func (s *cstyle) ratioWidthBounds(cb float32) (lo, hi float32) {
+	lo, hi = 0, inf
+	ar := s.AspectRatio
+	if ar <= 0 || s.MinHeight == 0 && s.MaxHeight == 0 {
+		return lo, hi
+	}
+	if _, ok := s.Width.Resolve(cb); ok && !s.naturalRatio {
+		return lo, hi
+	}
+	if v, ok := s.MinHeight.Resolve(inf); ok {
+		lo = v * ar
+		if mx, ok := s.MaxWidth.Resolve(cb); ok {
+			lo = min(lo, mx)
+		}
+	}
+	if v, ok := s.MaxHeight.Resolve(inf); ok {
+		hi = v * ar
+		if mn, ok := s.MinWidth.Resolve(cb); ok {
+			hi = max(hi, mn)
+		}
+		hi = max(hi, lo)
+	}
+	return lo, hi
 }
 
 func clampH(s *cstyle, h, cb float32) float32 {
@@ -124,6 +174,9 @@ func (e *engine) clampWFor(id nodeID, s *cstyle, w, cb float32) float32 {
 	if !s.MinWidth.IsIntrinsic() && !s.MaxWidth.IsIntrinsic() {
 		return clampW(s, w, cb)
 	}
+	if s.naturalRatio {
+		w = s.ratioClampW(w, cb)
+	}
 	if m, ok := e.resolveWidthBound(id, s.MaxWidth, cb); ok && w > m {
 		w = m
 	}
@@ -210,6 +263,33 @@ func (e *engine) textReady(id nodeID) {
 	}
 }
 
+// fitCutText tightens the border-box width w of an auto-sized single-line
+// text node c cut with an ellipsis to the width of the line it actually draws
+// (ellipsis included), floored by minW. It leaves boxes where nothing drew
+// (l.Width <= 0) or where the text was not truncated untouched.
+func (e *engine) fitCutText(c nodeID, w, pad, minW float32) float32 {
+	if e.nodes[c].kind != kindText || w <= pad {
+		return w
+	}
+	ts := e.textStyleOf(c)
+	if !ts.single && ts.maxLines != 1 {
+		return w
+	}
+	iw := w - pad
+	l := e.shape(c, iw)
+	if !l.Truncated || l.Width <= 0 || l.Width >= iw {
+		return w
+	}
+	tight := max(l.Width+pad, minW)
+	if tight >= w {
+		return w
+	}
+	if tight-pad < l.Width {
+		tight = min(math.Nextafter32(tight, inf), w)
+	}
+	return tight
+}
+
 // intrinsic returns id's max-content (most) or min-content width, its
 // border box: its Width when set, else its content's, within its bounds.
 func (e *engine) intrinsic(id nodeID, most bool) float32 {
@@ -225,7 +305,16 @@ func (e *engine) intrinsic(id nodeID, most bool) float32 {
 		return e.clampWFor(id, s, mx, inf)
 	}
 	if most {
-		return e.clampWFor(id, s, mx, inf)
+		w := e.clampWFor(id, s, mx, inf)
+		if e.nodes[id].kind == kindText && w < mx {
+			l, _, r, _ := s.edges()
+			minW := l + r
+			if v, ok := e.resolveWidthBound(id, s.MinWidth, inf); ok {
+				minW = max(minW, v)
+			}
+			w = e.fitCutText(id, w, l+r, minW)
+		}
+		return w
 	}
 	return e.clampWFor(id, s, mn, inf)
 }
@@ -247,7 +336,16 @@ func (e *engine) intrinsicPair(id nodeID) (most, least float32) {
 		w := e.clampWFor(id, s, mx, inf)
 		return w, w
 	}
-	return e.clampWFor(id, s, mx, inf), e.clampWFor(id, s, mn, inf)
+	w := e.clampWFor(id, s, mx, inf)
+	if e.nodes[id].kind == kindText && w < mx {
+		l, _, r, _ := s.edges()
+		minW := l + r
+		if v, ok := e.resolveWidthBound(id, s.MinWidth, inf); ok {
+			minW = max(minW, v)
+		}
+		w = e.fitCutText(id, w, l+r, minW)
+	}
+	return w, e.clampWFor(id, s, mn, inf)
 }
 
 // contentWidths returns the max-content and min-content widths of id's
@@ -590,10 +688,21 @@ func (e *engine) fitWidthIn(id nodeID, avail, cbW, cbH float32) float32 {
 		return e.clampWFor(id, s, w+l+r, cbW)
 	}
 	mx, mn := e.intrinsicPair(id)
+	var w float32
 	if avail >= inf {
-		return e.clampWFor(id, s, mx, cbW)
+		w = e.clampWFor(id, s, mx, cbW)
+	} else {
+		w = e.clampWFor(id, s, min(mx, max(mn, avail)), cbW)
 	}
-	return e.clampWFor(id, s, min(mx, max(mn, avail)), cbW)
+	if e.nodes[id].kind == kindText && w < e.nodes[id].imax {
+		l, _, r, _ := s.edges()
+		minW := l + r
+		if v, ok := e.resolveWidthBound(id, s.MinWidth, cbW); ok {
+			minW = max(minW, v)
+		}
+		w = e.fitCutText(id, w, l+r, minW)
+	}
+	return w
 }
 
 // heightAt returns the height of id when it is w wide, against a
@@ -1117,7 +1226,7 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 			case ok:
 				k.cross = e.clampWFor(c, cs, v, cw)
 			case k.has(kidStretch) && cw < inf && !sWrap:
-				k.cross = e.clampWFor(c, cs, cw-marginCr, cw)
+				k.cross = e.clampWFor(c, cs, cs.ratioClampW(cw-marginCr, cw), cw)
 			default:
 				k.cross = e.fitWidthIn(c, cw-marginCr, cw, ch)
 			}
@@ -1160,13 +1269,20 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 			if v, ok := e.resolveWidthBound(c, cs.MaxWidth, boundBase(cs.MaxWidth, cw, visW, sx)); ok {
 				k.maxMain = v
 			}
+			if cs.naturalRatio {
+				// And by its heights' bounds through the ratio.
+				lo, hi := cs.ratioWidthBounds(cw)
+				k.maxMain = min(k.maxMain, hi)
+				k.minMain = lo
+			}
 			if v, ok := e.resolveWidthBound(c, cs.MinWidth, boundBase(cs.MinWidth, cw, visW, sx)); ok {
-				k.minMain = v
+				k.minMain = max(k.minMain, v)
 			} else if !e.clipsContent(c, cs, true) {
-				k.minMain = min(e.intrinsic(c, false), k.maxMain)
+				m := min(e.intrinsic(c, false), k.maxMain)
 				if owns {
-					k.minMain = min(k.minMain, own)
+					m = min(m, own)
 				}
+				k.minMain = max(k.minMain, m)
 			}
 		} else {
 			if v, ok := e.resolveHeightBound(c, cs, cs.MaxHeight, k.cross, boundBase(cs.MaxHeight, ch, visH, sy)); ok {
@@ -1192,6 +1308,9 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 		k.base = max(k.base, pad)
 		k.minMain, k.maxMain = max(k.minMain, pad), max(k.maxMain, pad)
 		k.hyp = max(k.minMain, min(k.base, k.maxMain))
+		if row && !owns && !hasBasis && k.grow == 0 && e.nodes[c].kind == kindText && k.hyp < k.base {
+			k.hyp = e.fitCutText(c, k.hyp, pad, k.minMain)
+		}
 		// What it shrinks by is what it has of its own, less its padding
 		// and border (CSS flexbox §9.7).
 		k.shrink = cs.shrinkFactor() * max(k.base-pad, 0)
@@ -1308,6 +1427,24 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 			continue
 		}
 		ln.main = resolveFlexible(kids, mainSize-gaps, growing, gaps)
+		if row && !growing {
+			for i := range kids {
+				k := &kids[i]
+				if k.grow != 0 || k.has(kidFixed) || e.nodes[k.id].kind != kindText {
+					continue
+				}
+				cs := e.style(k.id)
+				if cs.Width != 0 || cs.Basis != 0 {
+					continue
+				}
+				if k.main < e.nodes[k.id].imax {
+					if tight := e.fitCutText(k.id, k.main, cs.padAlong(true), k.minMain); tight < k.main {
+						ln.main -= k.main - tight
+						k.main = tight
+					}
+				}
+			}
+		}
 	}
 
 	// Across: natural sizes first, then stretched ones fill the line.
@@ -1416,7 +1553,7 @@ func (e *engine) flex(id nodeID, s *cstyle, cw, ch float32, commit, sx, sy bool,
 			if row {
 				k.cross = clampH(cs, ln.cross-k.xs-k.xe, ch)
 			} else {
-				k.cross = clampW(cs, ln.cross-k.xs-k.xe, cw)
+				k.cross = clampW(cs, cs.ratioClampW(ln.cross-k.xs-k.xe, cw), cw)
 			}
 		}
 	}
@@ -2048,7 +2185,7 @@ func (e *engine) layoutStack(id nodeID, s *cstyle, cw, ch float32, commit, sx, s
 		if v, ok := cs.Width.Resolve(cw); ok {
 			w, hasW = e.clampWFor(c, cs, v, cw), true
 		} else if !cs.Width.IsIntrinsic() && jx == style.Stretch && cw < inf && !autoX && !isIcon {
-			w, hasW = e.clampWFor(c, cs, cw-ml-mr, cw), true
+			w, hasW = e.clampWFor(c, cs, cs.ratioClampW(cw-ml-mr, cw), cw), true
 		}
 		hasH := false
 		if v, ok := cs.Height.Resolve(ch); ok {

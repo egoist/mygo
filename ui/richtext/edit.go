@@ -458,6 +458,31 @@ func (ed *editor) run(cmd string) bool {
 		fn = func(d *Document) { d.ToggleList(Numbers) }
 	case "tasks":
 		fn = func(d *Document) { d.ToggleList(Tasks) }
+	case "toggleTaskChecked":
+		if ed.opts.ReadOnly {
+			return true
+		}
+		ed.commitCompose()
+		ed.sync()
+		para := seqAt(ed.text.seq(), ed.text.paraAt(ed.caret))
+		if para.style.List != Tasks {
+			return true
+		}
+		id := para.id
+		ed.command(func(d *Document) { d.ToggleChecked(ed.caret) })
+		ed.sync()
+		if i, ok := ed.index(id); ok {
+			state := seqAt(ed.text.seq(), i).style
+			if state.List == Tasks {
+				msgs := l10n.In(ed.c.Locale())
+				if state.Checked {
+					ed.c.Announce(msgs.TaskChecked())
+				} else {
+					ed.c.Announce(msgs.TaskUnchecked())
+				}
+			}
+		}
+		return true
 	case "indent":
 		fn = func(d *Document) { d.Indent(1) }
 	case "outdent":
@@ -653,13 +678,29 @@ func (ed *editor) editCommand(name string) bool {
 		return true
 	case "undo", "redo":
 		if !ed.opts.ReadOnly {
+			redo := name == "redo"
+			var message string
+			ed.doc.lock()
+			steps := ed.doc.undo
+			if redo {
+				steps = ed.doc.redo
+			}
+			if len(steps) > 0 {
+				message = historyMessage(steps[len(steps)-1], redo, l10n.In(ed.c.Locale()))
+			} else {
+				message = l10n.In(ed.c.Locale()).HistoryUnavailable(name)
+			}
+			ed.doc.unlock()
 			ed.command(func(d *Document) {
-				if name == "redo" {
+				if redo {
 					d.Redo()
 				} else {
 					d.Undo()
 				}
 			})
+			if message != "" {
+				ed.c.Announce(message)
+			}
 		}
 		return true
 	}
@@ -892,7 +933,7 @@ func (ed *editor) Command(name string, run bool) bool {
 // editor runs.
 func knownCommand(name string) bool {
 	switch name {
-	case "bold", "italic", "underline", "strikethrough", "code", "bullets", "numbers", "tasks", "indent", "outdent",
+	case "bold", "italic", "underline", "strikethrough", "code", "bullets", "numbers", "tasks", "toggleTaskChecked", "indent", "outdent",
 		"alignLeft", "alignCenter", "alignRight", "quote", "codeBlock", "link":
 		return true
 	}

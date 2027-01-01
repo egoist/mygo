@@ -111,11 +111,32 @@ func (r matrixRow) wants(open string) matrixWant {
 	return 0
 }
 
+// lacks is what a system that does not play the sample lacks, which its
+// error is.
+func (r matrixRow) lacks() error {
+	container, _, _ := strings.Cut(r.file, "_")
+	switch runtime.GOOS {
+	case "darwin", "ios":
+		switch container {
+		case "mkv", "webm", "ts", "m2ts", "mpg":
+			return ErrFormat
+		case "avi":
+			return ErrDecode
+		}
+	case "linux":
+		// The first element missing: a container's, or a codec's.
+		if m := matrixMissing(r.gst); len(m) > 0 && strings.HasSuffix(m[0], "demux") {
+			return ErrFormat
+		}
+	}
+	return ErrNoDecoder
+}
+
 // TestFormatMatrix opens each sample with Open, OpenData and OpenURL (over
 // loopback HTTP; an HLS stream with OpenURL alone), and checks it plays,
 // or fails, as matrixRows says the system does: a sample that plays shows
 // the pictures it should, after seeks too, and ends; one that fails says
-// so, and none hangs. MYGO_VIDEO_MATRIX_REPORT=1 checks every sample as
+// what the system lacks, and none hangs. MYGO_VIDEO_MATRIX_REPORT=1 checks every sample as
 // one that plays, and reports what each does, for a new system's column.
 func TestFormatMatrix(t *testing.T) {
 	if testing.Short() {
@@ -172,6 +193,9 @@ func TestFormatMatrix(t *testing.T) {
 						outcome = "fails: " + err.Error()
 					}
 					table = append(table, fmt.Sprintf("| %s | %s | %s |", row.file, o.name, outcome))
+					if kind := row.lacks(); err != nil && !report && !errors.Is(err, kind) {
+						t.Errorf("%s, and not with %q", outcome, kind)
+					}
 					switch {
 					case report:
 						t.Log(outcome)

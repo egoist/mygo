@@ -1,6 +1,8 @@
 package text
 
 import (
+	"slices"
+	"strings"
 	"unicode/utf16"
 
 	"github.com/egoist/mygo/internal/mobile"
@@ -194,5 +196,15 @@ func (e *paintEngine) register(data []byte, family string) error {
 	}
 	e.names = append(e.names, name)
 	clear(e.words)
+	return nil
+}
+
+func (e *paintEngine) unregister(family string) error {
+	if err := paintFonts.unregister(family, mobile.UnregisterFont); err != nil {
+		return err
+	}
+	e.names = slices.DeleteFunc(e.names, func(n string) bool { return strings.EqualFold(n, family) })
+	clear(e.words)
+	e.forgetFonts()
 	return nil
 }

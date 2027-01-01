@@ -99,6 +99,12 @@ func (s *diffSide) lineStyle(line int) lineLook {
 		if d.Indicators != DiffBars || d.unaligned() {
 			st.bar = style.Color{}
 		}
+	} else if d.model.isWhitespaceChange(line, s.old) {
+		dc := s.colors(ed)
+		if !d.NoBackground {
+			st.bg, st.gutter = dc.whitespaceLine, dc.whitespaceGutter
+		}
+		st.wordBg = dc.whitespaceWord
 	}
 	if d.unaligned() {
 		s.edges(&st, line, ed)
@@ -198,7 +204,7 @@ func (s *diffSide) words(line int) []diffRange {
 	}
 	i := s.hunkOf(line)
 	if i < 0 {
-		return nil
+		return d.model.whitespaceWords(line, s.old)
 	}
 	w := d.model.wordsOf(i, d.Inline)
 	if s.old {

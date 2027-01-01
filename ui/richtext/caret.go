@@ -1,8 +1,10 @@
 package richtext
 
 import (
-	"github.com/egoist/mygo/internal/rope"
+	"sort"
 	"time"
+
+	"github.com/egoist/mygo/internal/rope"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -181,6 +183,63 @@ func (ed *editor) access(t *ui.AccessText) {
 		t.Placeholder = ed.opts.Placeholder
 	}
 	t.Runs = ed.accessRuns(t.Runs[:0], 0, ed.text.Len())
+}
+
+// accessChildren exposes task markers and table structure within the text field.
+func (ed *editor) accessChildren(add func(ui.AccessChild)) {
+	ed.sync()
+	start, end := 0, ed.text.Len()
+	if end > accessFullRunes || ed.text.ParagraphCount() > accessFullParagraphs {
+		start, end = ed.accessWindow()
+	}
+	p := ed.text.paraAt(start)
+	at := ed.text.paraStart(p)
+	box := ed.el.LayoutBounds()
+	var children []ui.AccessChild
+	seqEach(ed.text.seq(), p, func(_ int, para *richPara) bool {
+		if at > end {
+			return false
+		}
+		next := at + para.n
+		if para.style.List == Tasks && next >= start && at <= end {
+			id := para.id
+			a, z := max(at, start), min(next, end)
+			child := ui.AccessChild{
+				Key: id, Role: ui.RoleCheckBox,
+				Label:   ed.text.Slice(a, z).String(),
+				Checked: para.style.Checked, ReadOnly: ed.opts.ReadOnly,
+				TextStart: a - start, TextEnd: z - start, HasTextRange: true,
+				Offscreen: true,
+			}
+			if row := ed.rows[id]; row != nil && row.el.Valid() {
+				b := row.el.LayoutBounds()
+				child.Bounds = ui.Rect{X: b.X - box.X, Y: b.Y - box.Y, W: b.W, H: b.H}
+				child.Offscreen = false
+			}
+			if !ed.opts.ReadOnly {
+				child.OnPress = func() {
+					ed.commitCompose()
+					ed.sync()
+					if i, ok := ed.index(id); ok && seqAt(ed.text.seq(), i).style.List == Tasks {
+						ed.command(func(d *Document) { d.ToggleChecked(ed.text.paraStart(i)) })
+					}
+				}
+			}
+			children = append(children, child)
+		}
+		at = next + 1
+		return true
+	})
+	selection := func(a, z int) (int, int) {
+		return max(a, start) - start, min(z, end) - start
+	}
+	children = append(children, ed.tableAccessChildren(start, end, selection)...)
+	sort.SliceStable(children, func(i, j int) bool {
+		return children[i].TextStart < children[j].TextStart
+	})
+	for _, child := range children {
+		add(child)
+	}
 }
 
 // accessWindow returns the runes of the text a large document tells

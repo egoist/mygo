@@ -95,6 +95,19 @@ type Theme struct {
 	TableBorder, TableHeader, TableStripe Color
 	TableCellPadding                      [2]float32
 	TableMaxColumn                        float32
+	// TableFill has a table span the view's width: a table narrower than
+	// its column grows to fill it, sharing the spare room among its
+	// columns in proportion to their natural widths; a wider table
+	// shrinks its columns down to their widest unbreakable words,
+	// wrapping cells, and scrolls sideways past that. Without TableFill
+	// or TableFit, columns stay at their natural widths up to
+	// TableMaxColumn.
+	TableFill bool
+	// TableFit keeps a table at its natural width when it fits, and
+	// shrinks its columns down to their widest unbreakable words (with
+	// wrapped cells, scrolling sideways past that) when it does not, as
+	// CSS width: auto. When TableFill is also set, TableFill wins.
+	TableFit bool
 
 	// Mark is the background of text marked with <mark>.
 	Mark Color

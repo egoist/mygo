@@ -1,5 +1,17 @@
 {
   "@@locale": "en",
+  "taskChecked": "Checked",
+  "@taskChecked": {
+    "description": "Announced after a keyboard command checks a checklist item."
+  },
+  "taskUnchecked": "Not checked",
+  "@taskUnchecked": {
+    "description": "Announced after a keyboard command unchecks a checklist item."
+  },
+  "toggleChecklistItem": "Toggle checklist item",
+  "@toggleChecklistItem": {
+    "description": "Context menu item in the rich text editor that toggles the checklist item at the caret."
+  },
   "paragraphStyle": "{kind, select, heading {Heading level {level}} bullets {Bulleted list} numbers {Numbered list} tasks {{checked, select, checked {Checked checklist item} other {Checklist item}}} quote {Quotation} code {Code block} other {Body paragraph}}",
   "@paragraphStyle": {
     "description": "Announces the paragraph structure created by a rich text command or Markdown shortcut.",
@@ -47,6 +59,57 @@
       "action": {"type": "String"}
     }
   },
+  "historyUnavailable": "{direction, select, undo {Nothing to undo} other {Nothing to redo}}",
+  "@historyUnavailable": {
+    "description": "Announced when the rich text editor has no undo or redo step.",
+    "placeholders": {
+      "direction": {"type": "String"}
+    }
+  },
+  "historyChange": "{direction, select, undo {Undo} other {Redo}}: {change, select, inserted {inserted {content}} restored {restored {content}} removed {removed {content}} checked {checked task} unchecked {unchecked task} complex {complex change} named {{content}} other {{content}}}",
+  "@historyChange": {
+    "description": "Announces the effect of an undo or redo in the rich text editor.",
+    "placeholders": {
+      "direction": {"type": "String"},
+      "change": {"type": "String"},
+      "content": {"type": "String"}
+    }
+  },
+  "historyReplace": "{direction, select, undo {Undo} other {Redo}}: replaced {before} with {after}",
+  "@historyReplace": {
+    "description": "Announces text replaced by undo or redo.",
+    "placeholders": {
+      "direction": {"type": "String"},
+      "before": {"type": "String"},
+      "after": {"type": "String"}
+    }
+  },
+  "historyIndent": "{direction, select, undo {Undo} other {Redo}}: {change, select, indent {indented} other {outdented}} {n, plural, =1 {to level {level}} one {# list item} other {# list items}}",
+  "@historyIndent": {
+    "description": "Announces how undo or redo changed the indentation of list items.",
+    "placeholders": {
+      "direction": {"type": "String"},
+      "change": {"type": "String"},
+      "n": {"type": "int"},
+      "level": {"type": "int"}
+    }
+  },
+  "historyCharacters": "{n, plural, one {# character} other {# characters}}",
+  "@historyCharacters": {
+    "description": "Describes a long text change without reading the whole text.",
+    "placeholders": {"n": {"type": "int"}}
+  },
+  "historyWhitespace": "{n, plural, one {# whitespace character} other {# whitespace characters}}",
+  "@historyWhitespace": {
+    "description": "Describes a text change containing only whitespace.",
+    "placeholders": {"n": {"type": "int"}}
+  },
+  "historyLineBreak": "a line break",
+  "@historyLineBreak": {"description": "Describes a line break changed by undo or redo."},
+  "historyTab": "a tab",
+  "@historyTab": {"description": "Describes a tab changed by undo or redo."},
+  "historySpace": "a space",
+  "@historySpace": {"description": "Describes a space changed by undo or redo."},
   "previousMonth": "Previous month",
   "@previousMonth": {
     "description": "Labels the button of a calendar that shows the previous month."

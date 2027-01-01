@@ -32,8 +32,8 @@ type EditorOptions struct {
 	NoMarkdown bool
 	// TabIndents reports whether Tab and Shift+Tab indent and outdent
 	// body paragraphs, headings and quotations at this moment. Lists
-	// always use Tab for indentation, and tables and code blocks keep
-	// their own behavior.
+	// always use Tab for indentation, and tables, code blocks and
+	// interactive block elements keep their own behavior.
 	// Nil or false keeps the default focus-navigation behavior.
 	TabIndents func() bool
 	// OnChange runs after each edit the user makes in the editor, not
@@ -158,6 +158,10 @@ type editor struct {
 	// revealHeld keeps the caret where the list holds it rather than
 	// revealing it, after an edit that set the selection.
 	revealHeld bool
+	// dragSelects is set while a drag extends the selection. The caret is
+	// at the pointer then, and dragScroll alone scrolls: to reveal the
+	// caret in a block taller than the editor would undo it.
+	dragSelects bool
 	// An input method's composition at the caret, its caret composeCaret
 	// runes in, and composeSelected what it selects in it, in UTF-16
 	// units; composeShown is it as the line shows it, its newlines spaces.
@@ -238,7 +242,8 @@ var (
 // code, tables, alignment and attachments, with the shortcuts of word
 // processors (⌘B, ⌘I, ⌘U, ⌘K, ⇧⌘7, ⇧⌘8, ⌘], …), undo of formats with the
 // text, rich copy and paste, and input methods composing in the typing
-// attributes:
+// attributes. Ctrl+Shift+Space (Command+Shift+Space on macOS) toggles the
+// checklist item at the caret:
 //
 //	doc := richtext.NewDocument(richtext.NewText("Hello"))
 //	richtext.Editor(doc, richtext.EditorOptions{OnChange: func() { app.save(doc.Text()) }}).
@@ -307,7 +312,7 @@ func build(c *ui.Context, doc *Document, options []EditorOptions, styled bool) u
 	} else {
 		el.Label(func() string { return l10n.In(c.Locale()).RichText() })
 	}
-	el.Role(ui.RoleTextField).Multiline(true).AccessText(ed.access)
+	el.Role(ui.RoleTextField).Multiline(true).AccessText(ed.access).AccessChildren(ed.accessChildren)
 	// A read-only editor is a client too, which input methods leave
 	// (ReadOnly), for the Edit menu's Copy and Select All.
 	el.TextInputClient(ed)
@@ -673,10 +678,10 @@ func (ed *editor) refresh() {
 		pv := ed.view(i, ed.width)
 		held := ed.revealHeld && ed.caretHeld(i)
 		ed.revealHeld = false
-		if held {
+		if held || ed.dragSelects {
 			// The list keeps the caret's line where it is (HoldRow), as
 			// an undo putting it back where it was: revealing it would
-			// let go of it.
+			// let go of it. A drag scrolls by itself.
 		} else if pv.block {
 			ed.list.Reveal(i, 0, max(pv.h, 1))
 		} else {

@@ -5,6 +5,7 @@ package text
 import (
 	"errors"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall/js"
@@ -41,9 +42,11 @@ type canvasEngine struct {
 	// widths holds short prefixes and individual graphemes shared by
 	// words, unlike clusterEngine.words which holds whole words' pens.
 	widths map[wordKey]float32
-	// names are the families the app registered fonts under, and loaded
-	// runs as one of their faces has loaded (System.hearFontLoads).
+	// names are the families the app registered fonts under, faces holds the
+	// FontFace objects added to document.fonts by lowercased family name, and
+	// loaded runs as one of their faces has loaded (System.hearFontLoads).
 	names  []string
+	faces  map[string][]js.Value
 	loaded func()
 	// image is the canvas's pixels read back, reused.
 	image []byte
@@ -411,9 +414,31 @@ func (e *canvasEngine) register(data []byte, family string) error {
 		return nil
 	})
 	face.Call("load").Call("then", loaded, failed)
+	if e.faces == nil {
+		e.faces = map[string][]js.Value{}
+	}
+	key := strings.ToLower(family)
+	e.faces[key] = append(e.faces[key], face)
 	e.names = append(e.names, family)
 	clear(e.words)
 	clear(e.widths)
+	return nil
+}
+
+func (e *canvasEngine) unregister(family string) error {
+	key := strings.ToLower(family)
+	faces := e.faces[key]
+	if len(faces) > 0 {
+		fonts := js.Global().Get("document").Get("fonts")
+		for _, face := range faces {
+			fonts.Call("delete", face)
+		}
+		delete(e.faces, key)
+	}
+	e.names = slices.DeleteFunc(e.names, func(n string) bool { return strings.EqualFold(n, family) })
+	clear(e.words)
+	clear(e.widths)
+	e.forgetFonts()
 	return nil
 }
 

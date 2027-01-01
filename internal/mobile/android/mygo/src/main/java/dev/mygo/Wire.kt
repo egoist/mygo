@@ -1580,6 +1580,32 @@ class ClearSiteDataCall(
     }
 }
 
+class ClipboardHoldsReply(
+    @JvmField var text: Boolean = false,
+    @JvmField var image: Boolean = false,
+) {
+    fun encode(w: WireWriter) {
+        w.bool(text)
+        w.bool(image)
+    }
+}
+
+class UnregisterFontCall(
+    @JvmField var family: String = "",
+) {
+    constructor(r: WireReader) : this() {
+        family = r.string()
+    }
+}
+
+class UnregisterFontReply(
+    @JvmField var error: String = "",
+) {
+    fun encode(w: WireWriter) {
+        w.string(error)
+    }
+}
+
 /** The calls Go makes of the host, on the UI thread. */
 interface HostCalls {
     /** the app's bundle and the system's settings, asked once at start */
@@ -1758,6 +1784,10 @@ interface HostCalls {
     fun deleteCookie(c: DeleteCookieCall)
     /** the data of Types (platform.SiteData) to delete from the store, whatever its age */
     fun clearSiteData(c: ClearSiteDataCall)
+    /** what the clipboard holds, without reading it: a read has iOS ask the user, and Android tell them */
+    fun clipboardHolds(): ClipboardHoldsReply
+    /** removes fonts registered under Family */
+    fun unregisterFont(c: UnregisterFontCall): UnregisterFontReply
 }
 
 /** Runs a call on h and encodes its reply, null for a call not waited for. */
@@ -1871,6 +1901,8 @@ fun dispatchCall(h: HostCalls, buf: ByteArray): ByteArray? {
         104 -> h.setCookie(SetCookieCall(r))
         105 -> h.deleteCookie(DeleteCookieCall(r))
         106 -> h.clearSiteData(ClearSiteDataCall(r))
+        107 -> { h.clipboardHolds().encode(w); return w.toByteArray() }
+        108 -> { h.unregisterFont(UnregisterFontCall(r)).encode(w); return w.toByteArray() }
     }
     return null
 }

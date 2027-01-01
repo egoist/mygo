@@ -294,22 +294,28 @@ func (ct *Theme) tint(c style.Color) style.Color {
 
 // diffColors are the tints of changes over a background.
 type diffColors struct {
-	addedLine, deletedLine     style.Color // the background of changed lines
-	addedGutter, deletedGutter style.Color // and of their gutters
-	addedWord, deletedWord     style.Color // the words changed in them
-	added, deleted, modified   style.Color // bars and numbers
+	addedLine, deletedLine           style.Color // the background of changed lines
+	addedGutter, deletedGutter       style.Color // and of their gutters
+	addedWord, deletedWord           style.Color // the words changed in them
+	whitespaceLine, whitespaceGutter style.Color // lighter tint for whitespace-only lines
+	whitespaceWord                   style.Color // changed whitespace within them
+	added, deleted, modified         style.Color // bars and numbers
 }
 
 func (ct *Theme) diff(dark bool) diffColors {
 	line, gutter, word := float32(0.12), float32(0.09), float32(0.15)
+	wsLine, wsGutter, wsWord := float32(0.05), float32(0.04), float32(0.15)
 	if dark {
 		line, gutter, word = 0.2, 0.15, 0.2
+		wsLine, wsGutter, wsWord = 0.08, 0.06, 0.2
 	}
 	bg := ct.baseBackground()
 	return diffColors{
 		addedLine: ct.tint(mixLab(bg, ct.Added, line)), deletedLine: ct.tint(mixLab(bg, ct.Deleted, line)),
 		addedGutter: ct.tint(mixLab(bg, ct.Added, gutter)), deletedGutter: ct.tint(mixLab(bg, ct.Deleted, gutter)),
 		addedWord: ct.Added.Alpha(word), deletedWord: ct.Deleted.Alpha(word),
+		whitespaceLine: ct.tint(mixLab(bg, ct.Modified, wsLine)), whitespaceGutter: ct.tint(mixLab(bg, ct.Modified, wsGutter)),
+		whitespaceWord: ct.Modified.Alpha(wsWord),
 		added: ct.Added, deleted: ct.Deleted, modified: ct.Modified,
 	}
 }

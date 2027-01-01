@@ -365,4 +365,21 @@ object Text {
         }
         return r
     }
+
+    @Synchronized
+    fun unregister(c: UnregisterFontCall): UnregisterFontReply {
+        val r = UnregisterFontReply()
+        val it = registered.entries.iterator()
+        var removed = false
+        while (it.hasNext()) {
+            if (it.next().key.equals(c.family, ignoreCase = true)) {
+                it.remove()
+                removed = true
+            }
+        }
+        if (removed) {
+            faces.clear()
+        }
+        return r
+    }
 }

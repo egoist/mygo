@@ -115,7 +115,8 @@ ui.ScrollView().Style(s.Grow(1), s.Overflow(s.ScrollBoth)).Children(func() {
 ```
 
 Scroll containers respond to the mouse wheel (40 DIPs per notch; holding
-Shift scrolls horizontally), touchpads (exact DIP deltas), and touch
+Shift scrolls horizontally, and a plain vertical mouse wheel also scrolls
+a horizontal-only container when no ancestor scrolls vertically), touchpads (exact DIP deltas), and touch
 screens (axis-locked panning, fling deceleration, and overscroll bounce
 on iOS / yield on Android). Unchanged children that move by whole device
 pixels during scrolling replay their painted ops translated rather than
@@ -275,6 +276,12 @@ ui.ScrollView().FollowEnd().Children(func() {
 	ui.For(lines.Get, key, line)
 })
 ```
+
+For apps that implement their own follow-the-end policy, `ScrollState.Wheeling()`
+reports pending smooth mouse-wheel notches, and `WheelingUp()` reports a glide
+toward the top, even before `Y()` changes. Both are snapshots (not reactive
+reads), for a handler or frame callback. `FollowEnd` scroll views and lists
+also respect a pending upward wheel glide when their content grows.
 
 ## Sticky elements
 

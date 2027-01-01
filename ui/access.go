@@ -141,6 +141,7 @@ func (e *engine) accessTree() *platform.AccessTree {
 // of its nodes; with reuse, the tree told next, taking what did not change
 // from the one told last (accessReuse).
 func (e *engine) accessTreeIn(t *platform.AccessTree, tell bool) {
+	clear(e.accessChildPress)
 	// A tree to tell records where its nodes are, for the next to take
 	// them (record), and takes them from the last, unless what the whole
 	// tree depends on changed (reuse).
@@ -418,6 +419,10 @@ func (e *engine) accessTreeIn(t *platform.AccessTree, tell bool) {
 				e.accessDerivedNew = append(e.accessDerivedNew, false)
 			}
 			for i := from; i < len(t.Nodes); i++ {
+				if off {
+					t.Nodes[i].States |= platform.AccessDisabled
+					t.Nodes[i].Actions &^= platform.ActionPress
+				}
 				b := t.Nodes[i].Bounds
 				if shown(i, Rect{float32(b.X), float32(b.Y), float32(b.W), float32(b.H)}, clip) {
 					t.Nodes[i].States |= platform.AccessOffscreen
@@ -689,6 +694,34 @@ func (e *engine) accessActions(id nodeID, an *platform.AccessNode, scrolled bool
 	if x := e.ext[id]; x != nil {
 		if _, ok := x.widget.(accessEditor); ok || x.acc.setRange != nil {
 			a |= platform.ActionSetValue
+		}
+		if x.more.onMenu != nil || x.more.touch != nil && x.more.touch.onLongPress != nil {
+			a |= platform.ActionLongPress
+		}
+		if e.keyScroller(id) {
+			ox, oy, mx, my, _ := e.scrollLimits(id)
+			sx, sy := e.style(id).scrolls()
+			if v := virtualList(x); v != nil {
+				sy = true
+				if bx, ok := v.(interface{ barX() (float64, float64, float64) }); ok {
+					xoff, xtotal, xview := bx.barX()
+					if xtotal > xview {
+						sx, ox, mx = true, float32(xoff), float32(xtotal-xview)
+					}
+				}
+			}
+			if sy && oy > 0 {
+				a |= platform.ActionScrollUp
+			}
+			if sy && oy < my {
+				a |= platform.ActionScrollDown
+			}
+			if sx && ox > 0 {
+				a |= platform.ActionScrollLeft
+			}
+			if sx && ox < mx {
+				a |= platform.ActionScrollRight
+			}
 		}
 	}
 	if an.States&platform.AccessReadOnly != 0 {
@@ -993,6 +1026,17 @@ func (e *engine) focusesAsRow(id nodeID) bool {
 // accessAction does what assistive technology, or plugins/automation,
 // asked of a node, as the pointer or keyboard would.
 func (e *engine) accessAction(ev platform.SurfaceEvent) {
+	if ev.ID&(uint64(1)<<63) != 0 {
+		if action, ok := e.accessChildPress[ev.ID]; ok && ev.Action == platform.AccessPress &&
+			int(action.parent) < len(e.nodes) && e.n(action.parent).gen == action.gen &&
+			e.n(action.parent).flags&flagRemoved == 0 {
+			hidden, unavailable := e.unread(action.parent)
+			if !hidden && !unavailable && !e.disabledIn(action.parent, 0) {
+				e.handle(action.press)
+			}
+		}
+		return
+	}
 	if ev.ID&linkNodeID != 0 && ev.ID&pageNodeID == 0 {
 		// A link of a RichText.
 		if spanLinkAction != nil {
@@ -1090,6 +1134,18 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 			k = KeyRight
 		}
 		e.key(KeyEvent{Key: k})
+	case platform.AccessLongPress:
+		if x == nil {
+			return
+		}
+		r := e.absRect(id)
+		at := Point{r.X + r.W/2, r.Y + r.H/2}
+		if e.contextMenu(id, at, false) {
+			return
+		}
+		if x.more.touch != nil && x.more.touch.onLongPress != nil {
+			e.handle(x.more.touch.onLongPress)
+		}
 	case platform.AccessSelectText:
 		if ed != nil {
 			e.handle(func() { ed.accessEdit(ev) })
@@ -1194,6 +1250,7 @@ func sameAccessNode(a, b *platform.AccessNode) bool {
 		a.PosInSet == b.PosInSet && a.SetSize == b.SetSize && a.RowCount == b.RowCount && a.ColCount == b.ColCount &&
 		a.RowIndex == b.RowIndex && a.ColIndex == b.ColIndex && a.RowSpan == b.RowSpan && a.ColSpan == b.ColSpan &&
 		a.Actions == b.Actions && a.RoleDescription == b.RoleDescription && a.HasPopup == b.HasPopup && a.WebView == b.WebView &&
+		a.TextStart == b.TextStart && a.TextEnd == b.TextEnd && a.HasTextRange == b.HasTextRange &&
 		slices.Equal(a.Controls, b.Controls) && slices.Equal(a.DescribedBy, b.DescribedBy) && slices.Equal(a.ErrorMessage, b.ErrorMessage) &&
 		slices.Equal(a.TextRuns, b.TextRuns) && slices.Equal(a.LineBoxes, b.LineBoxes)
 }

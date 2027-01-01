@@ -33,10 +33,23 @@ func View(view func()) *Content { return &Content{view: view} }
 
 // RegisterFont adds a TrueType or OpenType font, or collection, that text
 // can use as s.Font family. An empty family keeps the font's own name.
-// Text reads data in place for as long as the app runs: don't change it
-// afterwards.
+// Text reads data in place while the font is registered: don't modify it
+// until UnregisterFont removes the family.
 func RegisterFont(data []byte, family string) error {
 	return text.RegisterAppFont(data, family)
+}
+
+// UnregisterFont removes the fonts RegisterFont added under family (matched
+// without regard to case), releasing their references and invalidating
+// cached layouts so subsequent text falls back to another font. Removing a
+// family that is not registered is a no-op and returns nil. It is safe from
+// any goroutine.
+func UnregisterFont(family string) error {
+	if err := text.UnregisterAppFont(family); err != nil {
+		return err
+	}
+	notifyFontUnregistered()
+	return nil
 }
 
 // A FontFamily is a font family text can use, as FontFamilies lists it.
@@ -529,7 +542,7 @@ func (h *windowHost) restActive(now time.Time) {
 		return
 	}
 	shapingQuiet := h.shapingRest && !h.shapeAt.IsZero() && now.Sub(h.shapeAt) >= frameIdle
-	if shapingQuiet || h.shapingRest && h.treeRest && treeQuiet {
+	if shapingQuiet || h.treeRest && treeQuiet {
 		e.text.ReleaseShaping()
 		h.shapingRest = false
 		h.layoutsMade = e.text.LayoutsMade()
@@ -1404,6 +1417,7 @@ func (e *engine) close() {
 	// engine itself (#3374): the style table of a window open long grows
 	// to megabytes.
 	e.nodes, e.texts, e.tcache, e.ext, e.inks = nil, nil, nil, nil, nil
+	e.accessChildPress = nil
 	e.keys, e.clips, e.free, e.retired, e.freeExt, e.dirSigs = nil, nil, nil, nil, nil, nil
 	e.forScratch = forScratch{}
 	e.pictures, e.picturesBy = nil, nil

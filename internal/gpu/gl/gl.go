@@ -1634,6 +1634,24 @@ func (r *Renderer) forget() {
 	r.held = false
 }
 
+// SoftwareContext reports whether the current GL context is a supported
+// version backed by a software renderer (llvmpipe, SwiftShader, ...).
+// Callers that fall back to raster.Renderer + Presenter can check this
+// before New so software drivers do not compile shaders they will not run.
+func SoftwareContext() (bool, error) {
+	if err := load(); err != nil {
+		return false, err
+	}
+	if !hasContext() {
+		return false, errNoContext
+	}
+	version, es := contextVersion()
+	if es && version < 30 || !es && version < 33 {
+		return false, fmt.Errorf("gl: OpenGL %d.%d is too old (%s)", version/10, version%10, versionString())
+	}
+	return softwareRenderer(rendererString()), nil
+}
+
 // Software reports whether the context draws on the CPU, as Mesa's
 // llvmpipe (in offscreen tests) and the SwiftShader of browsers without
 // a GPU, for ui's Painter.Accelerated.

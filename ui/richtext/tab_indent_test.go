@@ -80,7 +80,7 @@ func TestTabIndentHasUndoRedo(t *testing.T) {
 	if got := doc.Text().ParagraphStyleAt(0).Indent; got != 0 || changes != 2 {
 		t.Fatalf("undo indent = %d, OnChange calls = %d", got, changes)
 	}
-	if got := tt.Announcements(); len(got) != 0 {
+	if got := tt.Announcements(); !slices.Equal(got, []string{"Undo: Format"}) {
 		t.Fatalf("undo announcements = %q", got)
 	}
 
@@ -89,7 +89,7 @@ func TestTabIndentHasUndoRedo(t *testing.T) {
 	if got := doc.Text().ParagraphStyleAt(0).Indent; got != 1 || changes != 3 {
 		t.Fatalf("redo indent = %d, OnChange calls = %d", got, changes)
 	}
-	if got := tt.Announcements(); len(got) != 0 {
+	if got := tt.Announcements(); !slices.Equal(got, []string{"Redo: Format"}) {
 		t.Fatalf("redo announcements = %q", got)
 	}
 }
@@ -445,6 +445,23 @@ func TestTabIndentDefaultAndSpecialParagraphsKeepBehavior(t *testing.T) {
 		}
 		if got := doc.Text().ParagraphStyleAt(0); got.Indent != 0 {
 			t.Fatalf("table indent = %d", got.Indent)
+		}
+	})
+
+	t.Run("block element keeps focus navigation", func(t *testing.T) {
+		build, card := focusableCard()
+		doc, _ := blockDoc(build)
+		tt, _ := editorTester(t, doc, 500, 300, EditorOptions{TabIndents: func() bool { return true }})
+		defer tt.Close()
+		focusEditor(t, tt)
+		doc.SetSelection(7, 7)
+		tt.Frame()
+		tt.Key(0, ui.KeyTab)
+		if !(*card).Focused() {
+			t.Fatal("block element did not receive focus")
+		}
+		if got := doc.Text().ParagraphStyleAt(7); got.Indent != 0 {
+			t.Fatalf("block indent = %d", got.Indent)
 		}
 	})
 }

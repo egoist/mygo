@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"math"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -1611,3 +1612,83 @@ func (s *pendingSeekSource) seek(int64, bool) {
 }
 func (*pendingSeekSource) setLoop(bool, int64, int64) {}
 func (*pendingSeekSource) close()                     {}
+
+// TestOggOpusUnsupportedError checks that when no Opus decoder is registered,
+// Ogg Opus streams (with or without a leading ID3 tag) return a clear error
+// matching both ErrFormat and errors.ErrUnsupported, rewind the reader to its
+// original offset, do not misidentify non-Opus Ogg or split-segment headers,
+// and still yield to a registered Opus decoder (#4235).
+func TestOggOpusUnsupportedError(t *testing.T) {
+	opusPage := []byte("OggS\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x9f\x33\x72\xbe\x00\x00\x00\x00" +
+		"\xb4\xd4\xc9\x2c\x01\x13OpusHead\x01\x01\x38\x01\x80\xbb\x00\x00\x00\x00\x00")
+
+	t.Run("plain", func(t *testing.T) {
+		r := bytes.NewReader(append([]byte("xx"), opusPage...))
+		if _, err := r.Seek(2, io.SeekStart); err != nil {
+			t.Fatal(err)
+		}
+		_, name, err := NewDecoder(r)
+		if name != "" || !errors.Is(err, ErrFormat) || !errors.Is(err, errors.ErrUnsupported) || !strings.Contains(err.Error(), "Ogg Opus") {
+			t.Fatalf("NewDecoder = %q, %v", name, err)
+		}
+		if pos, _ := r.Seek(0, io.SeekCurrent); pos != 2 {
+			t.Errorf("reader position = %d, want 2", pos)
+		}
+		if _, err := DecodeSound(opusPage); !errors.Is(err, ErrFormat) || !errors.Is(err, errors.ErrUnsupported) {
+			t.Errorf("DecodeSound = %v", err)
+		}
+		if _, err := OpenStream(bytes.NewReader(opusPage)); !errors.Is(err, ErrFormat) || !errors.Is(err, errors.ErrUnsupported) {
+			t.Errorf("OpenStream = %v", err)
+		}
+	})
+
+	t.Run("after ID3 tag", func(t *testing.T) {
+		tag := []byte("ID3\x04\x00\x00\x00\x00\x00\x03abc")
+		_, name, err := NewDecoder(bytes.NewReader(append(tag, opusPage...)))
+		if name != "" || !errors.Is(err, ErrFormat) || !errors.Is(err, errors.ErrUnsupported) || !strings.Contains(err.Error(), "Ogg Opus") {
+			t.Fatalf("ID3+Opus NewDecoder = %q, %v", name, err)
+		}
+	})
+
+	t.Run("non-Opus Ogg stays plain ErrFormat", func(t *testing.T) {
+		other := make([]byte, 27)
+		copy(other, "OggS")
+		other[5], other[26] = 2, 1
+		other = append(other, 8)
+		other = append(other, "\x01vorbis!"...)
+		_, name, err := NewDecoder(bytes.NewReader(other))
+		if name != "" || err != ErrFormat {
+			t.Fatalf("non-Opus Ogg = %q, %v; want plain ErrFormat", name, err)
+		}
+	})
+
+	t.Run("split signature across segments", func(t *testing.T) {
+		split := make([]byte, 27)
+		copy(split, "OggS")
+		split[5], split[26] = 2, 2
+		split = append(split, 4, 4)
+		split = append(split, "OpusHead"...)
+		_, name, err := NewDecoder(bytes.NewReader(split))
+		if name != "" || err != ErrFormat {
+			t.Fatalf("split signature = %q, %v; want plain ErrFormat", name, err)
+		}
+	})
+
+	t.Run("registered Opus decoder takes precedence", func(t *testing.T) {
+		formatsMu.Lock()
+		saved := append([]format(nil), formats...)
+		formatsMu.Unlock()
+		t.Cleanup(func() {
+			formatsMu.Lock()
+			formats = saved
+			formatsMu.Unlock()
+		})
+		RegisterFormat("opus", "OggS", func(r io.ReadSeeker) (Decoder, error) {
+			return fakeDecoder{}, nil
+		})
+		d, name, err := NewDecoder(bytes.NewReader(opusPage))
+		if err != nil || name != "opus" || d == nil {
+			t.Fatalf("registered opus = %v, %q, %v", d, name, err)
+		}
+	})
+}

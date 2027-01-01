@@ -120,6 +120,8 @@ func (ed *editor) drag(ev ui.PointerEvent) {
 
 // dragTo extends the selection of a drag to the text at p, in the window.
 func (ed *editor) dragTo(p ui.Point) {
+	ed.dragSelects = true
+	defer func() { ed.dragSelects = false }()
 	i, aff := ed.hit(p)
 	switch ed.dragUnit {
 	case 2:
@@ -705,10 +707,19 @@ func (ed *editor) keyDown(key ui.Key, mods ui.Modifiers) bool {
 		ed.enter()
 		return true
 	case ui.KeyTab:
-		switch {
-		case m != 0:
+		if m != 0 {
 			return false
-		case ed.mixedTabIndentSelection():
+		}
+		var tabIndents, checkedTabIndents bool
+		wantsTabIndent := func() bool {
+			if !checkedTabIndents {
+				checkedTabIndents = true
+				tabIndents = ed.opts.TabIndents != nil && ed.opts.TabIndents()
+			}
+			return tabIndents
+		}
+		switch {
+		case ed.mixedTabIndentSelection() && wantsTabIndent():
 			action := "indent"
 			if shift {
 				action = "outdent"
@@ -725,7 +736,7 @@ func (ed *editor) keyDown(key ui.Key, mods ui.Modifiers) bool {
 		case st.CodeBlock && !shift:
 			ed.insert("\t")
 			return true
-		case ed.canTabIndent():
+		case wantsTabIndent() && ed.canTabIndent():
 			if shift {
 				return ed.run("outdent")
 			}
@@ -737,24 +748,18 @@ func (ed *editor) keyDown(key ui.Key, mods ui.Modifiers) bool {
 }
 
 func (ed *editor) canTabIndent() bool {
-	if ed.opts.TabIndents == nil || !ed.opts.TabIndents() {
-		return false
-	}
 	a, z := ed.selection()
 	first, last := ed.text.paragraphSpan(a, z)
 	all := true
 	seqEach(ed.text.seq(), first, func(i int, p *richPara) bool {
 		st := p.style
-		all = st.List == NoList && st.Row == NoRow && !st.CodeBlock
+		all = st.List == NoList && st.Row == NoRow && !st.CodeBlock && blockAttachment(p) == nil
 		return all && i < last
 	})
 	return all
 }
 
 func (ed *editor) mixedTabIndentSelection() bool {
-	if ed.opts.TabIndents == nil || !ed.opts.TabIndents() {
-		return false
-	}
 	a, z := ed.selection()
 	if a == z {
 		return false
@@ -892,6 +897,8 @@ func shortcut(key ui.Key, mods ui.Modifiers) (string, bool) {
 		}
 	case ui.Cmd | ui.Shift:
 		switch key {
+		case ui.KeySpace:
+			return "toggleTaskChecked", true
 		case ui.KeyX:
 			return "strikethrough", true
 		case ui.Key7:
@@ -927,11 +934,15 @@ func shortcut(key ui.Key, mods ui.Modifiers) (string, bool) {
 
 // menu builds the editor's context menu.
 func (ed *editor) menu(m *ui.Menu) {
+	ed.sync()
 	a, z := ed.selection()
 	ro := ed.opts.ReadOnly
 	m.Item(l10n.Cut()).Shortcut(ui.Cmd, ui.KeyX).Disabled(ro || a == z).OnClick(func() { ed.editCommand("cut") })
 	m.Item(l10n.Copy()).Shortcut(ui.Cmd, ui.KeyC).Disabled(a == z).OnClick(func() { ed.editCommand("copy") })
 	m.Item(l10n.Paste()).Shortcut(ui.Cmd, ui.KeyV).Disabled(ro).OnClick(func() { ed.editCommand("paste") })
 	m.Separator()
+	m.Item(l10n.In(ed.c.Locale()).ToggleChecklistItem()).Shortcut(ui.Cmd|ui.Shift, ui.KeySpace).
+		Disabled(ro || ed.text.ParagraphStyleAt(ed.caret).List != Tasks).
+		OnClick(func() { ed.run("toggleTaskChecked") })
 	m.Item(l10n.SelectAll()).Shortcut(ui.Cmd, ui.KeyA).OnClick(func() { ed.editCommand("selectAll") })
 }

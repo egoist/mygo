@@ -846,6 +846,14 @@ object HostImpl : HostCalls {
         return r
     }
 
+    override fun clipboardHolds(): ClipboardHoldsReply {
+        val r = ClipboardHoldsReply()
+        val about = clipboard.primaryClipDescription ?: return r
+        r.text = about.hasMimeType("text/*")
+        r.image = about.hasMimeType("image/*")
+        return r
+    }
+
     override fun setClipboardText(c: SetClipboardTextCall) {
         clipboard.setPrimaryClip(ClipData.newPlainText(null, c.text))
     }
@@ -1312,6 +1320,7 @@ object HostImpl : HostCalls {
     override fun measureTextRun(c: MeasureTextRunCall): MeasureTextRunReply = Text.measureRun(c)
     override fun drawText(c: DrawTextCall): DrawTextReply = Text.draw(c)
     override fun registerFont(c: RegisterFontCall): RegisterFontReply = Text.register(c)
+    override fun unregisterFont(c: UnregisterFontCall): UnregisterFontReply = Text.unregister(c)
 }
 
 /** 0xRRGGBBAA, as Go writes colors, to Android's 0xAARRGGBB. */

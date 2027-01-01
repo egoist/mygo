@@ -408,6 +408,27 @@ type DocumentState struct {
 	Deleted bool `json:"deleted"`
 }
 
+// SaveAction is the explicit document action that successfully wrote a
+// file. SaveActionSave includes a Save that the conflict or read-only flow
+// completes with Save Anyway or Save As.
+type SaveAction string
+
+const (
+	// SaveActionSave is an explicit Save or Save Anyway.
+	SaveActionSave SaveAction = "save"
+	// SaveActionSaveAs is an explicit Save As.
+	SaveActionSaveAs SaveAction = "saveAs"
+)
+
+// DocumentSaveEvent reports an explicit successful document save.
+type DocumentSaveEvent struct {
+	// Action is the user action that started the save.
+	Action SaveAction
+	// State is the document's current state when the listeners run. Edited
+	// is true when edits made during or after the write remain unsaved.
+	State DocumentState
+}
+
 // docBase is the state of a document that doesn't depend on its
 // content's type.
 type docBase struct {
@@ -453,6 +474,7 @@ type docBase struct {
 
 	onState  listeners[func(DocumentState)]
 	onReload listeners[func()]
+	onSaved  listeners[func(DocumentSaveEvent)]
 }
 
 // Path returns the document's file, "" while it is untitled.
@@ -502,6 +524,15 @@ func (b *docBase) stateLocked() DocumentState {
 // changes: it is edited or saved, moved, renamed, or its file changed.
 func (b *docBase) OnStateChange(fn func(DocumentState)) (off func()) {
 	return b.onState.add(fn, false)
+}
+
+// OnSaved is called on the main thread after an explicit Save, Save As or
+// Save Anyway successfully writes the document. Autosave, recovery copies,
+// canceled or failed saves, Revert, and internal close/quit saves do not
+// call it. State.Edited reports whether edits remain after the snapshot
+// this save wrote.
+func (b *docBase) OnSaved(fn func(DocumentSaveEvent)) (off func()) {
+	return b.onSaved.add(fn, false)
 }
 
 // OnReload is called on the main thread after the document's content was
@@ -581,15 +612,20 @@ func documentTitle(name string) string {
 // document asks where, a read-only one asks for another file, and one
 // whose file another app changed asks whether to overwrite it. It returns
 // ErrCanceled when the user cancels.
-func (b *docBase) Save() error { return b.saveInteractive(false) }
+func (b *docBase) Save() error {
+	return b.saveInteractiveAndReport(false, SaveActionSave)
+}
 
 // SaveAs asks where to save the document, then writes it there; the
 // document then is that file. A path saves there without asking.
 func (b *docBase) SaveAs(path string) error {
 	if path == "" {
-		return b.saveInteractive(true)
+		return b.saveInteractiveAndReport(true, SaveActionSaveAs)
 	}
-	_, err := b.write(path, writeSaveAs)
+	wrote, err := b.write(path, writeSaveAs)
+	if wrote {
+		b.saved(SaveActionSaveAs)
+	}
 	return err
 }
 
@@ -598,10 +634,20 @@ func (b *docBase) SaveAs(path string) error {
 func (b *docBase) SaveAnyway() error {
 	path := b.Path()
 	if path == "" {
-		return b.saveInteractive(true)
+		return b.saveInteractiveAndReport(true, SaveActionSave)
 	}
-	_, err := b.write(path, writeOverwrite)
+	wrote, err := b.write(path, writeOverwrite)
+	if wrote {
+		b.saved(SaveActionSave)
+	}
 	return err
+}
+
+// saved reports a successful explicit write on the main thread.
+func (b *docBase) saved(action SaveAction) {
+	postMain(func() {
+		fire1(&b.onSaved, DocumentSaveEvent{Action: action, State: b.State()})
+	})
 }
 
 // Revert reads the document's file again, discarding the unsaved changes.

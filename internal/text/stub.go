@@ -56,3 +56,5 @@ func (e *stubEngine) systemFamilies() func() []FontFamily { return nil }
 func (e *stubEngine) register(data []byte, family string) error {
 	return errors.New("mygo: this system has no text engine to add fonts to")
 }
+
+func (e *stubEngine) unregister(family string) error { return nil }

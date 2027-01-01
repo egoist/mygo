@@ -57,7 +57,7 @@ func played(t *testing.T, open func() (*ui.VideoPlayer, error)) (*ui.VideoPlayer
 func checkErr(t *testing.T, p *ui.VideoPlayer) {
 	t.Helper()
 	if err := p.Err(); err != nil {
-		if strings.Contains(err.Error(), "missing") || strings.Contains(err.Error(), "decoder") {
+		if e, ok := errors.AsType[*PlayError](err); ok && (e.Missing != "" || e.Kind == ErrNoDecoder) {
 			t.Skip("no decoder or demuxer:", err)
 		}
 		t.Fatal(err)

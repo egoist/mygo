@@ -146,7 +146,7 @@ func (f *frames) Rewind() error { f.next = 0; return nil }
 
 `video.Open` 打开文件，`video.OpenURL` 打开 `file:`、`http:` 或 `https:` URL 或 HLS 播放列表，`video.OpenData` 打开内存中的字节，无需写入临时文件。`video.ErrUnsupported` 表示系统没有视频框架（如 Linux 上没有 GStreamer 及其基础插件），让应用可以回退到 GIF。
 
-能播放哪些格式取决于系统：MP4 中的 H.264 和 AAC 在所有平台上都能播放。Linux 需要 `gstreamer1.0-plugins-base`，H.264 还需要 `gstreamer1.0-libav`（或其他 H.264 解码器），MPEG-TS、MPEG-PS、HLS 和 AV1 需要 `gstreamer1.0-plugins-bad`；缺少解码器时通过 `Err()` 报告错误。在 Linux 上，非 HLS 的 HTTP 视频会在用户的缓存目录中缓冲最多 32 MB 以便跳转，关闭时清理。这个包在自己的 manifest 里声明它需要的 Linux 包，因此导入它的应用，其包依赖 base 和 good 插件，并推荐其余的。
+能播放哪些格式取决于系统：MP4 中的 H.264 和 AAC 在所有平台上都能播放。Linux 需要 `gstreamer1.0-plugins-base`，H.264 还需要 `gstreamer1.0-libav`（或其他 H.264 解码器），MPEG-TS、MPEG-PS、HLS 和 AV1 需要 `gstreamer1.0-plugins-bad`；缺少什么由 [`Err()`](#视频无法播放时) 说明。在 Linux 上，非 HLS 的 HTTP 视频会在用户的缓存目录中缓冲最多 32 MB 以便跳转，关闭时清理。这个包在自己的 manifest 里声明它需要的 Linux 包，因此导入它的应用，其包依赖 base 和 good 插件，并推荐其余的。
 
 | 容器：视频                    | macOS                    | iOS（模拟器） | Windows                                 | Linux                                      |
 | ----------------------------------- | ------------------------ | --------------- | --------------------------------------- | ------------------------------------------ |
@@ -166,6 +166,34 @@ func (f *frames) Rewind() error { f.next = 0; return nil }
 | HLS：分片 MP4 或 MPEG-TS      | 可播放                    | 可播放           | 可播放                                   | 可播放                                      |
 
 Windows on Arm 的 MPEG-4 读取器会忽略编辑列表，因此带 B 帧的 H.264 可能比音频落后几帧；需要精确同步时，编码时不使用 B 帧（`-x264-params bframes=0`）。在 macOS 上，带 `sdtp` box 的 AV1 MP4 文件在 `Seek` 之后可能一直空白到下一个关键帧；需要跳转时使用分片 MP4（`-movflags +frag_keyframe+empty_moov+default_base_moof`）。在浏览器中，带声音的视频在用户与页面交互之前可能以静音开始。
+
+### 视频无法播放时
+
+系统播放不了的视频会失败：`Err()` 返回 `*video.PlayError`，用 `errors.Is` 可以判断是以下三种中的哪一种：
+
+| 错误 | 含义 | 例子 |
+| --- | --- | --- |
+| `video.ErrFormat` | 系统读不了这种容器，或在其中找不到画面 | macOS 上的 Matroska，没有 gst-plugins-bad 的 Linux 上的 MPEG-TS |
+| `video.ErrNoDecoder` | 系统没有画面编码的解码器 | macOS 上的 VP9，没有安装扩展的 Windows 上的 HEVC |
+| `video.ErrDecode` | 系统有解码器，但解码失败或没有给出画面 | 损坏的文件 |
+
+`Missing` 给出安装后就能播放的东西，由应用用自己的话提示用户：Linux 上是一组 GStreamer 插件的名字，Windows 上是 Microsoft Store 中扩展的产品 ID。
+
+```go
+var e *video.PlayError
+switch err := app.movie.Err(); {
+case errors.As(err, &e) && e.Missing != "" && runtime.GOOS == "windows":
+	app.offer("ms-windows-store://pdp/?ProductId=" + e.Missing) // "9NMZLZ57R3T7"，HEVC 的扩展
+case errors.As(err, &e) && e.Missing != "":
+	app.offer(e.Missing) // "gst-libav"
+case errors.Is(err, errors.ErrUnsupported): // ErrFormat 或 ErrNoDecoder
+	app.say("这个系统无法播放这个视频。")
+}
+```
+
+`Codec` 是系统对编码或容器的叫法，如 `"vp09"` 或 `"video/mpegts"`，`Detail` 是系统框架的原话，两者都用于日志。Media Foundation 不说明是哪种编码：在 Windows 上，对 MP4、MOV、Matroska 和 WebM 的文件和内存中的字节会从内容中找出编码及对应的 `Missing`，通过 HTTP 播放时不会。浏览器不区分容器和编码，两种情况都报告 `ErrFormat`。
+
+其他错误不属于这三种，例如文件不存在、服务器没有响应。`video.ErrUnsupported` 由 `video.Open` 返回，而不是 `Err()`，表示系统完全不能播放视频。系统无法解码的声音不会使播放停止：视频会无声播放。
 
 ## 画中画
 

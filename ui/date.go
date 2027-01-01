@@ -28,13 +28,13 @@ func dateLooks() *dateLook {
 			calendarStyle:   style.Of(style.Gap(2), style.NoShrink(true), themedRadius(6)),
 			calendarHead:    style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(4), style.Padding(0, 0, 4, 0)),
 			calendarTitle:   style.FontWeight(style.Bold),
-			calendarArrow:   style.Of(buttonStyle.get(), style.Padding(4, 10), style.MinHeight(24)),
+			calendarArrow:   style.Of(buttonStyle.get(), noThemedControlHeight(), style.Padding(4, 10), style.MinHeight(24)),
 			calendarWeek:    style.Direction(style.Horizontal),
 			calendarWeekday: style.Of(style.Width(32), style.TextAlign(style.Center), style.FontSize(11), style.TextColor(style.Palette.TextMuted)),
 			calendarDayStyle: style.Of(style.Width(32), style.Height(28), themedRadius(6), style.Align(style.Center), style.Justify(style.Center),
 				style.Hover(style.Background(style.Palette.SurfaceHover)),
 				style.Checked(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText))),
-			dateInputStyle: style.Of(buttonStyle.get(), style.Justify(style.SpaceBetween), style.AlignSelf(style.Start), style.MinWidth(130), style.Padding(5, 8, 5, 10)),
+			dateInputStyle: style.Of(buttonStyle.get(), style.Justify(style.SpaceBetween), style.AlignSelf(style.Start), style.MinWidth(130), style.Padding(6, 8, 6, 10)),
 		}
 	})
 }

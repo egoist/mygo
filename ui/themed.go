@@ -61,10 +61,11 @@ func Themed[V ThemeValue](t V) Element {
 		if old.Font != now.Font || old.FontSize != now.FontSize {
 			bits |= dirtyText | dirtyLayout
 		}
-		if old.Space(1) != now.Space(1) || old.Radius != now.Radius {
-			// The widgets' metrics follow its Spacing, and their corners
-			// its Radius (composeStyle): its own, what it holds (nothing
-			// yet as it is made) and the layers opened from inside it.
+		if old.Space(1) != now.Space(1) || old.Radius != now.Radius || max(old.ControlHeight, 0) != max(now.ControlHeight, 0) {
+			// The widgets' metrics follow its Spacing, their corners its
+			// Radius, and single-line controls its ControlHeight
+			// (composeStyle): its own, what it holds (nothing yet as it is
+			// made) and the layers opened from inside it.
 			e.restyleTree(id)
 			e.themedLayers(id, e.restyleTree)
 			bits |= dirtyLayout
