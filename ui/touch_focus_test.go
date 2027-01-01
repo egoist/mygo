@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -587,5 +588,300 @@ func TestTouchTapButtonRecycledBeforeLiftBlursTextInput(t *testing.T) {
 
 	if tt.e.focused != 0 || tt.h.input.Active {
 		t.Fatalf("expected focus cleared (0, inactive), got focused=%d (replacement=%d) active=%v", tt.e.focused, replacement.id, tt.h.input.Active)
+	}
+}
+
+// Panning starting on a TextInput, TextArea, or TextInputClient inside a
+// ScrollView must not focus the input or activate the soft keyboard, whether
+// the finger moves immediately or rests past pressDelay before scrolling.
+// Tapping (quick or held under longPressDelay) and long-pressing still work
+// as expected (#5163).
+func TestTouchPanOnTextInputInScrollViewDoesNotFocus(t *testing.T) {
+	for _, kind := range []string{"TextInput", "TextArea", "TextInputClient", "TextInputClient+OnPointer"} {
+		for _, rest := range []time.Duration{0, pressDelay + 50*time.Millisecond} {
+			name := kind + "/immediate"
+			if rest > 0 {
+				name = kind + "/after-pressDelay"
+			}
+			t.Run(name, func(t *testing.T) {
+				val := NewSignal("hello world")
+				cl := &primitiveClient{text: "hello world"}
+				focused := false
+				presses := 0
+				scroll := NewScrollState()
+				tt := NewTester(func() {
+					ScrollView().TrackScroll(scroll).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+						Column().Style(style.Width(style.Fill), style.Padding(12), style.Gap(12)).Children(func() {
+							onFocus := func(f bool) { focused = f }
+							switch kind {
+							case "TextInput":
+								TextInput(val).Label("Field").OnFocus(onFocus).Style(style.Width(style.Fill), style.Height(44), style.NoShrink(true))
+							case "TextArea":
+								TextArea(val).Label("Field").OnFocus(onFocus).Style(style.Width(style.Fill), style.Height(80), style.NoShrink(true))
+							case "TextInputClient":
+								Box().Label("Field").TextInputClient(cl).OnFocus(onFocus).Style(style.Width(style.Fill), style.Height(44), style.NoShrink(true))
+							case "TextInputClient+OnPointer":
+								Box().Label("Field").TextInputClient(cl).OnFocus(onFocus).OnPointer(func(ev PointerEvent) {
+									if ev.Kind == PointerPress {
+										presses++
+									}
+								}).Style(style.Width(style.Fill), style.Height(44), style.NoShrink(true))
+							}
+							Box().Style(style.Height(800), style.NoShrink(true))
+						})
+					})
+				}, 320, 300)
+				t.Cleanup(tt.Close)
+
+				r, ok := tt.Find("Field")
+				if !ok {
+					t.Fatal("Field not found")
+				}
+				start := r.Center()
+				tt.FingerDown(start)
+				if rest > 0 {
+					tt.Advance(rest)
+				}
+				if focused || tt.h.input.Active || presses != 0 {
+					t.Fatalf("input focused before finger lifted or moved (rest=%v): focused=%v active=%v presses=%d", rest, focused, tt.h.input.Active, presses)
+				}
+				for i := float32(1); i <= 6; i++ {
+					tt.Advance(16 * time.Millisecond)
+					tt.FingerMove(Point{start.X, start.Y - i*20})
+				}
+				tt.Advance(time.Second) // stop before lift so no fling stays running
+				tt.FingerUp(Point{start.X, start.Y - 120})
+				tt.Frame()
+
+				if scroll.Y() <= 0 {
+					t.Fatalf("ScrollView did not scroll: scrollY=%v", scroll.Y())
+				}
+				if focused || tt.h.input.Active || presses != 0 {
+					t.Fatalf("panning focused the input: focused=%v active=%v presses=%d", focused, tt.h.input.Active, presses)
+				}
+
+				// Scroll back to top and confirm tapping (with the same rest)
+				// focuses the input and activates the soft keyboard on lift.
+				scroll.ScrollTo(0, 0)
+				tt.Frame()
+				r, _ = tt.Find("Field")
+				tapAt := r.Center()
+				tt.FingerDown(tapAt)
+				if rest > 0 {
+					tt.Advance(rest)
+				}
+				if focused || tt.h.input.Active {
+					t.Fatalf("holding without lift focused input prematurely: focused=%v active=%v", focused, tt.h.input.Active)
+				}
+				tt.FingerUp(tapAt)
+				tt.Frame()
+				if !focused || !tt.h.input.Active {
+					t.Fatalf("tap did not focus input on lift: focused=%v active=%v", focused, tt.h.input.Active)
+				}
+				if kind == "TextInputClient+OnPointer" && presses != 1 {
+					t.Fatalf("tap delivered %d presses, want 1", presses)
+				}
+
+				// Panning starting on the already-focused input leaves the
+				// caret where it is and does not re-request the soft keyboard.
+				before := tt.TextInputState()
+				tt.FingerDown(Point{r.X + 12, r.Y + r.H/2})
+				if rest > 0 {
+					tt.Advance(rest)
+				}
+				for i := float32(1); i <= 6; i++ {
+					tt.Advance(16 * time.Millisecond)
+					tt.FingerMove(Point{r.X + 12, r.Y + r.H/2 - i*20})
+				}
+				tt.Advance(time.Second)
+				tt.FingerUp(Point{r.X + 12, r.Y + r.H/2 - 120})
+				tt.Frame()
+				after := tt.TextInputState()
+				if after.Start != before.Start || after.End != before.End || after.ShowKeyboard != before.ShowKeyboard {
+					t.Fatalf("panning on focused input changed caret/keyboard: %+v -> %+v", before, after)
+				}
+			})
+		}
+	}
+}
+
+// Panning starting on an unfocused TextInput inside a ScrollView while another
+// TextInput is already focused keeps focus on the first input (or dismisses it
+// with KeyboardDismiss) without focusing the second input (#5163).
+func TestTouchPanOnSecondTextInputInScrollViewKeepsFocus(t *testing.T) {
+	for _, dismiss := range []bool{false, true} {
+		name := "keep-focus"
+		if dismiss {
+			name = "keyboard-dismiss"
+		}
+		t.Run(name, func(t *testing.T) {
+			v1, v2 := NewSignal("first"), NewSignal("second")
+			var f1, f2 bool
+			scroll := NewScrollState()
+			tt := NewTester(func() {
+				sv := ScrollView().TrackScroll(scroll).Style(style.Width(style.Fill), style.Height(style.Fill))
+				if dismiss {
+					sv.KeyboardDismiss()
+				}
+				sv.Children(func() {
+					Column().Style(style.Width(style.Fill), style.Padding(12), style.Gap(12)).Children(func() {
+						TextInput(v1).Label("First").OnFocus(func(f bool) { f1 = f }).Style(style.Width(style.Fill), style.Height(44), style.NoShrink(true))
+						TextInput(v2).Label("Second").OnFocus(func(f bool) { f2 = f }).Style(style.Width(style.Fill), style.Height(44), style.NoShrink(true))
+						Box().Style(style.Height(800), style.NoShrink(true))
+					})
+				})
+			}, 320, 300)
+			t.Cleanup(tt.Close)
+
+			r1, _ := tt.Find("First")
+			tt.FingerDown(r1.Center())
+			tt.FingerUp(r1.Center())
+			if !f1 || !tt.h.input.Active {
+				t.Fatalf("First did not focus: f1=%v active=%v", f1, tt.h.input.Active)
+			}
+
+			r2, _ := tt.Find("Second")
+			start := r2.Center()
+			tt.FingerDown(start)
+			tt.Advance(pressDelay + 50*time.Millisecond)
+			for i := float32(1); i <= 6; i++ {
+				tt.Advance(16 * time.Millisecond)
+				tt.FingerMove(Point{start.X, start.Y - i*20})
+			}
+			tt.FingerUp(Point{start.X, start.Y - 120})
+			tt.Frame()
+
+			if scroll.Y() <= 0 {
+				t.Fatalf("ScrollView did not scroll: scrollY=%v", scroll.Y())
+			}
+			if f2 {
+				t.Fatalf("Second gained focus during pan")
+			}
+			if dismiss {
+				if f1 || tt.h.input.Active {
+					t.Fatalf("KeyboardDismiss did not clear focus: f1=%v active=%v", f1, tt.h.input.Active)
+				}
+			} else {
+				if !f1 || !tt.h.input.Active {
+					t.Fatalf("First lost focus during pan: f1=%v active=%v", f1, tt.h.input.Active)
+				}
+			}
+		})
+	}
+}
+
+// Dragging a DragAxis container (such as a pager or sheet) starting on a
+// TextInput outside a ScrollView must not focus the input or open the keyboard.
+func TestTouchDragAxisOverTextInputDoesNotFocus(t *testing.T) {
+	val := NewSignal("hello")
+	var focused bool
+	var dragged float32
+	var lastX float32
+	tt := NewTester(func() {
+		Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16)).
+			DragAxis(style.Horizontal).
+			OnPointer(func(ev PointerEvent) {
+				if ev.Kind == PointerPress {
+					lastX = ev.X
+				} else if ev.Kind == PointerMove {
+					dragged += ev.X - lastX
+					lastX = ev.X
+				}
+			}).
+			Children(func() {
+				TextInput(val).Label("Field").OnFocus(func(f bool) { focused = f }).Style(style.Width(240), style.Height(44))
+			})
+	}, 320, 200)
+	t.Cleanup(tt.Close)
+
+	r, _ := tt.Find("Field")
+	start := r.Center()
+	tt.FingerDown(start)
+	tt.Advance(pressDelay + 50*time.Millisecond)
+	for i := float32(1); i <= 5; i++ {
+		tt.Advance(16 * time.Millisecond)
+		tt.FingerMove(Point{start.X - i*20, start.Y})
+	}
+	tt.FingerUp(Point{start.X - 100, start.Y})
+	tt.Frame()
+
+	if dragged == 0 {
+		t.Fatal("DragAxis container did not receive horizontal drag")
+	}
+	if focused || tt.h.input.Active {
+		t.Fatalf("dragging over TextInput focused it: focused=%v active=%v", focused, tt.h.input.Active)
+	}
+}
+
+// Long-pressing a TextInput inside a ScrollView still focuses it, selects the
+// word under the finger, and shows the edit menu.
+func TestTouchLongPressTextInputInScrollViewSelectsWord(t *testing.T) {
+	withOverscroll(t, overscrollBounce)
+	val := NewSignal("hello world")
+	tt := NewTester(func() {
+		ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Column().Style(style.Width(style.Fill), style.Padding(12), style.Gap(12)).Children(func() {
+				TextInput(val).Label("Field").Style(style.Width(260), style.Height(44), style.NoShrink(true))
+				Box().Style(style.Height(800), style.NoShrink(true))
+			})
+		})
+	}, 320, 300)
+	t.Cleanup(tt.Close)
+
+	r, _ := tt.Find("Field")
+	at := Point{r.X + 20, r.Y + r.H/2} // on "hello"
+	tt.FingerDown(at)
+	tt.Advance(longPressDelay + 100*time.Millisecond)
+	tt.FingerUp(at)
+	tt.Frame()
+
+	if !tt.Focused("Field") || !tt.h.input.Active {
+		t.Fatalf("long press did not focus Field: focused=%v active=%v", tt.Focused("Field"), tt.h.input.Active)
+	}
+	if a, b := selected(tt); a != 0 || b != 5 {
+		t.Fatalf("long press selected %d..%d, want 0..5", a, b)
+	}
+	if menu, _ := tt.EditMenu(); len(menu) == 0 {
+		t.Fatal("long press did not show edit menu")
+	}
+}
+
+// Panning vertically on an overflowing TextArea outside a ScrollView scrolls
+// its text without focusing it or activating the soft keyboard; tapping still
+// focuses it on lift.
+func TestTouchPanOverflowingTextAreaScrollsWithoutFocus(t *testing.T) {
+	val := NewSignal(strings.Repeat("line of text\n", 40))
+	var focused bool
+	var area *TextAreaElement
+	tt := NewTester(func() {
+		area = TextArea(val)
+		area.Label("Notes").OnFocus(func(f bool) { focused = f }).Style(style.Width(280), style.Height(100))
+	}, 320, 200)
+	t.Cleanup(tt.Close)
+
+	r, _ := tt.Find("Notes")
+	start := r.Center()
+	tt.FingerDown(start)
+	tt.Advance(pressDelay + 50*time.Millisecond)
+	for i := float32(1); i <= 5; i++ {
+		tt.Advance(16 * time.Millisecond)
+		tt.FingerMove(Point{start.X, start.Y - i*15})
+	}
+	tt.Advance(time.Second) // stop before lift so no fling stays running
+	tt.FingerUp(Point{start.X, start.Y - 75})
+	tt.Frame()
+
+	if _, sy := area.ed.ownScroll(); sy <= 0 {
+		t.Fatalf("TextArea did not scroll on pan: scrollY=%v", sy)
+	}
+	if focused || tt.h.input.Active {
+		t.Fatalf("panning overflowing TextArea focused it: focused=%v active=%v", focused, tt.h.input.Active)
+	}
+
+	tt.FingerDown(start)
+	tt.FingerUp(start)
+	tt.Frame()
+	if !focused || !tt.h.input.Active {
+		t.Fatalf("tapping TextArea did not focus it: focused=%v active=%v", focused, tt.h.input.Active)
 	}
 }

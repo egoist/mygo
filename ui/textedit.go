@@ -218,7 +218,7 @@ func newTextEdit(e *engine, id nodeID, value *Signal[string], buf *TextBuffer, m
 	e.n(id).flags |= flagTextInput | flagFocusable | flagClickable
 	m := x.moreOf()
 	m.onKey = ed.key
-	m.onPointer, x.fingerPans = ed.pointer, false
+	m.onPointer, x.fingerPans = ed.pointer, true
 	m.draw = ed.draw
 	// Tab into a field selects its text, as the platforms' fields do: the
 	// keys typed then replace it.

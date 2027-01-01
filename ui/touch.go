@@ -549,14 +549,15 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 		if t.holds = f.longPressTarget(x, y); t.holds != 0 {
 			f.holdTimer = e.schedule(f.longPressDelay(), f.longPress)
 		}
+		if presses != 0 && e.n(presses).flags&flagTextInput != 0 && (!f.follows(presses) || f.overScroller(x, y)) {
+			// A text input waits for the finger to lift: its press moves the
+			// caret and takes the focus, for which a phone shows its
+			// keyboard, and a finger may rest before it pans or scrolls.
+			t.waiting = true
+			return true
+		}
 		if f.overScroller(x, y) {
 			t.waiting = true
-			if f.scrollsItself(presses) {
-				// An editor waits for the finger to lift: its press moves the
-				// caret and takes the focus, for which a phone shows its
-				// keyboard, and a finger may rest before it scrolls.
-				return true
-			}
 			f.pressTimer = e.schedule(pressDelay, func() {
 				f.pressTimer = nil
 				if t.down && t.waiting {
@@ -905,16 +906,16 @@ func (f *fingers) releaseCaught(was *touchPan) {
 // element given OnPointer does. A text that only selects does not: a
 // finger pans over it, and held on it chooses a word, as before 1.0.
 //
-// Nor does an editor that scrolls what it draws itself (scrollsItself), or
-// what says where it follows one (DragWhere, which dragsWhere asks as the
-// finger lands), unless it says which way its OnPointer does (DragAxis).
+// Nor does a text input or editor (flagTextInput), or what says where it
+// follows one (DragWhere, which dragsWhere asks as the finger lands),
+// unless it says which way its OnPointer does (DragAxis).
 func (f *fingers) follows(id nodeID) bool {
 	xe := f.e.ext[id]
 	if xe == nil || xe.more.onPointer == nil || xe.fingerPans {
 		return false
 	}
 	t := xe.more.touch
-	return t != nil && t.drags != 0 || !f.scrollsItself(id) && (t == nil || t.dragWhere == nil)
+	return t != nil && t.drags != 0 || f.e.n(id).flags&flagTextInput == 0 && (t == nil || t.dragWhere == nil)
 }
 
 // pressedAt returns the element that a finger pressing at x, y presses, as
