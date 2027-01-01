@@ -292,7 +292,7 @@ func (s *surface) UpdateAccessibility(tree *platform.AccessTree) {
 			break
 		}
 		a, b := &old.Nodes[i], &tree.Nodes[i]
-		layout = a.ID != b.ID || a.Bounds != b.Bounds
+		layout = a.ID != b.ID || a.Bounds != b.Bounds || a.WebView != b.WebView
 		changed = changed || layout || a.Visible != b.Visible || a.Label != b.Label || a.Value != b.Value || a.States != b.States ||
 			a.Now != b.Now || a.Min != b.Min || a.Max != b.Max || a.Actions != b.Actions || a.Description != b.Description
 	}
@@ -713,6 +713,10 @@ func (s *surface) hardwareKey(e *wire.KeyEvent) bool {
 // already speaks for its content, only interactive controls and elements
 // with a value remain stops so a list row is not read whole and then
 // again text by text (#4578).
+//
+// A view the surface holds under it, as a web view, is a stop of its own
+// with the view's window, whatever is around it: VoiceOver goes on to the
+// view's own elements there.
 func (s *surface) accessTree() []byte {
 	if !s.accessOn {
 		s.accessOn = true
@@ -779,12 +783,16 @@ func (s *surface) accessTree() []byte {
 		if setSize == 0 && collectionSize[i] > 0 {
 			setSize = collectionSize[i]
 		}
+		view := 0
+		if v, ok := n.WebView.(*window); ok && !v.closed {
+			view = v.id
+		}
 		named := n.Label != "" || value != "" || n.Description != ""
 		control := accessControlRole(n.Role)
 		container := n.Actions&scrollActions != 0 || accessCollectionRole(n.Role) && setSize > 0
 		interactive := control || n.States&platform.AccessFocusable != 0 ||
 			n.Actions&^platform.ActionScrollIntoView != 0 || value != ""
-		if !named && !control && !container || inCovered && !interactive {
+		if view == 0 && (!named && !control && !container || inCovered && !interactive) {
 			covered[i] = inCovered
 			emitted[i] = parent
 			continue
@@ -815,6 +823,7 @@ func (s *surface) accessTree() []byte {
 		w.Int(order)
 		w.Int(posInSet)
 		w.Int(setSize)
+		w.Int(view)
 	}
 	return w.Buf
 }

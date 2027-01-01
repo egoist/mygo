@@ -21,6 +21,7 @@ type wireAccessNode struct {
 	order      int
 	posInSet   int
 	setSize    int
+	view       int
 }
 
 func decodeAccessTree(buf []byte) []wireAccessNode {
@@ -42,6 +43,7 @@ func decodeAccessTree(buf []byte) []wireAccessNode {
 			order:    r.Int(),
 			posInSet: r.Int(),
 			setSize:  r.Int(),
+			view:     r.Int(),
 		}
 		out = append(out, n)
 	}
@@ -242,5 +244,32 @@ func TestAccessTreeScrollableListAndCollectionMeta(t *testing.T) {
 	}
 	if got[5].id != 7 || got[5].parent != 6 || got[5].posInSet != 1 || got[5].setSize != 3 {
 		t.Errorf("tab = %+v", got[5])
+	}
+}
+
+// A view under the surface, as a native view or a web view, keeps its place
+// in the reading order, with the window the host shows it in, though its
+// node has no name and is in a row read whole: VoiceOver goes on to what
+// is in the view there. One closed since has none.
+func TestAccessTreeEmbeddedViews(t *testing.T) {
+	shown, closed := &window{id: 7}, &window{id: 8, closed: true}
+	s := &surface{accessOn: true, access: &platform.AccessTree{Nodes: []platform.AccessNode{
+		{ID: 1, Parent: -1, Role: platform.RoleButton, Label: "Before", Actions: platform.ActionPress},
+		{ID: 2, Parent: -1, Role: platform.RoleListItem, Label: "Map"},
+		{ID: 3, Parent: 1, Role: platform.RoleGroup, States: platform.AccessFocusable},
+		{ID: 1<<62 | 3, Parent: 2, Role: platform.RoleGroup, WebView: shown, Bounds: platform.RectF{W: 100, H: 50}},
+		{ID: 4, Parent: 2, Role: platform.RoleButton, Label: "Over it", Actions: platform.ActionPress},
+		{ID: 1<<62 | 5, Parent: -1, Role: platform.RoleGroup, WebView: closed},
+		{ID: 6, Parent: -1, Role: platform.RoleButton, Label: "After", Actions: platform.ActionPress},
+	}}}
+	got := decodeAccessTree(s.accessTree())
+	want := []struct{ id, view int }{{1, 0}, {2, 0}, {1<<62 | 3, 7}, {4, 0}, {6, 0}}
+	if len(got) != len(want) {
+		t.Fatalf("got %d stops %+v, want %d", len(got), got, len(want))
+	}
+	for i, w := range want {
+		if got[i].id != w.id || got[i].view != w.view {
+			t.Errorf("stop %d = id %d, view %d; want %+v", i, got[i].id, got[i].view, w)
+		}
 	}
 }

@@ -20,7 +20,7 @@ import (
 
 // Only the subprocess helpers need AppKit/CFRunLoop on the process main thread.
 func init() {
-	if os.Getenv("MYGO_TEST_FILE_DROP_DIR") != "" || os.Getenv(observerMainHelperEnv) == "1" {
+	if os.Getenv("MYGO_TEST_FILE_DROP_DIR") != "" || os.Getenv(observerMainHelperEnv) == "1" || os.Getenv(nativeViewHelperEnv) == "1" {
 		runtime.LockOSThread()
 	}
 }
@@ -28,6 +28,16 @@ func init() {
 func TestMain(m *testing.M) {
 	if os.Getenv(observerMainHelperEnv) == "1" {
 		if err := runObserverMainThreadHelper(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+	if os.Getenv(nativeViewHelperEnv) == "1" {
+		load()
+		var err error
+		withPool(func() { err = runNativeViewChecks() })
+		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}

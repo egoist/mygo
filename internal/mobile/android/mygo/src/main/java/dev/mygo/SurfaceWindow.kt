@@ -1585,6 +1585,9 @@ class Node(
                 val order = r.int()
                 val posInSet = r.int()
                 val setSize = r.int()
+                // The place of a view under the surface, which TalkBack finds
+                // on its own among the window's views.
+                if (r.int() != 0L) continue
                 val n = Node(id, parent, role, label, value, hint, x, y, w, h, vx, vy, vw, vh, states, actions, order, posInSet, setSize)
                 // Groups without a name hold others, which TalkBack reads.
                 if (n.role == 0L && n.label.isEmpty() && n.value.isEmpty()) continue

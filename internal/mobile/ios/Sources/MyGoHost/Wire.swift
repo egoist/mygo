@@ -2632,7 +2632,7 @@ public enum Event {
         w.int(id)
         return w.buf
     }
-    /// the accessible elements, encoded as Nodes: for each, its ID, parent, role, label, value, hint, frame and actions
+    /// the accessible elements, encoded as Nodes: for each, its ID, parent, role, label, value, hint, frame and actions, and the window it holds the place of, one the surface holds (PlaceViews), or 0
     public static func accessibilityTree(id: Int) -> [UInt8] {
         var w = WireWriter()
         w.uvarint(63)

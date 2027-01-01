@@ -1527,7 +1527,12 @@ exclude `ios` and `android`, which their constraints otherwise include.
   page would stay visible and go on drawing frames, on the renderer thread an
   app's web views share. A paused page's scripts still run, with a hidden
   page's timers, and its sound plays on. A page with `ThrottlingOff` isn't
-  paused. The hosts route fingers by the placements' boxes themselves,
+  paused. The access tree sent to the hosts keeps the node of each view
+  (`AccessNode.WebView`) with its window's id: iOS's surface puts the
+  window there among its `accessibilityElements` while it shows, so that
+  VoiceOver goes through what is in it in order; Android skips it, as
+  TalkBack finds the views beside the surface itself.
+  The hosts route fingers by the placements' boxes themselves,
   without asking Go.
 - **The background.** `Background` is waited for: on iOS the GPU is off limits
   once `sceneDidEnterBackground` returns, and iOS ends what uses it. `frame`
@@ -6488,6 +6493,19 @@ make it work, and phones a fourth:
   (`pruneViews`). Closing one also takes the `NSView` out of its
   superview, and a view another window took is put back as its window
   places it. Objects of the main thread close and release there.
+  On macOS what `MyGoWebView` overrides for a page has no counterpart on a
+  view of any class, so the hosting does it around the view, and never
+  puts one in `byWebView`, whose views are WebKit's. A scroll or a key the
+  view does not take comes up the responder chain to its pane
+  (`MyGoClipView`), which gives it to the surface; an `NSScrollView` or a
+  `WKWebView` takes its scrolls, and a pane holding a web view passes one
+  on up as before. One monitor of the app's events
+  (`watchForeignPresses`), made with the first such view, sends
+  `WebViewPress` for a press AppKit is about to give the view, by hit
+  testing the window, and leaves the press to it: the view may run a loop
+  of its own until the button is up. The pane's `accessibilityParent` is
+  the element showing the view, which the view and its cells find as their
+  first superview that is an element, so that nothing is set on the view.
 - **Modules that use modules.** `nativegen` loads the native modules a
   module imports (`go list -find`), qualifies their types with their Swift
   modules, and makes generated declarations `public`. Generated packages

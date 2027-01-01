@@ -16,6 +16,14 @@ import (
 // do not block Event.active(false) / Event.background(true), do not emit
 // lifecycle events of their own, and are ignored by Host.presenter.
 func TestExternalDisplaySceneLifecycle(t *testing.T) {
+	runHostProbe(t, sceneTestProbeSwift)
+}
+
+// runHostProbe builds the host with probe, Swift that defines run_probe,
+// and runs it on the booted simulator, if there is one: run_probe exits
+// with 0 when what it checks holds.
+func runHostProbe(t *testing.T, probe string) {
+	t.Helper()
 	sdkOut, err := exec.Command("xcrun", "--sdk", "iphonesimulator", "--show-sdk-path").Output()
 	if err != nil {
 		t.Skipf("iphonesimulator SDK unavailable: %v", err)
@@ -34,7 +42,7 @@ func TestExternalDisplaySceneLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	probeSwift := filepath.Join(tmp, "probe.swift")
-	if err := os.WriteFile(probeSwift, []byte(sceneTestProbeSwift), 0o644); err != nil {
+	if err := os.WriteFile(probeSwift, []byte(probe), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -70,7 +78,7 @@ func TestExternalDisplaySceneLifecycle(t *testing.T) {
 	}
 	out, err := exec.Command("xcrun", "simctl", "spawn", udid, bin).CombinedOutput()
 	if err != nil {
-		t.Fatalf("simulator scene lifecycle test failed: %v\n%s", err, out)
+		t.Fatalf("simulator host probe failed: %v\n%s", err, out)
 	}
 }
 
@@ -108,6 +116,12 @@ const sceneTestStubC = `
 
 extern void run_probe(void);
 extern void probe_record_event(const uint8_t *msg, size_t len);
+// What Go answers an event, malloc'd, which a probe may define.
+__attribute__((weak)) uint8_t *probe_answer(const uint8_t *msg, size_t len, size_t *reply_len) {
+    (void)msg; (void)len;
+    *reply_len = 0;
+    return NULL;
+}
 
 void mygo_start(mygo_host *host) { (void)host; }
 void mygo_drain(void) {}
@@ -115,8 +129,7 @@ void mygo_free(uint8_t *p) { free(p); }
 void mygo_event(uint8_t *msg, size_t len, int on_main, uint8_t **reply, size_t *reply_len) {
     (void)on_main;
     probe_record_event(msg, len);
-    if (reply) *reply = NULL;
-    if (reply_len) *reply_len = 0;
+    if (reply && reply_len) *reply = probe_answer(msg, len, reply_len);
 }
 
 int probe_main(int argc, char **argv) {

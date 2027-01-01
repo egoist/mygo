@@ -614,6 +614,34 @@ func TestPinch(handle uintptr, x, y, magnification float64) (ok bool) {
 	return ok
 }
 
+// TestWheel scrolls by dy DIPs down over (x, y), in points from the
+// top-left corner of a window's content, as a touchpad does: the event goes
+// to the view AppKit finds there, which passes it up if it does not scroll.
+// It reports false when it could not make such an event.
+func TestWheel(handle uintptr, x, y, dy float64) (ok bool) {
+	var newWheel func(source uintptr, unit, wheels uint32, dy, dx int32) uintptr
+	purego.RegisterLibFunc(&newWheel, libCG, "CGEventCreateScrollWheelEvent")
+	purego.RegisterLibFunc(&cgEventSetLocation, libCG, "CGEventSetLocation")
+	withPool(func() {
+		content := send(id(handle), "contentView")
+		want := NSPoint{x, msgRect(content, sel("bounds")).Size.Height - y}
+		hit := msgHitTest(content, sel("hitTest:"), want)
+		cg := newWheel(0, 0, 2, int32(-dy), 0) // kCGScrollEventUnitPixel
+		// It has no window: AppKit tells its place on the screen for the
+		// one in the window, which the surface reads.
+		cgEventSetLocation(cg, NSPoint{want.X, primaryScreenHeight() - want.Y})
+		ev := send(class("NSEvent"), "eventWithCGEvent:", cg)
+		cfRelease(cg)
+		at := msgPoint(ev, sel("locationInWindow"))
+		if hit == 0 || math.Abs(at.X-want.X) > 1 || math.Abs(at.Y-want.Y) > 1 {
+			return
+		}
+		send(hit, "scrollWheel:", uintptr(ev))
+		ok = true
+	})
+	return ok
+}
+
 // TestSwipe swipes left (back) or right (forward) in a window showing
 // native UI, as a touchpad swiping between pages and the side buttons of
 // mice through their makers' software do. It reports false when the event

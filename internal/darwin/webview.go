@@ -94,6 +94,7 @@ func (s *surface) EmbedView(view uintptr) (platform.WebView, error) {
 	// nothing from it.
 	v := &window{b: host.b, h: host.h, opts: &platform.WindowOptions{}, win: host.win, host: host, foreign: true, web: id(view)}
 	withPool(func() {
+		host.b.watchForeignPresses()
 		retain(v.web)
 		send(v.web, "removeFromSuperview")
 		send(v.web, "setAutoresizingMask:", 0)
@@ -399,6 +400,84 @@ func (w *window) pressed(ev id, button int) {
 	}
 }
 
+// foreignPresses is the monitor of the app's events that tells the content
+// of a press on a view of a native module (EmbedView), as MyGoWebView's
+// own mouse methods tell of one on a page: the view is of any class, with
+// views of its own in it, and may follow the mouse in a loop of its own
+// until the button is up. It sees the press before the view does, and
+// leaves it to it. It is made once, with the first such view.
+var foreignPresses id
+
+func (b *Backend) watchForeignPresses() {
+	if foreignPresses != 0 {
+		return
+	}
+	const mask = 1<<1 | 1<<3 | 1<<25 // left, right and other mouse down
+	blk := newBlock(func(_ objc.Block, ev id) id {
+		if w := b.foreignPressed(ev); w != nil {
+			button := 0
+			switch sendInt(ev, "type") {
+			case 3: // NSEventTypeRightMouseDown
+				button = 1
+			case 25: // NSEventTypeOtherMouseDown
+				button = 2
+			}
+			w.pressed(ev, button)
+		}
+		return ev
+	})
+	foreignPresses = retain(send(class("NSEvent"), "addLocalMonitorForEventsMatchingMask:handler:", mask, uintptr(blk)))
+}
+
+// foreignPressed returns the view of a native module that the press ev,
+// which AppKit has yet to dispatch, goes to, or nil: the view AppKit finds
+// under it is that view or in it. What the content painted over it takes
+// the press there instead (the surface's hitTest:), as do the title bar's
+// buttons. A press that never reaches the view is none: one in a window
+// under a sheet or a modal one, one on the anchor of a flyout, which only
+// closes it (watchAnchorPresses), and one that only brings the window to
+// the front, as the view takes no first mouse.
+func (b *Backend) foreignPressed(ev id) *window {
+	win := send(ev, "window")
+	if win == 0 {
+		return nil
+	}
+	// The window's frame view, which holds the title bar too.
+	frame := send(send(win, "contentView"), "superview")
+	if frame == 0 {
+		return nil
+	}
+	hit := msgHitTest(frame, sel("hitTest:"), msgPoint(ev, sel("locationInWindow")))
+	w := foreignViewOf(hit)
+	if w == nil || send(win, "attachedSheet") != 0 {
+		return nil
+	}
+	if m := send(b.app, "modalWindow"); m != 0 && m != win {
+		return nil
+	}
+	if f := b.byNSWindow[win]; f != nil && f.modalChild() != nil || b.flyoutAnchoredAt(ev) != nil {
+		return nil
+	}
+	if sendInt(ev, "type") == 1 && !sendBool(win, "isKeyWindow") && !sendBool(hit, "acceptsFirstMouse:", uintptr(ev)) {
+		return nil
+	}
+	return w
+}
+
+// foreignViewOf returns the view of a native module that is view or holds
+// it, by the pane it is in.
+func foreignViewOf(view id) *window {
+	for v := view; v != 0; v = send(v, "superview") {
+		if w := clipWebView(v); w != nil {
+			if w.foreign {
+				return w
+			}
+			return nil
+		}
+	}
+	return nil
+}
+
 // TabInto gives the web view the keyboard as the window's key view loop
 // does, which tells WebKit to focus the page's first element, or its last
 // going back: the web view follows the surface in the loop, or precedes
@@ -450,6 +529,7 @@ func (w *window) closeWebView() {
 		return
 	}
 	w.closed = true
+	w.accessParent = 0
 	b := w.b
 	withPool(func() {
 		if w.hasKeyboard() && w.host.surface != nil {
@@ -609,7 +689,8 @@ func webViewMethods() []objc.MethodDef {
 // the clip view clip left unhandled, and reports whether it did. WebKit
 // sends such a key on up the responder chain, to the clip view: the
 // surface, a sibling of the clip view, would never get it. Tab stays out
-// of it, as WebKit moves the keyboard with it.
+// of it, as WebKit moves the keyboard with it. A view of a native module
+// leaves its keys the same way.
 func unhandledKey(clip, ev id) bool {
 	w := clipWebView(clip)
 	if w == nil {
@@ -624,7 +705,8 @@ func unhandledKey(clip, ev id) bool {
 }
 
 // unhandledCommand gives the content the key k of a command the page of
-// the web view in the clip view clip left, and reports whether it did.
+// the web view in the clip view clip left, or a view of a native module,
+// and reports whether it did.
 func unhandledCommand(clip id, k platform.Key) bool {
 	w := clipWebView(clip)
 	if w == nil {
@@ -634,16 +716,18 @@ func unhandledCommand(clip id, k platform.Key) bool {
 	return true
 }
 
-// clipWebView returns the web view in the clip view clip, or in the pane
-// inside it, which is the web view's next responder, while its window
-// shows native UI.
+// clipWebView returns the web view, or the view of a native module, in the
+// clip view clip, or in the pane inside it, which is the view's next
+// responder, while its window shows native UI.
 func clipWebView(clip id) *window {
-	for _, v := range theBackend.byWebView {
-		if v.clip == clip || v.pane == clip {
-			if v.host == nil || v.host.closed || v.host.surface == nil {
-				return nil
+	for _, s := range theBackend.bySurface {
+		for _, v := range s.w.webViews {
+			if (v.clip == clip || v.pane == clip) && !v.closed {
+				if s.w.closed {
+					return nil
+				}
+				return v
 			}
-			return v
 		}
 	}
 	return nil
@@ -652,6 +736,19 @@ func clipWebView(clip id) *window {
 func registerClipViewClass() {
 	classDef("MyGoClipView", "NSView", nil, []objc.MethodDef{
 		method("isFlipped", func(self id, _ objc.SEL) bool { return true }),
+		// A view of a native module that does not scroll, as a button,
+		// leaves a scroll to its next responder, the pane, and the surface,
+		// a sibling of the clip view, would never get it. One that scrolls,
+		// as an NSScrollView or an MKMapView, takes it. WebKit takes all of
+		// a page's: what comes from a web view goes on up, as its content
+		// scrolls by it only when asked (ScrollToContainer).
+		method("scrollWheel:", func(self id, cmd objc.SEL, ev id) {
+			if w := clipWebView(self); w != nil && w.foreign {
+				scrollWheel(w.host.surface, ev)
+				return
+			}
+			sendSuper(self, "MyGoClipView", cmd, uintptr(ev))
+		}),
 		method("keyDown:", func(self id, cmd objc.SEL, ev id) {
 			if !unhandledKey(self, ev) {
 				sendSuper(self, "MyGoClipView", cmd, uintptr(ev))
@@ -674,6 +771,17 @@ func registerClipViewClass() {
 		// Assistive technology finds the page in the element of the
 		// content showing it, not beside the content.
 		method("accessibilityChildren", func(self id, _ objc.SEL) id { return nsArray() }),
+		// The other way, a view of a native module, and the cells of its
+		// controls, take the first element their superviews lead to as
+		// their parent: that of the content showing the view, while it
+		// does. Set on the view itself (setAccessibilityParent:), it would
+		// stay there: AppKit then no longer finds the view's own parent.
+		method("accessibilityParent", func(self id, cmd objc.SEL) id {
+			if w := clipWebView(self); w != nil && w.accessParent != 0 && send(w.clip, "superview") != 0 {
+				return w.accessParent
+			}
+			return sendSuper(self, "MyGoClipView", cmd)
+		}),
 	})
 }
 

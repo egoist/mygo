@@ -751,16 +751,21 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
         // Told of a new layout as a row scrolls into view under it, VoiceOver
         // leaves the row for the list around it: while its element stays it
         // is told nothing, and finds what came as it goes on.
-        if target == nil, let on = UIAccessibility.focusedElement(using: .notificationVoiceOver) as? AccessElement,
-           elements?.contains(where: { $0 === on }) == true {
-            return
-        }
+        // So it does in a view the content shows, which stays too.
+        let on = UIAccessibility.focusedElement(using: .notificationVoiceOver)
+        if target == nil, let on = on as? AccessElement, elements?.contains(where: { $0 === on }) == true { return }
+        if target == nil, let on = on as? UIView, held.contains(where: { !$0.clip.isHidden && on.isDescendant(of: $0.window) }) { return }
         UIAccessibility.post(notification: .layoutChanged, argument: target)
     }
 
     private func readElements() {
         guard let nodes = Go.answer(Event.accessibilityTree(id: id), { AccessibilityTreeReply(&$0).nodes }) else { return }
         elements = AccessElement.decode(nodes, in: self, keeping: elements ?? [])
+    }
+
+    /// The window of a view it holds, while the content shows it.
+    private func shownView(_ id: Int) -> HostWindow? {
+        held.first { $0.window.id == id && !$0.clip.isHidden }?.window
     }
 
     override var isAccessibilityElement: Bool {
@@ -771,7 +776,9 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
     override var accessibilityElements: [Any]? {
         get {
             if elements == nil { readElements() }
-            return elements ?? []
+            // A view it holds stands where the content shows it, for
+            // VoiceOver to go through what is in it, and only while it shows.
+            return (elements ?? []).compactMap { e in e.view == 0 ? e : shownView(e.view) }
         }
         set {}
     }
@@ -921,6 +928,9 @@ final class AccessElement: UIAccessibilityElement {
     var box = CGRect.zero
     var visible = CGRect.zero
     var order = 0
+    /// The window of a view the surface holds, whose place in the order this
+    /// is, or 0.
+    var view = 0
     weak var surface: SurfaceWindow?
 
     /// What makes VoiceOver say "text field", which UIKit's text fields have
@@ -958,6 +968,7 @@ final class AccessElement: UIAccessibilityElement {
                 e.order = r.int()
                 _ = r.int() // posInSet
                 _ = r.int() // setSize
+                e.view = r.int()
                 e.accessibilityLabel = label
                 e.accessibilityValue = value.isEmpty ? nil : value
                 e.accessibilityHint = hint.isEmpty ? nil : hint
@@ -997,7 +1008,7 @@ final class AccessElement: UIAccessibilityElement {
                 // instead as flat stops.
                 let isContainer = role == 0 || role == 11 || role == 12 || role == 17 || role == 21 ||
                     role == 25 || role == 38 || role == 39 || role == 53 || role == 54
-                if isContainer && label.isEmpty && value.isEmpty && hint.isEmpty { continue }
+                if e.view == 0 && isContainer && label.isEmpty && value.isEmpty && hint.isEmpty { continue }
                 out.append(e)
             }
         }
@@ -1009,7 +1020,7 @@ final class AccessElement: UIAccessibilityElement {
     static func hitTest(_ elements: [AccessElement], at point: CGPoint) -> AccessElement? {
         var best: AccessElement?
         for e in elements {
-            guard e.visible.width > 0, e.visible.height > 0, e.visible.contains(point) else { continue }
+            guard e.view == 0, e.visible.width > 0, e.visible.height > 0, e.visible.contains(point) else { continue }
             if best == nil || e.order >= best!.order {
                 best = e
             }

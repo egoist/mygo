@@ -2431,7 +2431,7 @@ object Event {
         w.int(id)
         return w.toByteArray()
     }
-    /** the accessible elements, encoded as Nodes: for each, its ID, parent, role, label, value, hint, frame and actions */
+    /** the accessible elements, encoded as Nodes: for each, its ID, parent, role, label, value, hint, frame and actions, and the window it holds the place of, one the surface holds (PlaceViews), or 0 */
     @JvmStatic fun accessibilityTree(id: Long): ByteArray {
         val w = WireWriter()
         w.uvarint(63)

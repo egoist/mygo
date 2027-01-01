@@ -158,12 +158,17 @@ class AccessibilityTest {
         w.int(1); w.int(0); w.int(0); w.string(""); w.string(""); w.string("")
         w.float(0.0); w.float(0.0); w.float(300.0); w.float(200.0)
         w.float(0.0); w.float(0.0); w.float(300.0); w.float(200.0)
-        w.int(0); w.int(0); w.int(0); w.int(0); w.int(0); w.int(0)
+        w.int(0); w.int(0); w.int(0); w.int(0); w.int(0); w.int(0); w.int(0)
+        // The place of a view under the surface, whatever it says: skipped
+        w.int(3); w.int(1); w.int(0); w.string("Map"); w.string(""); w.string("")
+        w.float(0.0); w.float(0.0); w.float(300.0); w.float(200.0)
+        w.float(0.0); w.float(0.0); w.float(0.0); w.float(0.0)
+        w.int(0); w.int(0); w.int(0); w.int(1); w.int(0); w.int(0); w.int(7)
         // Button: kept
         w.int(4); w.int(1); w.int(2); w.string("Play"); w.string(""); w.string("Starts song")
         w.float(10.0); w.float(20.0); w.float(80.0); w.float(40.0)
         w.float(10.0); w.float(30.0); w.float(80.0); w.float(30.0)
-        w.int(1); w.int(3L or Node.FLAG_LONG_PRESS); w.int(0); w.int(5); w.int(3); w.int(40)
+        w.int(1); w.int(3L or Node.FLAG_LONG_PRESS); w.int(0); w.int(5); w.int(3); w.int(40); w.int(0)
 
         val decoded = Node.decode(w.toByteArray())
         assertEquals(1, decoded.size)

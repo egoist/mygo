@@ -876,7 +876,12 @@ popovers and dialogs draw on top of the video. MyGo places the `NSView`
 under the frame of native UI, sizes and clips it: don't move, resize or
 remove it yourself. It receives the mouse, and the keyboard when it has
 the focus, as the first responder, and joins the window's accessibility
-tree, as any `NSView`. A view whose element is not in the window hides and
+tree, as any `NSView`, inside its element. What it leaves goes to the
+native UI around it: a scroll over a view that doesn't scroll itself, as a
+button, scrolls the container it is in, and a key it doesn't handle
+reaches the `OnKey` handlers around it and the window's shortcuts. A press
+on it focuses its element and closes the popovers and menus open, as a
+press elsewhere does. A view whose element is not in the window hides and
 keeps its state.
 
 A view runs on the main thread, as AppKit wants, with no

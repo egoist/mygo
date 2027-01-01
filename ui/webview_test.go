@@ -409,6 +409,52 @@ func TestNativeViewGone(t *testing.T) {
 	}
 }
 
+// A press on a view of the platform closes the popover open and focuses its
+// element, the keys it leaves go to the handlers around it, and a scroll it
+// leaves scrolls its container, as the backends send them.
+func TestNativeViewInput(t *testing.T) {
+	v, native := &fakeView{h: 0x1234}, &testNative{}
+	open := NewSignal(true)
+	var keys []Key
+	var el Element
+	tt := NewTester(func() {
+		Column().Style(fill, style.Overflow(style.Scroll)).Children(func() {
+			b := Button("More").Style(style.Height(40), style.NoShrink(true))
+			Popover(b, open, func(Element) { Text("Panel") })
+			el = NativeView(v).Style(style.Height(160), style.NoShrink(true))
+			Box().Style(style.Height(1000), style.NoShrink(true))
+		}).OnKey(func(k KeyEvent) bool {
+			keys = append(keys, k.Key)
+			return true
+		})
+	}, 400, 300)
+	tt.h.plat.embed = func(uintptr, func()) platform.WebView { return native }
+	tt.e.webs().dirty = true
+	tt.e.mark(tt.e.root, dirtyPaint)
+	tt.Frame()
+	at := Point{300, 150}
+	if !tt.HasText("Panel") || !pressWebView(tt, at) {
+		t.Fatalf("no popover, or no view at %v: %+v", at, tt.h.plat.placed)
+	}
+	tt.Frame()
+	if open.Peek() {
+		t.Error("the popover stayed open")
+	}
+	if !el.Focused() {
+		t.Error("the view's element did not take the focus")
+	}
+	tt.send(platform.SurfaceEvent{Kind: platform.WebViewKey, Key: platform.KeyEscape, WebView: native})
+	if len(keys) != 1 || keys[0] != KeyEscape {
+		t.Errorf("the handler around the view got %v, want Escape", keys)
+	}
+	y := el.Bounds().Y
+	tt.send(platform.SurfaceEvent{Kind: platform.PointerScroll, X: float64(at.X), Y: float64(at.Y), DY: 30, Precise: true})
+	tt.Frame()
+	if d := y - el.Bounds().Y; d != 30 {
+		t.Errorf("its container scrolled by %v, want 30", d)
+	}
+}
+
 // TestWebViewScaled shows a web view in a panel scaled by half where the
 // panel shows, laid out at its own size, a picture of it.
 func TestWebViewScaled(t *testing.T) {
