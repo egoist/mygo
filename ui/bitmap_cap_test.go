@@ -231,16 +231,37 @@ func TestDecodeBitmapScaledOfLargePhotos(t *testing.T) {
 		t.Errorf("it took %d MiB, and the most is %d", took>>20, 4*maxBitmapPixels>>20)
 	}
 
+	// Shrinking to a tiny maxSide (1×1) must also stay within the cap rather
+	// than allocating the full RGBA image in shrinkDecoded's row buffer.
+	runtime.ReadMemStats(&before)
+	tiny, err := DecodeBitmapScaled(photo, 1)
+	runtime.ReadMemStats(&after)
+	if err != nil {
+		t.Fatalf("DecodeBitmapScaled(photo, 1): %v", err)
+	}
+	if tiny.w != 1 || tiny.h != 1 {
+		t.Errorf("a photo of 12000×9000 at maxSide=1 is %d×%d, want 1×1", tiny.w, tiny.h)
+	}
+	if took := after.TotalAlloc - before.TotalAlloc; took > 4*maxBitmapPixels {
+		t.Errorf("maxSide=1 took %d MiB, and the most is %d", took>>20, 4*maxBitmapPixels>>20)
+	}
+
 	// progressive is the same header for a progressive JPEG, whose
 	// coefficients image/jpeg keeps.
 	progressive := bytes.Clone(photo)
 	progressive[bytes.Index(progressive, []byte{0xff, 0xc0})+1] = 0xc2
+	// flex uses non-standard (2,4)/(1,1)/(1,1) subsampling, for which
+	// image/jpeg allocates three full 4:4:4 planes (~309 MiB at 12000×9000).
+	flex := bytes.Clone(photo)
+	sof := bytes.Index(flex, []byte{0xff, 0xc0})
+	flex[sof+11] = 0x24
 	large := encode(image.NewYCbCr(image.Rect(0, 0, 14000, 13000), image.YCbCrSubsampleRatio420))
 	for name, decode := range map[string]func() error{
 		"whole":              func() error { _, err := DecodeBitmap(photo); return err },
 		"scaled to no side":  func() error { _, err := DecodeBitmapScaled(photo, 0); return err },
 		"scaled to its size": func() error { _, err := DecodeBitmapScaled(photo, 12000); return err },
 		"progressive":        func() error { _, err := DecodeBitmapScaled(progressive, 2000); return err },
+		"flex subsampling":   func() error { _, err := DecodeBitmapScaled(flex, 2000); return err },
 		"larger":             func() error { _, err := DecodeBitmapScaled(large, 2000); return err },
 	} {
 		if err := decode(); err == nil || !strings.Contains(err.Error(), "too many") {

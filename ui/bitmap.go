@@ -131,7 +131,8 @@ func shrunkSize(w, h, maxSide int) (int, int) {
 }
 
 // shrinkDecoded is shrinkImage(scene.NewImage(img), maxSide), converting only
-// the rows of img that one row of the result covers at a time.
+// a bounded strip of rows of img at a time so shrinking a large photo to a
+// tiny maxSide never allocates the full RGBA image.
 func shrinkDecoded(img image.Image, maxSide int) *scene.Image {
 	b := img.Bounds()
 	w, h := shrunkSize(b.Dx(), b.Dy(), maxSide)
@@ -142,13 +143,61 @@ func shrinkDecoded(img image.Image, maxSide int) *scene.Image {
 		return shrinkTo(scene.NewImage(img), w, h)
 	}
 	out := make([]byte, 4*w*h)
-	rows := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()/h+1))
+	maxStrip := 1
+	if b.Dx() > 0 {
+		maxStrip = max(1, (1<<20)/(4*b.Dx()))
+	}
+	strip := min(b.Dy()/h+1, maxStrip)
+	rows := image.NewRGBA(image.Rect(0, 0, b.Dx(), strip))
+	var sums [][4]uint64
+	if b.Dy()/h+1 > strip {
+		sums = make([][4]uint64, w)
+	}
 	for y := range h {
 		y0, y1 := shrinkSpan(y, h, b.Dy())
-		draw.Draw(rows, image.Rect(0, 0, b.Dx(), y1-y0), img, image.Pt(b.Min.X, b.Min.Y+y0), draw.Src)
-		shrinkRow(out[4*w*y:4*w*(y+1)], rows.Pix, b.Dx(), y1-y0)
+		if y1-y0 <= strip {
+			draw.Draw(rows, image.Rect(0, 0, b.Dx(), y1-y0), img, image.Pt(b.Min.X, b.Min.Y+y0), draw.Src)
+			shrinkRow(out[4*w*y:4*w*(y+1)], rows.Pix, b.Dx(), y1-y0)
+			continue
+		}
+		clear(sums)
+		for sy := y0; sy < y1; sy += strip {
+			n := min(strip, y1-sy)
+			draw.Draw(rows, image.Rect(0, 0, b.Dx(), n), img, image.Pt(b.Min.X, b.Min.Y+sy), draw.Src)
+			addShrinkRows(sums, rows.Pix, b.Dx(), n)
+		}
+		finishShrinkRow(out[4*w*y:4*w*(y+1)], sums, b.Dx(), y1-y0)
 	}
 	return scene.NewImageRGBA(w, h, out)
+}
+
+func addShrinkRows(sums [][4]uint64, pix []byte, width, rows int) {
+	w := len(sums)
+	for x := range w {
+		x0, x1 := shrinkSpan(x, w, width)
+		s := &sums[x]
+		for sy := range rows {
+			row := pix[sy*width*4:]
+			for sx := x0; sx < x1; sx++ {
+				s[0] += uint64(row[sx*4])
+				s[1] += uint64(row[sx*4+1])
+				s[2] += uint64(row[sx*4+2])
+				s[3] += uint64(row[sx*4+3])
+			}
+		}
+	}
+}
+
+func finishShrinkRow(out []byte, sums [][4]uint64, width, rows int) {
+	w := len(sums)
+	for x := range w {
+		x0, x1 := shrinkSpan(x, w, width)
+		n := uint64(x1-x0) * uint64(rows)
+		s := sums[x]
+		for k := range 4 {
+			out[x*4+k] = byte((s[k] + n/2) / n)
+		}
+	}
 }
 
 // shrinkTo shrinks s to w×h, no larger on either side, averaging each
@@ -412,11 +461,30 @@ func jpegNeeds(data []byte) (held uint64, short bool) {
 			}
 			sawSOF = true
 			mcus := uint64((w+8*maxH-1)/(8*maxH)) * uint64((h+8*maxV-1)/(8*maxV))
+			var coeffs uint64
 			for _, c := range comps[:nComp] {
-				held += mcus * uint64(64*c.h*c.v)
+				coeffs += mcus * uint64(64*c.h*c.v)
+			}
+			held = coeffs
+			if nComp == 3 {
+				// Non-standard subsampling makes image/jpeg allocate 3 full
+				// 4:4:4 planes (flex mode in image/jpeg/scan.go).
+				standard := comps[1].h == comps[2].h && comps[1].v == comps[2].v &&
+					maxH == comps[0].h && maxV == comps[0].v &&
+					maxH%comps[1].h == 0 && maxV%comps[1].v == 0
+				if standard {
+					switch (maxH/comps[1].h)<<4 | (maxV / comps[1].v) {
+					case 0x11, 0x12, 0x21, 0x22, 0x41, 0x42:
+					default:
+						standard = false
+					}
+				}
+				if !standard {
+					held = 3 * mcus * uint64(64*maxH*maxV)
+				}
 			}
 			if progressive {
-				held *= 1 + 4 // an int32 for each coefficient
+				held += 4 * coeffs // an int32 for each coefficient
 			}
 		case 0xda: // SOS
 			if !sawSOF || len(seg) < 4 {
