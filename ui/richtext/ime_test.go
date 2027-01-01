@@ -712,3 +712,90 @@ func TestCompositionExplicitRangeUndoAndOnChange(t *testing.T) {
 		}
 	})
 }
+
+// EditorOptions.OnKey does not fire while an IME composition is active,
+// matching ui.TextArea.OnTextKey, and resumes once the composition commits,
+// cancels, unmarks, or is dropped by a programmatic selection change.
+func TestRichTextOnKeySkippedWhileComposing(t *testing.T) {
+	doc := NewDocument(NewText("hello"))
+	var seen []ui.Key
+	tt, _ := editorTester(t, doc, 500, 400, EditorOptions{OnKey: func(k ui.Key, _ ui.Modifiers) bool {
+		seen = append(seen, k)
+		return k == ui.KeyEnter || k == ui.KeyEscape || k == ui.KeyBackspace || k == ui.KeyDown
+	}})
+	focusEditor(t, tt)
+	doc.SetSelection(5, 5)
+	tt.Frame()
+
+	for _, tc := range []struct {
+		name string
+		mods ui.Modifiers
+		key  ui.Key
+	}{
+		{"Escape", 0, ui.KeyEscape},
+		{"Cmd+Enter", ui.Cmd, ui.KeyEnter},
+		{"Enter", 0, ui.KeyEnter},
+		{"Backspace", 0, ui.KeyBackspace},
+		{"Down", 0, ui.KeyDown},
+	} {
+		seen = nil
+		tt.Compose("ni", 2)
+		// KeyPress delivers the key directly to the focused editor, matching
+		// modified chords (e.g. Cmd+Enter) and keys a platform IME leaves
+		// unfiltered while preedit is still active.
+		tt.KeyPress(tc.mods, tc.key)
+		tt.KeyRelease(tc.mods, tc.key)
+		if len(seen) != 0 {
+			t.Fatalf("%s while composing fired OnKey: %v", tc.name, seen)
+		}
+		// Clean up any remaining composition before the next case.
+		tt.Compose("", 0)
+	}
+
+	// Cmd+Enter through Tester.Key also bypasses platform IME filtering.
+	seen = nil
+	tt.Compose("ni", 2)
+	tt.Key(ui.Cmd, ui.KeyEnter)
+	if len(seen) != 0 {
+		t.Fatalf("Tester.Key(Cmd, Enter) while composing fired OnKey: %v", seen)
+	}
+	tt.Compose("", 0)
+
+	// Committing restores OnKey.
+	seen = nil
+	tt.Compose("ni", 2)
+	tt.Type("你")
+	tt.Key(0, ui.KeyEnter)
+	if len(seen) != 1 || seen[0] != ui.KeyEnter {
+		t.Fatalf("after commit, OnKey saw %v, want [KeyEnter]", seen)
+	}
+
+	// Cancelling restores OnKey.
+	seen = nil
+	tt.Compose("ni", 2)
+	tt.Compose("", 0)
+	tt.Key(0, ui.KeyEscape)
+	if len(seen) != 1 || seen[0] != ui.KeyEscape {
+		t.Fatalf("after cancel, OnKey saw %v, want [KeyEscape]", seen)
+	}
+
+	// UnmarkText restores OnKey even while imeEdit remains set for a follow-up replace.
+	seen = nil
+	c := client(t, tt)
+	c.SetMarkedText(nil, "ni", platform.TextRange{Start: 2, End: 2})
+	c.UnmarkText()
+	tt.Key(0, ui.KeyEscape)
+	if len(seen) != 1 || seen[0] != ui.KeyEscape {
+		t.Fatalf("after UnmarkText, OnKey saw %v, want [KeyEscape]", seen)
+	}
+
+	// Programmatic SetSelection drops stale composition before OnKey checks it,
+	// even without an intervening frame.
+	seen = nil
+	tt.Compose("ni", 2)
+	doc.SetSelection(0, 0)
+	tt.Key(0, ui.KeyEscape)
+	if len(seen) != 1 || seen[0] != ui.KeyEscape {
+		t.Fatalf("after programmatic SetSelection, OnKey saw %v, want [KeyEscape]", seen)
+	}
+}

@@ -471,10 +471,13 @@ func (ed *editor) key(k ui.KeyEvent) bool {
 		}
 		return false
 	}
-	if ed.opts.OnKey != nil && ed.opts.OnKey(k.Key, k.Mods) {
-		return true
-	}
 	ed.sync()
+	if ed.opts.OnKey != nil && ed.compose == "" {
+		if ed.opts.OnKey(k.Key, k.Mods) {
+			return true
+		}
+		ed.sync()
+	}
 	took := ed.keyDown(k.Key, k.Mods)
 	ed.sync()
 	return took

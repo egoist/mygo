@@ -64,7 +64,8 @@ type EditorOptions struct {
 	// OnKey is asked about a key pressed in the editor before the editor
 	// acts on it, as an app's popup over the text (a list of completions)
 	// takes the arrows, Enter and Escape: true takes the key, and the
-	// editor does nothing with it.
+	// editor does nothing with it. While an input method composes, its
+	// keys are its own and OnKey is not called.
 	OnKey func(key ui.Key, mods ui.Modifiers) bool
 	// HideMarker is given the style of a paragraph of a list and reports
 	// whether the editor leaves its marker (a bullet, a number or a
