@@ -884,6 +884,11 @@ on it focuses its element and closes the popovers and menus open, as a
 press elsewhere does. A view whose element is not in the window hides and
 keeps its state.
 
+On iOS a finger dragging up or down from a native view scrolls the
+container it is in, as in a `UIScrollView`: a switch or a button gets the
+finger when it taps, drags sideways or rests for a moment first. A view
+that pans itself, such as a map or a scroll view, keeps its drags.
+
 A view runs on the main thread, as AppKit wants, with no
 `//mygo:mainthread`. Make it once the app runs, in `App.WhenReady` or
 later; it is closed and released there too. Its callbacks run on the main thread too; set the

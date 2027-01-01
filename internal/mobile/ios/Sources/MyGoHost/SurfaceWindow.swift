@@ -4,13 +4,43 @@
 // methods) and the questions of VoiceOver.
 
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 import QuartzCore
+
+/// A finger dragging from a native view that the content scrolls by, as the
+/// pan of a UIScrollView does from what it holds: the view's own touches and
+/// gestures wait for it, until the finger lifts, moves another way or rests
+/// for as long as UIKit's scroll views give it (delaysContentTouches), when
+/// it is the view's.
+final class HeldPan: UIPanGestureRecognizer {
+    /// Whether a finger that rests is the view's.
+    var yields = true
+    private var rest: DispatchWorkItem?
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesBegan(touches, with: event)
+        guard yields, rest == nil else { return }
+        let w = DispatchWorkItem { [weak self] in
+            if let g = self, g.state == .possible { g.state = .failed }
+        }
+        rest = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: w)
+    }
+
+    override func reset() {
+        super.reset()
+        rest?.cancel()
+        rest = nil
+    }
+}
 
 final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate, UIScribbleInteractionDelegate, UIGestureRecognizerDelegate {
     private var link: CADisplayLink?
     private var frameWanted = false
     private var idleTicks = 0
     private var sheetScroll: UIPanGestureRecognizer?
+    private var heldScroll: HeldPan?
+    private var heldFinger = 0
     private var fingers: [ObjectIdentifier: Int] = [:]
     private var nextFinger = 1
 
@@ -89,11 +119,114 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
         sp.delegate = self
         addGestureRecognizer(sp)
         sheetScroll = sp
+        // A finger dragging from a native view that does not scroll itself
+        // scrolls the content around it, as in a scroll view of UIKit: the
+        // view gets the finger only once it does not (HeldPan).
+        let hs = HeldPan(target: self, action: #selector(heldScrolled(_:)))
+        hs.maximumNumberOfTouches = 1
+        hs.delaysTouchesBegan = true
+        hs.delegate = self
+        addGestureRecognizer(hs)
+        heldScroll = hs
     }
 
     @objc private func sheetScrolled(_ g: UIPanGestureRecognizer) {}
 
+    /// The content gets the finger as one that went down where the drag
+    /// started, and scrolls, flings and bounces as for any other.
+    @objc private func heldScrolled(_ g: UIPanGestureRecognizer) {
+        let p = g.location(in: self)
+        func send(_ phase: String, _ p: CGPoint) {
+            Go.send(Event.touch(id: id, pointer: heldFinger, phase: phase, kind: "touch", x: Double(p.x), y: Double(p.y),
+                                pressure: 0, buttons: 1, time: CACurrentMediaTime(), tiltX: 0, tiltY: 0, twist: 0, mods: mods(g.modifierFlags)))
+        }
+        switch g.state {
+        case .began:
+            heldFinger = nextFinger
+            nextFinger += 1
+            let t = g.translation(in: self)
+            send("down", CGPoint(x: p.x - t.x, y: p.y - t.y))
+            send("move", p)
+        case .changed: send("move", p)
+        case .ended: send("up", p)
+        case .cancelled: send("cancel", p)
+        default: return
+        }
+        requestFrame()
+    }
+
+    /// The native view the surface holds that v is in, but for a web view,
+    /// which scrolls its page (ScrollToContainer).
+    private func heldView(_ v: UIView?) -> HostWindow? {
+        guard let v else { return nil }
+        return held.first { !($0.window is WebWindow) && v.isDescendant(of: $0.window) }?.window
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard g === heldScroll else { return true }
+        guard let top = heldView(touch.view), scrollsAt(touch.location(in: self), dy: -1) else { return false }
+        // A view that pans has its touches by its gestures, which do not wait.
+        heldScroll?.yields = inControl(touch.view, of: top) || !panned(touch)
+        return true
+    }
+
+    /// Whether v is a control, or in one, of the view top.
+    private func inControl(_ v: UIView?, of top: UIView) -> Bool {
+        var v = v
+        while let u = v, u !== top {
+            if u is UIControl { return true }
+            v = u.superview
+        }
+        return false
+    }
+
+    /// Whether a touch is one a view the surface holds pans by, as a map or
+    /// a scroll view, which passes it on all the same until it does.
+    private func panned(_ touch: UITouch) -> Bool {
+        guard let top = heldView(touch.view) else { return false }
+        var v = touch.view
+        while let u = v, u !== top {
+            if u.gestureRecognizers?.contains(where: { $0 is UIPanGestureRecognizer && $0.isEnabled }) == true { return true }
+            v = u.superview
+        }
+        return false
+    }
+
+    // A view that scrolls or pans, as a map, keeps the drags it takes: the
+    // content scrolls only by those it leaves.
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRequireFailureOf other: UIGestureRecognizer) -> Bool {
+        guard g === heldScroll, other is UIPanGestureRecognizer, let top = heldView(other.view) else { return false }
+        return !inControl(other.view, of: top)
+    }
+
+    // A control's own gestures, as a switch's, which takes the finger as it
+    // lands, wait for this one.
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+        if g === heldScroll {
+            guard let top = heldView(other.view) else { return false }
+            return inControl(other.view, of: top)
+        }
+        guard g === sheetScroll else { return false }
+        if other is UIScreenEdgePanGestureRecognizer { return false }
+        guard let ov = other.view, ov !== self, !ov.isDescendant(of: self) else { return false }
+        return Navigation.shared.sheetAtLargest(for: self) != nil
+    }
+
+    /// Whether the content scrolls by a finger at p going dy, up when < 0.
+    private func scrollsAt(_ p: CGPoint, dy: Double) -> Bool {
+        Go.answer(Event.scrollsAt(id: id, x: Double(p.x), y: Double(p.y), dy: dy)) { ScrollsAtReply(&$0).taken } ?? false
+    }
+
     override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        if g === heldScroll, let pan = g as? UIPanGestureRecognizer {
+            // A view that takes no touches passes them on to this one, which
+            // has the finger already.
+            guard fingers.isEmpty else { return false }
+            let v = pan.velocity(in: self)
+            guard abs(v.y) > abs(v.x) else { return false }
+            // In a sheet, a drag the content does not scroll by moves it.
+            return Navigation.shared.sheetAtLargest(for: self) == nil || scrollsAt(pan.location(in: self), dy: Double(v.y))
+        }
         guard g === sheetScroll, let pan = g as? UIPanGestureRecognizer else {
             return super.gestureRecognizerShouldBegin(g)
         }
@@ -103,16 +236,7 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
         // Dragging up while not at the tallest detent expands the sheet first.
         if v.y < 0 && !atLargest { return false }
         let p = pan.location(in: self)
-        return Go.answer(Event.scrollsAt(id: id, x: Double(p.x), y: Double(p.y), dy: Double(v.y))) {
-            ScrollsAtReply(&$0).taken
-        } ?? false
-    }
-
-    func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-        guard g === sheetScroll else { return false }
-        if other is UIScreenEdgePanGestureRecognizer { return false }
-        guard let ov = other.view, ov !== self, !ov.isDescendant(of: self) else { return false }
-        return Navigation.shared.sheetAtLargest(for: self) != nil
+        return scrollsAt(p, dy: Double(v.y))
     }
 
     // Scribble writes only while native UI edits text: elsewhere the pen
@@ -357,7 +481,7 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
     }
 
     private func send(_ touches: Set<UITouch>, _ phase: String, with e: UIEvent?) {
-        for t in touches {
+        for t in touches where !panned(t) {
             sendOne(t, sample: t, phase, with: e)
         }
     }
@@ -379,7 +503,7 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
         requestFrame()
     }
     override func touchesMoved(_ t: Set<UITouch>, with e: UIEvent?) {
-        for touch in t {
+        for touch in t where !panned(touch) {
             if let coalesced = e?.coalescedTouches(for: touch), coalesced.count > 1 {
                 for sample in coalesced {
                     sendOne(touch, sample: sample, "move", with: e)

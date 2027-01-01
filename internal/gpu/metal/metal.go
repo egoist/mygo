@@ -484,6 +484,11 @@ type Renderer struct {
 	// was given while a frame was pending.
 	post    func(func())
 	fetched func()
+	// handoff has the thread the views under the layer move on present a
+	// frame whose holes moved (SetHandoff), and handed is closed once it
+	// presented the last one.
+	handoff func(present func())
+	handed  chan struct{}
 	wake    func()
 
 	mask   texture
@@ -1947,6 +1952,7 @@ func (r *Renderer) render(s *scene.Scene) error {
 	if r.err != nil {
 		return r.err
 	}
+	r.waitHanded()
 	scale := float64(s.Scale)
 	if scale <= 0 {
 		scale = 1
@@ -1988,7 +1994,7 @@ func (r *Renderer) render(s *scene.Scene) error {
 	// show together, as during a live resize. Others, holes that stay
 	// where they were included, present as soon as the GPU has them,
 	// sparing a commit of the transaction for each.
-	sync := (changed || movedHoles) && withTransactions
+	sync := (changed || movedHoles) && withTransactions || movedHoles && r.handoff != nil
 	r.holes, r.nextHoles = r.nextHoles, r.holes
 	if sync || changed {
 		// A drawable fetched before the layer changed, of its old format
@@ -2047,7 +2053,11 @@ func (r *Renderer) render(s *scene.Scene) error {
 	if sync {
 		send(cb, "commit")
 		send(cb, "waitUntilScheduled")
-		send(drawable, "present")
+		if r.handoff != nil {
+			r.handOver(drawable)
+		} else {
+			send(drawable, "present")
+		}
 	} else {
 		send(cb, "presentDrawable:", drawable)
 		send(cb, "commit")
@@ -2459,6 +2469,7 @@ func (r *Renderer) trim() {
 	if r.layer == 0 || r.trimmed {
 		return
 	}
+	r.waitHanded()
 	pool(r.dropPending)
 	r.pre.drain()
 	pool(func() {
@@ -2515,6 +2526,7 @@ func (r *Renderer) renderOffscreen(s *scene.Scene) (pix []byte, err error) {
 
 // Release frees the renderer's GPU objects and takes its layer out.
 func (r *Renderer) Release() {
+	r.waitHanded()
 	pool(r.dropPending)
 	r.pre.stop()
 	r.b.Release()

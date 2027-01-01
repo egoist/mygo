@@ -169,6 +169,17 @@ type ViewSurface interface {
 	EmbedView(view uintptr) (WebView, error)
 }
 
+// HandoffSurface is a Surface whose views move on another thread than the
+// content draws on, as iOS's: a frame that moves them is presented there,
+// with them.
+type HandoffSurface interface {
+	// Handoff returns what the renderer gives a frame to present to: it
+	// has present run on the views' thread once the frame being drawn
+	// placed its views (PlaceWebViews), in the same transaction. It is nil
+	// where frames and views cannot show together.
+	Handoff() func(present func())
+}
+
 // GlassSurface is a Surface that draws the system's glass under its
 // content, as macOS 26's NSGlassEffectView does, where the content leaves a
 // hole.

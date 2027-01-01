@@ -1261,6 +1261,11 @@ func (h *windowHost) makeGPU() {
 	h.gpu, h.gpuSince = r, time.Now()
 	h.wide = false // the renderer draws sRGB until told otherwise
 	h.tellOccluded()
+	if p, ok := r.(interface{ SetHandoff(func(func())) }); ok {
+		if hs, ok := h.conn.Surface.(platform.HandoffSurface); ok {
+			p.SetHandoff(hs.Handoff())
+		}
+	}
 	if p, ok := r.(interface{ SetPost(func(func())) }); ok && h.conn.Post != nil {
 		p.SetPost(h.conn.Post)
 	}

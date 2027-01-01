@@ -21,6 +21,13 @@ import (
 type surface struct {
 	w      *window
 	handle uintptr
+	// drawing says a frame is being drawn, whose placements (places) and
+	// present wait for its end (place) once the renderer hands frames over
+	// (hands, Handoff).
+	drawing bool
+	hands   bool
+	places  *wire.PlaceViews
+	present func()
 	// width and height are the native surface's size, as the host last
 	// told of it (SurfaceChanged).
 	width, height float64
@@ -197,7 +204,10 @@ func (s *surface) draw(paced bool, at float64) {
 		s.deferred = true
 		return
 	}
+	s.drawing = true
 	s.send(platform.SurfaceEvent{Kind: platform.SurfaceFrame, Paced: paced, FrameTime: at})
+	s.drawing = false
+	s.place()
 	if s.text.Active {
 		s.syncText()
 	}
@@ -433,7 +443,57 @@ func (s *surface) PlaceWebViews(views []platform.WebViewPlacement) {
 			w.Float(r.H)
 		}
 	}
-	s.w.b.call(&wire.PlaceViews{ID: s.w.id, Places: w.Buf}, nil)
+	s.places = &wire.PlaceViews{ID: s.w.id, Places: w.Buf}
+	// Where frames present on their own, the views move at once.
+	if !s.drawing || !s.hands {
+		s.place()
+	}
+}
+
+var _ platform.HandoffSurface = (*surface)(nil)
+
+// Handoff has frames that move views present with them, on iOS: Android's
+// frames go to a surface of their own, which no transaction of its views
+// takes in.
+func (s *surface) Handoff() func(present func()) {
+	if runtime.GOOS != "ios" && !handoffForTests {
+		return nil
+	}
+	s.hands = true
+	return s.handOff
+}
+
+// handoffForTests has Handoff return it on a desktop, for tests.
+var handoffForTests bool
+
+// handOff has present run with the placements of the frame being drawn.
+func (s *surface) handOff(present func()) {
+	s.present = present
+	if !s.drawing {
+		s.place()
+	}
+}
+
+// place sends the host the placements of the frame drawn, and presents the
+// frame with them if it was handed over: one step of the UI thread, whose
+// transaction shows both.
+func (s *surface) place() {
+	places, present := s.places, s.present
+	s.places, s.present = nil, nil
+	switch {
+	case present != nil:
+		t := s.w.b.t.Load()
+		t.run(func() {
+			if places != nil {
+				var w wire.Writer
+				places.Encode(&w)
+				t.h.call(w.Buf)
+			}
+			present()
+		}, false)
+	case places != nil:
+		s.w.b.call(places, nil)
+	}
 }
 
 // FirstFrame tells the host that there's something to show: Android holds its

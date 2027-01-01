@@ -1518,7 +1518,22 @@ exclude `ios` and `android`, which their constraints otherwise include.
 - **Views in native UI.** A web view or a plugin's view is a window whose
   `Parent` is the surface's, under it in the host, in a view that clips it
   (`PlaceViews`), showing through the frames' holes (`scene.OpHole`) as on
-  desktops. iOS gives the holder a `-1` z position, under the renderer's layer;
+  desktops. On iOS frames draw on Go's thread and views move on the UI
+  thread, so a frame whose holes moved is handed to that thread
+  (`platform.HandoffSurface`, `internal/gpu/metal/handoff.go`): once the GPU
+  has it scheduled, one step of the UI thread places the views, presents the
+  drawable with the transaction and commits it, so that both show in the same
+  refresh. Presented by Go's thread, the holes were a frame ahead of the views
+  while scrolling. The next frame waits for the step, which keeps them in
+  order, and which runs too while the UI thread waits for Go. Android's frames
+  go to a `SurfaceView` of their own, and do not. A finger dragging from a
+  native view scrolls the content around it, as in a `UIScrollView`: the
+  surface's pan (`HeldPan`) has the gestures and touches of the view's
+  controls wait until the drag goes vertical, which scrolls (Go gets a finger
+  that went down where the drag started), or the finger lifts, goes sideways
+  or rests for 150 ms, which leaves it to the view. It takes only a finger over
+  content that scrolls (`ScrollsAt`), and waits itself for a view that pans,
+  such as a map. Web views scroll their pages (`ScrollToContainer`). iOS gives the holder a `-1` z position, under the renderer's layer;
   Android's `SurfaceView` goes over the window (`setZOrderOnTop`, made again the
   first time, off the call that asked: the surface going waits for Go, which
   waits for the call). Android pauses a web view the content doesn't show
