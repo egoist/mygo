@@ -490,7 +490,7 @@ func TestFirstFrameWithViewsGoesInWindow(t *testing.T) {
 			Text("Drawn")
 			Show(show, func() { NativeViewAbove(&fakeView{h: 1}) })
 		}, func() (gpuRenderer, error) { return g, nil })
-		s := &inWindowSurface{h: h, renewSurface: renewSurface{native: platform.SurfaceNative{Window: 1}}}
+		s := &inWindowSurface{h: h, native: platform.SurfaceNative{Window: 1}}
 		h.conn.Surface = s
 		frame()
 		if !atFirst {
