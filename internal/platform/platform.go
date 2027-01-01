@@ -988,6 +988,19 @@ type ContentSizeWebView interface {
 	ContentSize() (width, height int32)
 }
 
+// SizedWebView is the WebView of a view of a native module
+// (ViewSurface.EmbedView) that may have a size of its own, as a button
+// has. The surface tells of changes with WebViewResize.
+type SizedWebView interface {
+	WebView
+	// NaturalSize returns the size the view takes by itself, in DIPs, 0
+	// along an axis it has none, as a slider's width or a map's both.
+	NaturalSize() (w, h float64)
+	// HeightAt returns the height the view takes w wide, less than its
+	// natural width, as text that wraps.
+	HeightAt(w float64) float64
+}
+
 // WebViewPlacement is where the content of a surface shows a web view
 // (Surface.PlaceWebViews), in DIPs relative to the surface.
 type WebViewPlacement struct {

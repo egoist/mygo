@@ -44,6 +44,10 @@ type window struct {
 	opts platform.WindowOptions
 	s    *surface
 
+	// naturalW and naturalH are the size a view takes by itself, as the
+	// host last told it, 0 along an axis it has none.
+	naturalW, naturalH float64
+
 	title   string
 	visible bool
 	closed  bool
@@ -162,6 +166,7 @@ func (b *Backend) makeWindow(opts *platform.WindowOptions, h platform.WindowHand
 		w.s = newSurface(w)
 		w.s.handle = uintptr(r.Layer) // iOS's layer; Android's window comes with SurfaceChanged
 	}
+	w.naturalW, w.naturalH = r.Width, r.Height
 	b.windows[w.id] = w
 	if parent != nil {
 		// Only a window the host made joins its parent's children:

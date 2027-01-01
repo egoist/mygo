@@ -186,6 +186,7 @@ type window struct {
 	// foreign is set for a view of a native module that the surface shows
 	// as it shows a web view (EmbedView): web is that view, not WebKit's.
 	foreign bool
+	size    nativeSize // of a foreign one, by itself
 	clip    id
 	pane    id
 	mask    id

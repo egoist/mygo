@@ -386,8 +386,9 @@ func (e *engine) measureWidths(id nodeID) (most, least float32) {
 	if e.ext[id] != nil {
 		if meas := e.measurer(id); meas != nil {
 			most, _ = meas.measureContent(inf, inf)
-			if _, icon := meas.(*iconState); icon {
-				// An icon keeps its size where room is short, as text does.
+			if _, keeps := meas.(contentKeeper); keeps {
+				// An icon keeps its size where room is short, as text does,
+				// and so does a control of the system's.
 				least = most
 			}
 			return most + pad, least + pad

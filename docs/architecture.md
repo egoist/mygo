@@ -6515,6 +6515,22 @@ make it work, and phones a fourth:
   (`pruneViews`). Closing one also takes the `NSView` out of its
   superview, and a view another window took is put back as its window
   places it. Objects of the main thread close and release there.
+  *Sizes.* A `platformView` with a size of its own
+  (`platform.SizedWebView`) makes its element's widget a `sizedView`
+  (`ui/nativesize.go`), a `contentMeasurer`; without one the element
+  stretches, as a web view. AppKit and UIKit tell nobody when a view's own
+  size changes, but Auto Layout, so the view's pane (`MyGoNativePane`,
+  `internal/darwin/native_size.go`) or window (`PluginViewWindow` on iOS)
+  lays it out with constraints: held at a corner, free along an axis it
+  shows at its own size, at most its box where it is cut, and exactly where
+  it is stretched. A change of its size then lays the pane out (`layout`,
+  `layoutSubviews`), which measures again, on the next turn of the loop, and
+  sends `WebViewResize` when the size differs. On iOS measuring starts from no
+  width, as SwiftUI answers with the size it takes at the width it has.
+  A phone's host sends the sizes with the reply that makes the view and
+  with `ViewResized`, so layout asks it (`MeasureView`), waiting for the UI
+  thread, only the height at a width less than the view's, once for each.
+  Android's host gives views no size of their own yet.
   On macOS what `MyGoWebView` overrides for a page has no counterpart on a
   view of any class, so the hosting does it around the view, and never
   puts one in `byWebView`, whose views are WebKit's. A scroll or a key the

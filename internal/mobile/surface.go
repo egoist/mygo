@@ -415,6 +415,18 @@ func (s *surface) EmbedView(view uintptr) (platform.WebView, error) {
 	return s.w.b.makeWindow(&platform.WindowOptions{}, s.w.h, s.w, nativeViewType, strconv.FormatUint(uint64(view), 10))
 }
 
+// NaturalSize returns the size a native module's view takes by itself
+// (platform.SizedWebView).
+func (w *window) NaturalSize() (float64, float64) { return w.naturalW, w.naturalH }
+
+// HeightAt asks the host the height the view takes width wide
+// (platform.SizedWebView).
+func (w *window) HeightAt(width float64) float64 {
+	var r wire.MeasureViewReply
+	w.b.call(&wire.MeasureView{ID: w.id, Width: width}, &r)
+	return r.Height
+}
+
 // nativeViewType is the type of plugin view of a native module's view.
 const nativeViewType = "mygo.native"
 
@@ -1062,6 +1074,13 @@ func (b *Backend) handleSurface(op uint64, r *wire.Reader, w *wire.Writer) bool 
 		e.Decode(r)
 		if s := sf(e.ID); s != nil {
 			s.send(platform.SurfaceEvent{Kind: platform.WebViewPress, X: e.X, Y: e.Y})
+		}
+	case wire.EventViewResized:
+		var e wire.ViewResizedEvent
+		e.Decode(r)
+		if v := b.windows[e.ID]; v != nil && !v.closed && v.parent != nil && v.parent.s != nil {
+			v.naturalW, v.naturalH = e.Width, e.Height
+			v.parent.s.send(platform.SurfaceEvent{Kind: platform.WebViewResize, WebView: v})
 		}
 	case wire.EventTextReplace, wire.EventTextMark, wire.EventTextUnmark, wire.EventTextDelete, wire.EventTextSelect,
 		wire.EventTextCommand, wire.EventTextState, wire.EventTextRange, wire.EventTextBounds, wire.EventTextIndexAt, wire.EventTextInputEnded:

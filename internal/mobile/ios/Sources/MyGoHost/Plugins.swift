@@ -126,16 +126,174 @@ public enum PluginHost {
     }
 }
 
-/// A window showing a plugin's view, which a surface holds.
+/// A window showing a plugin's view, or a native module's, which a surface
+/// holds.
+///
+/// A view with a size of its own, by its intrinsicContentSize or its
+/// constraints, has Auto Layout lay it out in the window: free along an axis
+/// it shows at its own size, at most as large as the window where it is cut,
+/// and as large where it is stretched. So the window lays out again as the
+/// view's own size changes, which UIKit tells nobody otherwise.
 final class PluginViewWindow: HostWindow {
+    private let view: UIView
+    /// The size the view takes by itself, 0 along an axis it has none.
+    private(set) var natural = CGSize.zero
+    /// The last width height(at:) was asked, and its answer.
+    private var cut = CGSize.zero
+    private var edges: [NSLayoutConstraint] = []
+    private var width: Bound?
+    private var height: Bound?
+    /// The layouts are ours, or a check of the view's size is to come.
+    private var busy = false, checking = false
+
+    /// The constraints of a side of the view, at most one active.
+    private struct Bound {
+        let exact, most, none: NSLayoutConstraint
+        init(_ d: NSLayoutDimension) {
+            exact = d.constraint(equalToConstant: 0)
+            most = d.constraint(lessThanOrEqualToConstant: 0)
+            // Short of what the view's own constraints need.
+            none = d.constraint(equalToConstant: 0)
+            none.priority = .required - 1
+        }
+
+        func set(_ room: Room, insets: CGFloat) {
+            exact.isActive = false
+            most.isActive = false
+            none.isActive = false
+            switch room {
+            case .free: break
+            case .none: none.isActive = true
+            case .exact(let v): exact.constant = max(v - insets, 0); exact.isActive = true
+            case .most(let v): most.constant = max(v - insets, 0); most.isActive = true
+            }
+        }
+    }
+
+    private enum Room { case free, none, exact(CGFloat), most(CGFloat) }
+
     init(id: Int, view: UIView) {
+        self.view = view
         super.init(id: id)
+        view.translatesAutoresizingMaskIntoConstraints = true
         view.frame = bounds
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(view)
+        measure()
+        fit()
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    private func measure() {
+        var own = view.intrinsicContentSize
+        if own.width <= 0 && own.height <= 0 { own = view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize) }
+        guard own.width > 0 || own.height > 0 else {
+            natural = .zero
+            unconstrain()
+            return
+        }
+        constrain()
+        // SwiftUI's own size is the one it takes at the width it has, but
+        // for no width: its own again.
+        if own.width > 0 { _ = layOut(.none, own.height > 0 ? .free : .exact(bounds.height)) }
+        let f = layOut(own.width > 0 ? .free : .exact(bounds.width), own.height > 0 ? .free : .exact(bounds.height))
+        natural = CGSize(width: own.width > 0 ? f.width : 0, height: own.height > 0 ? f.height : 0)
+    }
+
+    /// The height the view takes w wide, narrower than by itself.
+    func height(at w: CGFloat) -> CGFloat {
+        guard view.superview === self, natural.height > 0, w > 0 else { return natural.height }
+        cut = CGSize(width: w, height: layOut(.most(w), .free).height)
+        fit()
+        return cut.height
+    }
+
+    /// Lays the view out in the window, once it has its size.
+    func fit() {
+        guard !edges.isEmpty else { return }
+        let (w, h) = (bounds.width, bounds.height)
+        var width = Room.exact(w), height = Room.exact(h)
+        if natural.width > 0 {
+            if abs(w - natural.width) < 1 { width = .free } else if w < natural.width { width = .most(w) }
+        }
+        if natural.height > 0 {
+            // Cut, it is as high as its lines, if Go gives it that.
+            let narrow = natural.width > 0 && w < natural.width - 1
+            let own = narrow ? abs(w - cut.width) < 1 ? cut.height : 0 : natural.height
+            if abs(h - own) < 1 { height = .free } else if h < max(own, natural.height) + 1 { height = .most(h) }
+            // Lines fill the width, for those centered or at its end: fewer
+            // tell by their height.
+            if narrow && abs(h - own) < 1 && own > natural.height + 1 { width = .exact(w) }
+        }
+        _ = layOut(width, height)
+    }
+
+    private func layOut(_ w: Room, _ h: Room) -> CGSize {
+        busy = true
+        defer { busy = false }
+        let i = view.alignmentRectInsets
+        edges[0].constant = i.left
+        edges[1].constant = i.top
+        width?.set(w, insets: i.left + i.right)
+        height?.set(h, insets: i.top + i.bottom)
+        setNeedsLayout()
+        layoutIfNeeded()
+        return view.frame.size
+    }
+
+    private func constrain() {
+        guard edges.isEmpty else { return }
+        view.translatesAutoresizingMaskIntoConstraints = false
+        edges = [view.leftAnchor.constraint(equalTo: leftAnchor), view.topAnchor.constraint(equalTo: topAnchor)]
+        NSLayoutConstraint.activate(edges)
+        width = Bound(view.widthAnchor)
+        height = Bound(view.heightAnchor)
+    }
+
+    private func unconstrain() {
+        guard !edges.isEmpty else { return }
+        release()
+        view.translatesAutoresizingMaskIntoConstraints = true
+        view.frame = bounds
+    }
+
+    /// Takes the constraints away.
+    private func release() {
+        NSLayoutConstraint.deactivate(edges)
+        width?.set(.free, insets: 0)
+        height?.set(.free, insets: 0)
+        edges = []
+    }
+
+    // Another window takes the view, which lays it out its own way.
+    override func willRemoveSubview(_ v: UIView) {
+        super.willRemoveSubview(v)
+        if v === view { release() }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if !busy && view.superview === self { check() }
+    }
+
+    /// Tells Go when the size the view takes by itself changed, or its height
+    /// at the width asked last: not now, as measuring lays it out.
+    func check() {
+        guard !checking else { return }
+        checking = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.checking = false
+            guard self.view.superview === self, self.holder != nil else { return }
+            let was = (self.natural, self.cut)
+            self.measure()
+            if self.cut.width > 0, self.natural.height > 0 { _ = self.height(at: self.cut.width) } else { self.fit() }
+            if was != (self.natural, self.cut) {
+                Go.send(Event.viewResized(id: self.id, width: Double(self.natural.width), height: Double(self.natural.height)))
+            }
+        }
+    }
 }
 
 /// The windows of the app, for native modules' Swift, which finds this

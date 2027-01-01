@@ -374,7 +374,10 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
             // On whole pixels, as the frame is, unless it is scaled.
             if size.width <= 0 || size.height <= 0 || abs(size.width - frame.width) < 1 && abs(size.height - frame.height) < 1 { size = frame.size }
             let resized = window.bounds.size != size
-            if resized { window.bounds.size = size }
+            if resized {
+                window.bounds.size = size
+                (window as? PluginViewWindow)?.fit()
+            }
             window.center = CGPoint(x: frame.midX, y: frame.midY)
             window.transform = size == frame.size ? .identity : CGAffineTransform(scaleX: frame.width / size.width, y: frame.height / size.height)
             guard radii != self.radii || resized && window.layer.mask != nil else { return }
@@ -525,6 +528,7 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
                 if h.clip.isHidden {
                     h.clip.isHidden = false
                     parent(h)
+                    (h.window as? PluginViewWindow)?.check()
                 }
                 underlay.bringSubviewToFront(h.clip)
                 shown.append(h)

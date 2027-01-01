@@ -11,107 +11,108 @@ const (
 	CallScreen                   = 5
 	CallLog                      = 6
 	CallCreateWindow             = 7
-	CallFirstFrame               = 8
-	CallPlaceViews               = 9
-	CallShowWindow               = 10
-	CallHideWindow               = 11
-	CallCloseWindow              = 12
-	CallSetBackground            = 13
-	CallFocus                    = 14
-	CallSetTitle                 = 15
-	CallCreateTabs               = 16
-	CallAddTab                   = 17
-	CallShowTabs                 = 18
-	CallSelectTab                = 19
-	CallSetTabBadge              = 20
-	CallCloseTabs                = 21
-	CallPushWindow               = 22
-	CallPopWindow                = 23
-	CallSetStack                 = 24
-	CallStackShown               = 25
-	CallLoadURL                  = 26
-	CallLoadHTML                 = 27
-	CallReload                   = 28
-	CallStopLoading              = 29
-	CallGoBack                   = 30
-	CallGoForward                = 31
-	CallEval                     = 32
-	CallCallAsync                = 33
-	CallSetZoom                  = 34
-	CallSetUserAgent             = 35
-	CallSetUserScripts           = 36
-	CallCapturePage              = 37
-	CallUserAgent                = 38
-	CallSchemeRespond            = 39
-	CallSchemeData               = 40
-	CallSchemeFinish             = 41
-	CallSchemeFail               = 42
-	CallMessageBox               = 43
-	CallOpenFiles                = 44
-	CallShareFile                = 45
-	CallClipboardText            = 46
-	CallSetClipboardText         = 47
-	CallOpenURL                  = 48
-	CallSecretGet                = 49
-	CallSecretSet                = 50
-	CallSecretDelete             = 51
-	CallNotify                   = 52
-	CallRemoveNotification       = 53
-	CallRemoveAllNotifications   = 54
-	CallNotificationActionDone   = 55
-	CallKeepAwake                = 56
-	CallKeepRunning              = 57
-	CallNetworkStatus            = 58
-	CallWatchNetwork             = 59
-	CallBattery                  = 60
-	CallSetSystemBars            = 61
-	CallSetOrientations          = 62
-	CallShare                    = 63
-	CallSaveFile                 = 64
-	CallClipboardImage           = 65
-	CallSetClipboardImage        = 66
-	CallPopupMenu                = 67
-	CallSetBarItems              = 68
-	CallPluginCall               = 69
-	CallAudioOpen                = 70
-	CallAudioWrite               = 71
-	CallAudioClose               = 72
-	CallHaptic                   = 73
-	CallRequestFrame             = 74
-	CallSetTextInput             = 75
-	CallSetCursor                = 76
-	CallAccessibilityChanged     = 77
-	CallAnnounce                 = 78
-	CallShowMenu                 = 79
-	CallHideMenu                 = 80
-	CallSetBackAvailable         = 81
-	CallShowMagnifier            = 82
-	CallHideMagnifier            = 83
-	CallTextMetrics              = 84
-	CallMeasureText              = 85
-	CallTextAdvances             = 86
-	CallMeasureTextRun           = 87
-	CallDrawText                 = 88
-	CallRegisterFont             = 89
-	CallSetFrameRate             = 90
-	CallSetTabTitle              = 91
-	CallPresentSheet             = 92
-	CallDismissSheet             = 93
-	CallSetSheetDetent           = 94
-	CallSetTitleScroll           = 95
-	CallPictureInPicture         = 96
-	CallReleasePictureInPicture  = 97
-	CallTogglePictureInPicture   = 98
-	CallPictureInPictureRestored = 99
-	CallSetAppBadge              = 100
-	CallNewDataStore             = 101
-	CallCloseDataStore           = 102
-	CallListCookies              = 103
-	CallSetCookie                = 104
-	CallDeleteCookie             = 105
-	CallClearSiteData            = 106
-	CallClipboardHolds           = 107
-	CallUnregisterFont           = 108
+	CallMeasureView              = 8
+	CallFirstFrame               = 9
+	CallPlaceViews               = 10
+	CallShowWindow               = 11
+	CallHideWindow               = 12
+	CallCloseWindow              = 13
+	CallSetBackground            = 14
+	CallFocus                    = 15
+	CallSetTitle                 = 16
+	CallCreateTabs               = 17
+	CallAddTab                   = 18
+	CallShowTabs                 = 19
+	CallSelectTab                = 20
+	CallSetTabBadge              = 21
+	CallCloseTabs                = 22
+	CallPushWindow               = 23
+	CallPopWindow                = 24
+	CallSetStack                 = 25
+	CallStackShown               = 26
+	CallLoadURL                  = 27
+	CallLoadHTML                 = 28
+	CallReload                   = 29
+	CallStopLoading              = 30
+	CallGoBack                   = 31
+	CallGoForward                = 32
+	CallEval                     = 33
+	CallCallAsync                = 34
+	CallSetZoom                  = 35
+	CallSetUserAgent             = 36
+	CallSetUserScripts           = 37
+	CallCapturePage              = 38
+	CallUserAgent                = 39
+	CallSchemeRespond            = 40
+	CallSchemeData               = 41
+	CallSchemeFinish             = 42
+	CallSchemeFail               = 43
+	CallMessageBox               = 44
+	CallOpenFiles                = 45
+	CallShareFile                = 46
+	CallClipboardText            = 47
+	CallSetClipboardText         = 48
+	CallOpenURL                  = 49
+	CallSecretGet                = 50
+	CallSecretSet                = 51
+	CallSecretDelete             = 52
+	CallNotify                   = 53
+	CallRemoveNotification       = 54
+	CallRemoveAllNotifications   = 55
+	CallNotificationActionDone   = 56
+	CallKeepAwake                = 57
+	CallKeepRunning              = 58
+	CallNetworkStatus            = 59
+	CallWatchNetwork             = 60
+	CallBattery                  = 61
+	CallSetSystemBars            = 62
+	CallSetOrientations          = 63
+	CallShare                    = 64
+	CallSaveFile                 = 65
+	CallClipboardImage           = 66
+	CallSetClipboardImage        = 67
+	CallPopupMenu                = 68
+	CallSetBarItems              = 69
+	CallPluginCall               = 70
+	CallAudioOpen                = 71
+	CallAudioWrite               = 72
+	CallAudioClose               = 73
+	CallHaptic                   = 74
+	CallRequestFrame             = 75
+	CallSetTextInput             = 76
+	CallSetCursor                = 77
+	CallAccessibilityChanged     = 78
+	CallAnnounce                 = 79
+	CallShowMenu                 = 80
+	CallHideMenu                 = 81
+	CallSetBackAvailable         = 82
+	CallShowMagnifier            = 83
+	CallHideMagnifier            = 84
+	CallTextMetrics              = 85
+	CallMeasureText              = 86
+	CallTextAdvances             = 87
+	CallMeasureTextRun           = 88
+	CallDrawText                 = 89
+	CallRegisterFont             = 90
+	CallSetFrameRate             = 91
+	CallSetTabTitle              = 92
+	CallPresentSheet             = 93
+	CallDismissSheet             = 94
+	CallSetSheetDetent           = 95
+	CallSetTitleScroll           = 96
+	CallPictureInPicture         = 97
+	CallReleasePictureInPicture  = 98
+	CallTogglePictureInPicture   = 99
+	CallPictureInPictureRestored = 100
+	CallSetAppBadge              = 101
+	CallNewDataStore             = 102
+	CallCloseDataStore           = 103
+	CallListCookies              = 104
+	CallSetCookie                = 105
+	CallDeleteCookie             = 106
+	CallClearSiteData            = 107
+	CallClipboardHolds           = 108
+	CallUnregisterFont           = 109
 )
 
 // Numbers of events.
@@ -129,65 +130,66 @@ const (
 	EventBackGesture             = 11
 	EventStatusBarTapped         = 12
 	EventViewPressed             = 13
-	EventPluginResult            = 14
-	EventPluginEvent             = 15
-	EventNetworkChanged          = 16
-	EventShareResult             = 17
-	EventMenuPicked              = 18
-	EventBarItemClicked          = 19
-	EventTabSelected             = 20
-	EventStackPopped             = 21
-	EventPopped                  = 22
-	EventBackPressed             = 23
-	EventMessage                 = 24
-	EventWillNavigate            = 25
-	EventNewWindow               = 26
-	EventPageState               = 27
-	EventNavigationStarted       = 28
-	EventNavigationCommitted     = 29
-	EventLoadFinished            = 30
-	EventLoadFailed              = 31
-	EventClosedByPage            = 32
-	EventWindowFront             = 33
-	EventProcessGone             = 34
-	EventPermissionRequested     = 35
-	EventSchemeRequest           = 36
-	EventSchemeCancel            = 37
-	EventAsyncResult             = 38
-	EventCaptured                = 39
-	EventMessageBoxResult        = 40
-	EventFilesResult             = 41
-	EventNotifyDone              = 42
-	EventSecretResult            = 43
-	EventNotificationClicked     = 44
-	EventNotificationAction      = 45
-	EventFrame                   = 46
-	EventSurfaceChanged          = 47
-	EventSurfaceDestroyed        = 48
-	EventTouch                   = 49
-	EventScroll                  = 50
-	EventKey                     = 51
-	EventTextReplace             = 52
-	EventTextMark                = 53
-	EventTextUnmark              = 54
-	EventTextDelete              = 55
-	EventTextSelect              = 56
-	EventTextCommand             = 57
-	EventTextState               = 58
-	EventTextRange               = 59
-	EventTextBounds              = 60
-	EventTextIndexAt             = 61
-	EventTextInputEnded          = 62
-	EventAccessibilityTree       = 63
-	EventAccessibilityAction     = 64
-	EventSheetDismissed          = 65
-	EventSheetDetent             = 66
-	EventScrollsAt               = 67
-	EventPictureInPictureChanged = 68
-	EventPictureInPictureRestore = 69
-	EventOpenShare               = 70
-	EventStackPopAttempt         = 71
-	EventSiteDataDone            = 72
+	EventViewResized             = 14
+	EventPluginResult            = 15
+	EventPluginEvent             = 16
+	EventNetworkChanged          = 17
+	EventShareResult             = 18
+	EventMenuPicked              = 19
+	EventBarItemClicked          = 20
+	EventTabSelected             = 21
+	EventStackPopped             = 22
+	EventPopped                  = 23
+	EventBackPressed             = 24
+	EventMessage                 = 25
+	EventWillNavigate            = 26
+	EventNewWindow               = 27
+	EventPageState               = 28
+	EventNavigationStarted       = 29
+	EventNavigationCommitted     = 30
+	EventLoadFinished            = 31
+	EventLoadFailed              = 32
+	EventClosedByPage            = 33
+	EventWindowFront             = 34
+	EventProcessGone             = 35
+	EventPermissionRequested     = 36
+	EventSchemeRequest           = 37
+	EventSchemeCancel            = 38
+	EventAsyncResult             = 39
+	EventCaptured                = 40
+	EventMessageBoxResult        = 41
+	EventFilesResult             = 42
+	EventNotifyDone              = 43
+	EventSecretResult            = 44
+	EventNotificationClicked     = 45
+	EventNotificationAction      = 46
+	EventFrame                   = 47
+	EventSurfaceChanged          = 48
+	EventSurfaceDestroyed        = 49
+	EventTouch                   = 50
+	EventScroll                  = 51
+	EventKey                     = 52
+	EventTextReplace             = 53
+	EventTextMark                = 54
+	EventTextUnmark              = 55
+	EventTextDelete              = 56
+	EventTextSelect              = 57
+	EventTextCommand             = 58
+	EventTextState               = 59
+	EventTextRange               = 60
+	EventTextBounds              = 61
+	EventTextIndexAt             = 62
+	EventTextInputEnded          = 63
+	EventAccessibilityTree       = 64
+	EventAccessibilityAction     = 65
+	EventSheetDismissed          = 66
+	EventSheetDetent             = 67
+	EventScrollsAt               = 68
+	EventPictureInPictureChanged = 69
+	EventPictureInPictureRestore = 70
+	EventOpenShare               = 71
+	EventStackPopAttempt         = 72
+	EventSiteDataDone            = 73
 )
 
 // AppInfo is the app's bundle and the system's settings, asked once at start.
@@ -406,13 +408,40 @@ func (m *CreateWindow) Encode(w *Writer) {
 func (*CreateWindow) Wait() bool { return true }
 
 type CreateWindowReply struct {
-	Error string
-	Layer int
+	Error  string
+	Layer  int
+	Width  float64
+	Height float64
 }
 
 func (m *CreateWindowReply) Decode(r *Reader) {
 	m.Error = r.String()
 	m.Layer = r.Int()
+	m.Width = r.Float()
+	m.Height = r.Float()
+}
+
+// MeasureView is the height a view a surface holds takes at Width, narrower than the size it takes by itself, which CreateWindow answers and ViewResized tells (Width and Height, 0 for none).
+type MeasureView struct {
+	ID    int
+	Width float64
+}
+
+func (m *MeasureView) Encode(w *Writer) {
+	w.Uvarint(CallMeasureView)
+	w.Int(m.ID)
+	w.Float(m.Width)
+}
+
+// Wait reports whether the caller waits for the host to run it.
+func (*MeasureView) Wait() bool { return true }
+
+type MeasureViewReply struct {
+	Height float64
+}
+
+func (m *MeasureViewReply) Decode(r *Reader) {
+	m.Height = r.Float()
 }
 
 // FirstFrame is the window's content presented its first frame.
@@ -2424,6 +2453,19 @@ func (m *ViewPressedEvent) Decode(r *Reader) {
 	m.ID = r.Int()
 	m.X = r.Float()
 	m.Y = r.Float()
+}
+
+// ViewResizedEvent is the size a view a surface holds takes by itself changed (0 for none), or the height it takes at the width MeasureView asked.
+type ViewResizedEvent struct {
+	ID     int
+	Width  float64
+	Height float64
+}
+
+func (m *ViewResizedEvent) Decode(r *Reader) {
+	m.ID = r.Int()
+	m.Width = r.Float()
+	m.Height = r.Float()
 }
 
 type PluginResultEvent struct {

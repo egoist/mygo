@@ -95,6 +95,7 @@ func (s *surface) EmbedView(view uintptr) (platform.WebView, error) {
 	v := &window{b: host.b, h: host.h, opts: &platform.WindowOptions{}, win: host.win, host: host, foreign: true, web: id(view)}
 	withPool(func() {
 		host.b.watchForeignPresses()
+		registerNativePaneClass()
 		retain(v.web)
 		send(v.web, "removeFromSuperview")
 		send(v.web, "setAutoresizingMask:", 0)
@@ -102,7 +103,7 @@ func (s *surface) EmbedView(view uintptr) (platform.WebView, error) {
 		send(v.clip, "setWantsLayer:", 1)
 		send(send(v.clip, "layer"), "setMasksToBounds:", 1)
 		send(v.clip, "setAutoresizingMask:", nsViewMinYMargin)
-		v.pane = msgInitRect(send(class("MyGoClipView"), "alloc"), sel("initWithFrame:"), NSRect{})
+		v.pane = msgInitRect(send(class("MyGoNativePane"), "alloc"), sel("initWithFrame:"), NSRect{})
 		send(v.pane, "setWantsLayer:", 1)
 		send(send(v.pane, "layer"), "setMasksToBounds:", 1)
 		send(v.pane, "addSubview:", uintptr(v.web))
@@ -150,7 +151,14 @@ func (s *surface) PlaceWebViews(views []platform.WebViewPlacement) {
 			// are the page's size, scaled to its frame.
 			msgSetRect(v.pane, sel("setFrame:"), NSRect{Origin: NSPoint{f.X - c.X, f.Y - c.Y}, Size: NSSize{f.W, f.H}})
 			msgSetSize(v.pane, sel("setBoundsSize:"), NSSize{pw, ph})
-			msgSetRect(v.web, sel("setFrame:"), NSRect{Size: NSSize{pw, ph}})
+			if v.foreign {
+				placeSized(v, pw, ph)
+				if send(v.clip, "superview") == 0 {
+					v.laidOut() // it may have changed out of the window
+				}
+			} else {
+				msgSetRect(v.web, sel("setFrame:"), NSRect{Size: NSSize{pw, ph}})
+			}
 			v.roundPane(p.Radii, pw, ph)
 			// The placement's opacity fades the page itself, over what is
 			// behind the window too, as a flyout over a parent left live.
@@ -536,6 +544,7 @@ func (w *window) closeWebView() {
 			send(w.win, "makeFirstResponder:", uintptr(w.host.surface.view))
 		}
 		if w.foreign {
+			closeSized(w)
 			send(w.web, "removeFromSuperview")
 			send(w.clip, "removeFromSuperview")
 			release(w.web)

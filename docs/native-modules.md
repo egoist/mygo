@@ -869,8 +869,8 @@ func (a *app) view() {
 a.timeSub = a.player.OnTime(func(t time.Duration) { a.now.Set(t) })
 ```
 
-A native view is a box of native UI like a web view: it has no size of its
-own, takes its size from layout, and is cut to the element's `Radius`.
+A native view is a box of native UI like a web view, cut to the element's
+`Radius`. Where the style gives it no size, it takes [its own](#the-size-of-a-view).
 What the view paints after it shows over it, so captions, controls,
 popovers and dialogs draw on top of the video. MyGo places the `NSView`
 under the frame of native UI, sizes and clips it: don't move, resize or
@@ -901,9 +901,14 @@ final class CardView: UIView, Card {
     init() {
         super.init(frame: .zero)
         host.safeAreaRegions = [] // native UI keeps clear of the bars
-        host.view.frame = bounds
-        host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        addSubview(host.view)
+        host.sizingOptions = .intrinsicContentSize
+        let view = host.view!
+        view.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(view)
+        NSLayoutConstraint.activate([
+            view.leadingAnchor.constraint(equalTo: leadingAnchor), view.trailingAnchor.constraint(equalTo: trailingAnchor),
+            view.topAnchor.constraint(equalTo: topAnchor), view.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -913,6 +918,43 @@ final class CardView: UIView, Card {
 
 Add the controller's view before the constructor returns, as here. MyGo looks
 for controllers as it takes the view in and as the view comes back on screen.
+
+#### The size of a view
+
+A control needs no size from the app: where the style gives it none, the
+element takes the one the view takes by itself, as `UIStackView` and
+`NSStackView` do, and follows it as the view changes, such as a button
+given a longer title:
+
+```go
+ui.Row(func() {
+	ui.Text("Notifications")
+	ui.NativeView(a.toggle) // as large as a UISwitch is
+}).Style(s.Align(s.Center), s.Gap(12))
+
+ui.NativeView(a.save) // a button, across the column as any element in it
+ui.NativeView(a.more).Style(s.AlignSelf(s.Start)) // one as wide as its title
+ui.NativeView(a.slider) // as high as a slider is
+ui.NativeView(a.chart).Style(s.Height(240)) // a view with no size of its own
+```
+
+The view's own size is its `intrinsicContentSize`, along each axis it has
+one, or else what the constraints inside it come to. A view whose text
+wraps, as a `UILabel` whose `numberOfLines` is 0, is as high as its lines
+at the width it gets; in a row short of room it keeps its width unless
+`s.MinWidth(0)` lets it shrink. Along an axis without one, the view
+stretches across its parent, and along the parent it needs a size, or
+`s.Grow(1)`. Sizes the style gives win.
+
+MyGo lays out a view that has a size of its own with Auto Layout, in a view
+of its own: don't constrain it to others. For MyGo to hear of a change, the
+view says so as it does to Auto Layout: a custom view that answers
+`intrinsicContentSize` calls `invalidateIntrinsicContentSize()`, and one
+made of others holds them with constraints, to its four edges, as `CardView`
+does above. SwiftUI sets `sizingOptions` to tell its own; on macOS an
+`NSHostingView` does without, but tells the height of one line for text that
+wraps, so give such a view its height. On Android views take their size from
+the style.
 
 A view runs on the main thread, as AppKit wants, with no
 `//mygo:mainthread`. Make it once the app runs, in `App.WhenReady` or

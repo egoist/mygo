@@ -663,6 +663,8 @@ func (st *iconState) set(s *SVG) {
 	}
 }
 
+func (z *iconState) keepsWidth() {}
+
 func (z *iconState) measureContent(maxW, maxH float32) (float32, float32) {
 	size := z.e.theme.FontSize
 	if st := z.e.textStyleOf(z.id); st.ts.Size > 0 {

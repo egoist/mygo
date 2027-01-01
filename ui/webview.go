@@ -57,15 +57,22 @@ func WebView(v NativeWebView) Element {
 }
 
 // NativeView shows a view of the platform, a value of a native module's
-// interface that embeds native.View (an NSView on macOS), in the element's
-// content box, as WebView shows a web view: it has no size of its own and
-// takes its size from layout, it is cut to the element's Radius, and what
-// paints after it shows over it, its children first. Make the view once,
-// outside the view function, and show it from there:
+// interface that embeds native.View (an NSView on macOS, a UIView on iOS),
+// in the element's content box, as WebView shows a web view: it is cut to
+// the element's Radius, and what paints after it shows over it, its
+// children first. Make the view once, outside the view function, and show
+// it from there:
 //
 //	ui.NativeView(app.player).Style(fill).Children(func() {
 //		ui.Text(caption).Style(caption)
 //	})
+//
+// Where the app gives the element no size, it takes the view's own, as the
+// system knows it (intrinsicContentSize, or Auto Layout's): a button or a
+// label its width and height, and as high as its text wraps to where there
+// is less room, a slider its height. It follows the view as that changes.
+// A view without one along an axis, as a map or a player, takes its size
+// from layout there, and stretches across its parent.
 //
 // The view takes the pointer where it shows, and the keyboard once
 // clicked or tabbed into, as any view of the platform. A view whose
@@ -83,24 +90,31 @@ func NativeView(v PlatformView) Element {
 	if v != nil {
 		h = v.NativeView()
 	}
-	el := c.add(kindBox).baseStyle(style.AlignSelf(style.Stretch))
+	el := c.add(kindBox)
 	if h == 0 {
-		return el // no implementation, or closed
+		return el.baseStyle(style.AlignSelf(style.Stretch)) // no implementation, or closed
 	}
 	w := c.e.webs()
 	var pv *platformView
 	for _, p := range w.views {
 		// One gone may have had the address of a view made since.
-		if p.h == h && !p.gone {
+		if p.view == h && !p.gone {
 			pv = p
 			break
 		}
 	}
 	if pv == nil {
-		pv = &platformView{h: h, w: w}
+		pv = &platformView{view: h, webs: w}
 		w.views = append(w.views, pv)
 	}
+	if h, ok := c.e.host.(webHost); ok {
+		pv.measure(h)
+	}
+	if pv.stretches(c.e, c.parent) {
+		el.baseStyle(style.AlignSelf(style.Stretch))
+	}
 	w.show(el.id, pv)
+	w.sized(w.elems[len(w.elems)-1])
 	return el
 }
 
@@ -213,6 +227,7 @@ func (e *engine) webs() *webViews {
 	e.on(platform.WebViewPress, w.press)
 	e.on(platform.WebViewKey, w.key)
 	e.on(platform.WebViewTabOut, w.tabOut)
+	e.on(platform.WebViewResize, w.resized)
 	return w
 }
 
@@ -557,7 +572,7 @@ func (w *webViews) press(ev platform.SurfaceEvent) bool {
 	}
 	for id := e.hit(p); id != 0; id = e.n(id).parent {
 		if x := e.ext[id]; x != nil {
-			if _, ok := x.widget.(*webElem); ok {
+			if webElemOf(x.widget) != nil {
 				e.setFocus(id, false)
 				return false
 			}
@@ -602,10 +617,14 @@ func (w *webViews) tabOut(ev platform.SurfaceEvent) bool {
 // view by its handle, not the Go value: a view the app lets go of is
 // released, which tells the window (gone).
 type platformView struct {
-	h    uintptr
-	w    *webViews
+	view uintptr
+	webs *webViews
 	n    platform.WebView
 	gone bool
+	// w and h are the size the view takes by itself, 0 along an axis it
+	// has none, and heights those it takes at narrower widths, by width.
+	w, h    float32
+	heights map[float32]float32
 }
 
 // SurfaceWebView is that of surface.WebView, which a platformView is only
@@ -619,7 +638,7 @@ func (p *platformView) embed(h webHost) platform.WebView {
 		return nil
 	}
 	if p.n == nil {
-		p.n = h.embedView(p.h, p.leave)
+		p.n = h.embedView(p.view, p.leave)
 	}
 	return p.n
 }
@@ -631,7 +650,7 @@ func (p *platformView) leave() {
 		p.n.Close()
 		p.n = nil
 	}
-	p.w.dirty = true
+	p.webs.dirty = true
 	// The next frame, placing the views after it paints, lets it go.
-	p.w.e.mark(p.w.e.root, dirtyPaint)
+	p.webs.e.mark(p.webs.e.root, dirtyPaint)
 }

@@ -704,6 +704,9 @@ const (
 	// the surface has the keyboard again, and the content moves the focus
 	// on from the web view's element.
 	WebViewTabOut
+	// WebViewResize reports that the size WebView takes by itself changed
+	// (SizedWebView), or the height it takes at a width asked.
+	WebViewResize
 	// SurfaceLowMemory reports that the system is short of memory: the
 	// content lets go of what it can make again.
 	SurfaceLowMemory
@@ -848,7 +851,7 @@ type SurfaceEvent struct {
 	// TouchDown, TouchMove, TouchUp and TouchCancel.
 	ID     uint64
 	Action AccessActionKind
-	// WebView is WebViewTabOut's and WebViewKey's.
+	// WebView is WebViewTabOut's, WebViewKey's and WebViewResize's.
 	WebView WebView
 	// Canceled marks a PointerUp of a finger the system took away, as a second
 	// finger or its own gesture does: it clicks nothing and throws nothing.

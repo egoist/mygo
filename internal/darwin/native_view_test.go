@@ -291,8 +291,115 @@ func runNativeViewChecks() error {
 	silent("a press where a closed view was", host, left, 50, 50)
 	check(!slices.Contains(parents(button), el), "a closed view is still in its element")
 
+	checkNativeSizes(check, newHost(), newHost())
+
 	if len(problems) > 0 {
 		return fmt.Errorf("%s", strings.Join(problems, "\n"))
 	}
 	return nil
+}
+
+// checkNativeSizes checks the size views of a native module take by
+// themselves, where they show, and that the content hears of its changes.
+func checkNativeSizes(check func(bool, string, ...any), host, other *nativeViewHost) {
+	near := func(a, b float64) bool { return a-b < 1 && b-a < 1 }
+	place := func(h *nativeViewHost, v platform.WebView, width, height float64) NSSize {
+		box := platform.RectF{X: 10, Y: 10, W: width, H: height}
+		h.w.surface.PlaceWebViews([]platform.WebViewPlacement{{WebView: v, Frame: box, Clip: box, Width: width, Height: height, Opacity: 1}})
+		return msgRect(v.(*window).web, sel("frame")).Size
+	}
+	embed := func(h *nativeViewHost, view id) *window {
+		v, err := h.w.surface.EmbedView(uintptr(view))
+		check(err == nil, "EmbedView: %v", err)
+		return v.(*window)
+	}
+	// resized lays the window out, as AppKit does before it draws, and
+	// returns what the content heard of it.
+	resized := func(h *nativeViewHost) int {
+		send(h.w.view, "layoutSubtreeIfNeeded")
+		drainMainQueue()
+		n := 0
+		for _, ev := range h.events {
+			if ev.Kind == platform.WebViewResize {
+				n++
+			}
+		}
+		h.events = nil
+		return n
+	}
+	button := send(class("NSButton"), "buttonWithTitle:target:action:", uintptr(nsString("OK")), 0, 0)
+	v := embed(host, button)
+	w, h := v.NaturalSize()
+	check(w > 10 && w < 100 && h > 10 && h < 50, "a button is %v by %v by itself", w, h)
+	check(place(host, v, w, h) == NSSize{w, h}, "a button at its own size is %v", msgRect(button, sel("frame")))
+	resized(host)
+	check(resized(host) == 0, "a button that did not change told of its size")
+	send(button, "setTitle:", uintptr(nsString("A longer title")))
+	check(resized(host) == 1, "a button with a longer title did not tell of its size")
+	w2, h2 := v.NaturalSize()
+	check(w2 > w+20 && near(h2, h), "a button with a longer title is %v by %v, from %v by %v", w2, h2, w, h)
+	check(place(host, v, 300, h) == NSSize{300, h}, "a button stretched is %v", msgRect(button, sel("frame")))
+	check(near(place(host, v, 40, h).Width, 40), "a button cut is %v", msgRect(button, sel("frame")))
+	resized(host)
+	send(button, "setTitle:", uintptr(nsString("A")))
+	check(resized(host) == 1, "a button cut, with a title that fits, did not tell of its size")
+	at := msgRect(button, sel("frame")).Origin
+	check(near(at.X, 0) && near(at.Y, 0), "a button is at %v in its pane", at)
+
+	// What wraps is as high as its lines.
+	text := send(class("NSTextField"), "wrappingLabelWithString:", uintptr(nsString(strings.Repeat("word ", 60))))
+	onText := embed(host, text)
+	w, h = onText.NaturalSize()
+	wrapped := onText.HeightAt(200)
+	check(w > 1000 && wrapped > 5*h, "text %v by %v is %v high at 200", w, h, wrapped)
+	got := place(host, onText, 200, wrapped)
+	check(near(got.Width, 200) && near(got.Height, wrapped), "text that wraps is %v, want 200 by %v", got, wrapped)
+	resized(host)
+	send(text, "setStringValue:", uintptr(nsString(strings.Repeat("word ", 90))))
+	check(resized(host) == 1 && onText.HeightAt(200) > wrapped, "text of more lines did not tell of its size")
+	send(text, "setStringValue:", uintptr(nsString("word")))
+	told := resized(host)
+	w, h = onText.NaturalSize()
+	check(told == 1 && w < 60 && h < wrapped, "text of a word told of its size %d times, as %v by %v", told, w, h)
+
+	// A slider has a height alone, a plain view nothing, one made of
+	// constraints what they give it.
+	slider := send(send(class("NSSlider"), "alloc"), "init")
+	onSlider := embed(host, slider)
+	w, h = onSlider.NaturalSize()
+	check(w == 0 && h > 10, "a slider is %v by %v by itself", w, h)
+	check(near(place(host, onSlider, 250, h).Width, 250), "a slider is %v", msgRect(slider, sel("frame")))
+	plain := send(send(class("NSView"), "alloc"), "init")
+	onPlain := embed(host, plain)
+	w, h = onPlain.NaturalSize()
+	check(w == 0 && h == 0, "a plain view is %v by %v by itself", w, h)
+	check(place(host, onPlain, 123, 45) == NSSize{123, 45}, "a plain view is %v", msgRect(plain, sel("frame")))
+	stack := send(class("NSStackView"), "stackViewWithViews:", uintptr(nsArray(send(class("NSButton"), "buttonWithTitle:target:action:", uintptr(nsString("In")), 0, 0))))
+	onStack := embed(host, stack)
+	w, h = onStack.NaturalSize()
+	check(w > 10 && h > 10, "a stack is %v by %v by itself", w, h)
+
+	// Another window takes a view stretched in the first, and gives it
+	// back: each lays it out alone.
+	w, h = v.NaturalSize()
+	place(host, v, 300, h)
+	taken := embed(other, button)
+	tw, th := taken.NaturalSize()
+	check(near(tw, w) && near(th, h), "a button another window took is %v by %v by itself, want %v by %v", tw, th, w, h)
+	check(near(place(other, taken, tw, th).Width, tw), "a button another window took is %v", msgRect(button, sel("frame")))
+	check(near(place(host, v, 200, h).Width, 200), "a button back in its window is %v", msgRect(button, sel("frame")))
+	taken.Close()
+	check(near(place(host, v, 250, h).Width, 250), "a button whose other window let go is %v", msgRect(button, sel("frame")))
+
+	// Hidden as it changed, it tells once it shows again.
+	host.w.surface.PlaceWebViews(nil)
+	resized(host)
+	send(button, "setTitle:", uintptr(nsString("Changed while hidden")))
+	resized(host)
+	place(host, v, 250, h)
+	check(resized(host) == 1, "a button changed while hidden did not tell of its size")
+	v.Close()
+	check(sizedViews[button] == nil && sizedViews[text] == onText, "a view closed is still laid out, or another no longer is")
+	resized(host)
+	check(sizedViews[button] == nil, "a view closed is laid out again")
 }

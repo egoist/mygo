@@ -139,7 +139,10 @@ final class Host: NSObject, HostCalls, UNUserNotificationCenterDelegate, UIDocum
                 r.error = "mygo: no view \(c.viewType) in this app"
                 return r
             }
-            w = PluginViewWindow(id: c.id, view: v)
+            let p = PluginViewWindow(id: c.id, view: v)
+            r.width = p.natural.width
+            r.height = p.natural.height
+            w = p
         } else if DataStores.store(c.store) == nil {
             r.error = "mygo: cannot create window: its session's store is closed"
             return r
@@ -150,6 +153,12 @@ final class Host: NSObject, HostCalls, UNUserNotificationCenterDelegate, UIDocum
         w.ownScene = c.ownScene && Scenes.available
         windows[c.id] = w
         if c.parent != 0 { surface(c.parent)?.hold(w) }
+        return r
+    }
+
+    func measureView(_ c: MeasureViewCall) -> MeasureViewReply {
+        var r = MeasureViewReply()
+        if let w = windows[c.id] as? PluginViewWindow { r.height = w.height(at: c.width) }
         return r
     }
 
