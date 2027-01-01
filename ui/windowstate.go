@@ -42,13 +42,7 @@ func accentFaded(c *Context, id nodeID, fn func(off bool)) {
 	active := c.WindowActive()
 	was := false
 	Effect(func() {
-		readChanges(&e.themeSig)
-		t := e.lit
-		if e.themed {
-			if s := e.scopedTheme(id); s != nil {
-				t = s
-			}
-		}
+		t := e.readLitThemeAt(id)
 		off := !active.Get() && t != nil && t.InactiveAccent.IsSet() && t.Resolve(t.InactiveAccent) != t.Resolve(t.Accent)
 		if off != was && e.n(id).flags&flagRemoved == 0 {
 			was = off

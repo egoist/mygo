@@ -615,11 +615,12 @@ type engine struct {
 	scaleSig windowSignal[float32]
 	// themeSig, prefsSig, zoomSig, localeSig, modsSig and dirSig are what
 	// the Context's getters of them read, so that a binding reading one
-	// follows its changes (tracked.go): nil until one is read. dirSigs
-	// tracks per-node direction reads made under an element, so an
-	// Element.Direction change wakes only what is inside it.
-	themeSig, prefsSig, zoomSig, localeSig, modsSig, dirSig changeSig
-	dirSigs                                                 map[nodeID]changeSig
+	// follows its changes (tracked.go): nil until one is read. themeMoves
+	// wakes scoped theme readers when a node is reparented while a Themed
+	// exists. dirSigs tracks per-node direction reads made under an
+	// element, so an Element.Direction change wakes only what is inside it.
+	themeSig, themeMoves, prefsSig, zoomSig, localeSig, modsSig, dirSig changeSig
+	dirSigs                                                             map[nodeID]changeSig
 
 	// insp is the window's inspector, in windows whose developer tools
 	// are on (inspector.go): nil elsewhere, and in builds without it
@@ -1621,20 +1622,15 @@ func (e *engine) handle(fn func()) {
 	handle(fn)
 }
 
-// Theme returns the window's theme. A binding, memo or effect reading it
-// runs again when the theme changes; a view's body reads it as it is now.
+// Theme returns the window's theme, or that of the enclosing Themed while
+// elements are made inside one or a Themed's function runs. A binding,
+// memo or effect reading it runs again when that theme changes; a view's
+// body reads it as it is now.
 func (c *Context) Theme() *Theme {
-	readWindowValue(&c.e.themeSig)
-	if c.e.themed && c.parent != 0 {
-		// Inside a Themed, as its elements are made.
-		if t := c.e.scopedTheme(c.parent); t != nil {
-			return t
-		}
+	if !reactive.Tracking() {
+		readWindowValue(&c.e.themeSig)
 	}
-	if c.e.lit != nil {
-		return c.e.lit
-	}
-	return c.e.theme
+	return c.e.readLitThemeAt(c.parent)
 }
 
 // SetTheme sets the window's theme, which then no longer follows the

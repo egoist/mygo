@@ -442,6 +442,9 @@ type moreExt struct {
 	ring *ringOpts
 	// theme is the theme it and what is inside it show in (Themed).
 	theme *Theme
+	// themeSig wakes reactive readers of this Themed's scope when its theme
+	// changes or switches between inheriting (nil) and an explicit theme.
+	themeSig changeSig
 
 	// drawInk is what its Draw and DrawOver functions painted last,
 	// relative to its corner (paint_ink.go).
@@ -464,6 +467,9 @@ type moreExt struct {
 	drawnInk bool
 	// hasBaseline says ownBaseline is set (Element.Baseline).
 	hasBaseline bool
+	// hasThemed marks a node made by Themed, even while its theme is nil
+	// (inheriting), so scoped readers subscribe to it before it sets one.
+	hasThemed bool
 }
 
 // Read-only zero sentinels for nodeExt's lazy sub-structs. Every nodeExt starts

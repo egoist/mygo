@@ -129,6 +129,9 @@ func (el Element) reparent(parent Element, before nodeID) bool {
 	if old != pid {
 		e.syncLayers()
 		e.movedInput(id)
+		if e.themed {
+			e.changed(e.themeMoves)
+		}
 	}
 	if rtlChanged {
 		e.notifyDir(e.redirectLayers(id, e.collectDirSigs(id, nil)))

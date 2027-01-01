@@ -33,8 +33,10 @@ type ThemeValue interface {
 //
 // It takes a *Theme, or a function, signal or memo giving one, which it
 // then follows: a change paints its elements anew in the theme, and lays
-// them out again when the theme's font changes. A nil theme takes the
-// theme around it.
+// them out again when the theme's font changes. A function runs with the
+// enclosing scope on Current(), so reading Current().Theme() derives from
+// an enclosing Themed or the window's theme and follows changes to it. A
+// nil theme takes the theme around it.
 func Themed[V ThemeValue](t V) Element {
 	el := here().add(kindBox).baseStyle(style.Background(style.Palette.Background))
 	id := el.node()
@@ -42,47 +44,64 @@ func Themed[V ThemeValue](t V) Element {
 		return el
 	}
 	e := el.c.e
+	m := e.x(id).moreOf()
+	m.hasThemed = true
+	e.themed = true
 	set := func(t *Theme) {
 		if el.node() == 0 {
 			return
 		}
-		x := e.x(id)
-		if x.more.theme == t {
+		if m.theme == t {
 			return
 		}
 		old := e.themeOf(id)
-		x.moreOf().theme = t
-		e.themed = true
+		m.theme = t
 		now := e.themeOf(id)
-		if old == now {
-			return
+		if old != now {
+			bits := dirtyPaint
+			if old.Font != now.Font || old.FontSize != now.FontSize {
+				bits |= dirtyText | dirtyLayout
+			}
+			if old.Space(1) != now.Space(1) || old.Radius != now.Radius || max(old.ControlHeight, 0) != max(now.ControlHeight, 0) {
+				// The widgets' metrics follow its Spacing, their corners its
+				// Radius, and single-line controls its ControlHeight
+				// (composeStyle): its own, what it holds (nothing yet as it is
+				// made) and the layers opened from inside it.
+				e.restyleTree(id)
+				e.themedLayers(id, e.restyleTree)
+				bits |= dirtyLayout
+			}
+			// What it holds, and the layers opened from inside it: not the
+			// rest of the window, whose theme is not id's (#3301).
+			e.markTree(id, bits)
+			e.themedLayers(id, func(root nodeID) { e.markTree(root, bits) })
 		}
-		bits := dirtyPaint
-		if old.Font != now.Font || old.FontSize != now.FontSize {
-			bits |= dirtyText | dirtyLayout
-		}
-		if old.Space(1) != now.Space(1) || old.Radius != now.Radius || max(old.ControlHeight, 0) != max(now.ControlHeight, 0) {
-			// The widgets' metrics follow its Spacing, their corners its
-			// Radius, and single-line controls its ControlHeight
-			// (composeStyle): its own, what it holds (nothing yet as it is
-			// made) and the layers opened from inside it.
-			e.restyleTree(id)
-			e.themedLayers(id, e.restyleTree)
-			bits |= dirtyLayout
-		}
-		// What it holds, and the layers opened from inside it: not the
-		// rest of the window, whose theme is not id's (#3301).
-		e.markTree(id, bits)
-		e.themedLayers(id, func(root nodeID) { e.markTree(root, bits) })
-		if bits&dirtyLayout != 0 && e.n(id).first != 0 {
-			e.changed(e.themeSig) // what it holds and reads the theme's sizes
-		}
+		// Wake readers subscribed to this scope even when old == now
+		// (switching between nil and an explicit override equal to the
+		// inherited theme), so they move their dependencies to the new source.
+		e.changed(m.themeSig)
 	}
 	switch x := any(t).(type) {
 	case *Theme:
 		set(x)
 	case func() *Theme:
-		reactive.Bind(x, set)
+		reactive.Bind(func() *Theme {
+			if el.node() == 0 {
+				return nil
+			}
+			p := e.n(id).parent
+			if p == 0 {
+				return x()
+			}
+			oldP, oldB := e.ctx.parent, e.ctx.before
+			e.ctx.parent, e.ctx.before = p, 0
+			n := push(e.ctx)
+			defer func() {
+				e.ctx.parent, e.ctx.before = oldP, oldB
+				pop(n)
+			}()
+			return x()
+		}, set)
 	case *Signal[*Theme]:
 		reactive.Bind(x.Get, set)
 	case *Memo[*Theme]:
@@ -97,9 +116,7 @@ func Themed[V ThemeValue](t V) Element {
 // the window's, also when a binding, memo or effect reading it runs again
 // as the theme changes, where Context.Theme is the window's.
 func (el Element) fontSize() float32 {
-	e := el.c.e
-	readChanges(&e.themeSig)
-	return e.themeOf(el.id).FontSize
+	return el.c.e.readLitThemeAt(el.id).FontSize
 }
 
 // fontStyle sets a widget's own style (baseStyle), whose sizes look makes
@@ -177,6 +194,53 @@ func (e *engine) scopedTheme(id nodeID) *Theme {
 		}
 	}
 	return nil
+}
+
+// readScopedTheme is scopedTheme while tracking: it subscribes the active
+// reactive computation to every Themed scope along the ancestry up to the
+// first non-nil theme.
+func (e *engine) readScopedTheme(id nodeID) *Theme {
+	for range 64 { // against layers opened from one another in a cycle
+		top := id
+		for ; id != 0; id = e.n(id).parent {
+			if x := e.ext[id]; x != nil && x.more.hasThemed {
+				readChanges(&x.more.themeSig)
+				if x.more.theme != nil {
+					return x.more.theme
+				}
+			}
+			top = id
+		}
+		if id = e.openedFrom(top); id == 0 {
+			break
+		}
+	}
+	return nil
+}
+
+// readLitThemeAt returns the undimmed theme id shows in (the innermost
+// Themed around id or its layer's opener, else the window's), subscribing
+// the active reactive computation to the scopes that determine it.
+func (e *engine) readLitThemeAt(id nodeID) *Theme {
+	if reactive.Tracking() {
+		if id != 0 {
+			readChanges(&e.themeMoves)
+			if e.themed {
+				if t := e.readScopedTheme(id); t != nil {
+					return t
+				}
+			}
+		}
+		readChanges(&e.themeSig)
+	} else if e.themed && id != 0 {
+		if t := e.scopedTheme(id); t != nil {
+			return t
+		}
+	}
+	if e.lit != nil {
+		return e.lit
+	}
+	return e.theme
 }
 
 // openedFrom returns the element the layer whose root is root was opened

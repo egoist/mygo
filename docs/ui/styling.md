@@ -582,7 +582,11 @@ behind it). `c.Theme()` returns `t` while its elements are made and
 `p.Theme()` while they paint, and the popovers, menus, tooltips, dialogs
 and popups opened from inside it take `t` too. It takes a `*ui.Theme`,
 or a function, signal or memo giving one, which it follows; `nil` keeps
-the theme around it. In a window not taking the keyboard, its accent
+the theme around it. A function passed to `ui.Themed` runs with the
+enclosing scope on `ui.Current()`, so `ui.Current().Theme()` derives
+from an enclosing `ui.Themed` or the window's theme and follows color,
+accent and `ThemeKey` changes without remounting its children. In a
+window not taking the keyboard, its accent
 fades to `t`'s `InactiveAccent`, as the window's does (`p.Theme()` is
 then that faded copy). A theme picker previews both looks side by side:
 
