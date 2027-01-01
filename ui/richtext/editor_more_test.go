@@ -544,3 +544,52 @@ func TestEditorOuterOnPointerComposesWithParagraphs(t *testing.T) {
 		t.Errorf("block attachment button clicks = %d, want 1", clicks)
 	}
 }
+
+// Only a release on the task that was pressed edits the document.
+func TestRichTextTaskBoxRelease(t *testing.T) {
+	for _, end := range []string{"click", "drag", "cancel", "replace", "blur", "menu", "read only"} {
+		t.Run(end, func(t *testing.T) {
+			doc := NewDocument(ParseMarkdown("- [ ] milk"))
+			changes := 0
+			tt, _ := editorTester(t, doc, 320, 160, EditorOptions{FontSize: 16, OnChange: func() { changes++ }})
+			defer tt.Close()
+			doc.SetSelection(0, 0)
+			tt.Frame()
+			caret, ok := doc.CaretRect()
+			if !ok {
+				t.Fatal("no caret")
+			}
+			box := ui.Point{X: caret.X - 8, Y: caret.Center().Y}
+			check := func(when string, want bool, n int) {
+				t.Helper()
+				if got := doc.Text().ParagraphStyleAt(0).Checked; got != want || changes != n || doc.CanUndo() != want {
+					t.Errorf("%s: checked %v, %d changes, can undo %v", when, got, changes, doc.CanUndo())
+				}
+			}
+			tt.PressButton(box, 0, 1)
+			check("press", false, 0)
+			switch end {
+			case "click":
+				tt.Release(box)
+				check("release", true, 1)
+				return
+			case "drag":
+				box.X += 80
+				tt.MoveTo(box)
+			case "cancel":
+				tt.CancelPress()
+			case "replace":
+				doc.SetText(ParseMarkdown("- [ ] bread"))
+				tt.Frame()
+			case "blur":
+				doc.shown.c.Blur()
+			case "menu":
+				tt.PressButton(box, 1, 1)
+			case "read only":
+				doc.shown.opts.ReadOnly = true
+			}
+			tt.Release(box)
+			check(end, false, 0)
+		})
+	}
+}

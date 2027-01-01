@@ -177,11 +177,12 @@ type editor struct {
 	imeStep         bool
 
 	// The pointer: a drag selecting by runes, words or paragraphs, from
-	// where it started; a link pressed.
+	// where it started; a link or task box pressed.
 	dragging  bool
 	dragUnit  int
 	dragStart [2]int
 	pressLink string
+	pressTask int // paragraph number plus one, or zero
 	pressAt   ui.Point
 
 	numbers   map[int]int
@@ -568,6 +569,7 @@ func (ed *editor) sync() {
 	defer d.unlock()
 	seenVersion := ed.version
 	if d.version != ed.version {
+		ed.pressTask = 0 // The task under the pointer may have changed.
 		old := ed.text
 		c, _, ok := d.since(ed.version)
 		ed.text, ed.version = d.text, d.version

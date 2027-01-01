@@ -37,19 +37,17 @@ func (ed *editor) at(ev ui.PointerEvent) ui.Point {
 
 // press puts the caret where the pointer pressed, or selects the word or
 // the paragraph there for a double or triple press; on a task's box, it
-// checks the task.
+// waits for a release on the same box.
 func (ed *editor) press(ev ui.PointerEvent) {
 	if ev.Button != 0 {
 		return
 	}
 	ed.sync()
 	ed.commitCompose()
-	ed.pressLink = ""
+	ed.pressLink, ed.pressTask = "", 0
 	p := ed.at(ev)
 	if i, ok := ed.taskBox(p); ok && ev.Clicks <= 1 && !ed.opts.ReadOnly {
-		ed.doc.ToggleChecked(ed.text.paraStart(i))
-		ed.sync()
-		ed.changed()
+		ed.pressTask = i + 1
 		return
 	}
 	i, aff := ed.hit(p)
@@ -78,6 +76,7 @@ func (ed *editor) press(ev ui.PointerEvent) {
 // is, at p in the window, unless it is in the selection, as in a
 // TextArea, so that the menu acts there; the editor takes the focus.
 func (ed *editor) menuPress(p ui.Point) {
+	ed.pressTask = 0
 	ed.sync()
 	if x, y, ok := ed.el.WindowToLocal(p.X, p.Y); ok {
 		b := ed.el.LayoutBounds()
@@ -143,8 +142,21 @@ func (ed *editor) dragTo(p ui.Point) {
 	}
 }
 
-// release ends a drag, and opens the link a click began on.
+// release ends a drag or completes a click on a task box or link.
 func (ed *editor) release(ev ui.PointerEvent) {
+	if ed.pressTask != 0 {
+		ed.sync()
+		task := ed.pressTask
+		ed.pressTask = 0
+		if ev.Kind == ui.PointerRelease && ev.Button == 0 && task != 0 && !ed.opts.ReadOnly {
+			if i, ok := ed.taskBox(ed.at(ev)); ok && i+1 == task {
+				ed.doc.ToggleChecked(ed.text.paraStart(i))
+				ed.sync()
+				ed.changed()
+			}
+		}
+		return
+	}
 	if !ed.dragging {
 		return
 	}

@@ -130,8 +130,9 @@ func (ed *editor) pastEdge() float32 {
 	return 0
 }
 
-// stopDrag ends a drag selecting, and its scrolling.
+// stopDrag ends a selection drag and its scrolling or a pending task press.
 func (ed *editor) stopDrag() {
+	ed.pressTask = 0
 	ed.dragging = false
 	if ed.scrollCancel != nil {
 		ed.scrollCancel()
