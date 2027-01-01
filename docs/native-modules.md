@@ -966,11 +966,9 @@ takes the window a second layer for as long as it is open. Where a dialog is
 open over the view and holds another view above, the view shows as
 `NativeView` shows it.
 
-On Android all the views of a window are above its drawing, or none is. While
-a menu or a dialog is over one of them, or a web view or a `NativeView` shows
-in the window, all of them show as `NativeView` shows them: what one draws out
-of its box is cut, and the window's background is behind it. So they do before
-Android 11.
+On Android a view that a menu or a dialog is over shows as `NativeView` shows
+it meanwhile: what it draws out of its box is cut, and the window's background
+is behind it.
 
 #### The size of a view
 

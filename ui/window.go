@@ -786,6 +786,12 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 		}
 		h.gpu = nil
 		h.gpuTried, h.retryAt = false, time.Time{}
+		if ev.Kind == platform.SurfaceRenew && e.inFrame {
+			// The frame being painted, about to be presented, goes to the
+			// new objects, whole.
+			h.renewed = true
+			return false
+		}
 		e.markAll(dirtyPaint)
 		if ev.Kind == platform.SurfaceLowMemory {
 			// What the next frame paints again, as all of it repaints: the

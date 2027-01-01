@@ -805,6 +805,8 @@ type toucher interface {
 	// paint it stretched itself: here, for apps of desktops, which have
 	// no touch, not to link it.
 	stretch(id nodeID, box Rect) (scene.Affine, bool)
+	// stretching reports whether any content shows stretched.
+	stretching() bool
 	paintStretched(p *Painter, id nodeID, st *cstyle, box, inner Rect, ox, oy, sx, sy float32, m scene.Affine, clips bool) bool
 	invalidateStretch(id nodeID)
 	// paintTop paints over all the window shows: a text's handles.
@@ -1279,9 +1281,7 @@ func (e *engine) frame(now time.Time) {
 	for _, fn := range e.beforePresent {
 		fn()
 	}
-	if w, ok := e.web.(settler); !ok || !w.holdsFrame() {
-		e.host.present(e.prev)
-	}
+	e.host.present(e.prev)
 	e.fstats.lap(phasePresent)
 	if len(e.framed) > 0 || e.tracks != nil {
 		// What the frame showed, as sizes (Element.Size) and scroll

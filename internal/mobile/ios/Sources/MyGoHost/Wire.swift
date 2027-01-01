@@ -278,6 +278,22 @@ public struct PlaceViewsCall {
     }
 }
 
+public struct DrawInWindowCall {
+    public var id: Int = 0
+    public init() {}
+    init(_ r: inout WireReader) {
+        id = r.int()
+    }
+}
+
+public struct DrawInWindowReply {
+    public var handle: Int = 0
+    public init() {}
+    func encode(_ w: inout WireWriter) {
+        w.int(handle)
+    }
+}
+
 public struct ShowWindowCall {
     public var id: Int = 0
     public init() {}
@@ -1634,6 +1650,8 @@ public protocol HostCalls: AnyObject {
     func firstFrame(_ c: FirstFrameCall)
     /// where a surface shows the windows it holds (Parent), under it or above it, in the order painted; the others hide. Places: encoded by Go (encodePlaces)
     func placeViews(_ c: PlaceViewsCall)
+    /// the frames of a surface go into the host's window from now on, among the views it shows, as Android's do while it shows any: the ANativeWindow they go to, 0 for none
+    func drawInWindow(_ c: DrawInWindowCall) -> DrawInWindowReply
     func showWindow(_ c: ShowWindowCall)
     func hideWindow(_ c: HideWindowCall)
     func closeWindow(_ c: CloseWindowCall)
@@ -1834,300 +1852,303 @@ public func dispatchCall(_ h: HostCalls, _ buf: UnsafeRawBufferPointer) -> [UInt
         h.placeViews(PlaceViewsCall(&r))
         return nil
     case 11:
+        h.drawInWindow(DrawInWindowCall(&r)).encode(&w)
+        return w.buf
+    case 12:
         h.showWindow(ShowWindowCall(&r))
         return nil
-    case 12:
+    case 13:
         h.hideWindow(HideWindowCall(&r))
         return nil
-    case 13:
+    case 14:
         h.closeWindow(CloseWindowCall(&r))
         return nil
-    case 14:
+    case 15:
         h.setBackground(SetBackgroundCall(&r))
         return nil
-    case 15:
+    case 16:
         h.focus(FocusCall(&r))
         return nil
-    case 16:
+    case 17:
         h.setTitle(SetTitleCall(&r))
         return nil
-    case 17:
+    case 18:
         h.createTabs(CreateTabsCall(&r))
         return nil
-    case 18:
+    case 19:
         h.addTab(AddTabCall(&r))
         return nil
-    case 19:
+    case 20:
         h.showTabs(ShowTabsCall(&r))
         return nil
-    case 20:
+    case 21:
         h.selectTab(SelectTabCall(&r))
         return nil
-    case 21:
+    case 22:
         h.setTabBadge(SetTabBadgeCall(&r))
         return nil
-    case 22:
+    case 23:
         h.closeTabs(CloseTabsCall(&r))
         return nil
-    case 23:
+    case 24:
         h.pushWindow(PushWindowCall(&r))
         return nil
-    case 24:
+    case 25:
         h.popWindow(PopWindowCall(&r))
         return nil
-    case 25:
+    case 26:
         h.setStack(SetStackCall(&r)).encode(&w)
         return w.buf
-    case 26:
+    case 27:
         h.stackShown(StackShownCall(&r))
         return nil
-    case 27:
+    case 28:
         h.loadURL(LoadURLCall(&r))
         return nil
-    case 28:
+    case 29:
         h.loadHTML(LoadHTMLCall(&r))
         return nil
-    case 29:
+    case 30:
         h.reload(ReloadCall(&r))
         return nil
-    case 30:
+    case 31:
         h.stopLoading(StopLoadingCall(&r))
         return nil
-    case 31:
+    case 32:
         h.goBack(GoBackCall(&r))
         return nil
-    case 32:
+    case 33:
         h.goForward(GoForwardCall(&r))
         return nil
-    case 33:
+    case 34:
         h.eval(EvalCall(&r))
         return nil
-    case 34:
+    case 35:
         h.callAsync(CallAsyncCall(&r))
         return nil
-    case 35:
+    case 36:
         h.setZoom(SetZoomCall(&r))
         return nil
-    case 36:
+    case 37:
         h.setUserAgent(SetUserAgentCall(&r))
         return nil
-    case 37:
+    case 38:
         h.setUserScripts(SetUserScriptsCall(&r))
         return nil
-    case 38:
+    case 39:
         h.capturePage(CapturePageCall(&r))
         return nil
-    case 39:
+    case 40:
         h.userAgent(UserAgentCall(&r)).encode(&w)
         return w.buf
-    case 40:
+    case 41:
         h.schemeRespond(SchemeRespondCall(&r))
         return nil
-    case 41:
+    case 42:
         h.schemeData(SchemeDataCall(&r))
         return nil
-    case 42:
+    case 43:
         h.schemeFinish(SchemeFinishCall(&r))
         return nil
-    case 43:
+    case 44:
         h.schemeFail(SchemeFailCall(&r))
         return nil
-    case 44:
+    case 45:
         h.messageBox(MessageBoxCall(&r))
         return nil
-    case 45:
+    case 46:
         h.openFiles(OpenFilesCall(&r))
         return nil
-    case 46:
+    case 47:
         h.shareFile(ShareFileCall(&r))
         return nil
-    case 47:
+    case 48:
         h.clipboardText().encode(&w)
         return w.buf
-    case 48:
+    case 49:
         h.setClipboardText(SetClipboardTextCall(&r))
         return nil
-    case 49:
+    case 50:
         h.openURL(OpenURLCall(&r)).encode(&w)
         return w.buf
-    case 50:
+    case 51:
         h.secretGet(SecretGetCall(&r)).encode(&w)
         return w.buf
-    case 51:
+    case 52:
         h.secretSet(SecretSetCall(&r)).encode(&w)
         return w.buf
-    case 52:
+    case 53:
         h.secretDelete(SecretDeleteCall(&r)).encode(&w)
         return w.buf
-    case 53:
+    case 54:
         h.notify(NotifyCall(&r))
         return nil
-    case 54:
+    case 55:
         h.removeNotification(RemoveNotificationCall(&r))
         return nil
-    case 55:
+    case 56:
         h.removeAllNotifications()
         return nil
-    case 56:
+    case 57:
         h.notificationActionDone(NotificationActionDoneCall(&r))
         return nil
-    case 57:
+    case 58:
         h.keepAwake(KeepAwakeCall(&r))
         return nil
-    case 58:
+    case 59:
         h.keepRunning(KeepRunningCall(&r))
         return nil
-    case 59:
+    case 60:
         h.networkStatus().encode(&w)
         return w.buf
-    case 60:
+    case 61:
         h.watchNetwork()
         return nil
-    case 61:
+    case 62:
         h.battery().encode(&w)
         return w.buf
-    case 62:
+    case 63:
         h.setSystemBars(SetSystemBarsCall(&r))
         return nil
-    case 63:
+    case 64:
         h.setOrientations(SetOrientationsCall(&r))
         return nil
-    case 64:
+    case 65:
         h.share(ShareCall(&r))
         return nil
-    case 65:
+    case 66:
         h.saveFile(SaveFileCall(&r))
         return nil
-    case 66:
+    case 67:
         h.clipboardImage().encode(&w)
         return w.buf
-    case 67:
+    case 68:
         h.setClipboardImage(SetClipboardImageCall(&r))
         return nil
-    case 68:
+    case 69:
         h.popupMenu(PopupMenuCall(&r))
         return nil
-    case 69:
+    case 70:
         h.setBarItems(SetBarItemsCall(&r))
         return nil
-    case 70:
+    case 71:
         h.pluginCall(PluginCallCall(&r))
         return nil
-    case 71:
+    case 72:
         h.audioOpen(AudioOpenCall(&r)).encode(&w)
         return w.buf
-    case 72:
+    case 73:
         h.audioWrite(AudioWriteCall(&r)).encode(&w)
         return w.buf
-    case 73:
+    case 74:
         h.audioClose().encode(&w)
         return w.buf
-    case 74:
+    case 75:
         h.haptic(HapticCall(&r))
         return nil
-    case 75:
+    case 76:
         h.requestFrame(RequestFrameCall(&r))
         return nil
-    case 76:
+    case 77:
         h.setTextInput(SetTextInputCall(&r))
         return nil
-    case 77:
+    case 78:
         h.setCursor(SetCursorCall(&r))
         return nil
-    case 78:
+    case 79:
         h.accessibilityChanged(AccessibilityChangedCall(&r))
         return nil
-    case 79:
+    case 80:
         h.announce(AnnounceCall(&r))
         return nil
-    case 80:
+    case 81:
         h.showMenu(ShowMenuCall(&r))
         return nil
-    case 81:
+    case 82:
         h.hideMenu(HideMenuCall(&r))
         return nil
-    case 82:
+    case 83:
         h.setBackAvailable(SetBackAvailableCall(&r))
         return nil
-    case 83:
+    case 84:
         h.showMagnifier(ShowMagnifierCall(&r))
         return nil
-    case 84:
+    case 85:
         h.hideMagnifier(HideMagnifierCall(&r))
         return nil
-    case 85:
+    case 86:
         h.textMetrics(TextMetricsCall(&r)).encode(&w)
         return w.buf
-    case 86:
+    case 87:
         h.measureText(MeasureTextCall(&r)).encode(&w)
         return w.buf
-    case 87:
+    case 88:
         h.textAdvances(TextAdvancesCall(&r)).encode(&w)
         return w.buf
-    case 88:
+    case 89:
         h.measureTextRun(MeasureTextRunCall(&r)).encode(&w)
         return w.buf
-    case 89:
+    case 90:
         h.drawText(DrawTextCall(&r)).encode(&w)
         return w.buf
-    case 90:
+    case 91:
         h.registerFont(RegisterFontCall(&r)).encode(&w)
         return w.buf
-    case 91:
+    case 92:
         h.setFrameRate(SetFrameRateCall(&r))
         return nil
-    case 92:
+    case 93:
         h.setTabTitle(SetTabTitleCall(&r))
         return nil
-    case 93:
+    case 94:
         h.presentSheet(PresentSheetCall(&r))
         return nil
-    case 94:
+    case 95:
         h.dismissSheet(DismissSheetCall(&r))
         return nil
-    case 95:
+    case 96:
         h.setSheetDetent(SetSheetDetentCall(&r))
         return nil
-    case 96:
+    case 97:
         h.setTitleScroll(SetTitleScrollCall(&r))
         return nil
-    case 97:
+    case 98:
         h.pictureInPicture(PictureInPictureCall(&r))
         return nil
-    case 98:
+    case 99:
         h.releasePictureInPicture(ReleasePictureInPictureCall(&r)).encode(&w)
         return w.buf
-    case 99:
+    case 100:
         h.togglePictureInPicture(TogglePictureInPictureCall(&r))
         return nil
-    case 100:
+    case 101:
         h.pictureInPictureRestored(PictureInPictureRestoredCall(&r))
         return nil
-    case 101:
+    case 102:
         h.setAppBadge(SetAppBadgeCall(&r))
         return nil
-    case 102:
+    case 103:
         h.newDataStore(NewDataStoreCall(&r)).encode(&w)
         return w.buf
-    case 103:
+    case 104:
         h.closeDataStore(CloseDataStoreCall(&r))
         return nil
-    case 104:
+    case 105:
         h.listCookies(ListCookiesCall(&r))
         return nil
-    case 105:
+    case 106:
         h.setCookie(SetCookieCall(&r))
         return nil
-    case 106:
+    case 107:
         h.deleteCookie(DeleteCookieCall(&r))
         return nil
-    case 107:
+    case 108:
         h.clearSiteData(ClearSiteDataCall(&r))
         return nil
-    case 108:
+    case 109:
         h.clipboardHolds().encode(&w)
         return w.buf
-    case 109:
+    case 110:
         h.unregisterFont(UnregisterFontCall(&r)).encode(&w)
         return w.buf
     default:
@@ -2709,7 +2730,7 @@ public enum Event {
         w.float(dy)
         return w.buf
     }
-    /// Frame, which the host waits for, as Android's does while the surface shows views: the frame moves them (PlaceViews) before the window draws for the same refresh
+    /// Frame, which the host waits for, as Android's does while the surface draws in its window (DrawInWindow): the window then draws the frame for the same refresh, with the views where it put them (PlaceViews)
     public static func frameWithViews(id: Int, time: Double) -> [UInt8] {
         var w = WireWriter()
         w.uvarint(69)

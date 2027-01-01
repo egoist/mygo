@@ -58,8 +58,7 @@ private func place(_ id: Int, y: Double) -> [UInt8] {
     w.float(200); w.float(50)
     for _ in 0..<4 { w.float(0) }
     w.float(1)
-    w.bool(false) // above
-    w.bool(false) // backed
+    w.bool(false)
     w.int(0)
     return w.buf
 }

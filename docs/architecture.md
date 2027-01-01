@@ -1531,14 +1531,23 @@ exclude `ios` and `android`, which their constraints otherwise include.
   while scrolling. The next frame waits for the step, which keeps them in
   order, and which runs too while the UI thread waits for Go. Android's frames
   go to a `SurfaceView` of their own, which reaches the screen apart from the
-  window, and what ties the two (`SurfaceSyncGroup` with a `SurfaceView`) is
-  not in its public API. While the surface shows a native view, its UI thread
-  waits for Go's frame (`FrameWithViews`), which moves the views before the
-  window draws for the same refresh. Sent without waiting, the views were
-  a frame or two behind in every frame of a fling, on Android 17's emulator;
-  waited for, they are in step in a quarter to a half of them and a frame behind
-  in most others, those in which the window's render thread runs late. Giving
-  the frame the window's presentation time changed nothing. A finger dragging from a
+  window: nothing in its public API ties the two in every frame. So a frame that
+  shows a view goes into the window instead, among the views. Before it is
+  presented, `platform.InWindowSurface` has the host (`DrawInWindow`) give the
+  ANativeWindow of a `TextureView` (`SurfaceWindow.Picture`), which stands over
+  the views under the content and under those above it; `SurfaceRenew` attaches
+  the renderer there in the middle of the frame, and its first frame shows the
+  picture and the views together, over the `SurfaceView`'s last. From then on
+  the UI thread waits for Go's frame (`FrameWithViews`), which moves the views,
+  and has the texture take it (`latch`) for the draw that follows, so one draw
+  of the window shows both; the GPU waits for the frame to be drawn, not the
+  thread. A picture resized, or back with its window, holds the window's draw
+  until Go's frame. A second after the last view went the `SurfaceView` comes
+  back, and the picture goes once Go's first frame shows there. A window without
+  views stays on the `SurfaceView`, which costs the GPU one copy less and shows
+  a frame about a refresh sooner. Handing the `SurfaceView`'s frames to the
+  window's transaction (`applyTransactionOnDraw`) puts each in step too, but
+  over or under the whole window, not among its views. A finger dragging from a
   native view scrolls the content around it, as in a `UIScrollView`: the
   surface's pan (`HeldPan`) has the gestures and touches of the view's
   controls wait until the drag goes vertical, which scrolls (Go gets a finger
@@ -1556,11 +1565,10 @@ exclude `ios` and `android`, which their constraints otherwise include.
   module's view (a responder next to one of its views, without a parent) are
   children of the one showing the surface, and follow it as it moves to
   another screen of a stack (`adopt`). iOS gives the holder a `-1` z position, under the renderer's layer;
-  Android's `SurfaceView` goes over the window for the views under it
-  (`setZOrderOnTop`; the surface is made again, translucent, as the first view
-  comes, off the call that asked: the surface going waits for Go, which waits
-  for the call), and the window draws the views in the order the content paints
-  them, over the surface's hole when they are above it. Android pauses a web view the content doesn't show
+  Android's box draws its children in an order of its own
+  (`getChildDrawingOrder`), so a view goes under the picture or above it without
+  moving in the box, which would end what a finger does on it. Android pauses a
+  web view the content doesn't show
   (`WebView.onPause`) and resumes it when it shows again: under a clip that is
   gone its own visibility stays visible, the only one Chromium reads, so its
   page would stay visible and go on drawing frames, on the renderer thread an
@@ -6583,23 +6591,9 @@ make it work, and phones a fourth:
   shows through a hole while something covers it (`webElem.through`), and the
   frame paints again at once. An app links the second layer only with a native
   view: `CanSplit`, which makes it, is reached from `settleAbove` alone.
-  Android's surface is over the window or under it whole
-  (`platform.OnePlaneSurface`), so its views are all above or all through: one
-  covered, or a `NativeView` or a web view in sight, takes the others with it.
-  The surface changes sides with what the window draws
-  (`SurfaceView.setZOrderOnTop`, which does so without a new surface from
-  Android 11; before, `ViewsAbove` is false), and the holes come with a frame,
-  which may show a refresh earlier or later: the views then vanished for a
-  frame as a menu closed, or stood in black boxes as one opened. So the window
-  first fills each view's box with its background behind it
-  (`WebViewPlacement.Backed`), over which neither the holes nor the surface
-  under the window show, and goes by steps (`plane` in `ui/webview.go`).
-  Going under: the frame that covers a view is held while the views are
-  backed, and the next has the holes and the surface over the window, which
-  Android 14 raises with that very frame (`applyTransactionToFrame`; before it,
-  the control may be over the menu for a frame). Coming above: the surface goes
-  under the window while the frames keep their holes, then the frames lose
-  them, then the background goes, each a few frames after the other.
+  On Android the picture of the window's frames is a view among the others, so
+  each view is above it or under it by itself: one that is covered goes back
+  under with the frame that covers it, in the same draw.
   *Disabled.* A view in a disabled element gets its whole clip as its
   placement's `Covers`, where the pointer is the window's on every platform,
   and fades by the element's opacity; the view itself isn't told.

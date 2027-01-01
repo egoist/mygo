@@ -694,7 +694,7 @@ ui.NativeViewAbove(a.compose).Style(s.Position(s.Absolute), s.Bottom(24), s.Righ
 
 窗口要在上面绘制的视图用 `NativeView`，例如控件下方的视频；控件用 `NativeViewAbove`。在 macOS 和 iOS 上，当菜单在这样的视图上方打开时，窗口在此期间会多用一个图层。如果对话框盖住该视图，而对话框中又有另一个位于之上的视图，该视图会像 `NativeView` 那样显示。
 
-在 Android 上，一个窗口的视图要么全部位于绘制内容之上，要么全部不是。当菜单或对话框盖住其中一个视图，或窗口中显示着网页视图或 `NativeView` 时，所有视图都会像 `NativeView` 那样显示：视图绘制到盒子之外的部分会被裁掉，它的背后是窗口的背景。在 Android 11 之前始终如此。
+在 Android 上，被菜单或对话框盖住的视图在此期间会像 `NativeView` 那样显示：视图绘制到盒子之外的部分会被裁掉，它的背后是窗口的背景。
 
 #### 视图的大小
 

@@ -489,6 +489,7 @@ object HostImpl : HostCalls {
 
     override fun measureView(c: MeasureViewCall) = MeasureViewReply((windows[c.id] as? PluginViewWindow)?.heightAt(c.width) ?: 0.0)
     override fun placeViews(c: PlaceViewsCall) { surface(c.id)?.placeViews(c.places) }
+    override fun drawInWindow(c: DrawInWindowCall) = DrawInWindowReply(surface(c.id)?.drawInWindow() ?: 0L)
 
     override fun showWindow(c: ShowWindowCall) {
         val w = windows[c.id] ?: return
