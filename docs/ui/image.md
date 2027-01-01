@@ -66,7 +66,9 @@ draws from copies of it halved again and again, made as it first shows
 that small: as smooth as it is at its size, where a GPU sampling the
 whole picture would show only some of its pixels, which shimmer. For a
 list of thumbnails, `ui.DecodeBitmapScaled(data, maxSide)` keeps no more
-than the thumbnails' pixels. Once a bitmap has shown, `ReleasePixels`
+than the thumbnails' pixels. It also takes the JPEGs of more than 64 Mi
+pixels, which `DecodeBitmap` refuses, that decode in 256 MiB, as a phone's
+photos of 108 megapixels. Once a bitmap has shown, `ReleasePixels`
 drops its pixels in memory, which the GPU holds, and makes them again
 when something needs them; `ReleasePixelsWith(restore)` does so for a
 bitmap the app decodes again itself (see [Drawing](drawing.md)).

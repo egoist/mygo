@@ -10,6 +10,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -197,5 +198,53 @@ func TestDecodeValidJPEGAndGIF(t *testing.T) {
 	smallFrameGIF := patchedGIF(t, 4000, 4000, 0, 0)
 	if bm, err := DecodeBitmap(smallFrameGIF); err != nil || bm.w != 1 || bm.h != 1 {
 		t.Fatalf("DecodeBitmap(4000x4000 screen, 1x1 frame GIF): %v", err)
+	}
+}
+
+// A photo of more pixels than DecodeBitmap takes still makes a thumbnail, as
+// far as its decoder holds no more than a picture of the most pixels does.
+func TestDecodeBitmapScaledOfLargePhotos(t *testing.T) {
+	encode := func(img image.Image) []byte {
+		t.Helper()
+		var b bytes.Buffer
+		if err := jpeg.Encode(&b, img, &jpeg.Options{Quality: 1}); err != nil {
+			t.Fatal(err)
+		}
+		return b.Bytes()
+	}
+	// As a phone's of 108 megapixels, in the 4:2:0 image/jpeg writes.
+	photo := encode(image.NewYCbCr(image.Rect(0, 0, 12000, 9000), image.YCbCrSubsampleRatio420))
+	if held, short := jpegNeeds(photo); short || held < 12000*9000*3/2 || held > 12000*9000*3/2*101/100 {
+		t.Errorf("jpegNeeds = %d, %v, want 1.5 bytes a pixel", held, short)
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	bm, err := DecodeBitmapScaled(photo, 2000)
+	runtime.ReadMemStats(&after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bm.w != 2000 || bm.h != 1500 {
+		t.Errorf("a photo of 12000×9000 is %d×%d, want 2000×1500", bm.w, bm.h)
+	}
+	if took := after.TotalAlloc - before.TotalAlloc; took > 4*maxBitmapPixels {
+		t.Errorf("it took %d MiB, and the most is %d", took>>20, 4*maxBitmapPixels>>20)
+	}
+
+	// progressive is the same header for a progressive JPEG, whose
+	// coefficients image/jpeg keeps.
+	progressive := bytes.Clone(photo)
+	progressive[bytes.Index(progressive, []byte{0xff, 0xc0})+1] = 0xc2
+	large := encode(image.NewYCbCr(image.Rect(0, 0, 14000, 13000), image.YCbCrSubsampleRatio420))
+	for name, decode := range map[string]func() error{
+		"whole":              func() error { _, err := DecodeBitmap(photo); return err },
+		"scaled to no side":  func() error { _, err := DecodeBitmapScaled(photo, 0); return err },
+		"scaled to its size": func() error { _, err := DecodeBitmapScaled(photo, 12000); return err },
+		"progressive":        func() error { _, err := DecodeBitmapScaled(progressive, 2000); return err },
+		"larger":             func() error { _, err := DecodeBitmapScaled(large, 2000); return err },
+	} {
+		if err := decode(); err == nil || !strings.Contains(err.Error(), "too many") {
+			t.Errorf("%s: %v, want it refused", name, err)
+		}
 	}
 }
