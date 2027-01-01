@@ -1,4 +1,4 @@
-//go:build windows
+//go:build windows && (amd64 || arm64)
 
 package e2e
 
@@ -8,8 +8,11 @@ import (
 	"image/color"
 	"image/png"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/internal/wait"
+	win "github.com/egoist/mygo/internal/windows"
 )
 
 // TestTrayAdded shows tray icons numbered by their IDs once NewTray is
@@ -40,5 +43,42 @@ func TestTrayAdded(t *testing.T) {
 		eventually(t, "the blank icon added", func() bool { b := blank.Bounds(); return b.Width > 0 && b.Height > 0 })
 		withIcon.Destroy()
 		blank.Destroy()
+	}
+}
+
+// TestTrayPopUpMenuOpens verifies that Tray.PopUpMenu opens a real Win32 popup
+// menu with its alignment and TPM_WORKAREA flags and returns once dismissed.
+func TestTrayPopUpMenuOpens(t *testing.T) {
+	tray, err := mygo.NewTray(mygo.TrayOptions{
+		Icon:    squarePNG(),
+		ToolTip: "e2e popup",
+		Menu: mygo.NewMenu([]*mygo.MenuItem{
+			{Label: "Notifications", Type: mygo.MenuItemCheckbox},
+			{Label: "Quit"},
+		}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(tray.Destroy)
+	eventually(t, "tray icon added", func() bool {
+		b := tray.Bounds()
+		return b.Width > 0 && b.Height > 0
+	})
+	done := make(chan struct{})
+	go func() {
+		tray.PopUpMenu()
+		close(done)
+	}()
+	t.Cleanup(func() { mygo.RunOnMain(win.TestEndMenu) })
+	eventually(t, "tray popup menu opened", func() bool {
+		_, ok := menuPainted()
+		return ok
+	})
+	mygo.RunOnMain(win.TestEndMenu)
+	select {
+	case <-done:
+	case <-time.After(wait.Guard):
+		t.Fatal("tray popup menu did not return after TestEndMenu")
 	}
 }

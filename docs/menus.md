@@ -549,8 +549,11 @@ where they are.
 macOS, AppKit places it below the status item and highlights its button
 while the menu is open. On Windows 11 it opens as the system's tray menus
 do, centered on the icon a little above the taskbar (or beside it, where
-the taskbar is on another edge); on Windows 10, and for an icon in the
-taskbar's overflow, at the pointer. To show a menu only on right-click while keeping
+the taskbar is on another edge); for an icon in the taskbar's overflow or
+on Windows 10, it opens away from the taskbar within the work area,
+anchored to the icon (or the pointer when the icon has no on-screen
+bounds), and keeps its position when reopened from a menu item's `Click`
+handler. To show a menu only on right-click while keeping
 primary clicks available, set the menu in `OnRightClick`, call
 `PopUpMenu`, then clear it with `SetMenu(nil)` when the call returns.
 

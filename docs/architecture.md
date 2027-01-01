@@ -1075,8 +1075,12 @@ is packaged on Debian 12+, Ubuntu 24.04+, and Ubuntu 22.04 via
   painted in it, for that one outline to be the menu's only border. Tray
   menus open on Windows 11 as the system's do, centered on the icon 12
   DIPs from the taskbar (`ABM_GETTASKBARPOS`, aligned by
-  `TrackPopupMenuEx` and kept off the taskbar by its `rcExclude`), and at
-  the pointer on Windows 10 or for an icon not on the taskbar.
+  `TrackPopupMenuEx` and kept off the taskbar by its `rcExclude`); for an
+  icon in the overflow drawer or on Windows 10 they open away from the
+  taskbar within the work area (`TPM_BOTTOMALIGN`/`TPM_WORKAREA`), anchored
+  to the icon (or the pointer when `Shell_NotifyIconGetRect` reports none),
+  and keep the same placement when reopened from a menu item's `Click`
+  handler.
   The bar grows from `WM_UAHMEASUREMENUITEM` and its items get inset
   backplates with rounded corners. A contrast theme keeps the system's
   colors: the bar is Windows' again, the popup items take the system's.

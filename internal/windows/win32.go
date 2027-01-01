@@ -412,6 +412,7 @@ const (
 	tpmVertical     = 0x0040
 	tpmReturnCmd    = 0x0100
 	tpmLayoutRTL    = 0x8000
+	tpmWorkArea     = 0x10000
 	mncClose        = 1
 
 	monitorDefaultToNull    = 0
