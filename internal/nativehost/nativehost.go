@@ -11,6 +11,10 @@ package nativehost
 // system's.
 var OnUI func(fn func())
 
+// SendUI runs fn on the UI thread, after what OnUI and it were given so
+// far, without waiting for it, or at once on the UI thread. Phones only.
+var SendUI func(fn func())
+
 // PostUI runs fn on the UI thread later. Phones only.
 var PostUI func(fn func())
 

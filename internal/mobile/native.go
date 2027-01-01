@@ -20,6 +20,19 @@ func init() {
 		}
 		t.run(fn, true)
 	}
+	nativehost.SendUI = func(fn func()) {
+		b := current.Load()
+		if b == nil || onUIThread() {
+			fn()
+			return
+		}
+		t := b.t.Load()
+		if t == nil {
+			fn()
+			return
+		}
+		t.run(fn, false)
+	}
 	nativehost.PostUI = func(fn func()) {
 		b := current.Load()
 		if b == nil {

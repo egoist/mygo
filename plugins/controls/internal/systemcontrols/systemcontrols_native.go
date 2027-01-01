@@ -70,11 +70,7 @@ func (_x *_Button) SetLook(look Look, large bool) {
 	_e := _native.NewEncoder()
 	_enc_Look(_e, look)
 	_e.Bool(large)
-	_d, _err := _x.NativeObject().Call("Button_SetLook", _native.MainThread, _e)
-	if _err == nil {
-		_err = _d.Close()
-	}
-	_ = _err
+	_x.NativeObject().Send("Button_SetLook", _native.MainThread, _e)
 }
 
 func (_x *_Button) SetTitle(title string, symbol string, iconOnly bool) {
@@ -82,11 +78,7 @@ func (_x *_Button) SetTitle(title string, symbol string, iconOnly bool) {
 	_e.String(title)
 	_e.String(symbol)
 	_e.Bool(iconOnly)
-	_d, _err := _x.NativeObject().Call("Button_SetTitle", _native.MainThread, _e)
-	if _err == nil {
-		_err = _d.Close()
-	}
-	_ = _err
+	_x.NativeObject().Send("Button_SetTitle", _native.MainThread, _e)
 }
 
 func (_x *_Button) OnPress(f func()) {
@@ -99,13 +91,7 @@ func (_x *_Button) OnPress(f func()) {
 	}
 	_e := _native.NewEncoder()
 	_e.Uint(_f0)
-	_d, _err := _x.NativeObject().Call("Button_OnPress", _native.MainThread, _e)
-	if _err == nil {
-		_err = _d.Close()
-	}
-	if _err != nil {
-		_native.Forget(_f0)
-	}
+	_x.NativeObject().Send("Button_OnPress", _native.MainThread, _e, _f0)
 }
 
 // NewSwitch makes the implementation of Switch on this platform. It returns
@@ -143,21 +129,13 @@ func (_x *_Switch) Close() error {
 func (_x *_Switch) SetLabel(label string) {
 	_e := _native.NewEncoder()
 	_e.String(label)
-	_d, _err := _x.NativeObject().Call("Switch_SetLabel", _native.MainThread, _e)
-	if _err == nil {
-		_err = _d.Close()
-	}
-	_ = _err
+	_x.NativeObject().Send("Switch_SetLabel", _native.MainThread, _e)
 }
 
 func (_x *_Switch) SetOn(on bool) {
 	_e := _native.NewEncoder()
 	_e.Bool(on)
-	_d, _err := _x.NativeObject().Call("Switch_SetOn", _native.MainThread, _e)
-	if _err == nil {
-		_err = _d.Close()
-	}
-	_ = _err
+	_x.NativeObject().Send("Switch_SetOn", _native.MainThread, _e)
 }
 
 func (_x *_Switch) OnChange(f func(on bool)) {
@@ -174,13 +152,7 @@ func (_x *_Switch) OnChange(f func(on bool)) {
 	}
 	_e := _native.NewEncoder()
 	_e.Uint(_f0)
-	_d, _err := _x.NativeObject().Call("Switch_OnChange", _native.MainThread, _e)
-	if _err == nil {
-		_err = _d.Close()
-	}
-	if _err != nil {
-		_native.Forget(_f0)
-	}
+	_x.NativeObject().Send("Switch_OnChange", _native.MainThread, _e, _f0)
 }
 
 // NewSlider makes the implementation of Slider on this platform. It returns
@@ -219,21 +191,13 @@ func (_x *_Slider) SetRange(lo float64, hi float64) {
 	_e := _native.NewEncoder()
 	_e.Float(float64(lo))
 	_e.Float(float64(hi))
-	_d, _err := _x.NativeObject().Call("Slider_SetRange", _native.MainThread, _e)
-	if _err == nil {
-		_err = _d.Close()
-	}
-	_ = _err
+	_x.NativeObject().Send("Slider_SetRange", _native.MainThread, _e)
 }
 
 func (_x *_Slider) SetValue(value float64) {
 	_e := _native.NewEncoder()
 	_e.Float(float64(value))
-	_d, _err := _x.NativeObject().Call("Slider_SetValue", _native.MainThread, _e)
-	if _err == nil {
-		_err = _d.Close()
-	}
-	_ = _err
+	_x.NativeObject().Send("Slider_SetValue", _native.MainThread, _e)
 }
 
 func (_x *_Slider) OnChange(f func(value float64)) {
@@ -250,13 +214,7 @@ func (_x *_Slider) OnChange(f func(value float64)) {
 	}
 	_e := _native.NewEncoder()
 	_e.Uint(_f0)
-	_d, _err := _x.NativeObject().Call("Slider_OnChange", _native.MainThread, _e)
-	if _err == nil {
-		_err = _d.Close()
-	}
-	if _err != nil {
-		_native.Forget(_f0)
-	}
+	_x.NativeObject().Send("Slider_OnChange", _native.MainThread, _e, _f0)
 }
 
 // NewSegmented makes the implementation of Segmented on this platform. It returns
@@ -294,21 +252,13 @@ func (_x *_Segmented) Close() error {
 func (_x *_Segmented) SetLabels(labels []string) {
 	_e := _native.NewEncoder()
 	_enc_slice_string(_e, labels)
-	_d, _err := _x.NativeObject().Call("Segmented_SetLabels", _native.MainThread, _e)
-	if _err == nil {
-		_err = _d.Close()
-	}
-	_ = _err
+	_x.NativeObject().Send("Segmented_SetLabels", _native.MainThread, _e)
 }
 
 func (_x *_Segmented) SetSelected(index int) {
 	_e := _native.NewEncoder()
 	_e.Int(int64(index))
-	_d, _err := _x.NativeObject().Call("Segmented_SetSelected", _native.MainThread, _e)
-	if _err == nil {
-		_err = _d.Close()
-	}
-	_ = _err
+	_x.NativeObject().Send("Segmented_SetSelected", _native.MainThread, _e)
 }
 
 func (_x *_Segmented) OnChange(f func(index int)) {
@@ -325,13 +275,7 @@ func (_x *_Segmented) OnChange(f func(index int)) {
 	}
 	_e := _native.NewEncoder()
 	_e.Uint(_f0)
-	_d, _err := _x.NativeObject().Call("Segmented_OnChange", _native.MainThread, _e)
-	if _err == nil {
-		_err = _d.Close()
-	}
-	if _err != nil {
-		_native.Forget(_f0)
-	}
+	_x.NativeObject().Send("Segmented_OnChange", _native.MainThread, _e, _f0)
 }
 
 // NewDatePicker makes the implementation of DatePicker on this platform. It returns
@@ -369,11 +313,7 @@ func (_x *_DatePicker) Close() error {
 func (_x *_DatePicker) SetDate(date time.Time) {
 	_e := _native.NewEncoder()
 	_e.Time(date)
-	_d, _err := _x.NativeObject().Call("DatePicker_SetDate", _native.MainThread, _e)
-	if _err == nil {
-		_err = _d.Close()
-	}
-	_ = _err
+	_x.NativeObject().Send("DatePicker_SetDate", _native.MainThread, _e)
 }
 
 func (_x *_DatePicker) OnChange(f func(date time.Time)) {
@@ -390,13 +330,7 @@ func (_x *_DatePicker) OnChange(f func(date time.Time)) {
 	}
 	_e := _native.NewEncoder()
 	_e.Uint(_f0)
-	_d, _err := _x.NativeObject().Call("DatePicker_OnChange", _native.MainThread, _e)
-	if _err == nil {
-		_err = _d.Close()
-	}
-	if _err != nil {
-		_native.Forget(_f0)
-	}
+	_x.NativeObject().Send("DatePicker_OnChange", _native.MainThread, _e, _f0)
 }
 
 func _enc_Look(_e *_native.Encoder, _v Look) {

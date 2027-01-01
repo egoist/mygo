@@ -252,7 +252,10 @@ Go's own way, by embedding:
 **Threads.** A comment `//mygo:mainthread` before an interface runs all its
 methods on the main thread; before a method, that method. In Swift they are
 `@MainActor`; Rust and Zig are called on the main thread. Views run on the
-main thread without it.
+main thread without it. On phones, where Go has a thread of its own, such a
+method that returns nothing, not even an error, and takes no context or
+object is not waited for: Go goes on, and the main thread runs it in its turn,
+before the ones called after it.
 
 The Go doc comments of the interfaces, their methods and their types become
 the documentation comments of the generated code, so every implementation

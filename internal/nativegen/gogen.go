@@ -372,6 +372,12 @@ func (g *goGen) method(it *Interface, m *Method) {
 		g.p("\treturn _x.NativeObject().Subscribe(%q, %s, %s%s)\n}\n", sym, flags, args, prefixComma(funcs))
 		return
 	}
+	if m.Result == nil && !m.Err && !m.Ctx && it.MainThread && len(keep) == 0 {
+		// Nothing to wait for on phones, whose UI thread runs the object's
+		// methods in order.
+		g.p("\t_x.NativeObject().Send(%q, %s, %s%s)\n}\n", sym, flags, args, prefixComma(funcs))
+		return
+	}
 	call := fmt.Sprintf("_x.NativeObject().Call(%q, %s, %s)", sym, flags, args)
 	if m.Ctx {
 		call = fmt.Sprintf("_x.NativeObject().CallContext(_ctx, %q, %s, %s)", sym, flags, args)

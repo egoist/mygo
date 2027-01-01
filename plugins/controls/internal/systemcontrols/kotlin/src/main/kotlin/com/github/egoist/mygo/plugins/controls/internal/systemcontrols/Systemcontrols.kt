@@ -39,6 +39,7 @@ fun makeDatePicker(): DatePicker = SystemDatePicker()
  * A control of Material Components, in a view that keeps what it shows: one
  * takes its colors and sizes from the theme as it is made, and the activity
  * stays as the system turns dark or its text grows, so it is made again then.
+ * It is first made as it is measured, once it was told all it shows.
  */
 private abstract class Control<V : View> : FrameLayout(Native.context) {
     /** The control shown, once made (follow). */
@@ -51,18 +52,29 @@ private abstract class Control<V : View> : FrameLayout(Native.context) {
     /** Makes the control, showing what this keeps. */
     protected abstract fun make(context: Context): V
 
-    /** Makes the control again where what its theme depends on changed, or always. */
-    protected fun follow(always: Boolean = false) {
+    /** Makes the control where it is not, or where what its theme depends on changed. */
+    private fun follow() {
         // The activity's, which has the app's own choice of light or dark.
         val c = (Native.activity ?: Native.context).resources.configuration
         val s = Setting(c.uiMode and Configuration.UI_MODE_NIGHT_MASK, c.fontScale, c.densityDpi, c.locales)
-        if (s == made && !always) return
+        if (s == made) return
         made = s
-        val themed = ContextThemeWrapper(Native.context.createConfigurationContext(c), M.style.Theme_Material3_DayNight_NoActionBar)
-        val v = make(DynamicColors.wrapContextIfAvailable(themed))
+        val v = make(themed(s, c))
         removeAllViews()
         addView(v, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         view = v
+    }
+
+    /** Makes the control again, if it was, as what this keeps makes another of it. */
+    protected fun remake() {
+        if (view == null) return
+        made = null
+        follow()
+    }
+
+    override fun onMeasure(w: Int, h: Int) {
+        if (view == null) follow()
+        super.onMeasure(w, h)
     }
 
     override fun onAttachedToWindow() {
@@ -81,13 +93,20 @@ private abstract class Control<V : View> : FrameLayout(Native.context) {
 /** What of the configuration a control's theme depends on. */
 private data class Setting(val night: Int, val fontScale: Float, val density: Int, val locales: LocaleList)
 
+/** The context of the controls of the last setting, whose theme and drawables they share. */
+private var theme: Pair<Setting, Context>? = null
+
+private fun themed(s: Setting, c: Configuration): Context {
+    theme?.let { if (it.first == s) return it.second }
+    val base = ContextThemeWrapper(Native.context.createConfigurationContext(c), M.style.Theme_Material3_DayNight_NoActionBar)
+    return DynamicColors.wrapContextIfAvailable(base).also { theme = s to it }
+}
+
 private class SystemButton : Control<MaterialButton>(), Button {
     private var look = Look.STANDARD
     private var large = false
     private var title = ""
     private var press: (() -> Unit)? = null
-
-    init { follow() }
 
     override fun make(context: Context): MaterialButton {
         val prominent = look == Look.PROMINENT || look == Look.PROMINENT_GLASS
@@ -109,7 +128,7 @@ private class SystemButton : Control<MaterialButton>(), Button {
         if (look == this.look && large == this.large) return
         this.look = look
         this.large = large
-        follow(always = true)
+        remake()
     }
 
     /** Android has no SF Symbols: the title shows, alone. */
@@ -125,8 +144,6 @@ private class SystemSwitch : Control<MaterialSwitch>(), Switch {
     private var on = false
     private var label = ""
     private var change: ((Boolean) -> Unit)? = null
-
-    init { follow() }
 
     override fun make(context: Context) = MaterialSwitch(context).apply {
         isChecked = on
@@ -157,8 +174,6 @@ private class SystemSlider : Control<MaterialSlider>(), Slider {
     private var range = 0f to 1f
     private var value = 0f
     private var change: ((Double) -> Unit)? = null
-
-    init { follow() }
 
     override fun make(context: Context) = MaterialSlider(context).apply {
         labelBehavior = LabelFormatter.LABEL_GONE
@@ -204,10 +219,10 @@ private class SystemSegmented : Control<MaterialButtonToggleGroup>(), Segmented 
     private var selected = -1
     private var change: ((Long) -> Unit)? = null
 
-    init { follow() }
-
     override fun make(context: Context): MaterialButtonToggleGroup {
         val g = MaterialButtonToggleGroup(context)
+        // It rounds its ends as it is measured, before a parent gives it this.
+        g.layoutDirection = context.resources.configuration.layoutDirection
         g.isSingleSelection = true
         g.isSelectionRequired = true
         // As wide as each other, and each as its label.
@@ -239,7 +254,7 @@ private class SystemSegmented : Control<MaterialButtonToggleGroup>(), Segmented 
 
     override fun setLabels(labels: List<String>) {
         this.labels = labels
-        follow(always = true)
+        remake()
     }
 
     override fun setSelected(index: Long) {
@@ -255,8 +270,6 @@ private class SystemDatePicker : Control<MaterialButton>(), DatePicker {
     private var day = LocalDate.now()
     private var change: ((Instant) -> Unit)? = null
     private var dialog: DatePickerDialog? = null
-
-    init { follow() }
 
     override fun make(context: Context) = MaterialButton(context, null, M.attr.materialButtonOutlinedStyle).apply {
         text = dayText(day, context.resources.configuration.locales[0])

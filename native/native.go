@@ -313,6 +313,39 @@ func (o *Object) Call(sym string, flags Flags, args *Encoder) (*Decoder, error) 
 	return d, err
 }
 
+// Send calls a method of the object that returns nothing, with the
+// arguments args, which it releases, and the callbacks funcs among them.
+// On phones one of the main thread's is not waited for: it runs on the UI
+// thread, before the methods called after it, all of which run there too.
+func (o *Object) Send(sym string, flags Flags, args *Encoder, funcs ...uint64) {
+	send := nativehost.SendUI
+	if flags&MainThread == 0 || send == nil || o.closed.Load() {
+		d, err := o.Call(sym, flags, args)
+		if err == nil {
+			err = d.Close()
+		}
+		if err != nil {
+			Forget(funcs...)
+		}
+		return
+	}
+	lib, err := o.m.load()
+	if err != nil {
+		args.release()
+		Forget(funcs...)
+		return
+	}
+	send(func() {
+		r := lib.invoke(o.m, sym, o.h, args.bytes(), 0)
+		args.release()
+		if r.status != statusOK {
+			Forget(funcs...)
+		}
+		r.free()
+		runtime.KeepAlive(o)
+	})
+}
+
 // CallContext calls an asynchronous method of the object, which ctx
 // cancels.
 func (o *Object) CallContext(ctx context.Context, sym string, flags Flags, args *Encoder) (*Decoder, error) {

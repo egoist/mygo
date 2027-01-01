@@ -6673,7 +6673,11 @@ make it work, and phones a fourth:
   any Go thread, attached to the JVM. Kotlin answers asynchronous calls,
   streams and calls into Go through `Native.send`, the one callback, and
   `//mygo:mainthread` calls run on the UI thread through the transport
-  (`nativehost.OnUI`), as views do.
+  (`nativehost.OnUI`), as views do. Each waits for the UI thread, so those with
+  nothing to wait for (no result, error or context, and no argument to keep
+  alive) are sent instead (`Object.Send`, `nativehost.SendUI`), in order with
+  the rest: a control told its label, value and handler waits only to be made
+  and measured. iOS's run so too.
 
 ## CLI (`cmd/mygo`)
 
