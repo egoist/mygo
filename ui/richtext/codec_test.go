@@ -313,6 +313,31 @@ e\_mail vis{\v hid}ible\par alpha\cell beta\cell\row {\field{\*\fldinst HYPERLIN
 	}
 }
 
+// TestRTFLinks checks the URLs of a HYPERLINK field: Word writes the
+// fragment of a URL apart from it, with \l, and a tooltip with \o.
+func TestRTFLinks(t *testing.T) {
+	for _, c := range []struct{ inst, want string }{
+		{`HYPERLINK "https://e.com/a"`, "https://e.com/a"},
+		{`HYPERLINK https://e.com/a`, "https://e.com/a"},
+		{`HYPERLINK "https://e.com/a" \\l "b"`, "https://e.com/a#b"},
+		{`HYPERLINK "https://e.com/a" \\l "b" \\o "A tip"`, "https://e.com/a#b"},
+		{`HYPERLINK "https://e.com/a" \\o "A tip" \\l "b"`, "https://e.com/a#b"},
+		{`HYPERLINK \\o "A tip" "https://e.com/a"`, "https://e.com/a"},
+		{`HYPERLINK "https://e.com/a" \\t "_blank"`, "https://e.com/a"},
+		{`HYPERLINK \\n "https://e.com/a"`, "https://e.com/a"},
+		{`HYPERLINK "https://e.com/a#b" \\l "b"`, "https://e.com/a#b"},
+		{`HYPERLINK \\l "b"`, "#b"},
+		{`HYPERLINK "javascript:alert(1)" \\l "b"`, ""},
+		{`HYPERLINK`, ""},
+		{`PAGEREF b`, ""},
+	} {
+		at := ParseRTF([]byte(`{\rtf1{\field{\*\fldinst{` + c.inst + `}}{\fldrslt x}}}`))
+		if got := at.AttributesAt(0).Link; got != c.want {
+			t.Errorf("%s: link %q, want %q", c.inst, got, c.want)
+		}
+	}
+}
+
 // TestParseHTMLLineBreaks checks that a <br> breaks a line as browsers
 // break it, with a LineSeparator in its paragraph: the last content of a
 // block adds no line after it.
