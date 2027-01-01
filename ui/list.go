@@ -140,6 +140,10 @@ type ListElement[T any, K comparable] struct {
 	// choiceEffects are the list-level selection/focus watchers owned by
 	// v.owner (replacing per-row bindChosen/Selector allocations).
 	choiceEffects []*reactive.Effect
+	// syncedSel is the last cursor/selection key applied to mounted rows
+	// by watchChoice's effects.
+	syncedSel    K
+	hasSyncedSel bool
 }
 
 func (l *ListElement[T, K]) addEditor(row nodeID, ed *rowEditor) func() {
@@ -298,7 +302,7 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle sty
 	}
 	l.ch.step = stepList(l.ch.count, v.page)
 	v.selected, v.focused = l.ch.chosen, l.ch.focused
-	v.peekSelected, v.peekFocused = l.ch.peekChosen, l.ch.peekFocused
+	v.peekSelected, v.peekFocused = l.peekRowSelected, l.peekRowFocused
 	v.rowPtr = l.handleRowPointer
 	v.takesRowPtr = func() bool {
 		return (l.takesPresses() || len(l.editors) > 0) && l.reorder == nil && l.out == nil && l.across == nil
@@ -348,11 +352,6 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle sty
 	c.e.followFocusOwned(el.id, func(on bool) {
 		l.ch.focusIn(on)
 		l.focus.Set(on || l.keep)
-		if l.keep && l.ch.sel != nil {
-			if r := l.v.rows[l.ch.sel.Peek()]; r != nil {
-				l.syncRowChoice(r)
-			}
-		}
 	})
 	el.OnKey(func(k KeyEvent) bool {
 		if c.e.focused != el.id && c.e.editor() != nil || c.e.clicksInside(el.id, k) {
@@ -438,14 +437,46 @@ func (l *ListElement[T, K]) setRowStyle() {
 	l.v.rowStyle = l.v.chosen[0]
 	if len(l.v.rows) > 0 {
 		for _, r := range l.v.rows {
-			r.chosenState = 255
-			if (l.ch.sel != nil || l.ch.set != nil) && !l.ownLook {
-				l.syncRowChoice(r)
+			if l.c.e.n(r.node).flags&flagRemoved != 0 {
+				continue
+			}
+			if (l.ch.sel != nil || l.ch.set != nil) && !l.ownLook && r.chosenState < uint8(len(l.v.chosen)) {
+				l.c.e.setBase(r.node, l.v.chosen[r.chosenState])
 			} else {
 				l.c.e.setBase(r.node, l.v.rowStyle)
 			}
 		}
 	}
+}
+
+// peekRowSelected returns the last synced selection state for lazy row signal
+// initialization so an early read during a batch does not capture a rejected key.
+func (l *ListElement[T, K]) peekRowSelected(k K) bool {
+	if l.ch.set != nil {
+		return l.ch.set.PeekHas(k)
+	}
+	if l.ch.sel == nil {
+		return false
+	}
+	if l.hasSyncedSel {
+		return l.syncedSel == k
+	}
+	return l.ch.sel.Peek() == k
+}
+
+// peekRowFocused returns the last synced keyboard-focus state for lazy row
+// signal initialization.
+func (l *ListElement[T, K]) peekRowFocused(k K) bool {
+	if l.ch.sel == nil || !l.ch.hasFocus {
+		return false
+	}
+	if !l.ch.appSel && !l.ch.ok {
+		return false
+	}
+	if l.hasSyncedSel {
+		return l.syncedSel == k
+	}
+	return l.ch.sel.Peek() == k
 }
 
 // syncRowChoice updates r's selection/focus signals and visual highlight in
@@ -498,27 +529,39 @@ func (l *ListElement[T, K]) watchChoice() {
 	}
 	l.choiceEffects = l.choiceEffects[:0]
 	if l.ch.sel == nil && l.ch.set == nil {
-		l.ch.onLead = nil
+		l.hasSyncedSel = false
 		return
 	}
-	l.ch.onLead = func() {
-		if r := l.v.rows[l.ch.atKey]; r != nil {
-			l.syncRowChoice(r)
-		}
-	}
+	l.hasSyncedSel = false
 	l.v.owner.Run(func() {
+		if l.ch.focusSig == nil {
+			l.ch.focusSig = reactive.NewSignal(l.ch.hasFocus).OwnedWrite()
+		}
+		focusSig := l.ch.focusSig
 		if sel := l.ch.sel; sel != nil {
-			var prev K
-			hasPrev := false
+			var led *reactive.Signal[bool]
+			if !l.ch.appSel {
+				if l.ch.led == nil {
+					l.ch.led = reactive.NewSignal(l.ch.ok).OwnedWrite()
+				}
+				led = l.ch.led
+			}
 			l.choiceEffects = append(l.choiceEffects, reactive.NewEffect(func() {
 				cur := sel.Get()
+				focusSig.Get()
+				if led != nil {
+					led.Get()
+				}
+				if l.ch.set == nil {
+					l.focus.Get()
+				}
 				untracked(func() {
-					if hasPrev && prev != cur {
-						if r := l.v.rows[prev]; r != nil {
+					if l.hasSyncedSel && l.syncedSel != cur {
+						if r := l.v.rows[l.syncedSel]; r != nil {
 							l.syncRowChoice(r)
 						}
 					}
-					prev, hasPrev = cur, true
+					l.syncedSel, l.hasSyncedSel = cur, true
 					if r := l.v.rows[cur]; r != nil {
 						l.syncRowChoice(r)
 					}
@@ -528,27 +571,17 @@ func (l *ListElement[T, K]) watchChoice() {
 		if set := l.ch.set; set != nil {
 			l.choiceEffects = append(l.choiceEffects, reactive.NewEffect(func() {
 				set.Len()
+				l.focus.Get()
 				untracked(func() {
+					if l.ch.sel != nil {
+						l.syncedSel, l.hasSyncedSel = l.ch.sel.Peek(), true
+					}
 					for _, r := range l.v.rows {
 						l.syncRowChoice(r)
 					}
 				})
 			}))
 		}
-		l.choiceEffects = append(l.choiceEffects, reactive.NewEffect(func() {
-			l.focus.Get()
-			untracked(func() {
-				if l.ch.set != nil {
-					for _, r := range l.v.rows {
-						l.syncRowChoice(r)
-					}
-				} else if l.ch.sel != nil {
-					if r := l.v.rows[l.ch.sel.Peek()]; r != nil {
-						l.syncRowChoice(r)
-					}
-				}
-			})
-		}))
 	})
 	if len(l.v.rows) > 0 {
 		for _, r := range l.v.rows {
