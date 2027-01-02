@@ -35,6 +35,21 @@ func loadGIO() *gioAPI {
 		!bind(lib, &g.errorFree, "g_error_free") {
 		return nil
 	}
+	// libproxy's GIO module initializes GVfs and GNetworkMonitor while
+	// _g_io_module_get_default holds GIO's module lock. Each enters a
+	// g_once_init guard before taking that same lock, so a concurrent
+	// g_network_monitor_get_default (such as mygo.Network.Status) or
+	// g_vfs_get_default on another thread deadlocks with
+	// g_proxy_resolver_get_default unless they are already initialized.
+	for _, name := range [...]string{
+		"g_vfs_get_default",
+		"g_network_monitor_get_default",
+	} {
+		var getDefault func() uintptr
+		if bind(lib, &getDefault, name) {
+			getDefault()
+		}
+	}
 	return g
 }
 
