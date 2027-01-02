@@ -143,6 +143,31 @@ func (w *window) setLayerKeyboardMode(mode int32, old bool) {
 	}
 }
 
+var _ platform.LayerKeyboardWindow = (*window)(nil)
+
+// SetLayerKeyboardMode implements platform.LayerKeyboardWindow on Wayland
+// layer-shell surfaces.
+func (w *window) SetLayerKeyboardMode(mode platform.LayerKeyboardMode) bool {
+	if w.closed || !w.layer || w.b == nil || w.b.onX11 || w.opts == nil || !w.opts.Focusable || gtkLayerSetKeyboardMode == nil {
+		return false
+	}
+	var mapped int32
+	switch mode {
+	case platform.LayerKeyboardNone:
+		mapped = keyboardNone
+	case platform.LayerKeyboardExclusive:
+		mapped = keyboardExclusive
+	case platform.LayerKeyboardOnDemand:
+		mapped = keyboardOnDemand
+	default:
+		return false
+	}
+	w.layerWaits = false
+	w.layerRestore = false
+	gtkLayerSetKeyboardMode(w.win, mapped)
+	return true
+}
+
 // layerKeyboard asks for the keyboard of a layer surface as it shows,
 // or not, as ShowInactive shows it (layerMode).
 func (w *window) layerKeyboard(take bool) {

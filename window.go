@@ -59,6 +59,17 @@ type Size struct{ Width, Height int }
 // the top-left corner of the primary display).
 type Rectangle struct{ X, Y, Width, Height int }
 
+// LayerKeyboardMode controls Wayland zwlr_layer_shell_v1 keyboard interactivity
+// for a focusable layer-shell window (see Window.SetLayerKeyboardMode).
+type LayerKeyboardMode uint32
+
+// Layer shell keyboard interactivity modes.
+const (
+	LayerKeyboardNone      LayerKeyboardMode = 0
+	LayerKeyboardExclusive LayerKeyboardMode = 1
+	LayerKeyboardOnDemand  LayerKeyboardMode = 2
+)
+
 // WindowOptions configures NewWindow. The zero value is a visible,
 // resizable 800x600 window centered on screen.
 type WindowOptions struct {
@@ -1566,6 +1577,24 @@ func (w *Window) SetInputRegion(rects []Rectangle) {
 		if n, ok := n.(platform.InputRegionWindow); ok {
 			n.SetInputRegion(region)
 		}
+	})
+}
+
+// SetLayerKeyboardMode updates the Wayland zwlr_layer_shell_v1 keyboard
+// interactivity mode of a focusable layer-shell window and reports whether the
+// mode was applied.
+//
+// It applies to focusable Wayland zwlr_layer_shell_v1 surfaces (such as panels
+// or always-on-top overlay windows on Linux). It returns false on X11, Windows,
+// macOS, browsers, non-layer windows, non-focusable windows
+// (WindowOptions.DisableFocus), invalid modes, or gtk4-layer-shell builds
+// lacking gtk_layer_set_keyboard_mode.
+func (w *Window) SetLayerKeyboardMode(mode LayerKeyboardMode) bool {
+	return get(w, func(n platform.Window) bool {
+		if lw, ok := n.(platform.LayerKeyboardWindow); ok {
+			return lw.SetLayerKeyboardMode(platform.LayerKeyboardMode(mode))
+		}
+		return false
 	})
 }
 

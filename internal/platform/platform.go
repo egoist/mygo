@@ -82,6 +82,17 @@ type TitleBar struct{ Height, Left, Right, Bottom, ControlsLeft, ControlsRight i
 // Color is an 8-bit RGBA color.
 type Color struct{ R, G, B, A uint8 }
 
+// LayerKeyboardMode controls Wayland zwlr_layer_shell_v1 keyboard interactivity
+// for a focusable layer-shell surface.
+type LayerKeyboardMode uint32
+
+// Layer shell keyboard interactivity modes.
+const (
+	LayerKeyboardNone      LayerKeyboardMode = 0
+	LayerKeyboardExclusive LayerKeyboardMode = 1
+	LayerKeyboardOnDemand  LayerKeyboardMode = 2
+)
+
 // Backend is implemented by every native backend.
 type Backend interface {
 	// Name identifies the backend, for example "darwin/wkwebview".
@@ -189,6 +200,15 @@ type WindowStateWindow interface {
 // that only apps setting a region link it.
 type InputRegionWindow interface {
 	SetInputRegion(region []Rect)
+}
+
+// LayerKeyboardWindow is a window whose Wayland zwlr_layer_shell_v1 keyboard
+// interactivity mode can be updated dynamically (Linux Wayland layer surfaces).
+// SetLayerKeyboardMode returns true when the mode was applied, and false on
+// unsupported platforms/sessions, non-layer or non-focusable windows, or
+// invalid modes.
+type LayerKeyboardWindow interface {
+	SetLayerKeyboardMode(mode LayerKeyboardMode) bool
 }
 
 // ThumbButton is a button of a thumbnail toolbar (ThumbBarWindow): the core

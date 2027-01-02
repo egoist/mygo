@@ -360,6 +360,16 @@ func TestInputRegion(t *testing.T) {
 	}
 }
 
+func TestLayerKeyboardModeUnsupportedBackend(t *testing.T) {
+	if LayerKeyboardNone != 0 || LayerKeyboardExclusive != 1 || LayerKeyboardOnDemand != 2 {
+		t.Fatalf("unexpected LayerKeyboardMode constants: %d, %d, %d", LayerKeyboardNone, LayerKeyboardExclusive, LayerKeyboardOnDemand)
+	}
+	w, _ := testWindow(t, WindowOptions{Panel: true})
+	if w.SetLayerKeyboardMode(LayerKeyboardExclusive) {
+		t.Fatal("SetLayerKeyboardMode = true on fake backend without LayerKeyboardWindow, want false")
+	}
+}
+
 func TestWindowPosition(t *testing.T) {
 	_, fw := testWindow(t, WindowOptions{Position: &Point{}})
 	if o := fw.Opts; o.X != 0 || o.Y != 0 || o.Center {

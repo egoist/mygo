@@ -300,6 +300,127 @@ func TestLayerBlurFlow(t *testing.T) {
 	})
 }
 
+func TestSetLayerKeyboardMode(t *testing.T) {
+	var _ platform.LayerKeyboardWindow = (*window)(nil)
+
+	savedMode := gtkLayerSetKeyboardMode
+	savedInter := gtkLayerSetKeyboardInteractivity
+	t.Cleanup(func() {
+		gtkLayerSetKeyboardMode = savedMode
+		gtkLayerSetKeyboardInteractivity = savedInter
+	})
+
+	var modes []int32
+	gtkLayerSetKeyboardMode = func(_ ptr, mode int32) { modes = append(modes, mode) }
+	gtkLayerSetKeyboardInteractivity = nil
+
+	t.Run("wayland focusable layer applies modes and cancels pending waits/restore", func(t *testing.T) {
+		modes = nil
+		w := &window{
+			b:            &Backend{},
+			win:          10,
+			layer:        true,
+			layerWaits:   true,
+			layerRestore: true,
+			opts:         &platform.WindowOptions{Focusable: true, Panel: true},
+		}
+
+		if !w.SetLayerKeyboardMode(platform.LayerKeyboardExclusive) {
+			t.Fatal("SetLayerKeyboardMode(Exclusive) = false, want true")
+		}
+		if w.layerWaits || w.layerRestore {
+			t.Fatalf("pending flags not cleared: layerWaits=%v layerRestore=%v", w.layerWaits, w.layerRestore)
+		}
+		// Stale leave / press callbacks must not overwrite the explicit mode.
+		w.layerBlurred()
+		w.layerPressed()
+
+		if !w.SetLayerKeyboardMode(platform.LayerKeyboardNone) {
+			t.Fatal("SetLayerKeyboardMode(None) = false, want true")
+		}
+		if !w.SetLayerKeyboardMode(platform.LayerKeyboardOnDemand) {
+			t.Fatal("SetLayerKeyboardMode(OnDemand) = false, want true")
+		}
+
+		want := []int32{keyboardExclusive, keyboardNone, keyboardOnDemand}
+		if len(modes) != len(want) {
+			t.Fatalf("modes = %v, want %v", modes, want)
+		}
+		for i := range want {
+			if modes[i] != want[i] {
+				t.Fatalf("modes[%d] = %d, want %d (all=%v)", i, modes[i], want[i], modes)
+			}
+		}
+	})
+
+	t.Run("invalid mode returns false and preserves pending flags", func(t *testing.T) {
+		modes = nil
+		w := &window{
+			b:            &Backend{},
+			win:          11,
+			layer:        true,
+			layerWaits:   true,
+			layerRestore: true,
+			opts:         &platform.WindowOptions{Focusable: true},
+		}
+		if w.SetLayerKeyboardMode(platform.LayerKeyboardMode(99)) {
+			t.Fatal("SetLayerKeyboardMode(99) = true, want false")
+		}
+		if len(modes) != 0 || !w.layerWaits || !w.layerRestore {
+			t.Fatalf("invalid mode mutated state: modes=%v waits=%v restore=%v", modes, w.layerWaits, w.layerRestore)
+		}
+	})
+
+	t.Run("non-layer, x11, DisableFocus, closed, and nil gtkLayerSetKeyboardMode return false", func(t *testing.T) {
+		cases := []struct {
+			name string
+			w    *window
+		}{
+			{
+				name: "non-layer",
+				w:    &window{b: &Backend{}, win: 12, layer: false, opts: &platform.WindowOptions{Focusable: true}},
+			},
+			{
+				name: "x11",
+				w:    &window{b: &Backend{onX11: true}, win: 13, layer: true, opts: &platform.WindowOptions{Focusable: true}},
+			},
+			{
+				name: "DisableFocus",
+				w:    &window{b: &Backend{}, win: 14, layer: true, opts: &platform.WindowOptions{Focusable: false}},
+			},
+			{
+				name: "closed",
+				w:    &window{b: &Backend{}, win: 15, layer: true, closed: true, opts: &platform.WindowOptions{Focusable: true}},
+			},
+		}
+		for _, tc := range cases {
+			modes = nil
+			if tc.w.SetLayerKeyboardMode(platform.LayerKeyboardOnDemand) {
+				t.Errorf("%s: SetLayerKeyboardMode = true, want false", tc.name)
+			}
+			if len(modes) != 0 {
+				t.Errorf("%s: unexpected gtkLayerSetKeyboardMode calls: %v", tc.name, modes)
+			}
+		}
+
+		gtkLayerSetKeyboardMode = nil
+		w := &window{
+			b:            &Backend{},
+			win:          16,
+			layer:        true,
+			layerWaits:   true,
+			layerRestore: true,
+			opts:         &platform.WindowOptions{Focusable: true},
+		}
+		if w.SetLayerKeyboardMode(platform.LayerKeyboardExclusive) {
+			t.Fatal("nil gtkLayerSetKeyboardMode: SetLayerKeyboardMode = true, want false")
+		}
+		if !w.layerWaits || !w.layerRestore {
+			t.Fatalf("nil gtkLayerSetKeyboardMode cleared flags: waits=%v restore=%v", w.layerWaits, w.layerRestore)
+		}
+	})
+}
+
 // TestLayerResize stops the edges of a layer surface that the pointer
 // resizes at the work area's, as window managers stop a toplevel's, keeps
 // the opposite edges where they were, shrinks no edge that was past the
