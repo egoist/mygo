@@ -973,7 +973,9 @@ handles. The app stops its watches when it quits. A watch stops with
 `mygo.ErrWatchLimit` when its directory has more than `MaxEntries` files
 and directories: 65536 on macOS, where one FSEvents stream covers the
 whole tree, and 8192 elsewhere, where a backend may take a handle per
-entry. The [watch plugin](plugins/watch.md) gives
+entry. `WatchFiles` fails, or a watch stops, with `mygo.ErrWatchReplaced`
+when another directory took the place of one just as the watch looked at
+it: watch the path again. The [watch plugin](plugins/watch.md) gives
 pages watches of the directories and files an app chooses, and says how
 each platform watches.
 

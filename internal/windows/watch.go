@@ -139,7 +139,7 @@ func sameDirectory(h syscall.Handle, name string, info os.FileInfo) error {
 		return errors.New("not a directory")
 	}
 	if other.VolumeSerialNumber != native.VolumeSerialNumber || other.FileIndexHigh != native.FileIndexHigh || other.FileIndexLow != native.FileIndexLow || !os.SameFile(checked, info) {
-		return errors.New("watch target identity changed")
+		return platform.ErrFileWatchReplaced
 	}
 	return nil
 }

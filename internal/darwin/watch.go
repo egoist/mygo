@@ -368,7 +368,7 @@ func (d *fseWatch) Add(t platform.FileWatchTarget) error {
 		return err
 	}
 	if !os.SameFile(info, t.Info) {
-		return errors.New("watch target identity changed")
+		return platform.ErrFileWatchReplaced
 	}
 	path := append([]byte(streamPath), 0)
 	cfPath := cfStringCreateWithCString(0, &path[0], fseUTF8)

@@ -8,7 +8,6 @@
 package kqueue
 
 import (
-	"errors"
 	"syscall"
 
 	"github.com/egoist/mygo/internal/platform"
@@ -63,7 +62,7 @@ func (d *watch) Add(t platform.FileWatchTarget) error {
 	}
 	if seen, ok := t.Info.Sys().(*syscall.Stat_t); !ok || seen.Dev != st.Dev || seen.Ino != st.Ino {
 		syscall.Close(fd)
-		return errors.New("watch target identity changed")
+		return platform.ErrFileWatchReplaced
 	}
 	ev := syscall.Kevent_t{Ident: uint64(fd), Filter: syscall.EVFILT_VNODE, Flags: syscall.EV_ADD | syscall.EV_CLEAR, Fflags: vnodeEvents}
 	if _, err := syscall.Kevent(d.kq, []syscall.Kevent_t{ev}, nil, nil); err != nil {

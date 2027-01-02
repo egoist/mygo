@@ -59,6 +59,10 @@ type FileWatchNotice struct {
 // changes, for example because its queue overflowed.
 var ErrFileWatchOverflow = errors.New("file watch queue overflow")
 
+// ErrFileWatchReplaced is what Add fails with when something else is at
+// the target's path by now than its Info says.
+var ErrFileWatchReplaced = errors.New("watch target identity changed")
+
 // FileWatch watches the targets the core adds. Its methods may be called
 // from any goroutine, one at a time. Close stops the watch and waits until
 // every handle is released and notify will not be called again; it must

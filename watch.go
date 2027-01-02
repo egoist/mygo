@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"sync"
 	"time"
@@ -114,6 +115,21 @@ type FileWatchOptions struct {
 // ErrWatchLimit is what a watch stops with when its directory has more
 // than FileWatchOptions.MaxEntries files and directories.
 var ErrWatchLimit = errors.New("mygo: file watch entry limit exceeded")
+
+// ErrWatchReplaced is what WatchFiles fails with, or a watch stops with,
+// when another directory took the place of one just as the watch looked at
+// it, as when a program writes a directory anew and renames it into place.
+// Watching the path again watches the new one.
+var ErrWatchReplaced = errors.New("watched root identity changed")
+
+// fileWatchAddError is err, which the backend failed to add the target at
+// path with, as a watch returns it.
+func fileWatchAddError(path string, err error) error {
+	if errors.Is(err, platform.ErrFileWatchReplaced) {
+		err = ErrWatchReplaced
+	}
+	return &os.PathError{Op: "watch", Path: path, Err: err}
+}
 
 // FileWatcher is a watch WatchFiles started. Its methods are safe from any
 // goroutine.
@@ -582,8 +598,6 @@ func (w *FileWatcher) run(ready chan error) {
 		}
 	}
 }
-
-var errWatchRootChanged = errors.New("watched root identity changed")
 
 // pollFileWatch is the watch of a watch that polls (FileWatchOptions.Poll,
 // PollInterval): it takes every target and says nothing, the watch looking

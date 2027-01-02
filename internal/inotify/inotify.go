@@ -102,7 +102,7 @@ func (d *inotifyWatch) Add(t platform.FileWatchTarget) error {
 		return err
 	}
 	if !os.SameFile(info, t.Info) {
-		return errors.New("watch target identity changed")
+		return platform.ErrFileWatchReplaced
 	}
 	inotifyShared.Lock()
 	defer inotifyShared.Unlock()
@@ -125,7 +125,7 @@ func (d *inotifyWatch) Add(t platform.FileWatchTarget) error {
 		if err != nil {
 			return err
 		}
-		return errors.New("watch target identity changed")
+		return platform.ErrFileWatchReplaced
 	}
 	if len(gens) == 0 || gens[len(gens)-1].retired {
 		gens = append(gens, &inotifyGeneration{})

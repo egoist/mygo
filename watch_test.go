@@ -313,6 +313,41 @@ func TestFileWatchRootLoss(t *testing.T) {
 	}
 }
 
+// WatchFiles of a directory that another took the place of meanwhile fails
+// with ErrWatchReplaced, and watches the new one when called again.
+func TestFileWatchRootReplaced(t *testing.T) {
+	for _, hints := range []bool{false, true} {
+		t.Run(fmt.Sprintf("hints=%v", hints), func(t *testing.T) {
+			parent := t.TempDir()
+			dir := filepath.Join(parent, "dir")
+			if err := os.Mkdir(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			replaced := false
+			fb.FileWatchAddHook = func(target platform.FileWatchTarget) error {
+				if filepath.Base(target.Path) != "dir" || replaced {
+					return nil
+				}
+				replaced = true
+				return platform.ErrFileWatchReplaced
+			}
+			defer func() { fb.FileWatchAddHook = nil }()
+			opts := FileWatchOptions{HintsOnly: hints}
+			w, err := WatchFiles(context.Background(), dir, opts)
+			if err == nil {
+				w.Close()
+			}
+			if p, ok := errors.AsType[*os.PathError](err); !errors.Is(err, ErrWatchReplaced) || !ok || filepath.Base(p.Path) != "dir" {
+				t.Fatalf("WatchFiles of a directory replaced meanwhile: %v, want ErrWatchReplaced with its path", err)
+			}
+			if w, err = WatchFiles(context.Background(), dir, opts); err != nil {
+				t.Fatal(err)
+			}
+			w.Close()
+		})
+	}
+}
+
 // An entry replaced or removed between the scan seeing it and the backend
 // enrolling it doesn't stop the watch.
 func TestFileWatchEnrollmentRace(t *testing.T) {

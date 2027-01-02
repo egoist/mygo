@@ -113,7 +113,7 @@ func (s *fileWatchHints) start() ([]FileEvent, error) {
 		info = StatIdentity(info)
 	}
 	if !os.SameFile(info, s.identity) {
-		return nil, &os.PathError{Op: "watch", Path: s.dir, Err: errWatchRootChanged}
+		return nil, &os.PathError{Op: "watch", Path: s.dir, Err: ErrWatchReplaced}
 	}
 	if err := s.watchParent(); err != nil {
 		return nil, err
@@ -266,7 +266,7 @@ func (s *fileWatchHints) enroll(p string, info os.FileInfo, again bool) error {
 	checked, statErr := s.root.Lstat(filepath.FromSlash(p))
 	if statErr != nil || !os.SameFile(StatIdentity(checked), info) || fileWatchInaccessible(err) {
 		if p == "." {
-			return &os.PathError{Op: "watch", Path: s.dir, Err: errWatchRootChanged}
+			return &os.PathError{Op: "watch", Path: s.dir, Err: ErrWatchReplaced}
 		}
 		s.hints[path.Dir(p)] = true
 		return nil
@@ -284,7 +284,7 @@ func (s *fileWatchHints) add(p string, info os.FileInfo) error {
 			s.noSubtree = true
 			t.Subtree = false
 		} else if err != nil {
-			return &os.PathError{Op: "watch", Path: t.Path, Err: err}
+			return fileWatchAddError(t.Path, err)
 		} else {
 			s.subtree = true
 			s.record(p, t)
@@ -295,7 +295,7 @@ func (s *fileWatchHints) add(p string, info os.FileInfo) error {
 		if errors.Is(err, context.Canceled) {
 			return err
 		}
-		return &os.PathError{Op: "watch", Path: t.Path, Err: err}
+		return fileWatchAddError(t.Path, err)
 	}
 	s.record(p, t)
 	return nil
@@ -411,7 +411,7 @@ func (s *fileWatchHints) update() ([]FileEvent, error) {
 		return nil, err
 	}
 	if info = StatIdentity(info); !info.IsDir() || !os.SameFile(info, s.identity) {
-		return nil, &os.PathError{Op: "watch", Path: s.dir, Err: errWatchRootChanged}
+		return nil, &os.PathError{Op: "watch", Path: s.dir, Err: ErrWatchReplaced}
 	}
 	if err := s.watchParent(); err != nil {
 		return nil, err
