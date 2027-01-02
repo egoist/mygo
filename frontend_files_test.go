@@ -169,6 +169,16 @@ func TestServeFilesIndexWithoutRedirect(t *testing.T) {
 			}
 		})
 	}
+	// StripPrefix can hand FileServer a path without a leading slash
+	// ("index.html"); it must serve the page rather than redirect too.
+	t.Run("strip_prefix", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		http.StripPrefix("/app/", protocol.FileServer(fsys)).ServeHTTP(rec, httptest.NewRequest("GET", "mygo://localhost/app/index.html", nil))
+		want := "<!doctype html><title>app</title>"
+		if loc := rec.Header().Get("Location"); rec.Code != statusOK || rec.Body.String() != want || loc != "" {
+			t.Errorf("StripPrefix + protocol.FileServer: %d %q, Location %q; want %d %q", rec.Code, rec.Body.String(), loc, statusOK, want)
+		}
+	})
 }
 
 // What net/http would sniff of a body: package mygo tells HTML, other text

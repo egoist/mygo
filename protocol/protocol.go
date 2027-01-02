@@ -155,7 +155,11 @@ func (w *responseWriter) Flush()                      { w.w.Flush() }
 func FileServer(fsys fs.FS) http.Handler {
 	files := http.FileServerFS(fsys)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+		upath := r.URL.Path
+		if !strings.HasPrefix(upath, "/") {
+			upath = "/" + upath
+		}
+		name := strings.TrimPrefix(path.Clean(upath), "/")
 		if name == "" {
 			name = "."
 		}
@@ -170,7 +174,7 @@ func FileServer(fsys fs.FS) http.Handler {
 			_, _ = w.Write(index)
 			return
 		}
-		if strings.HasSuffix(r.URL.Path, "/index.html") {
+		if strings.HasSuffix(upath, "/index.html") {
 			// WKURLSchemeTask shows a redirect itself, an empty page, and an
 			// Android WebResourceResponse takes none: serve the directory,
 			// which is the same page, instead of net/http's redirect to it.
