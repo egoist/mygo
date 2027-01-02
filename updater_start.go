@@ -9,5 +9,6 @@ import "github.com/egoist/mygo/internal/updatehttp"
 // and fetches updates over HTTPS: other apps carry neither, nor net/http.
 func init() {
 	updatedStart = judgeUpdatedStart
+	startWithoutDisplay = takeBackFirstStart
 	httpGet = updatehttp.Get
 }

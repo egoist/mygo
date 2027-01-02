@@ -26,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/update"
 )
 
@@ -608,6 +609,7 @@ func TestUpdaterJudgeStart(t *testing.T) {
 		}
 
 		oldStart := updatedStart
+		oldWithoutDisplay := startWithoutDisplay
 		oldFeed := packageUpdateFeed
 		oldProd := production
 		oldExe := startExe
@@ -628,6 +630,7 @@ func TestUpdaterJudgeStart(t *testing.T) {
 				off()
 			}
 			updatedStart = oldStart
+			startWithoutDisplay = oldWithoutDisplay
 			updatedStartOnce = sync.Once{}
 			packageUpdateFeed = oldFeed
 			production = oldProd
@@ -645,6 +648,7 @@ func TestUpdaterJudgeStart(t *testing.T) {
 		rolledBack := filepath.Join(t.TempDir(), "mygo-rolled-back")
 		rolledBackFile = func() (string, error) { return rolledBack, nil }
 		updatedStart = judgeUpdatedStart
+		startWithoutDisplay = takeBackFirstStart
 		packageUpdateFeed = "https://example.com/update.json"
 		production = "1"
 		App.SetVersion("1.2.0")
@@ -669,6 +673,22 @@ func TestUpdaterJudgeStart(t *testing.T) {
 			return target, main
 		}
 
+		// end simulates the process ending without proving its start: the OS
+		// releases the lock.
+		end := func() {
+			firstStart.Lock()
+			if firstStart.lock != nil {
+				firstStart.lock.Close()
+				firstStart.lock = nil
+			}
+			off := firstStart.off
+			firstStart.target, firstStart.version, firstStart.off = "", "", nil
+			firstStart.Unlock()
+			if off != nil {
+				off()
+			}
+		}
+
 		// Start 1 calls JudgeStart and crashes before App.Run.
 		target, main := install()
 		prev := previousDir(target)
@@ -680,18 +700,7 @@ func TestUpdaterJudgeStart(t *testing.T) {
 		if _, _, isStarted, err := readPreviousMark(prev); err != nil || !isStarted {
 			t.Fatalf("first start mark: started=%v err=%v", isStarted, err)
 		}
-		// Simulate the process ending before App.Run: OS releases the lock.
-		firstStart.Lock()
-		if firstStart.lock != nil {
-			firstStart.lock.Close()
-			firstStart.lock = nil
-		}
-		off := firstStart.off
-		firstStart.target, firstStart.version, firstStart.off = "", "", nil
-		firstStart.Unlock()
-		if off != nil {
-			off()
-		}
+		end()
 
 		// Start 2 calls JudgeStart and puts 1.1.9 back before the failing work.
 		updatedStartOnce = sync.Once{}
@@ -725,6 +734,40 @@ func TestUpdaterJudgeStart(t *testing.T) {
 		deletingPrevious.Wait()
 		if _, err := os.Stat(prev); err == nil {
 			t.Error("previous version stayed after first window showed")
+		}
+
+		// A start that finds no display does not count, however often: the
+		// previous version stays kept, and the next start is the first again.
+		target, main = install()
+		prev = previousDir(target)
+		exits, started = nil, nil
+		for range 2 {
+			updatedStartOnce = sync.Once{}
+			Updater.JudgeStart()
+			if err := initFailed(platform.ErrNoDisplay); err != platform.ErrNoDisplay {
+				t.Fatalf("initFailed = %v", err)
+			}
+			end()
+			if v, from, isStarted, err := readPreviousMark(prev); err != nil || v != "1.2.0" || from != "1.1.9" || isStarted {
+				t.Fatalf("mark after a start without a display: %s from %s, started=%v err=%v", v, from, isStarted, err)
+			}
+		}
+		if len(exits) != 0 || len(started) != 0 {
+			t.Fatalf("a start without a display rolled back: exits=%v started=%v", exits, started)
+		}
+
+		// Any other error of the backend counts, as it may be the version's.
+		updatedStartOnce = sync.Once{}
+		Updater.JudgeStart()
+		_ = initFailed(errors.New("no GTK"))
+		end()
+		updatedStartOnce = sync.Once{}
+		Updater.JudgeStart()
+		if len(exits) != 1 || len(started) != 1 || started[0] != target {
+			t.Fatalf("start after one that failed: exits=%v started=%v", exits, started)
+		}
+		if b, _ := os.ReadFile(main); string(b) != "v1" {
+			t.Errorf("after rollback main = %q, want v1", b)
 		}
 	})
 }

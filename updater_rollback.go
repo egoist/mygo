@@ -33,7 +33,8 @@ import (
 // A start proves itself once it shows its first window, quits normally
 // before, or calls Updater.ConfirmStart, as an app without windows does
 // (confirmUpdate); the previous version is moved aside then, and deleted
-// in the background. Only the new
+// in the background. A start that found no display proves nothing either
+// way and is taken back (takeBackFirstStart). Only the new
 // version judges: a mark of another version is left alone. A version put
 // back so is remembered (rememberRolledBack): Check offers it no more, only
 // a newer one, and Updater.RolledBack tells the app once.
@@ -251,6 +252,31 @@ func proveStart() {
 	firstStart.Unlock()
 	if target != "" {
 		confirmUpdate(target, version)
+	}
+}
+
+// takeBackFirstStart has the first start of an update, when this start is
+// one, not count: the next start is the first again, and the version
+// before stays kept until one proves itself.
+func takeBackFirstStart() {
+	firstStart.Lock()
+	if firstStart.target != "" {
+		prev := previousDir(firstStart.target)
+		if v, from, _, err := readPreviousMark(prev); err == nil && v == firstStart.version {
+			if err := writePreviousMark(prev, v, from, false); err != nil {
+				log.Printf("mygo: cannot take back the first start of the update: %v", err)
+			}
+		}
+	}
+	if firstStart.lock != nil {
+		firstStart.lock.Close()
+		firstStart.lock = nil
+	}
+	off := firstStart.off
+	firstStart.target, firstStart.version, firstStart.off = "", "", nil
+	firstStart.Unlock()
+	if off != nil {
+		off()
 	}
 }
 

@@ -116,6 +116,10 @@ var (
 	updatedStartOnce sync.Once
 )
 
+// startWithoutDisplay, when set (updater_start.go), takes back what
+// updatedStart noted of a start that then found no display.
+var startWithoutDisplay func()
+
 // runUpdatedStart calls updatedStart at most once, skipping generate mode
 // so an app that calls Updater.JudgeStart before App.Run still writes its
 // TypeScript client without judging a start.
@@ -171,7 +175,7 @@ func (a *Application) Run() error {
 		DMABUFRenderer:   string(a.dmabuf),
 		Background:       devBackground,
 	}); err != nil {
-		return err
+		return initFailed(err)
 	}
 	a.initialized = true
 	// Settings made before Run, which the backend could not take yet.
@@ -192,6 +196,16 @@ func (a *Application) Run() error {
 	b.Signal()
 	err := b.Run()
 	a.finish()
+	return err
+}
+
+// initFailed returns the error that the backend did not start with, for
+// Run to return. A start that found no display to open tells nothing of a
+// new version, so it does not count as its first.
+func initFailed(err error) error {
+	if errors.Is(err, platform.ErrNoDisplay) && startWithoutDisplay != nil {
+		startWithoutDisplay()
+	}
 	return err
 }
 
