@@ -262,11 +262,20 @@ type entry struct {
 	waiters []*waiter
 }
 
+// Sizes of one URL share a picture on disk. Keep its revision only while
+// workers can still be using an earlier copy.
+type diskPicture struct {
+	users int // under cache.mu
+	mu    sync.RWMutex
+	rev   uint64
+}
+
 type cache struct {
 	mu        sync.Mutex
 	entries   map[key]*entry
 	queue     []*entry
 	running   int
+	pictures  map[string]*diskPicture
 	held      int64
 	client    *http.Client
 	dir       string
@@ -285,7 +294,17 @@ type cache struct {
 var shared = newCache()
 
 func newCache() *cache {
-	return &cache{entries: map[key]*entry{}, now: time.Now, limit: memoryLimit}
+	return &cache{
+		entries: map[key]*entry{}, pictures: map[string]*diskPicture{},
+		now: time.Now, limit: memoryLimit,
+	}
+}
+
+func (m *cache) pictureLocked(url string) *diskPicture {
+	if p := m.pictures[url]; p != nil {
+		return p
+	}
+	return &diskPicture{}
 }
 
 // request returns the picture, and starts bringing it if it's not there: w,
@@ -383,7 +402,10 @@ func (m *cache) startLocked() {
 			continue
 		}
 		m.running++
-		go m.bring(e)
+		p := m.pictureLocked(e.key.url)
+		p.users++
+		m.pictures[e.key.url] = p
+		go m.bring(e, p)
 	}
 	if len(m.entries) > tooManyEntries {
 		now := m.now()
@@ -403,7 +425,7 @@ func (m *cache) startLocked() {
 	}
 }
 
-func (m *cache) bring(e *entry) {
+func (m *cache) bring(e *entry, p *diskPicture) {
 	r, err := m.fetch(e.key.url)
 	var src ui.ImageSource
 	size := int64(0)
@@ -416,12 +438,14 @@ func (m *cache) bring(e *entry) {
 			r.store = nil
 		} else if err != nil && r.fromDisk {
 			// Spoiled: the next time asks the server.
-			m.disk.Lock()
-			if body, meta := m.paths(e.key.url); body != "" {
-				os.Remove(body)
-				os.Remove(meta)
-			}
-			m.disk.Unlock()
+			m.place(e, func(p *diskPicture) {
+				if p.rev == r.rev {
+					body, meta := m.paths(e.key.url)
+					os.Remove(body)
+					os.Remove(meta)
+					p.rev++
+				}
+			})
 		}
 	} else if err == nil && r.store != nil && !isPicture(r.data) {
 		r.store = nil
@@ -452,6 +476,10 @@ func (m *cache) bring(e *entry) {
 	waiters := e.waiters
 	e.waiters = nil
 	m.running--
+	p.users--
+	if p.users == 0 {
+		delete(m.pictures, e.key.url)
+	}
 	m.startLocked()
 	m.mu.Unlock()
 	for _, w := range waiters {
@@ -614,6 +642,7 @@ type metadata struct {
 // fetched is what fetch found.
 type fetched struct {
 	data []byte
+	rev  uint64
 	// fromDisk says it took no download; store writes it to disk, once it's
 	// known to be a picture; fallback is the disk's copy, older, while data is
 	// new.
@@ -632,6 +661,7 @@ func (m *cache) fetch(rawURL string) (fetched, error) {
 	}
 	m.mu.Lock()
 	client := m.client
+	p := m.pictureLocked(rawURL)
 	m.mu.Unlock()
 	if client == nil {
 		if err := validateURL(u); err != nil {
@@ -644,18 +674,22 @@ func (m *cache) fetch(rawURL string) (fetched, error) {
 	body, metaPath := m.paths(rawURL)
 	var meta metadata
 	var cached []byte
+	var rev uint64
 	if body != "" {
+		p.mu.RLock()
+		rev = p.rev
 		if d, err := os.ReadFile(body); err == nil {
 			cached = d
 			if raw, err := os.ReadFile(metaPath); err == nil {
 				json.Unmarshal(raw, &meta)
 			}
-			if m.now().Before(meta.FreshUntil) {
-				return fetched{data: cached, fromDisk: true}, nil
-			}
+		}
+		p.mu.RUnlock()
+		if cached != nil && m.now().Before(meta.FreshUntil) {
+			return fetched{data: cached, fromDisk: true, rev: rev}, nil
 		}
 	}
-	stale := fetched{data: cached, fromDisk: true}
+	stale := fetched{data: cached, fromDisk: true, rev: rev}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", rawURL, nil)
@@ -689,7 +723,12 @@ func (m *cache) fetch(rawURL string) (fetched, error) {
 		maps.Copy(h, res.Header)
 		next := m.metadataOf(&http.Response{Header: h})
 		stale.store = func(e *entry) {
-			m.place(e, func() { m.writeMeta(metaPath, next) })
+			m.place(e, func(p *diskPicture) {
+				// Another size may have replaced the picture while we asked.
+				if p.rev == rev {
+					m.writeMeta(metaPath, next)
+				}
+			})
 		}
 		return stale, nil
 	case res.StatusCode != http.StatusOK:
@@ -772,14 +811,17 @@ func (m *cache) metadataOf(res *http.Response) metadata {
 
 // place runs f, which puts e's files where they're read, unless e was forgotten.
 // Forgetting removes them once f is done, if it didn't come first.
-func (m *cache) place(e *entry, f func()) {
+func (m *cache) place(e *entry, f func(*diskPicture)) {
 	m.disk.Lock()
 	defer m.disk.Unlock()
 	m.mu.Lock()
 	gone := e.forgotten
+	p := m.pictureLocked(e.key.url)
 	m.mu.Unlock()
 	if !gone {
-		f()
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		f(p)
 	}
 }
 
@@ -812,9 +854,10 @@ func (m *cache) store(e *entry, body, metaPath string, data []byte, meta metadat
 	}
 	placed := false
 	if err == nil {
-		m.place(e, func() {
+		m.place(e, func(p *diskPicture) {
 			if os.Rename(tmp.Name(), body) == nil {
 				placed = true
+				p.rev++
 				m.writeMeta(metaPath, meta)
 			}
 		})

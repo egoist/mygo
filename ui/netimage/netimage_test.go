@@ -225,6 +225,47 @@ func TestNotModifiedKeepsHeaders(t *testing.T) {
 	}
 }
 
+// The validator of a delayed 304 must not be applied to a newer picture.
+func TestNotModifiedAfterReplacement(t *testing.T) {
+	v1, v2 := picture(t, 16, 8), picture(t, 32, 16)
+	started, finish := make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(finish) })
+	var hits atomic.Int32
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := hits.Add(1)
+		data, tag := v1, `"v1"`
+		if n == 3 {
+			data, tag = v2, `"v2"`
+		}
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("ETag", tag)
+		if n == 2 {
+			close(started)
+			<-finish
+		}
+		if r.Header.Get("If-None-Match") == tag {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Write(data)
+	}))
+	defer s.Close()
+	defer release()
+	m, _ := testCache(t)
+	m.preload(s.URL)
+	idle(t, m)
+	m.request(s.URL, 8, nil)
+	wait.For(t, "validation of v1", started)
+	get(t, m, s.URL, 64) // v2 reaches disk before the 304 for v1.
+	release()
+	idle(t, m)
+	// The server now serves v1 again. A new size uses the same disk files.
+	got, _ := get(t, m, s.URL, 128).(*ui.Bitmap).Size()
+	if got != 16 {
+		t.Errorf("after revalidation got %dpx, want 16px", got)
+	}
+}
+
 // Offline, what it has shows, however old.
 func TestOffline(t *testing.T) {
 	data := picture(t, 8, 8)
