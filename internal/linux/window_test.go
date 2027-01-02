@@ -884,3 +884,58 @@ func TestHideAndShowClearInitialMinimize(t *testing.T) {
 		}
 	})
 }
+
+type dismissingHandler struct {
+	platform.WindowHandler
+	window         *window
+	asked, blurred int
+}
+
+// ShouldClose asks again, as OnClose listeners that close the window do.
+func (h *dismissingHandler) ShouldClose() bool {
+	h.asked++
+	h.window.Close()
+	return true
+}
+
+func (h *dismissingHandler) Blurred() { h.blurred++ }
+
+// Regression test: a flyout of a tray icon that takes the keyboard was
+// destroyed twice as it closed, and GTK failed on the second time.
+func TestTrayFlyoutClosesOnce(t *testing.T) {
+	saved, savedBackend := []any{gtkWindowDestroy, gtkWindowIsActive}, theBackend
+	t.Cleanup(func() {
+		gtkWindowDestroy, gtkWindowIsActive = saved[0].(func(ptr)), saved[1].(func(ptr) bool)
+		theBackend = savedBackend
+	})
+	gtkWindowIsActive = func(ptr) bool { return false }
+	flyout := func(focusable bool) (*window, *dismissingHandler, *int) {
+		b := &Backend{windows: map[int]*window{}}
+		theBackend = b
+		h := &dismissingHandler{}
+		f := &platform.Flyout{Tray: struct{ platform.Tray }{}, Focusable: focusable}
+		w := &window{b: b, h: h, win: 1, flyout: *f, opts: &platform.WindowOptions{Focusable: true, Flyout: f}}
+		h.window = w
+		b.windows[1] = w
+		destroyed := new(int)
+		gtkWindowDestroy = func(ptr) { *destroyed++ }
+		return w, h, destroyed
+	}
+	for _, focusable := range []bool{true, false} {
+		w, h, destroyed := flyout(focusable)
+		// keep: gtk_window_destroy hides the window first, which blurs it.
+		gtkWindowDestroy = func(ptr) { *destroyed++; w.activeChanged() }
+		w.Close()
+		w.Close()
+		// A flyout that takes no keyboard is not told that it lost it.
+		blurs := map[bool]int{true: 1, false: 0}[focusable]
+		if *destroyed != 1 || h.asked != 0 || h.blurred != blurs {
+			t.Errorf("closed, focusable %t: destroyed %d times, asked %d, blurred %d; want 1, 0, %d", focusable, *destroyed, h.asked, h.blurred, blurs)
+		}
+	}
+	w, h, destroyed := flyout(true)
+	w.activeChanged() // the user pressed outside it
+	if *destroyed != 1 || h.asked != 1 || h.blurred != 1 {
+		t.Errorf("dismissed: destroyed %d times, asked %d, blurred %d; want 1, 1, 1", *destroyed, h.asked, h.blurred)
+	}
+}

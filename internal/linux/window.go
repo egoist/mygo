@@ -135,6 +135,10 @@ type window struct {
 	// (pagegrant.go).
 	grantPending bool
 
+	// closing tells that Close is destroying the window, which hides it
+	// first: the blur of that hide dismisses no flyout, and a Close asked
+	// for again, as a dismissal would, finds it on its way out.
+	closing      bool
 	closed       bool
 	programmatic bool
 	movable      bool
@@ -1906,7 +1910,7 @@ func (w *window) Close() {
 		w.closeWebView()
 		return
 	}
-	if w.closed {
+	if w.closed || w.closing {
 		return
 	}
 	if s := w.surface; s != nil && s.drawing() {
@@ -1915,6 +1919,7 @@ func (w *window) Close() {
 		gIdleAddFull(-100, cbCloseLater, ptr(w.id), 0)
 		return
 	}
+	w.closing = true
 	if w.popover {
 		w.closePopover()
 		return
@@ -2295,7 +2300,9 @@ func (w *window) activeChanged() {
 	w.altAlone = false
 	w.layerBlurred()
 	w.h.Blurred()
-	if w.trayFlyout() && w.flyout.Focusable && w.modalChild() == nil {
+	// A blur GDK reports as Close hides the window is no dismissal: the
+	// flyout was asked whether to close already, and would close twice.
+	if w.trayFlyout() && w.flyout.Focusable && w.modalChild() == nil && !w.closing {
 		w.dismissFlyout(false)
 	}
 }
