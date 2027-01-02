@@ -8,6 +8,48 @@
 // heuristic.
 package diff
 
+import "hash/maphash"
+
+var (
+	internSeed = maphash.MakeSeed()
+	hashSeed   = maphash.String(internSeed, "mygo/diff") | 1
+)
+
+const (
+	hashPrime1 = 0x9e3779b185ebca87
+	hashPrime2 = 0xc2b2ae3d27d4eb4f
+)
+
+// hashString hashes s with a per-process random seed. Short and typical lines
+// use an unaligned 64-bit/32-bit word mixer that compiles to MOVQ/MOVL loads;
+// very long lines delegate to maphash.
+func hashString(s string, seed uint64) uint32 {
+	n := len(s)
+	if n > 128 {
+		return uint32(maphash.String(internSeed, s))
+	}
+	h := seed ^ uint64(n)*hashPrime1
+	for len(s) >= 8 {
+		_ = s[7]
+		w := uint64(s[0]) | uint64(s[1])<<8 | uint64(s[2])<<16 | uint64(s[3])<<24 |
+			uint64(s[4])<<32 | uint64(s[5])<<40 | uint64(s[6])<<48 | uint64(s[7])<<56
+		h = (h ^ w) * hashPrime2
+		s = s[8:]
+	}
+	if len(s) >= 4 {
+		w := uint64(uint32(s[0])|uint32(s[1])<<8|uint32(s[2])<<16|uint32(s[3])<<24) |
+			uint64(uint32(s[len(s)-4])|uint32(s[len(s)-3])<<8|uint32(s[len(s)-2])<<16|uint32(s[len(s)-1])<<24)<<32
+		h = (h ^ w) * hashPrime2
+	} else if len(s) > 0 {
+		w := uint64(s[0]) | uint64(s[len(s)>>1])<<8 | uint64(s[len(s)-1])<<16
+		h = (h ^ w) * hashPrime2
+	}
+	h ^= h >> 33
+	h *= hashPrime1
+	h ^= h >> 32
+	return uint32(h)
+}
+
 // Hunk is a change: the elements A0 to A1 of the old sequence replaced by
 // B0 to B1 of the new one. A0 == A1 is an insertion before A0, B0 == B1 a
 // deletion.
@@ -67,14 +109,14 @@ func Lines(a, b []string) []Hunk {
 		return nil
 	}
 	aMid, bMid := a[p:len(a)-s], b[p:len(b)-s]
-	marks := make([]bool, len(a)+len(b))
+	marks := make([]byte, len(a)+len(b))
 	da, db := marks[:len(a):len(a)], marks[len(a):]
 	if len(aMid) == 0 || len(bMid) == 0 {
 		for i := p; i < len(a)-s; i++ {
-			da[i] = true
+			da[i] = 1
 		}
 		for i := p; i < len(b)-s; i++ {
-			db[i] = true
+			db[i] = 1
 		}
 	} else {
 		ia, ib, numIDs := internCount(aMid, bMid, nil)
@@ -92,8 +134,8 @@ func Lines(a, b []string) []Hunk {
 	return hunksFromMarks(da, db)
 }
 
-// LinesBy compares lines by key and uses the original lines to score
-// where to start and end each block.
+// LinesBy compares lines by key (a pure mapping from line text to comparison
+// key) and uses the original lines to score where to start and end each block.
 func LinesBy(a, b []string, key func(string) string) []Hunk {
 	ia, ib, numIDs := internCount(a, b, key)
 	return lineHunks(a, b, ia, ib, numIDs)
@@ -117,62 +159,226 @@ func Intern(a, b []string) ([]int32, []int32) {
 	return ia, ib
 }
 
-func internCount(a, b []string, key func(string) string) ([]int32, []int32, int) {
-	hint := min(max(len(a), len(b)), 256)
-	ids := make(map[string]int32, hint)
-	buf := make([]int32, len(a)+len(b))
-	ia, ib := buf[:len(a):len(a)], buf[len(a):]
-	if key == nil {
-		for i, v := range a {
-			id, ok := ids[v]
-			if !ok {
-				id = int32(len(ids))
-				ids[v] = id
-			}
-			ia[i] = id
+// internSlot is an 8-byte open-addressed table entry:
+//   - when key == nil: val == 0 is empty, val > 0 indexes a[val-1] (ID in ia[val-1]),
+//     val < 0 indexes b[^val] (ID in ib[^val]).
+//   - when key != nil: val == 0 is empty, val > 0 is the 1-based ID in repStrs[val-1].
+type internSlot struct {
+	hash uint32
+	val  int32
+}
+
+func growInternSlots(slots []internSlot, targetCap int) []internSlot {
+	newCap := len(slots) * 2
+	for newCap < targetCap {
+		newCap *= 2
+	}
+	newSlots := make([]internSlot, newCap)
+	mask := uint32(newCap - 1)
+	for _, s := range slots {
+		if s.val == 0 {
+			continue
 		}
-		for i, v := range b {
-			id, ok := ids[v]
-			if !ok {
-				id = int32(len(ids))
-				ids[v] = id
+		for idx := s.hash & mask; ; idx = (idx + 1) & mask {
+			if newSlots[idx].val == 0 {
+				newSlots[idx] = s
+				break
 			}
-			ib[i] = id
-		}
-	} else {
-		for i, v := range a {
-			v = key(v)
-			id, ok := ids[v]
-			if !ok {
-				id = int32(len(ids))
-				ids[v] = id
-			}
-			ia[i] = id
-		}
-		for i, v := range b {
-			v = key(v)
-			id, ok := ids[v]
-			if !ok {
-				id = int32(len(ids))
-				ids[v] = id
-			}
-			ib[i] = id
 		}
 	}
-	return ia, ib, len(ids)
+	return newSlots
+}
+
+// projectInternCap projects the final table size from the unique density seen
+// so far at index i of total elements, avoiding repeated doubling on large
+// high-cardinality files while keeping small/repetitive files in L1 cache.
+func projectInternCap(curCap, numIDs, i, total int) int {
+	want := curCap * 2
+	if i+1 < total {
+		est := int(int64(numIDs) * int64(total) / int64(i+1))
+		estCap := est*2 + 16
+		maxCap := min(max(total*2, curCap*2), 1<<21)
+		if estCap > maxCap {
+			estCap = maxCap
+		}
+		if estCap > want {
+			want = estCap
+		}
+	}
+	return want
+}
+
+func internCount(a, b []string, key func(string) string) ([]int32, []int32, int) {
+	buf := make([]int32, len(a)+len(b))
+	ia, ib := buf[:len(a):len(a)], buf[len(a):]
+	if len(a) == 0 && len(b) == 0 {
+		return ia, ib, 0
+	}
+	initSize := 64
+	if max(len(a), len(b)) > 32 {
+		initSize = 128
+	}
+	var stackSlots [128]internSlot
+	slots := stackSlots[:initSize]
+	mask := uint32(initSize - 1)
+	limit := initSize / 2
+	seed := hashSeed
+	numIDs := int32(0)
+
+	if key == nil {
+		for i, v := range a {
+			if i > 0 && v == a[i-1] {
+				ia[i] = ia[i-1]
+				continue
+			}
+			h := hashString(v, seed)
+			for idx := h & mask; ; idx = (idx + 1) & mask {
+				s := slots[idx]
+				if s.val == 0 {
+					id := numIDs
+					numIDs++
+					slots[idx] = internSlot{hash: h, val: int32(i + 1)}
+					ia[i] = id
+					if int(numIDs) >= limit {
+						slots = growInternSlots(slots, projectInternCap(len(slots), int(numIDs), i, len(a)))
+						mask = uint32(len(slots) - 1)
+						limit = len(slots) / 2
+					}
+					break
+				}
+				if s.hash == h && a[s.val-1] == v {
+					ia[i] = ia[s.val-1]
+					break
+				}
+			}
+		}
+		shift := 0
+		for i, v := range b {
+			ai := i + shift
+			if uint(ai) < uint(len(a)) && v == a[ai] {
+				ib[i] = ia[ai]
+				continue
+			}
+			if uint(ai+1) < uint(len(a)) && v == a[ai+1] {
+				shift++
+				ib[i] = ia[ai+1]
+				continue
+			}
+			if uint(ai-1) < uint(len(a)) && v == a[ai-1] {
+				shift--
+				ib[i] = ia[ai-1]
+				continue
+			}
+			if i > 0 && v == b[i-1] {
+				ib[i] = ib[i-1]
+				continue
+			}
+			h := hashString(v, seed)
+			for idx := h & mask; ; idx = (idx + 1) & mask {
+				s := slots[idx]
+				if s.val == 0 {
+					id := numIDs
+					numIDs++
+					slots[idx] = internSlot{hash: h, val: ^int32(i)}
+					ib[i] = id
+					if int(numIDs) >= limit {
+						slots = growInternSlots(slots, len(slots)*2)
+						mask = uint32(len(slots) - 1)
+						limit = len(slots) / 2
+					}
+					break
+				}
+				if s.hash == h {
+					if s.val > 0 {
+						if a[s.val-1] == v {
+							ib[i] = ia[s.val-1]
+							break
+						}
+					} else if b[^s.val] == v {
+						ib[i] = ib[^s.val]
+						break
+					}
+				}
+			}
+		}
+		return ia, ib, int(numIDs)
+	}
+
+	repStrs := make([]string, 0, min(len(a), initSize))
+	internKey := func(v string, i, total int) int32 {
+		h := hashString(v, seed)
+		for idx := h & mask; ; idx = (idx + 1) & mask {
+			s := slots[idx]
+			if s.val == 0 {
+				id := int32(len(repStrs))
+				repStrs = append(repStrs, v)
+				slots[idx] = internSlot{hash: h, val: id + 1}
+				if len(repStrs) >= limit {
+					target := len(slots) * 2
+					if total > 0 {
+						target = projectInternCap(len(slots), len(repStrs), i, total)
+					}
+					slots = growInternSlots(slots, target)
+					mask = uint32(len(slots) - 1)
+					limit = len(slots) / 2
+					if want := min(limit, len(a)+len(b)); cap(repStrs) < want {
+						grown := make([]string, len(repStrs), want)
+						copy(grown, repStrs)
+						repStrs = grown
+					}
+				}
+				return id
+			}
+			if s.hash == h && repStrs[s.val-1] == v {
+				return s.val - 1
+			}
+		}
+	}
+	for i, v := range a {
+		if i > 0 && v == a[i-1] {
+			ia[i] = ia[i-1]
+			continue
+		}
+		ia[i] = internKey(key(v), i, len(a))
+	}
+	shift := 0
+	for i, v := range b {
+		ai := i + shift
+		if uint(ai) < uint(len(a)) && v == a[ai] {
+			ib[i] = ia[ai]
+			continue
+		}
+		kv := key(v)
+		if uint(ai) < uint(len(a)) && kv == repStrs[ia[ai]] {
+			ib[i] = ia[ai]
+			continue
+		}
+		if uint(ai+1) < uint(len(a)) && kv == repStrs[ia[ai+1]] {
+			shift++
+			ib[i] = ia[ai+1]
+			continue
+		}
+		if uint(ai-1) < uint(len(a)) && kv == repStrs[ia[ai-1]] {
+			shift--
+			ib[i] = ia[ai-1]
+			continue
+		}
+		ib[i] = internKey(kv, 0, 0)
+	}
+	return ia, ib, len(repStrs)
 }
 
 // differ marks the elements of a and b that the hunks change.
 type differ struct {
 	a, b       []int32
-	da, db     []bool  // changed elements
+	da, db     []byte  // changed elements: strictly 0 (unchanged) or 1 (changed)
 	next, cnt  []int32 // histogram scratch, by position in a
 	numIDs     int     // > 0 when all IDs in a and b are in [0, numIDs)
 	dense      []denseRec
 	gen        uint32
 	recs       map[int32]record
 	recsCap    int
-	myersV     []int
+	myersV     []int32
 	myersExtra int
 }
 
@@ -189,14 +395,14 @@ func (d *differ) mark(a0, a1, b0, b1 int) {
 		return
 	}
 	if d.da == nil {
-		marks := make([]bool, len(d.a)+len(d.b))
+		marks := make([]byte, len(d.a)+len(d.b))
 		d.da, d.db = marks[:len(d.a):len(d.a)], marks[len(d.a):]
 	}
 	for i := a0; i < a1; i++ {
-		d.da[i] = true
+		d.da[i] = 1
 	}
 	for i := b0; i < b1; i++ {
-		d.db[i] = true
+		d.db[i] = 1
 	}
 }
 
@@ -208,20 +414,23 @@ func (d *differ) hunks() []Hunk {
 	return hunksFromMarks(d.da, d.db)
 }
 
-func hunksFromMarks(da, db []bool) []Hunk {
+func hunksFromMarks(da, db []byte) []Hunk {
 	var out []Hunk
 	i, j := 0, 0
 	for i < len(da) || j < len(db) {
-		if i < len(da) && j < len(db) && !da[i] && !db[j] {
-			i++
-			j++
+		if i < len(da) && j < len(db) && da[i] == 0 && db[j] == 0 {
+			zi := zeroRun(da[i:])
+			zj := zeroRun(db[j:])
+			skip := min(zi, zj)
+			i += skip
+			j += skip
 			continue
 		}
 		h := Hunk{A0: i, B0: j}
-		for i < len(da) && da[i] {
+		for i < len(da) && da[i] != 0 {
 			i++
 		}
-		for j < len(db) && db[j] {
+		for j < len(db) && db[j] != 0 {
 			j++
 		}
 		h.A1, h.B1 = i, j
@@ -234,6 +443,9 @@ func hunksFromMarks(da, db []bool) []Hunk {
 				j++
 			}
 			continue
+		}
+		if out == nil {
+			out = make([]Hunk, 0, 8)
 		}
 		out = append(out, h)
 	}
