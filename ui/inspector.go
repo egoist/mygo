@@ -1109,22 +1109,12 @@ func inspectOwnedWrite() {
 
 // inspOffMain are the places that used signals on goroutines of their own,
 // once windows showed: each once, in order. Those goroutines add to it.
+// A use is an offMainUse (offmain.go), which says what the Issues tab
+// lists of it.
 var inspOffMain struct {
 	sync.Mutex
-	seen  map[inspOffMainUse]bool
-	order []inspOffMainUse
-}
-
-type inspOffMainUse struct {
-	at    string
-	write bool
-}
-
-func (u inspOffMainUse) String() string {
-	if u.write {
-		return "A signal is written on a goroutine at " + u.at + ": signals belong to the main thread, and the app may panic later, anywhere in MyGo."
-	}
-	return "A signal is read on a goroutine at " + u.at + ": signals belong to the main thread, and the app may panic later, anywhere in MyGo."
+	seen  map[offMainUse]bool
+	order []offMainUse
 }
 
 // inspectOffMain reports whether a signal is used on another goroutine
@@ -1138,7 +1128,7 @@ func inspectOffMain(write bool) bool {
 	if at == "" {
 		return true
 	}
-	x := inspOffMainUse{at, write}
+	x := offMainUse{at, write}
 	u := &inspOffMain
 	u.Lock()
 	defer u.Unlock()
@@ -1146,7 +1136,7 @@ func inspectOffMain(write bool) bool {
 		return true
 	}
 	if u.seen == nil {
-		u.seen = map[inspOffMainUse]bool{}
+		u.seen = map[offMainUse]bool{}
 	}
 	u.seen[x] = true
 	u.order = append(u.order, x)

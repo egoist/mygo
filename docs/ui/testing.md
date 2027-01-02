@@ -222,8 +222,14 @@ view reads changed outside `Update` ([data](data.md#reads-and-writes-that-go-wro
 made them went, each once: a `Get` or `Peek` of one, with where it was
 read and where the memo was made, and a binding, effect or memo still
 depending on one once the teardown that disposed it ended. Such a memo
-keeps its last value for good ([views](views.md#state)). The reports are
-disabled in builds with `mygo_noinspector`.
+keeps its last value for good ([views](views.md#state)).
+`tt.OffMain()` returns where a signal was read or written on a goroutine
+other than the tester's — the test's, which made it and runs its frames
+and handlers — each place once: the graph is that goroutine's, and
+another using it breaks it, to panic later in code that did nothing
+wrong. Write from another goroutine with `Context.Post`, and read what
+it needs before it starts. The reports are disabled in builds with
+`mygo_noinspector`.
 
 `tt.Remakes()` returns what the view's `Dynamic`s and `DynamicOn`s made,
 in order: a `ui.Remake` for each that ran, each frame, with where it was

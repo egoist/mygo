@@ -4361,7 +4361,11 @@ closed window is retained.
     later, in a flush or disposal that did nothing wrong. So every write,
     and every read outside a computation, asks `reactive.UsedOffMain`,
     which the inspector answers with the backend's `IsMainThread`, once a
-    window shows, and logs and lists the goroutine's place. A read while a
+    window shows, and logs and lists the goroutine's place; `Tester`
+    answers with the goroutines that drive it (`ui/offmain.go`),
+    exempting a Recorder's frame (a composition's decoder, which uses the
+    graph as the player waits for it), and returns each place
+    (`OffMain`). A read while a
     computation runs is not checked, to keep that path as short as it is.
     A memo disposed with its owner keeps its last value, and `mark`
     skips it, so its readers never run for it again. A read of one

@@ -96,6 +96,43 @@ var testersBusy struct {
 	stack [32]byte
 }
 
+// testersMain are the goroutines that drive Testers, as tests run them
+// one at a time or in turn (TakeTurn): the one that made a Tester runs
+// its view, its frames and its handlers, as an app's windows run the
+// graph on the main thread. A use of the graph on another goroutine is
+// off the main thread, which a Tester reports (reportOffMain, offmain.go).
+var (
+	testersMainMu sync.RWMutex
+	testersMain   map[uint64]struct{}
+)
+
+// noteTesterMain marks g as a goroutine that drives a Tester.
+func noteTesterMain(g uint64) {
+	testersMainMu.Lock()
+	defer testersMainMu.Unlock()
+	if testersMain == nil {
+		testersMain = map[uint64]struct{}{}
+	}
+	testersMain[g] = struct{}{}
+}
+
+// testersMainStacks are the scratch buffers of onTesterMain: runtime.Stack
+// sends its buffer to the heap, so a goroutine asking whether it drives a
+// Tester borrows one, and puts it back, rather than allocating each time.
+var testersMainStacks = sync.Pool{New: func() any { return new([32]byte) }}
+
+// onTesterMain reports whether the goroutine running drives a Tester:
+// finding it allocates nothing, as goroutineID does, for the graph's
+// every write and untracked read to ask.
+func onTesterMain() bool {
+	stack := testersMainStacks.Get().(*[32]byte)
+	defer testersMainStacks.Put(stack)
+	testersMainMu.RLock()
+	defer testersMainMu.RUnlock()
+	_, ok := testersMain[goroutineID(stack[:])]
+	return ok
+}
+
 // testerBusy marks a Tester's frame as under way, and returns the
 // function marking it done. A Tester of another goroutine making one at
 // the same time panics, telling why: tests that run in parallel, and do
@@ -108,7 +145,10 @@ func testerBusy() func() {
 		b.mu.Unlock()
 		panic("ui: Testers of two tests ran at once: tests that run in parallel (t.Parallel) and use Testers, Recorders or signals call ui.TakeTurn(t) first, as the signals' graph is the process's")
 	}
-	b.g = g
+	if b.g != g {
+		b.g = g
+		noteTesterMain(g)
+	}
 	b.depth++
 	b.mu.Unlock()
 	return testerDone
