@@ -34,6 +34,8 @@ func observed(log *[]string, name string) func(InputEvent) {
 			s = fmt.Sprintf("press %.0f,%.0f", ev.X, ev.Y)
 		case InputPointerUp:
 			s = fmt.Sprintf("release %.0f,%.0f", ev.X, ev.Y)
+		case InputAccess:
+			s = fmt.Sprintf("access %q %.0f,%.0f", ev.Text, ev.X, ev.Y)
 		default:
 			s = fmt.Sprint("kind ", ev.Kind)
 		}
@@ -291,6 +293,92 @@ func TestObserveInputSeesReleasesUnderThePointer(t *testing.T) {
 	tt.Release(Point{200, 30})
 	if want := []string{"press 20,30"}; !slices.Equal(region, want) || !slices.Equal(child, want) {
 		t.Fatalf("released outside: the region saw %q, the child %q, want %q", region, child, want)
+	}
+}
+
+// What assistive technology does is input too: an ancestor sees VoiceOver
+// press a button inside it, before the button gets it, as it sees a click.
+// It saw nothing, so what an app does at any input in a region waited for
+// the pointer or a key.
+func TestObserveInputSeesAssistiveTechnology(t *testing.T) {
+	var log, sibling []string
+	name := NewSignal("")
+	tt := NewTester(func() {
+		Column().Style(style.Grow(1)).Children(func() {
+			Column().ObserveInput(observed(&sibling, "")).Children(func() { Button("Other") })
+			Column().ObserveInput(observed(&log, "outer")).Children(func() {
+				Column().ObserveInput(observed(&log, "inner")).Children(func() {
+					Button("Save").OnClick(func() { log = append(log, "saved") })
+					TextInput(name).Label("Name").OnChange(func() { log = append(log, "named "+name.Peek()) })
+				})
+			})
+		})
+	}, 300, 200)
+	for _, c := range []struct {
+		label  string
+		action platform.AccessActionKind
+		text   string
+		want   []string
+	}{
+		{"Save", platform.AccessPress, "", []string{`outer access "" 0,0`, `inner access "" 0,0`, "saved"}},
+		{"Name", platform.AccessSetValue, "Ann", []string{`outer access "Ann" 0,0`, `inner access "Ann" 0,0`, "named Ann"}},
+		// The focus moving and scrolling are not told, as the pointer
+		// moving and scrolling are not.
+		{"Save", platform.AccessFocus, "", nil},
+		{"Save", platform.AccessScrollIntoView, "", nil},
+		{"Save", platform.AccessScrollDown, "", nil},
+	} {
+		log = nil
+		n, ok := accessNodeOf(tt, c.label)
+		if !ok {
+			t.Fatalf("no element %q for assistive technology", c.label)
+		}
+		tt.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: n.ID, Action: c.action, Text: c.text})
+		if !slices.Equal(log, c.want) {
+			t.Errorf("action %d on %s: %q, want %q", c.action, c.label, log, c.want)
+		}
+	}
+	if len(sibling) != 0 {
+		t.Errorf("the region beside saw %q", sibling)
+	}
+}
+
+// What assistive technology does to a part of an element, as a link of a
+// text or a child of AccessChildren, comes to the element, until it is gone.
+func TestObserveInputSeesAssistiveTechnologyOnParts(t *testing.T) {
+	var log []string
+	shown := NewSignal(true)
+	tt := NewTester(func() {
+		Column().ObserveInput(observed(&log, "")).Children(func() {
+			Show(shown.Get, func() {
+				RichText(func() {
+					Text("Moved. ")
+					Text("Undo").OnClick(func() { log = append(log, "undone") })
+				})
+				Box().Label("Tasks").AccessChildren(func(add func(AccessChild)) {
+					add(AccessChild{Role: RoleCheckBox, Label: "Pack", OnPress: func() { log = append(log, "packed") }})
+				})
+			})
+		})
+	}, 300, 200)
+	tree := tt.accessTree()
+	undo := accessNode(t, tree, RoleLink, "Undo").ID
+	pack := accessNode(t, tree, RoleCheckBox, "Pack").ID
+	press := func() {
+		log = nil
+		for _, id := range []uint64{undo, pack} {
+			tt.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: id, Action: platform.AccessPress})
+		}
+	}
+	press()
+	if want := []string{`access "" 0,0`, "undone", `access "" 0,0`, "packed"}; !slices.Equal(log, want) {
+		t.Errorf("pressed: %q, want %q", log, want)
+	}
+	shown.Set(false)
+	tt.Frame()
+	press()
+	if len(log) != 0 {
+		t.Errorf("pressed once gone: %q", log)
 	}
 }
 

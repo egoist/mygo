@@ -28,7 +28,7 @@ ui.Column().Style(cardStyle).Focusable().OnPointer(func(ev ui.PointerEvent) {
 - **`OnPointerMove(func(x, y float32))`** 在未按下的指针移过元素或其子元素时运行（指针静止时修饰键变化也会再次运行），`(x, y)` 位于元素的盒子中。
 - **`c.Modifiers()`** 返回截至上一个输入事件时按住的修饰键（`ui.Shift`、`ui.Ctrl`、`ui.Alt`、`ui.Super`、`ui.Cmd`）。
 - **`OnPressOutside(func())`** 在指针于元素、其子元素以及附着在它们上的浮层之外按下时运行（对于浮层中的元素，浮层所附着的元素也不算外部）；这次按下会继续交给指针下的东西。**`OnPressInside(func())`** 在内部按下时运行，但不会从被按下的东西那里拿走这次按下。
-- **`ObserveInput(func(ui.InputEvent))`** 在按键、文本、编辑命令和按下到达元素或其内部元素之前看到它们，但不拿走它们，就像在捕获阶段监听的祖先：一个在其中第一次按键就停止的演示，一个在某个字段被输入后就隐藏提示的面板。
+- **`ObserveInput(func(ui.InputEvent))`** 在按键、文本、编辑命令、按下和辅助技术的操作（`ui.InputAccess`）到达元素或其内部元素之前看到它们，但不拿走它们，就像在捕获阶段监听的祖先：一个在其中第一次按键就停止的演示，一个在某个字段被输入后就隐藏提示的面板。
 
 元素把指针事件交给指针下最内层的目标：可单击的行中的按钮接收它自己的单击。辅助单击（或 macOS 上按住 Control 单击）打开最内层的 `ContextMenu` 或 `PopoverMenu`。
 

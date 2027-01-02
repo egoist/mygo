@@ -278,6 +278,11 @@ const (
 	// released at X, Y, with Clicks the count of quick presses.
 	InputPointerDown
 	InputPointerUp
+	// InputAccess is what assistive technology does to an element in place
+	// of the keyboard and the pointer, as VoiceOver pressing a button or
+	// setting the Text of a field. The focus it moves and what it scrolls
+	// are not told, as the pointer moving and scrolling are not.
+	InputAccess
 )
 
 // InputEvent is input that comes to an element or to one inside it, as
@@ -291,8 +296,8 @@ type InputEvent struct {
 	Code     KeyCode
 	Mods     Modifiers
 	Repeat   bool
-	// Text of InputText, InputCompose and InputCommand, and Caret the
-	// rune of an InputCompose's caret.
+	// Text of InputText, InputCompose, InputCommand and InputAccess, and
+	// Caret the rune of an InputCompose's caret.
 	Text  string
 	Caret int
 	// X and Y locate the pointer in the observing element's box.
@@ -313,13 +318,14 @@ type InputEvent struct {
 // keydown events that bubble up to it from the focus: keys pressed and
 // released (with Repeat), text typed and composed, and the edit commands
 // of the menus while the element or one inside it has the keyboard
-// focus, and the pointer pressed and released over it. fn runs on the
-// main thread before the element the input goes to gets it (the capture
-// phase of UI Events), the outermost of the elements observing first,
-// with X and Y in its own box; the input then goes on as it would
-// without fn, to the focused element, shortcuts, Tab and the rest. It
-// does not see the input of the overlays the element opens, which are
-// not inside it. A disabled element observes nothing.
+// focus, the pointer pressed and released over it, and what assistive
+// technology does to it or to one inside it. fn runs on the main thread
+// before the element the input goes to gets it (the capture phase of UI
+// Events), the outermost of the elements observing first, with X and Y in
+// its own box; the input then goes on as it would without fn, to the
+// focused element, shortcuts, Tab and the rest. It does not see the input
+// of the overlays the element opens, which are not inside it. A disabled
+// element observes nothing.
 //
 // It is for a region that reacts to any input in it, as a demo that stops
 // playing at the first key pressed in it, or a panel that closes a hint
@@ -388,10 +394,34 @@ func (e *engine) observeEvent(ev *platform.SurfaceEvent) {
 		// the elements under it are, not those around the element
 		// pressed.
 		at = e.pressHit(p)
+	case platform.AccessAction:
+		switch ev.Action {
+		case platform.AccessFocus, platform.AccessScrollIntoView,
+			platform.AccessScrollUp, platform.AccessScrollDown, platform.AccessScrollLeft, platform.AccessScrollRight:
+			return
+		}
+		in.Kind, at = InputAccess, e.accessTarget(ev.ID)
 	default:
 		return
 	}
 	observeInput(e, at, in, p)
+}
+
+// accessTarget returns the element that the node id of the accessibility
+// tree stands for, or the one a link or a child of AccessChildren is part
+// of; 0 once it is gone.
+func (e *engine) accessTarget(id uint64) nodeID {
+	if id&(1<<63) != 0 {
+		if child := e.accessChildPress[id]; e.alive(child.parent, child.gen) {
+			return child.parent
+		}
+		return 0
+	}
+	// Links and pages have the ID of their element in the low half.
+	if at := nodeID(id); int(at) < len(e.nodes) && e.n(at).flags&flagRemoved == 0 {
+		return at
+	}
+	return 0
 }
 
 func observeInput(e *engine, at nodeID, in InputEvent, p Point) {
@@ -416,7 +446,7 @@ func observeInput(e *engine, at nodeID, in InputEvent, p Point) {
 			continue
 		}
 		o := in
-		if o.Kind >= InputPointerDown {
+		if o.Kind == InputPointerDown || o.Kind == InputPointerUp {
 			r := e.absRect(ob.id)
 			q := e.unpose(ob.id, p)
 			o.X, o.Y = q.X-r.X, q.Y-r.Y

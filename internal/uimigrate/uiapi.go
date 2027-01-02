@@ -58,7 +58,7 @@ var uiNames = set(
 	"ForwardButton", "Frame", "FrameLoop", "Glyph", "Gradient", "GradientFill",
 	"GradientStop", "GridElement", "GridView", "HistoryHash", "HistoryMemory", "HistoryMode",
 	"HistoryPath", "Horizontal", "I420", "Icon", "Identity", "Image", "ImageElement",
-	"ImageOptions", "ImageSize", "ImageSource", "ImageValue", "InViewOptions",
+	"ImageOptions", "ImageSize", "ImageSource", "ImageValue", "InViewOptions", "InputAccess",
 	"InputCommand", "InputCompose", "InputEvent", "InputKeyDown", "InputKeyUp", "InputKind",
 	"InputPointerDown", "InputPointerUp", "InputText", "Insets", "IsPending", "Key", "Key0",
 	"Key1", "Key2", "Key3", "Key4", "Key5", "Key6", "Key7", "Key8", "Key9", "KeyA", "KeyB",
