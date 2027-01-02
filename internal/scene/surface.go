@@ -47,6 +47,12 @@ type Surface struct {
 	// on Linux, which the Vulkan renderer imports rather than uploads:
 	// NV12's planes, with no Planes in memory. Nil for none.
 	DMABUF *DMABUF
+	// Release frees any native handle owned by this surface once the image
+	// no longer shows it (for example a retained CVPixelBufferRef on macOS,
+	// which Metal's CVMetalTextureCache retains independently while frames
+	// in flight read it). Must be safe to call more than once and from any
+	// goroutine; nil for none.
+	Release func()
 }
 
 // DMABUF is a frame of NV12 in DMA-BUFs: its plane of luma and its plane
