@@ -888,43 +888,64 @@ func TestHideAndShowClearInitialMinimize(t *testing.T) {
 type dismissingHandler struct {
 	platform.WindowHandler
 	window         *window
+	closeOnAsk     bool
 	asked, blurred int
 }
 
-// ShouldClose asks again, as OnClose listeners that close the window do.
+// ShouldClose asks again when closeOnAsk is set, as OnClose listeners that
+// close the window do.
 func (h *dismissingHandler) ShouldClose() bool {
 	h.asked++
-	h.window.Close()
+	if h.closeOnAsk {
+		h.window.Close()
+	}
 	return true
 }
 
 func (h *dismissingHandler) Blurred() { h.blurred++ }
 
 // Regression test: a flyout of a tray icon that takes the keyboard was
-// destroyed twice as it closed, and GTK failed on the second time.
+// destroyed twice as it closed (via Close or close-request), and destroyed
+// when hidden, because GTK hides the window and emits notify::is-active.
 func TestTrayFlyoutClosesOnce(t *testing.T) {
-	saved, savedBackend := []any{gtkWindowDestroy, gtkWindowIsActive}, theBackend
+	saved, savedBackend := []any{
+		gtkWindowDestroy, gtkWindowIsActive, gtkWidgetGetVisible, gtkWidgetSetVisible, gtkWindowUnminimize,
+	}, theBackend
 	t.Cleanup(func() {
-		gtkWindowDestroy, gtkWindowIsActive = saved[0].(func(ptr)), saved[1].(func(ptr) bool)
+		gtkWindowDestroy = saved[0].(func(ptr))
+		gtkWindowIsActive = saved[1].(func(ptr) bool)
+		gtkWidgetGetVisible = saved[2].(func(ptr) bool)
+		gtkWidgetSetVisible = saved[3].(func(ptr, bool))
+		gtkWindowUnminimize = saved[4].(func(ptr))
 		theBackend = savedBackend
 	})
 	gtkWindowIsActive = func(ptr) bool { return false }
-	flyout := func(focusable bool) (*window, *dismissingHandler, *int) {
+	gtkWindowUnminimize = func(ptr) {}
+	flyout := func(focusable, closeOnAsk bool) (*window, *dismissingHandler, *int, *bool) {
 		b := &Backend{windows: map[int]*window{}}
 		theBackend = b
-		h := &dismissingHandler{}
+		h := &dismissingHandler{closeOnAsk: closeOnAsk}
 		f := &platform.Flyout{Tray: struct{ platform.Tray }{}, Focusable: focusable}
 		w := &window{b: b, h: h, win: 1, flyout: *f, opts: &platform.WindowOptions{Focusable: true, Flyout: f}}
 		h.window = w
 		b.windows[1] = w
 		destroyed := new(int)
+		visible := new(bool)
+		*visible = true
+		gtkWidgetGetVisible = func(ptr) bool { return *visible }
+		gtkWidgetSetVisible = func(_ ptr, v bool) {
+			*visible = v
+			if !v {
+				w.activeChanged()
+			}
+		}
 		gtkWindowDestroy = func(ptr) { *destroyed++ }
-		return w, h, destroyed
+		return w, h, destroyed, visible
 	}
 	for _, focusable := range []bool{true, false} {
-		w, h, destroyed := flyout(focusable)
-		// keep: gtk_window_destroy hides the window first, which blurs it.
-		gtkWindowDestroy = func(ptr) { *destroyed++; w.activeChanged() }
+		w, h, destroyed, visible := flyout(focusable, true)
+		// gtk_window_destroy hides the window first, which blurs it.
+		gtkWindowDestroy = func(ptr) { *destroyed++; *visible = false; w.activeChanged() }
 		w.Close()
 		w.Close()
 		// A flyout that takes no keyboard is not told that it lost it.
@@ -933,8 +954,35 @@ func TestTrayFlyoutClosesOnce(t *testing.T) {
 			t.Errorf("closed, focusable %t: destroyed %d times, asked %d, blurred %d; want 1, 0, %d", focusable, *destroyed, h.asked, h.blurred, blurs)
 		}
 	}
-	w, h, destroyed := flyout(true)
-	w.activeChanged() // the user pressed outside it
+	// A close-request from the compositor/WM lets GTK destroy the window;
+	// the blur of that destroy must not ask ShouldClose or destroy again.
+	w, h, destroyed, visible := flyout(true, false)
+	if stop := w.closeRequested(); stop {
+		t.Fatalf("closeRequested stopped GTK destroy, want false")
+	}
+	*visible = false
+	w.activeChanged() // gtk_window_destroy hides and blurs it
+	if *destroyed != 0 || h.asked != 1 || h.blurred != 1 {
+		t.Errorf("close-request: destroyed %d times, asked %d, blurred %d; want 0, 1, 1", *destroyed, h.asked, h.blurred)
+	}
+	// If OnClose closed the window itself, closeRequested stops GTK from
+	// destroying it a second time.
+	w, h, destroyed, _ = flyout(true, true)
+	if stop := w.closeRequested(); !stop {
+		t.Fatalf("closeRequested let GTK destroy again after OnClose closed it")
+	}
+	if *destroyed != 1 || h.asked != 1 {
+		t.Errorf("close-request self-close: destroyed %d times, asked %d; want 1, 1", *destroyed, h.asked)
+	}
+	// Hiding a focusable tray flyout blurs it but must not dismiss it.
+	w, h, destroyed, visible = flyout(true, false)
+	w.Hide()
+	if *visible || *destroyed != 0 || h.asked != 0 || h.blurred != 1 {
+		t.Errorf("hidden: visible %t, destroyed %d times, asked %d, blurred %d; want false, 0, 0, 1", *visible, *destroyed, h.asked, h.blurred)
+	}
+	// Pressing outside a visible focusable tray flyout still dismisses it.
+	w, h, destroyed, _ = flyout(true, true)
+	w.activeChanged()
 	if *destroyed != 1 || h.asked != 1 || h.blurred != 1 {
 		t.Errorf("dismissed: destroyed %d times, asked %d, blurred %d; want 1, 1, 1", *destroyed, h.asked, h.blurred)
 	}

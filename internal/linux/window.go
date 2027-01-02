@@ -2145,7 +2145,7 @@ func initWindowCallbacks() {
 	b := func() *Backend { return theBackend }
 	cbCloseRequest = purego.NewCallback(func(win, data ptr) bool {
 		if w := b().window(data); w != nil {
-			return !w.h.ShouldClose()
+			return w.closeRequested()
 		}
 		return false
 	})
@@ -2278,6 +2278,19 @@ func initWindowCallbacks() {
 	})
 }
 
+// closeRequested handles GtkWindow's close-request signal: it reports
+// true to stop GTK from destroying the window.
+func (w *window) closeRequested() bool {
+	if w.closed || w.closing {
+		return true
+	}
+	if !w.h.ShouldClose() || w.closed || w.closing {
+		return true
+	}
+	w.closing = true
+	return false
+}
+
 // activeChanged handles GtkWindow's notify::is-active signal.
 func (w *window) activeChanged() {
 	if !w.takesKeyboard() {
@@ -2300,9 +2313,9 @@ func (w *window) activeChanged() {
 	w.altAlone = false
 	w.layerBlurred()
 	w.h.Blurred()
-	// A blur GDK reports as Close hides the window is no dismissal: the
-	// flyout was asked whether to close already, and would close twice.
-	if w.trayFlyout() && w.flyout.Focusable && w.modalChild() == nil && !w.closing {
+	// A blur GDK reports as Close, close-request or Hide hides the window
+	// is no dismissal: the flyout is already closing or no longer visible.
+	if !w.closed && !w.closing && w.trayFlyout() && w.flyout.Focusable && w.modalChild() == nil && gtkWidgetGetVisible(w.win) {
 		w.dismissFlyout(false)
 	}
 }
