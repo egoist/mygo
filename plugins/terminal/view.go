@@ -265,7 +265,10 @@ func (t *Terminal) viewOf(c *ui.Context) *view {
 	v.rowEls = v.rowEls[:0]
 	v.prompting = ui.NewSignal[*clipboardRequest](nil)
 	v.blinkStart = c.Now()
-	v.box, v.pscale = ui.Rect{}, 0
+	// Take the theme as the view is made (including any enclosing ui.Themed)
+	// so the first refresh before paintRoot does not report a wrong theme
+	// to the program or Conn.UseTheme.
+	v.box, v.pscale, v.dark = ui.Rect{}, 0, ui.Untrack(c.Theme).Dark
 	v.lines = v.lines[:0]
 	v.announced = nil
 	v.accessSeq++
@@ -307,7 +310,8 @@ type view struct {
 	rows0         *ui.Signal[int]
 	indices       []int
 	// box and pscale are the view's box and the display's scale as last
-	// painted, dark whether the window's theme was dark then.
+	// painted, dark whether the view's theme was dark then (or as it was
+	// made, before its first paint).
 	box    ui.Rect
 	pscale float32
 	dark   bool
@@ -653,11 +657,6 @@ func (v *view) refresh() {
 	if v.painterGen != t.painterGen {
 		v.painter, v.painterGen = t.opts.CursorPainter, t.painterGen
 		v.painterChanged = true
-	}
-	if v.pscale == 0 {
-		// Not painted since it was made: paintRoot has yet to see the
-		// window's theme, and a program would be told of a change.
-		v.dark = c.Theme().Dark
 	}
 	theme := t.opts.Theme
 	if v.dark && t.opts.DarkTheme != nil {

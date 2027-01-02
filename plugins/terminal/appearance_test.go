@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -124,5 +125,73 @@ func TestViewKeepsAppearance(t *testing.T) {
 		if got := p.take(term); got != step.want {
 			t.Errorf("%s: the program was told %q, want %q", step.name, got, step.want)
 		}
+	}
+}
+
+// A view inside ui.Themed takes the Themed container's appearance before
+// its first paint too, and a Conn with UseTheme is given that theme alone
+// rather than the window's first.
+func TestViewKeepsThemedAppearance(t *testing.T) {
+	loadLib(t)
+	for _, tc := range []struct {
+		name       string
+		windowDark bool
+		scoped     *ui.Theme
+		initial    *Theme
+		wantDark   bool
+	}{
+		{"dark Themed in light window", false, ui.DarkTheme(), DarkTheme(), true},
+		{"light Themed in dark window", true, ui.LightTheme(), LightTheme(), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			conn := themePipe{newPipe(), make(chan *Theme, 8)}
+			term, err := New(Options{Conn: conn})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer term.Close()
+			term.UseTheme(tc.initial)
+			term.Feed([]byte("\x1b[?2031h"))
+			conn.take(term)
+			builds := 0
+			tt := ui.NewTesterWith(func() {
+				ui.Themed(tc.scoped).Style(fill).Children(func() {
+					ui.Dynamic(func() {
+						builds++
+						show(term)
+					})
+				})
+			}, 400, 200, ui.TesterOptions{Dark: tc.windowDark})
+			defer tt.Close()
+			for range 4 {
+				tt.Frame()
+				wait.Until(t, "Conn.UseTheme to settle", func() bool {
+					term.connMu.Lock()
+					defer term.connMu.Unlock()
+					return !term.connBusy && term.themeSent != nil
+				})
+			}
+			if u := tt.Untracked(); len(u) != 0 {
+				t.Errorf("untracked reads: %q", u)
+			}
+			if got := conn.take(term); got != "" {
+				t.Errorf("the program was told %q, want %q", got, "")
+			}
+			var gotThemes []*Theme
+			for len(conn.themes) > 0 {
+				gotThemes = append(gotThemes, <-conn.themes)
+			}
+			if len(gotThemes) != 1 || gotThemes[0].dark() != tc.wantDark {
+				t.Errorf("Conn.UseTheme calls = %d (first dark=%v), want 1 with dark=%v",
+					len(gotThemes), len(gotThemes) > 0 && gotThemes[0].dark(), tc.wantDark)
+			}
+			// Reading the initial theme in viewOf must not subscribe an
+			// enclosing Dynamic to window theme changes.
+			tt.SetDark(!tc.windowDark)
+			tt.Frame()
+			if builds != 1 {
+				t.Errorf("Dynamic rebuilt %d times after window theme change, want 1", builds)
+			}
+		})
 	}
 }
