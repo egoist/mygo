@@ -207,22 +207,128 @@ func (w *wrapRows) splice(at, removed, added int) {
 	}
 	at = min(at, len(w.extra))
 	end := min(at+removed, len(w.extra))
-	for _, e := range w.extra[at:end] {
+	keepTree := !w.stale && added == end-at && end-at <= 8
+	for k, e := range w.extra[at:end] {
 		if e != wrapUnknown {
 			w.known--
 			if e > 0 {
 				w.nonzero--
+				if keepTree {
+					for i := at + k + 1; i <= len(w.extra); i += i & -i {
+						w.tree[i] -= int32(e)
+					}
+				}
 			}
 		}
 	}
-	w.extra = slices.Delete(w.extra, at, end)
-	ins := make([]uint16, added)
-	for i := range ins {
-		ins[i] = wrapUnknown
+	// Move the suffix once, or not at all if the line count is unchanged.
+	if delta := added - (end - at); delta > 0 {
+		n := len(w.extra)
+		w.extra = slices.Grow(w.extra, delta)[:n+delta]
+		copy(w.extra[at+added:], w.extra[end:n])
+	} else if delta < 0 {
+		w.extra = slices.Delete(w.extra, at+added, end)
 	}
-	w.extra = slices.Insert(w.extra, at, ins...)
-	w.stale = true
+	for i := at; i < at+added; i++ {
+		w.extra[i] = wrapUnknown
+	}
+	w.stale = !keepTree
 	w.version++
+}
+
+// spliceMany follows a costly batch of ordered changes in one pass. The
+// old touched line ranges may share a boundary even for disjoint byte edits.
+// Their corresponding new ranges are merged before copying unchanged gaps.
+func (w *wrapRows) spliceMany(cs []change) bool {
+	n := len(w.extra)
+	first := cs[0].oldLine
+	// Track the largest expansion, not just the final line count. A
+	// later deletion can reduce the space needed after an earlier insertion.
+	delta, peak := 0, 0
+	var work int64
+	prev := -1
+	for _, c := range cs {
+		if c.oldLine < 0 || c.oldLine < prev || c.oldEndLine < c.oldLine || c.oldEndLine >= n ||
+			c.newLine != c.oldLine+delta || c.newEndLine < c.newLine {
+			return false
+		}
+		shift := (c.newEndLine - c.newLine) - (c.oldEndLine - c.oldLine)
+		if shift != 0 {
+			work += int64(n - c.oldEndLine - 1)
+		}
+		delta += shift
+		peak = max(peak, delta)
+		prev = c.oldEndLine
+	}
+	// A small suffix costs little to move, even across many edits.
+	// Replay only when it avoids a substantial amount of copying.
+	if work <= max(4096, 2*int64(n-first)) {
+		return false
+	}
+
+	src := w.extra
+	var out []uint16
+	final := n + delta
+	if peak <= cap(src)-n {
+		// Leave enough room ahead of the writer for the largest cumulative
+		// expansion. Each unchanged gap then moves at most once more.
+		room := src[:n+peak]
+		if peak > 0 {
+			copy(room[first+peak:], src[first:])
+		}
+		src, out = room[peak:], room[:final]
+	} else {
+		// Grow copies the unchanged prefix into a separate backing array.
+		// Keep its spare capacity for subsequent edits.
+		out = slices.Grow(src, peak)[:final]
+	}
+
+	oldPos, newPos := first, first
+	for i := 0; i < len(cs); {
+		c := cs[i]
+		oldEnd, newEnd := c.oldEndLine+1, c.newEndLine+1
+		i++
+		for i < len(cs) && cs[i].oldLine < oldEnd {
+			oldEnd, newEnd = cs[i].oldEndLine+1, cs[i].newEndLine+1
+			i++
+		}
+		copy(out[newPos:c.newLine], src[oldPos:c.oldLine])
+		for _, e := range src[c.oldLine:oldEnd] {
+			if e != wrapUnknown {
+				w.known--
+				if e > 0 {
+					w.nonzero--
+				}
+			}
+		}
+		for j := c.newLine; j < newEnd; j++ {
+			out[j] = wrapUnknown
+		}
+		oldPos, newPos = oldEnd, newEnd
+	}
+	copy(out[newPos:], src[oldPos:])
+	clear(out[final : n+peak])
+	w.extra = out
+	w.stale = true
+	w.version += uint64(len(cs))
+	return true
+}
+
+// follow invalidates the wrap cache for one version of the buffer.
+func (w *wrapRows) follow(cs []change) {
+	if !w.on {
+		return
+	}
+	if len(cs) > 64 {
+		if w.spliceMany(cs) {
+			return
+		}
+		// Rebuild at most once for a large batch of small changes.
+		w.stale = true
+	}
+	for _, c := range cs {
+		w.splice(c.newLine, c.oldEndLine-c.oldLine+1, c.newEndLine-c.newLine+1)
+	}
 }
 
 func (h *heights) setLines(n int) {
