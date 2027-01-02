@@ -956,14 +956,20 @@ func TestTrayFlyoutClosesOnce(t *testing.T) {
 	}
 	// A close-request from the compositor/WM lets GTK destroy the window;
 	// the blur of that destroy must not ask ShouldClose or destroy again.
+	// If the window stays alive (e.g. hide-on-close or a later handler),
+	// a later Close must still destroy it.
 	w, h, destroyed, visible := flyout(true, false)
 	if stop := w.closeRequested(); stop {
 		t.Fatalf("closeRequested stopped GTK destroy, want false")
 	}
 	*visible = false
-	w.activeChanged() // gtk_window_destroy hides and blurs it
+	w.activeChanged() // gtk_window_destroy or hide-on-close hides and blurs it
 	if *destroyed != 0 || h.asked != 1 || h.blurred != 1 {
 		t.Errorf("close-request: destroyed %d times, asked %d, blurred %d; want 0, 1, 1", *destroyed, h.asked, h.blurred)
+	}
+	w.Close()
+	if *destroyed != 1 {
+		t.Errorf("close after live close-request: destroyed %d times, want 1", *destroyed)
 	}
 	// If OnClose closed the window itself, closeRequested stops GTK from
 	// destroying it a second time.
@@ -980,10 +986,13 @@ func TestTrayFlyoutClosesOnce(t *testing.T) {
 	if *visible || *destroyed != 0 || h.asked != 0 || h.blurred != 1 {
 		t.Errorf("hidden: visible %t, destroyed %d times, asked %d, blurred %d; want false, 0, 0, 1", *visible, *destroyed, h.asked, h.blurred)
 	}
-	// Pressing outside a visible focusable tray flyout still dismisses it.
-	w, h, destroyed, _ = flyout(true, true)
-	w.activeChanged()
-	if *destroyed != 1 || h.asked != 1 || h.blurred != 1 {
-		t.Errorf("dismissed: destroyed %d times, asked %d, blurred %d; want 1, 1, 1", *destroyed, h.asked, h.blurred)
+	// Pressing outside a visible focusable tray flyout still dismisses it,
+	// whether or not OnClose closes the window itself.
+	for _, closeOnAsk := range []bool{false, true} {
+		w, h, destroyed, _ = flyout(true, closeOnAsk)
+		w.activeChanged()
+		if *destroyed != 1 || h.asked != 1 || h.blurred != 1 {
+			t.Errorf("dismissed (closeOnAsk %t): destroyed %d times, asked %d, blurred %d; want 1, 1, 1", closeOnAsk, *destroyed, h.asked, h.blurred)
+		}
 	}
 }

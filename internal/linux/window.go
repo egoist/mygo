@@ -2281,14 +2281,11 @@ func initWindowCallbacks() {
 // closeRequested handles GtkWindow's close-request signal: it reports
 // true to stop GTK from destroying the window.
 func (w *window) closeRequested() bool {
-	if w.closed || w.closing {
+	if w.closed || w.closing || !w.h.ShouldClose() {
 		return true
 	}
-	if !w.h.ShouldClose() || w.closed || w.closing {
-		return true
-	}
-	w.closing = true
-	return false
+	// An OnClose listener may have closed the window itself.
+	return w.closed || w.closing
 }
 
 // activeChanged handles GtkWindow's notify::is-active signal.
