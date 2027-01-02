@@ -2337,6 +2337,9 @@ func (v *view) measureWraps(near int, budget time.Duration) bool {
 	}
 	n := v.text.LineCount()
 	hidden := v.heights.hidden
+	if len(hidden) == 0 && len(v.wrapHidden) == 0 && (w.known >= n || v.wrapAt >= n) {
+		return true
+	}
 	if !slices.Equal(v.wrapHidden, hidden) {
 		v.wrapHidden = append(v.wrapHidden[:0], hidden...)
 		v.wrapAt = 0
@@ -2398,16 +2401,50 @@ func (v *view) measureWraps(near int, budget time.Duration) bool {
 		}
 		return true
 	}
+	// A single unmeasured line at the start of a short visible tail
+	// cannot be preceded by other measurement work or a budget check.
+	if w.known == n-1 && len(hidden) == 0 && n-v.wrapAt <= 256 &&
+		w.extra[v.wrapAt] == wrapUnknown && v.text.Len()-v.text.LineStart(v.wrapAt) < 64<<10 {
+		v.text.EachLine(v.wrapAt, v.wrapAt+1, measure)
+		v.wrapAt = n
+		return true
+	}
+	// Seeks pay for themselves when the cache has few gaps, or when
+	// streaming each known line would read a substantial amount of text.
+	cached := w.known >= n-n/16 || w.known >= n-n/4 && v.text.Len()/n >= 256
 	// Those around near first, so what shows is right at once.
 	a := v.text.LineStart(near)
 	lo := max(near-200, v.text.LineOf(a-64<<10))
 	hi := min(near+200, v.text.LineOf(a+64<<10)+1)
-	v.text.EachLine(lo, hi, func(i, at int, s string) bool {
-		if !v.heights.isHidden(i) {
-			measure(i, at, s)
+	// Known lines need no text traversal. Keep the order in which the
+	// remaining visible lines are measured.
+	if cached {
+		for lo < hi && w.extra[lo] != wrapUnknown {
+			lo++
 		}
-		return true
-	})
+		for lo < hi && w.extra[hi-1] != wrapUnknown {
+			hi--
+		}
+	}
+	if lo < hi {
+		v.text.EachLine(lo, hi, func(i, at int, s string) bool {
+			if !v.heights.isHidden(i) {
+				measure(i, at, s)
+			}
+			return true
+		})
+	}
+	if cached || w.known == n {
+		// Short tails do not benefit from seeks unless their text
+		// reaches a byte-budget checkpoint.
+		if n-v.wrapAt > 256 || v.text.Len()-v.text.LineStart(v.wrapAt) >= 64<<10 {
+			return v.measureCachedWraps(n, hidden, start, budget, measure)
+		}
+		if w.known == n && len(hidden) == 0 {
+			v.wrapAt = n
+			return true
+		}
+	}
 	count, bytes := 0, 0
 	for v.wrapAt < n {
 		from := v.wrapAt
@@ -2440,6 +2477,99 @@ func (v *view) measureWraps(near int, budget time.Duration) bool {
 		v.wrapAt = max(v.wrapAt, to)
 	}
 	return v.wrapAt >= n
+}
+
+// measureCachedWraps measures the remaining unknown lines in a mostly
+// measured cache, skipping known runs at the original budget checkpoints.
+func (v *view) measureCachedWraps(n int, hidden []lineSpan, start time.Time, budget time.Duration, measure func(int, int, string) bool) bool {
+	w := &v.heights.wraps
+	count, bytes := 0, 0
+	for v.wrapAt < n {
+		from := v.wrapAt
+		// Past the hidden lines from here, up to the next.
+		k := sort.Search(len(hidden), func(k int) bool { return hidden[k].to >= from })
+		if k < len(hidden) && hidden[k].from <= from {
+			v.wrapAt = hidden[k].to + 1
+			continue
+		}
+		to := n
+		if k < len(hidden) {
+			to = min(n, hidden[k].from)
+		}
+		if from < to && w.extra[from] != wrapUnknown {
+			var stopped bool
+			from, count, bytes, stopped = v.skipKnownWraps(from, to, count, bytes, start, budget)
+			v.wrapAt = from
+			if stopped {
+				return v.wrapAt >= n
+			}
+		}
+		if from == to {
+			continue
+		}
+		stopped, resume := false, false
+		v.text.EachLine(from, to, func(i, at int, s string) bool {
+			measure(i, at, s)
+			v.wrapAt = i + 1
+			count++
+			bytes += len(s)
+			if count&255 != 0 && bytes < 64<<10 {
+				return true
+			}
+			stopped = time.Since(start) > budget
+			// Resume skipping after a checkpoint if a known run follows.
+			// At a byte checkpoint, even a short run is worth a seek.
+			if !stopped && v.wrapAt < to {
+				resume = w.extra[v.wrapAt] != wrapUnknown && (bytes >= 64<<10 ||
+					to-v.wrapAt >= 32 && slices.Index(w.extra[v.wrapAt:v.wrapAt+32], wrapUnknown) < 0)
+			}
+			bytes = 0
+			return !stopped && !resume
+		})
+		if stopped {
+			break
+		}
+		if !resume {
+			v.wrapAt = max(v.wrapAt, to)
+		}
+	}
+	return v.wrapAt >= n
+}
+
+// skipKnownWraps advances through measured lines without reading their text,
+// checking the same line and byte budget boundaries as EachLine.
+func (v *view) skipKnownWraps(from, to, count, bytes int, start time.Time, budget time.Duration) (int, int, int, bool) {
+	extra := v.heights.wraps.extra
+	n := v.text.LineCount()
+	at := v.text.LineStart(from)
+	for from < to && extra[from] != wrapUnknown {
+		end := min(to, from+256-(count&255))
+		if i := slices.Index(extra[from:end], wrapUnknown); i >= 0 {
+			end = from + i
+		}
+		// EachLine excludes newlines, including on the last line.
+		size := func(end int) int {
+			return v.text.LineStart(end) - at - (min(end, n-1) - from)
+		}
+		length := size(end)
+		if bytes+length >= 64<<10 {
+			end = from + 1 + sort.Search(end-from, func(i int) bool {
+				return bytes+size(from+i+1) >= 64<<10
+			})
+			length = size(end)
+		}
+		count += end - from
+		bytes += length
+		at += length + min(end, n-1) - from
+		from = end
+		if count&255 == 0 || bytes >= 64<<10 {
+			bytes = 0
+			if time.Since(start) > budget {
+				return from, count, bytes, true
+			}
+		}
+	}
+	return from, count, bytes, false
 }
 
 // rowOf returns the row of l holding displayed byte d, the row it ends
