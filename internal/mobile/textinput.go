@@ -261,6 +261,12 @@ func (b *Backend) textEvent(op uint64, r *wire.Reader, w *wire.Writer) {
 			}
 		}
 		state(s)
+	case wire.EventTextFloat:
+		var e wire.TextFloatEvent
+		e.Decode(r)
+		if s := sf(e.ID); s != nil {
+			s.send(platform.SurfaceEvent{Kind: platform.SurfaceFloatCaret, Text: e.Phase, X: e.X, Y: e.Y})
+		}
 	case wire.EventTextCommand:
 		var e wire.TextCommandEvent
 		e.Decode(r)

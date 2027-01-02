@@ -54,6 +54,9 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
     private var caret = CGRect.zero
     private var editing = false
     private var hasDocument = false
+    /// The selection as the keyboard took the caret to move it as a trackpad
+    /// does, nil while it does not.
+    private var floated: NSRange?
     private var shows = 0
     private var serial = 0
 
@@ -735,11 +738,14 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
         let traitsChanged = setTraits(c)
         let selChanged = c.selStart != selStart || c.selEnd != selEnd
         let textChanged = c.base != base || c.length != length || Array(c.text.utf16) != text || c.markStart != markStart
-        if textChanged { inputDelegate?.textWillChange(self) }
-        if selChanged { inputDelegate?.selectionWillChange(self) }
+        // While the keyboard moves the caret it hears nothing of where: it
+        // would let go of it (endFloatingCursor tells).
+        let tells = floated == nil
+        if textChanged && tells { inputDelegate?.textWillChange(self) }
+        if selChanged && tells { inputDelegate?.selectionWillChange(self) }
         apply(text: c.text, base: c.base, length: c.length, selStart: c.selStart, selEnd: c.selEnd, markStart: c.markStart, markEnd: c.markEnd)
-        if selChanged { inputDelegate?.selectionDidChange(self) }
-        if textChanged { inputDelegate?.textDidChange(self) }
+        if selChanged && tells { inputDelegate?.selectionDidChange(self) }
+        if textChanged && tells { inputDelegate?.textDidChange(self) }
         if editing && !isFirstResponder {
             becomeFirstResponder()
         } else if !editing && wasEditing && isFirstResponder {
@@ -856,6 +862,33 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
             guard let r = newValue as? Range, r.lo.i != selStart || r.hi.i != selEnd else { return }
             edit(Event.textSelect(id: id, start: r.lo.i, end: r.hi.i))
         }
+    }
+
+    // The keyboard as a trackpad: its space bar held, or two fingers on an
+    // iPad's. Go moves the caret as far as the points go.
+
+    func beginFloatingCursor(at point: CGPoint) {
+        hideEditMenu()
+        floated = NSRange(location: selStart, length: selEnd - selStart)
+        float("begin", point)
+    }
+
+    func updateFloatingCursor(at point: CGPoint) { float("update", point) }
+
+    func endFloatingCursor() {
+        guard let was = floated else { return }
+        floated = nil
+        float("end", .zero)
+        // Moves not applied yet tell as they come (setTextInput).
+        if was != NSRange(location: selStart, length: selEnd - selStart) {
+            inputDelegate?.selectionWillChange(self)
+            inputDelegate?.selectionDidChange(self)
+        }
+    }
+
+    private func float(_ phase: String, _ p: CGPoint) {
+        Go.send(Event.textFloat(id: id, phase: phase, x: Double(p.x), y: Double(p.y)))
+        requestFrame()
     }
 
     var markedTextRange: UITextRange? { markStart < 0 ? nil : Range(pos(markStart), pos(markEnd)) }

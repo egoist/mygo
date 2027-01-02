@@ -18,8 +18,9 @@ import (
 // commit, is one step of undo.
 
 var (
-	_ ui.TextInputClient          = (*editor)(nil)
-	_ ui.TextInputSelectionSetter = (*editor)(nil)
+	_ ui.TextInputClient           = (*editor)(nil)
+	_ ui.TextInputSelectionSetter  = (*editor)(nil)
+	_ ui.TextInputSelectionDragger = (*editor)(nil)
 )
 
 // setCompose sets what is composed, and where its caret is in it.
@@ -313,6 +314,16 @@ func (ed *editor) SetTextSelection(r ui.TextInputRange) {
 	ed.hasDesired = false
 	ed.doc.coalesce = false
 	ed.setSel(ed.runeOfUnits(r.Start), ed.runeOfUnits(r.End), text.Downstream)
+}
+
+// DragTextSelection selects from anchor to caret as a finger drags an end
+// of the selection (ui.TextInputSelectionDragger): the view stays.
+func (ed *editor) DragTextSelection(anchor, caret int) {
+	ed.sync()
+	ed.commitCompose()
+	ed.hasDesired = false
+	ed.doc.coalesce = false
+	ed.selectRange(ed.runeOfUnits(anchor), ed.runeOfUnits(caret), text.Downstream, false)
 }
 
 // BoundsForRange returns the box of range r of the text with the

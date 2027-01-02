@@ -321,6 +321,17 @@ func (ed *textEdit) SetTextSelection(r TextInputRange) {
 	ed.moved()
 }
 
+// DragTextSelection selects from anchor to caret as a finger drags the
+// caret there, without showing it: it is in view.
+func (ed *textEdit) DragTextSelection(anchor, caret int) {
+	reveals := ed.e.revealFocus
+	ed.SetTextSelection(TextInputRange{Start: anchor, End: caret})
+	if caret < anchor {
+		ed.anchor, ed.caret = ed.caret, ed.anchor
+	}
+	ed.reveal, ed.e.revealFocus = false, reveals
+}
+
 // docRune returns the rune of the text at rune v of the document, and the
 // paragraph holding it.
 func (ed *textEdit) docRune(v int) int {

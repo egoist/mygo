@@ -175,23 +175,24 @@ const (
 	EventTextUnmark              = 55
 	EventTextDelete              = 56
 	EventTextSelect              = 57
-	EventTextCommand             = 58
-	EventTextState               = 59
-	EventTextRange               = 60
-	EventTextBounds              = 61
-	EventTextIndexAt             = 62
-	EventTextInputEnded          = 63
-	EventAccessibilityTree       = 64
-	EventAccessibilityAction     = 65
-	EventSheetDismissed          = 66
-	EventSheetDetent             = 67
-	EventScrollsAt               = 68
-	EventFrameWithViews          = 69
-	EventPictureInPictureChanged = 70
-	EventPictureInPictureRestore = 71
-	EventOpenShare               = 72
-	EventStackPopAttempt         = 73
-	EventSiteDataDone            = 74
+	EventTextFloat               = 58
+	EventTextCommand             = 59
+	EventTextState               = 60
+	EventTextRange               = 61
+	EventTextBounds              = 62
+	EventTextIndexAt             = 63
+	EventTextInputEnded          = 64
+	EventAccessibilityTree       = 65
+	EventAccessibilityAction     = 66
+	EventSheetDismissed          = 67
+	EventSheetDetent             = 68
+	EventScrollsAt               = 69
+	EventFrameWithViews          = 70
+	EventPictureInPictureChanged = 71
+	EventPictureInPictureRestore = 72
+	EventOpenShare               = 73
+	EventStackPopAttempt         = 74
+	EventSiteDataDone            = 75
 )
 
 // AppInfo is the app's bundle and the system's settings, asked once at start.
@@ -3126,6 +3127,21 @@ type TextSelectReply struct {
 }
 
 func (m *TextSelectReply) Encode(w *Writer) {
+}
+
+// TextFloatEvent is the keyboard moves the caret as a trackpad does, held at the space bar on iOS: Phase is "begin", "update" or "end", and X, Y where its pointer is in the window.
+type TextFloatEvent struct {
+	ID    int
+	Phase string
+	X     float64
+	Y     float64
+}
+
+func (m *TextFloatEvent) Decode(r *Reader) {
+	m.ID = r.Int()
+	m.Phase = r.String()
+	m.X = r.Float()
+	m.Y = r.Float()
 }
 
 // TextCommandEvent is an editing action of the keyboard or the edit menu: "newline", "tab", "deleteBackward", "deleteForward", "cut", "copy", "paste", "selectAll", "left", …; answers TextStateReply.

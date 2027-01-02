@@ -1118,7 +1118,7 @@ func (b *Backend) handleSurface(op uint64, r *wire.Reader, w *wire.Writer) bool 
 			v.naturalW, v.naturalH = e.Width, e.Height
 			v.parent.s.send(platform.SurfaceEvent{Kind: platform.WebViewResize, WebView: v})
 		}
-	case wire.EventTextReplace, wire.EventTextMark, wire.EventTextUnmark, wire.EventTextDelete, wire.EventTextSelect,
+	case wire.EventTextReplace, wire.EventTextMark, wire.EventTextUnmark, wire.EventTextDelete, wire.EventTextSelect, wire.EventTextFloat,
 		wire.EventTextCommand, wire.EventTextState, wire.EventTextRange, wire.EventTextBounds, wire.EventTextIndexAt, wire.EventTextInputEnded:
 		b.textEvent(op, r, w)
 	case wire.EventAccessibilityTree:

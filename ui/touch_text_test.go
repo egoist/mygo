@@ -30,7 +30,22 @@ func selected(tt *Tester) (int, int) {
 	return in.Start, in.End
 }
 
-// TestTouchTextHandles: a finger held on a word chooses it, with the
+// tapTwice taps p two times in a row, as phones count them.
+func tapTwice(tt *Tester, p Point) {
+	for n := 1; n <= 2; n++ {
+		ev := platform.SurfaceEvent{X: float64(p.X), Y: float64(p.Y), Clicks: n, Touch: true, Pointer: platform.PointerTouch}
+		tt.e.enableTouch()
+		ev.Kind = platform.PointerDown
+		tt.e.event(ev)
+		tt.Advance(50 * time.Millisecond)
+		ev.Kind = platform.PointerUp
+		tt.e.event(ev)
+		tt.e.event(platform.SurfaceEvent{Kind: platform.PointerLeave, Touch: true})
+		tt.Advance(50 * time.Millisecond)
+	}
+}
+
+// TestTouchTextHandles: two taps on a word choose it, with the
 // system's edit menu over it; a finger on a handle drags its end, with
 // the magnifier, and the menu shows again as it lifts; keys typed take
 // the menu away.
@@ -39,13 +54,10 @@ func TestTouchTextHandles(t *testing.T) {
 	tt, _ := textTester(t)
 	r := box(t, tt, "Note")
 	// On "world", past the middle.
-	at := Point{r.X + r.W*0.75 - 100, r.Y + r.H/2}
-	tt.FingerDown(at)
-	tt.Advance(600 * time.Millisecond)
-	tt.FingerUp(at)
-	tt.Frame()
+	at := Point{r.X + 50, r.Y + r.H/2}
+	tapTwice(tt, at)
 	if a, b := selected(tt); a != 6 || b != 11 {
-		t.Fatalf("held on world: selected %d to %d", a, b)
+		t.Fatalf("two taps on world: selected %d to %d", a, b)
 	}
 	menu, _ := tt.EditMenu()
 	if !slices.Contains(menu, "copy") || !slices.Contains(menu, "cut") {
@@ -113,9 +125,12 @@ func TestTouchTextPosed(t *testing.T) {
 			defer tt.Close()
 			tt.Frame()
 			at := Point{40, 70}
-			tt.FingerDown(at)
-			tt.Advance(600 * time.Millisecond)
-			tt.FingerUp(at)
+			if name == "input" {
+				tapTwice(tt, at)
+			} else {
+				hold(tt, at)
+				tt.FingerUp(at)
+			}
 			tt.Frame()
 			menu, p := tt.EditMenu()
 			if !slices.Contains(menu, "copy") {
@@ -186,14 +201,11 @@ func TestTouchTextZoom(t *testing.T) {
 		tt.SetZoom(z)
 		r := box(t, tt, "Note") // in the window's DIPs
 		win := func(p Point) Point { return Point{p.X * z, p.Y * z} }
-		// Held on "world".
-		p := Point{r.X + r.W*0.75 - 100*z, r.Y + r.H/2}
-		tt.FingerDown(p)
-		tt.Advance(600 * time.Millisecond)
-		tt.FingerUp(p)
+		// On "world".
+		tapTwice(tt, Point{r.X + 50*z, r.Y + r.H/2})
 		tt.Frame()
 		if a, b := selected(tt); a != 6 || b != 11 {
-			t.Fatalf("zoomed %v, held on world: selected %d to %d", z, a, b)
+			t.Fatalf("zoomed %v, two taps on world: selected %d to %d", z, a, b)
 		}
 		var w told
 		_, w.menu = tt.EditMenu()
@@ -476,7 +488,7 @@ func TestTouchStandaloneTextHoldDragAndHandles(t *testing.T) {
 		t.Fatalf("on standalone text start handle, finger holds %d", f.tx.held)
 	}
 	dragStart := textAt(t, tt, line, len("alpha "))
-	dragStart.Y += 12
+	dragStart.Y -= 6
 	tt.FingerMove(dragStart)
 	tt.FingerUp(dragStart)
 	tt.Frame()
@@ -490,8 +502,8 @@ func TestTouchStandaloneTextHoldDragAndHandles(t *testing.T) {
 	if f.tx.held != handleStart {
 		t.Fatalf("re-grabbing start handle: finger holds %d", f.tx.held)
 	}
-	tt.FingerMove(Point{dragTo.X + 30, dragTo.Y})
-	tt.FingerUp(Point{dragTo.X + 30, dragTo.Y})
+	tt.FingerMove(Point{dragTo.X + 30, startPos.Y - 6})
+	tt.FingerUp(Point{dragTo.X + 30, startPos.Y - 6})
 	if got := copied(tt); got != "a" {
 		t.Errorf("start dragged past end selected %q, want %q", got, "a")
 	}
@@ -522,8 +534,12 @@ func TestTouchStandaloneTextHoldDragAndHandles(t *testing.T) {
 // TestTouchHoldDragTextInput: long-pressing and dragging without lifting on
 // a TextInput or TextArea extends the selection by word with the magnifier.
 func TestTouchHoldDragTextInput(t *testing.T) {
-	withOverscroll(t, overscrollBounce)
 	for _, readOnly := range []bool{false, true} {
+		withOverscroll(t, overscrollStretch)
+		if readOnly {
+			// On iOS a finger held on a text to edit drags its caret.
+			withOverscroll(t, overscrollBounce)
+		}
 		v := NewSignal("alpha beta gamma delta")
 		tt := NewTester(func() {
 			TextArea(v).ReadOnly(readOnly).Label("Area").Style(style.Width(300), style.Height(100))
@@ -846,7 +862,7 @@ func TestTouchScopeHandles(t *testing.T) {
 		t.Fatalf("on the start's handle, the finger holds %d", f.tx.held)
 	}
 	to = textAt(t, tt, "Alpha beta", 0)
-	to = Point{to.X - 10, to.Y + 12}
+	to = Point{to.X - 10, from.Y}
 	tt.FingerMove(to)
 	tt.FingerUp(to)
 	if got := copied(tt); got != "Alpha beta\nGamma delta" {

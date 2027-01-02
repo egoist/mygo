@@ -47,6 +47,8 @@ type touchText struct {
 	held  int
 	scope *selScope
 	alone *textNode
+	// drag is how the finger drags it.
+	drag textDrag
 	// menu says the system's edit menu shows, which menuFocus had the
 	// focus as it came: it goes as a finger lands, keys type, or the
 	// focus leaves what it was for, as Android's TextView has it.
@@ -148,15 +150,7 @@ type selEnds struct {
 // show, the places of its selection's ends in the content, and its range.
 func (f *fingers) inputHandles() (c contentClient, s selEnds, sel platform.TextRange, ok bool) {
 	e, t := f.e, &f.tx
-	if t.id == 0 || t.id != e.focused || e.n(t.id).gen != t.gen || e.n(t.id).flags&flagRemoved != 0 {
-		return contentClient{}, selEnds{}, sel, false
-	}
-	if c, ok = f.textClient(); !ok {
-		return contentClient{}, selEnds{}, sel, false
-	}
-	sel = c.Selection().Range
-	if sel.Start == sel.End && c.isReadOnly() {
-		// Nothing is typed at a read-only input's caret.
+	if c, sel, ok = f.heldInput(); !ok {
 		return contentClient{}, selEnds{}, sel, false
 	}
 	start, _, startGot := c.BoundsForRange(platform.TextRange{Start: sel.Start, End: sel.Start})
@@ -314,7 +308,7 @@ func (f *fingers) paintTop(p *Painter) {
 	a, b := s.start, s.end
 	color := f.e.theme.Accent
 	if s.caret {
-		if f.caretHandle() || t.held == handleCaret {
+		if f.caretHandle() || t.held == handleCaret && overscrollKind == overscrollStretch {
 			drawTeardrop(p, float32(b.X), float32(b.Y+b.H), color, 0)
 		}
 		return
@@ -406,35 +400,36 @@ func (f *fingers) holdHandle(h int) {
 	}
 }
 
-// dragHandle moves the selection's end a finger holds to under it, with
+// takeHandle has the finger that went down at p hold the handle h there.
+func (f *fingers) takeHandle(h int, p Point) {
+	s, _ := f.ends()
+	line := s.end
+	if h == handleStart {
+		line = s.start
+	}
+	f.holdHandle(h)
+	f.tx.drag.take(p, line)
+}
+
+// dragHandle moves the selection's end a finger holds along with it, with
 // the system's magnifier over the finger.
 func (f *fingers) dragHandle(x, y float32) {
-	c, _, sel, ok := f.inputHandles()
-	if !ok {
-		if f.dragScopeEnd(x, y) || f.dragTextNodeEnd(x, y) {
-			f.magnify(x, y)
+	d := &f.tx.drag
+	d.at = Point{x, y}
+	if c, sel, ok := f.heldInput(); ok {
+		f.dragInput(c, sel)
+		f.magnifyHeld()
+		return
+	}
+	if sc := f.scope(); sc != nil {
+		if f.dragScopeEnd() {
+			f.magnifyHeld()
+			f.dragAround(sc.around, sc.id, func() { f.dragScopeEnd() })
 		}
-		return
+	} else if tn := f.selectableText(); tn != nil && f.dragTextNodeEnd() {
+		f.magnifyHeld()
+		f.dragAround(func() nodeID { return tn.id }, tn.id, func() { f.dragTextNodeEnd() })
 	}
-	t := &f.tx
-	// The line above the finger, which hides what is under it.
-	i, found := c.IndexForPoint(float64(x), float64(y-12))
-	if !found {
-		return
-	}
-	to := sel
-	switch t.held {
-	case handleCaret:
-		to = platform.TextRange{Start: i, End: i}
-	case handleStart:
-		to.Start = min(i, sel.End-1)
-	case handleEnd:
-		to.End = max(i, sel.Start+1)
-	}
-	if to != sel && c.setSelection(to) {
-		f.haptic("selection")
-	}
-	f.magnify(x, y)
 }
 
 // magnify shows the system's magnifier over a finger at x, y, which moves
@@ -449,15 +444,15 @@ func (f *fingers) magnify(x, y float32) {
 }
 
 // dragScopeEnd moves the end of a Selectable container's selection a
-// finger holds to the text above it, short of the other end by a
+// finger holds to the line it drags, short of the other end by a
 // grapheme, as an input's, and reports whether it holds one.
-func (f *fingers) dragScopeEnd(x, y float32) bool {
+func (f *fingers) dragScopeEnd() bool {
 	sc := f.scope()
 	if sc == nil {
 		return false
 	}
 	a, b, ok := sc.bounds()
-	p := sc.textAt(Point{x, y - 12})
+	p := sc.textAt(f.tx.drag.line())
 	if !ok || p.id == 0 {
 		return false
 	}
@@ -484,9 +479,9 @@ func (f *fingers) dragScopeEnd(x, y float32) bool {
 }
 
 // dragTextNodeEnd moves the end of a standalone Selectable text's
-// selection a finger holds to the text above it, short of the other end by
+// selection a finger holds to the line it drags, short of the other end by
 // a grapheme, and reports whether it holds one.
-func (f *fingers) dragTextNodeEnd(x, y float32) bool {
+func (f *fingers) dragTextNodeEnd() bool {
 	tn := f.selectableText()
 	if tn == nil {
 		return false
@@ -501,7 +496,7 @@ func (f *fingers) dragTextNodeEnd(x, y float32) bool {
 	}
 	lay, l, top := tn.layout()
 	box := e.absRect(tn.id)
-	p := e.unpose(tn.id, Point{x, y - 12})
+	p := e.unpose(tn.id, f.tx.drag.line())
 	lx, ly := p.X-box.X-l, p.Y-box.Y-top
 	var i int
 	switch {
@@ -549,6 +544,10 @@ func (f *fingers) dragTextNodeEnd(x, y float32) bool {
 func (f *fingers) releaseHandle() {
 	t := &f.tx
 	t.held = handleNone
+	t.drag.stop()
+	if c, _, ok := f.heldInput(); ok {
+		c.lineDragged()
+	}
 	if sc := t.scope; sc != nil {
 		t.scope = nil
 		if sc.handle {
@@ -564,7 +563,9 @@ func (f *fingers) releaseHandle() {
 		}
 	}
 	f.touchSurface(func(s platform.TouchSurface) { s.HideMagnifier() })
-	f.showEditMenu()
+	if !t.drag.quiet {
+		f.showEditMenu()
+	}
 	f.e.mark(f.e.root, dirtyPaint)
 	f.e.wake()
 }
@@ -635,7 +636,8 @@ func (f *fingers) textDown() {
 // textTapped follows a finger's tap, once the window took it: on a text
 // input, which it placed the caret of, the caret's handle shows, and
 // tapped again on the caret, the menu of what can be done there, unless
-// it showed as the finger landed, as on phones.
+// it showed as the finger landed, as on phones. Tapped twice, it chose a
+// word, whose handles show with the menu.
 func (f *fingers) textTapped(tap textTap, pressed, countAt nodeID) {
 	e, t := f.e, &f.tx
 	id := e.focused
@@ -674,7 +676,7 @@ func (f *fingers) textTapped(tap textTap, pressed, countAt nodeID) {
 	t.id, t.gen = id, e.n(id).gen
 	t.caretAt = f.now()
 	sel := c.Selection().Range
-	if sameField && !tap.menu && sel == tap.sel && sel.Start == sel.End {
+	if sel.Start != sel.End && f.t.clicks > 1 || sameField && !tap.menu && sel == tap.sel && sel.Start == sel.End {
 		f.showEditMenu()
 	}
 	e.mark(e.root, dirtyPaint)

@@ -49,6 +49,16 @@ type TextInputSelectionSetter interface {
 	SetTextSelection(TextInputRange)
 }
 
+// TextInputSelectionDragger is a TextInputClient that tells an end of its
+// selection, or its caret, moved by a finger from one a keyboard moved:
+// DragTextSelection selects from anchor to caret, whichever comes first,
+// with the caret there, and leaves the view where it is, which scrolls
+// with the finger. Without it the finger moves the selection as
+// keyboards do (TextInputSelectionSetter).
+type TextInputSelectionDragger interface {
+	DragTextSelection(anchor, caret int)
+}
+
 // TextInputOptions is a TextInputClient that tells input methods more of
 // itself.
 type TextInputOptions interface {

@@ -347,6 +347,9 @@ type touchPan struct {
 	// or long-pressed, which takes no tap. caught says it stopped a fling:
 	// past the slop it pans as any finger does.
 	swallow, caught bool
+	// onCaret says it landed on the caret of the input with the focus,
+	// which it drags.
+	onCaret bool
 	// waiting is a press held back until pressDelay passed, on what
 	// scrolls, with its clicks.
 	waiting bool
@@ -430,6 +433,10 @@ func (e *engine) enableTouch() {
 func newFingers(e *engine) toucher {
 	f := &fingers{e: e, over: map[nodeID]*overState{}}
 	e.on(platform.SurfaceScrollToTop, func(platform.SurfaceEvent) bool { f.scrollToTop(); return false })
+	e.on(platform.SurfaceFloatCaret, func(ev platform.SurfaceEvent) bool {
+		f.floatCaret(ev.Text, Point{float32(ev.X), float32(ev.Y)})
+		return false
+	})
 	e.on(platform.SurfaceScrollsAt, func(ev platform.SurfaceEvent) bool {
 		return f.takesVerticalDrag(float32(ev.X), float32(ev.Y), float32(ev.DY))
 	})
@@ -530,13 +537,14 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 	x, y := float32(ev.X), float32(ev.Y)
 	switch ev.Kind {
 	case platform.PointerDown:
+		f.endFloat()
 		f.stopTimers()
 		*t = touchPan{down: true, x0: x, y0: y, lx: x, ly: y, aimX: t.aimX, aimY: t.aimY}
 		t.sample(f.now(), ev.TouchTime, x, y)
 		if h := f.handleAt(x, y); h != handleNone {
 			// A text handle takes the finger before what is under it;
 			// the edit menu goes while it drags.
-			f.holdHandle(h)
+			f.takeHandle(h, Point{x, y})
 			return true
 		}
 		if overscrollKind == overscrollStretch {
@@ -564,6 +572,7 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			f.pressNow()
 			return true
 		}
+		t.onCaret = f.caretAt(presses, Point{x, y})
 		if t.holds = f.longPressTarget(x, y); t.holds != 0 {
 			f.holdTimer = e.schedule(f.longPressDelay(), f.longPress)
 		}
@@ -650,6 +659,13 @@ func (f *fingers) pointer(ev *platform.SurfaceEvent) bool {
 			if t.grabs && e.pressed != 0 {
 				t.taker = e.pressed
 				return false
+			}
+			if f.pullsCaret(axis) {
+				// The caret it landed on goes with it: nothing pans.
+				if f.liftCaret(); f.tx.held != handleNone {
+					f.dragHandle(x, y)
+					return true
+				}
 			}
 			if axis == panX && f.pagesOver(t.x0, t.y0, dx) && (abs32(dx) <= f.pagingSlop() || abs32(dx) <= 2*abs32(dy)) {
 				// What drags across over a list takes a finger, as
@@ -1336,10 +1352,11 @@ func (e *engine) mouseDragAround(p Point) {
 // in direction dy (> 0 down, < 0 up) should be taken by the content rather
 // than an enclosing native sheet: a vertically scrollable container that
 // can scroll that way (not at its top when dragging down, unless it pulls
-// to refresh) or a vertically draggable control.
+// to refresh), a vertically draggable control, or a text's handle or caret.
 func (f *fingers) takesVerticalDrag(x, y, dy float32) bool {
 	e := f.e
-	if f.dragsWhere(f.pressedAt(x, y), x, y) {
+	pressed := f.pressedAt(x, y)
+	if f.dragsWhere(pressed, x, y) || f.tx.held != handleNone || f.handleAt(x, y) != handleNone || f.caretAt(pressed, Point{x, y}) {
 		return true
 	}
 	check := func(start nodeID) (took, stopped bool) {
@@ -1847,7 +1864,7 @@ func (f *fingers) tick(now time.Time) bool {
 	if f.back != nil && f.back.moving() {
 		moving = true
 	}
-	if f.t.down && (f.t.edge || f.t.panning || f.tx.held != handleNone) {
+	if f.tx.drag.floats || f.t.down && (f.t.edge || f.t.panning || f.tx.held != handleNone) {
 		moving = true
 	}
 	if dt > 0 {
@@ -2155,6 +2172,10 @@ func (f *fingers) longPress() {
 	switch {
 	case xe != nil && xe.more.touch != nil && xe.more.touch.onLongPress != nil:
 		e.handle(xe.more.touch.onLongPress)
+	case f.dragsCaret(id):
+		// The caret, placed where the finger is, follows it, as iOS's
+		// does: two taps choose a word there.
+		f.holdCaret(id, p)
 	case e.n(id).flags&flagTextInput != 0:
 		// A word chosen, as a double click does, with its handles and
 		// the system's edit menu; the press goes on while the finger

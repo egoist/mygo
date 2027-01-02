@@ -1,9 +1,11 @@
 package mobile
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/internal/mobile/wire"
+	"github.com/egoist/mygo/internal/platform"
 )
 
 // glueHost is the host's glue as start finds it, before the app made its
@@ -87,4 +89,34 @@ func TestRegisterFontBeforeHost(t *testing.T) {
 	if len(h.fonts) != 1 || h.fonts[0] != "Brand" {
 		t.Fatalf("the host got %q", h.fonts)
 	}
+}
+
+// The keyboard moving the caret as a trackpad does tells the content how.
+func TestTextFloat(t *testing.T) {
+	b, h := startBackend(t)
+	w, wh := surfaceWindow(t, b, h)
+	var got []platform.SurfaceEvent
+	h.onUI(func() {
+		wh.hears = func(ev platform.SurfaceEvent) {
+			if ev.Kind == platform.SurfaceFloatCaret {
+				got = append(got, platform.SurfaceEvent{Text: ev.Text, X: ev.X, Y: ev.Y})
+			}
+		}
+	})
+	want := []platform.SurfaceEvent{{Text: "begin", X: 10, Y: 20}, {Text: "update", X: 12.5, Y: -3}, {Text: "end"}}
+	for _, ev := range want {
+		deliver(encodeEvent(func(wr *wire.Writer) {
+			wr.Uvarint(wire.EventTextFloat)
+			wr.Int(w.id)
+			wr.String(ev.Text)
+			wr.Float(ev.X)
+			wr.Float(ev.Y)
+		}), false)
+	}
+	settle(h)
+	h.onUI(func() {
+		if !slices.EqualFunc(got, want, func(a, b platform.SurfaceEvent) bool { return a.Text == b.Text && a.X == b.X && a.Y == b.Y }) {
+			t.Errorf("the content heard %d events, %+v, want begin, update and end", len(got), got)
+		}
+	})
 }

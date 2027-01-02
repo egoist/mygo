@@ -1519,7 +1519,9 @@ exclude `ios` and `android`, which their constraints otherwise include.
   waits for the state after it (`internal/mobile/textinput.go`), as keyboards
   read on at once; the content's own changes come with `SetTextInput`, checked
   after each frame. Selection handles draw in `ui` (`ui/touch_text.go`), the
-  edit menu and the magnifier are the system's. VoiceOver and TalkBack ask for
+  edit menu and the magnifier are the system's. iOS's keyboard as a trackpad
+  (`beginFloatingCursor`) tells where its pointer is, and `ui` moves the caret
+  as far, as a finger that drags it does (`ui/touch_textdrag.go`). VoiceOver and TalkBack ask for
   the accessibility tree when they read the window (`AccessibilityTree`), which
   turns on the content's (`AccessibilityOn`). VoiceOver's elements stay as the
   tree changes, for it to keep its place, and it scrolls by a page with

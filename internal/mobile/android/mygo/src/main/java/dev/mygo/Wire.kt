@@ -2435,10 +2435,20 @@ object Event {
         w.int(end)
         return w.toByteArray()
     }
+    /** the keyboard moves the caret as a trackpad does, held at the space bar on iOS: Phase is "begin", "update" or "end", and X, Y where its pointer is in the window */
+    @JvmStatic fun textFloat(id: Long, phase: String, x: Double, y: Double): ByteArray {
+        val w = WireWriter()
+        w.uvarint(58)
+        w.int(id)
+        w.string(phase)
+        w.float(x)
+        w.float(y)
+        return w.toByteArray()
+    }
     /** an editing action of the keyboard or the edit menu: "newline", "tab", "deleteBackward", "deleteForward", "cut", "copy", "paste", "selectAll", "left", …; answers TextStateReply */
     @JvmStatic fun textCommand(id: Long, command: String): ByteArray {
         val w = WireWriter()
-        w.uvarint(58)
+        w.uvarint(59)
         w.int(id)
         w.string(command)
         return w.toByteArray()
@@ -2446,14 +2456,14 @@ object Event {
     /** the text around the selection, and the selection */
     @JvmStatic fun textState(id: Long): ByteArray {
         val w = WireWriter()
-        w.uvarint(59)
+        w.uvarint(60)
         w.int(id)
         return w.toByteArray()
     }
     /** a part of the document outside the text the host has */
     @JvmStatic fun textRange(id: Long, start: Long, end: Long): ByteArray {
         val w = WireWriter()
-        w.uvarint(60)
+        w.uvarint(61)
         w.int(id)
         w.int(start)
         w.int(end)
@@ -2462,7 +2472,7 @@ object Event {
     /** where the range is on screen: its first line's rectangle */
     @JvmStatic fun textBounds(id: Long, start: Long, end: Long): ByteArray {
         val w = WireWriter()
-        w.uvarint(61)
+        w.uvarint(62)
         w.int(id)
         w.int(start)
         w.int(end)
@@ -2471,7 +2481,7 @@ object Event {
     /** the offset nearest a point of the window */
     @JvmStatic fun textIndexAt(id: Long, x: Double, y: Double): ByteArray {
         val w = WireWriter()
-        w.uvarint(62)
+        w.uvarint(63)
         w.int(id)
         w.float(x)
         w.float(y)
@@ -2480,21 +2490,21 @@ object Event {
     /** the keyboard went away */
     @JvmStatic fun textInputEnded(id: Long): ByteArray {
         val w = WireWriter()
-        w.uvarint(63)
+        w.uvarint(64)
         w.int(id)
         return w.toByteArray()
     }
     /** the accessible elements, encoded as Nodes: for each, its ID, parent, role, label, value, hint, frame and actions, and the window it holds the place of, one the surface holds (PlaceViews), or 0 */
     @JvmStatic fun accessibilityTree(id: Long): ByteArray {
         val w = WireWriter()
-        w.uvarint(64)
+        w.uvarint(65)
         w.int(id)
         return w.toByteArray()
     }
     /** an assistive technology's action on an element: "press", "increment", "decrement", "focus", "scrollIntoView", "scrollDown", … */
     @JvmStatic fun accessibilityAction(id: Long, node: Long, action: String): ByteArray {
         val w = WireWriter()
-        w.uvarint(65)
+        w.uvarint(66)
         w.int(id)
         w.int(node)
         w.string(action)
@@ -2503,14 +2513,14 @@ object Event {
     /** the sheet left the screen: dragged away, tapped outside, back, or DismissSheet */
     @JvmStatic fun sheetDismissed(id: Long): ByteArray {
         val w = WireWriter()
-        w.uvarint(66)
+        w.uvarint(67)
         w.int(id)
         return w.toByteArray()
     }
     /** the user moved a sheet to Detents[Index] */
     @JvmStatic fun sheetDetent(id: Long, index: Long): ByteArray {
         val w = WireWriter()
-        w.uvarint(67)
+        w.uvarint(68)
         w.int(id)
         w.int(index)
         return w.toByteArray()
@@ -2518,7 +2528,7 @@ object Event {
     /** whether the content of window ID takes a vertical finger drag at (X, Y) in direction DY (> 0 down, < 0 up) */
     @JvmStatic fun scrollsAt(id: Long, x: Double, y: Double, dy: Double): ByteArray {
         val w = WireWriter()
-        w.uvarint(68)
+        w.uvarint(69)
         w.int(id)
         w.float(x)
         w.float(y)
@@ -2528,7 +2538,7 @@ object Event {
     /** Frame, which the host waits for, as Android's does while the surface draws in its window (DrawInWindow): the window then draws the frame for the same refresh, with the views where it put them (PlaceViews) */
     @JvmStatic fun frameWithViews(id: Long, time: Double): ByteArray {
         val w = WireWriter()
-        w.uvarint(69)
+        w.uvarint(70)
         w.int(id)
         w.float(time)
         return w.toByteArray()
@@ -2536,7 +2546,7 @@ object Event {
     /** Player's video went into or out of picture in picture */
     @JvmStatic fun pictureInPictureChanged(player: Long, active: Boolean): ByteArray {
         val w = WireWriter()
-        w.uvarint(70)
+        w.uvarint(71)
         w.int(player)
         w.bool(active)
         return w.toByteArray()
@@ -2544,14 +2554,14 @@ object Event {
     /** the user asked for Player's video back from picture in picture; the host completes it on PictureInPictureRestored */
     @JvmStatic fun pictureInPictureRestore(player: Long): ByteArray {
         val w = WireWriter()
-        w.uvarint(71)
+        w.uvarint(72)
         w.int(player)
         return w.toByteArray()
     }
     /** text or a link shared with the app on Android */
     @JvmStatic fun openShare(text: String, url: String): ByteArray {
         val w = WireWriter()
-        w.uvarint(72)
+        w.uvarint(73)
         w.string(text)
         w.string(url)
         return w.toByteArray()
@@ -2559,7 +2569,7 @@ object Event {
     /** the user tapped the back button of the screen with Key and PreventPop on iOS */
     @JvmStatic fun stackPopAttempt(id: Long, key: String): ByteArray {
         val w = WireWriter()
-        w.uvarint(73)
+        w.uvarint(74)
         w.int(id)
         w.string(key)
         return w.toByteArray()
@@ -2567,7 +2577,7 @@ object Event {
     /** the answer to a call of a website data store: Cookies are ListCookies' lines; Unsupported tells the store cannot do what was asked */
     @JvmStatic fun siteDataDone(req: Long, cookies: List<String>, error: String, unsupported: Boolean): ByteArray {
         val w = WireWriter()
-        w.uvarint(74)
+        w.uvarint(75)
         w.int(req)
         w.strings(cookies)
         w.string(error)

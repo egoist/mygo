@@ -57,6 +57,10 @@ recognized by the engine:
 
 - `ui.TextInputSelectionSetter` (`SetTextSelection(ui.TextInputRange)`):
   lets on-screen keyboards move the selection.
+- `ui.TextInputSelectionDragger` (`DragTextSelection(anchor, caret int)`):
+  selects from `anchor` to `caret` as a finger drags the caret's end of the
+  selection, without scrolling to it: the view scrolls with the finger, held
+  near an edge. Without it a finger moves the selection as keyboards do.
 - `ui.TextInputOptions` (`NoInputMethod() bool`, `ReadOnly() bool`):
   disables IME composition (for example in a modal editor's normal mode)
   or marks the field read-only.

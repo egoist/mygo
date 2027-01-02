@@ -2640,10 +2640,20 @@ public enum Event {
         w.int(end)
         return w.buf
     }
+    /// the keyboard moves the caret as a trackpad does, held at the space bar on iOS: Phase is "begin", "update" or "end", and X, Y where its pointer is in the window
+    public static func textFloat(id: Int, phase: String, x: Double, y: Double) -> [UInt8] {
+        var w = WireWriter()
+        w.uvarint(58)
+        w.int(id)
+        w.string(phase)
+        w.float(x)
+        w.float(y)
+        return w.buf
+    }
     /// an editing action of the keyboard or the edit menu: "newline", "tab", "deleteBackward", "deleteForward", "cut", "copy", "paste", "selectAll", "left", …; answers TextStateReply
     public static func textCommand(id: Int, command: String) -> [UInt8] {
         var w = WireWriter()
-        w.uvarint(58)
+        w.uvarint(59)
         w.int(id)
         w.string(command)
         return w.buf
@@ -2651,14 +2661,14 @@ public enum Event {
     /// the text around the selection, and the selection
     public static func textState(id: Int) -> [UInt8] {
         var w = WireWriter()
-        w.uvarint(59)
+        w.uvarint(60)
         w.int(id)
         return w.buf
     }
     /// a part of the document outside the text the host has
     public static func textRange(id: Int, start: Int, end: Int) -> [UInt8] {
         var w = WireWriter()
-        w.uvarint(60)
+        w.uvarint(61)
         w.int(id)
         w.int(start)
         w.int(end)
@@ -2667,7 +2677,7 @@ public enum Event {
     /// where the range is on screen: its first line's rectangle
     public static func textBounds(id: Int, start: Int, end: Int) -> [UInt8] {
         var w = WireWriter()
-        w.uvarint(61)
+        w.uvarint(62)
         w.int(id)
         w.int(start)
         w.int(end)
@@ -2676,7 +2686,7 @@ public enum Event {
     /// the offset nearest a point of the window
     public static func textIndexAt(id: Int, x: Double, y: Double) -> [UInt8] {
         var w = WireWriter()
-        w.uvarint(62)
+        w.uvarint(63)
         w.int(id)
         w.float(x)
         w.float(y)
@@ -2685,21 +2695,21 @@ public enum Event {
     /// the keyboard went away
     public static func textInputEnded(id: Int) -> [UInt8] {
         var w = WireWriter()
-        w.uvarint(63)
+        w.uvarint(64)
         w.int(id)
         return w.buf
     }
     /// the accessible elements, encoded as Nodes: for each, its ID, parent, role, label, value, hint, frame and actions, and the window it holds the place of, one the surface holds (PlaceViews), or 0
     public static func accessibilityTree(id: Int) -> [UInt8] {
         var w = WireWriter()
-        w.uvarint(64)
+        w.uvarint(65)
         w.int(id)
         return w.buf
     }
     /// an assistive technology's action on an element: "press", "increment", "decrement", "focus", "scrollIntoView", "scrollDown", …
     public static func accessibilityAction(id: Int, node: Int, action: String) -> [UInt8] {
         var w = WireWriter()
-        w.uvarint(65)
+        w.uvarint(66)
         w.int(id)
         w.int(node)
         w.string(action)
@@ -2708,14 +2718,14 @@ public enum Event {
     /// the sheet left the screen: dragged away, tapped outside, back, or DismissSheet
     public static func sheetDismissed(id: Int) -> [UInt8] {
         var w = WireWriter()
-        w.uvarint(66)
+        w.uvarint(67)
         w.int(id)
         return w.buf
     }
     /// the user moved a sheet to Detents[Index]
     public static func sheetDetent(id: Int, index: Int) -> [UInt8] {
         var w = WireWriter()
-        w.uvarint(67)
+        w.uvarint(68)
         w.int(id)
         w.int(index)
         return w.buf
@@ -2723,7 +2733,7 @@ public enum Event {
     /// whether the content of window ID takes a vertical finger drag at (X, Y) in direction DY (> 0 down, < 0 up)
     public static func scrollsAt(id: Int, x: Double, y: Double, dy: Double) -> [UInt8] {
         var w = WireWriter()
-        w.uvarint(68)
+        w.uvarint(69)
         w.int(id)
         w.float(x)
         w.float(y)
@@ -2733,7 +2743,7 @@ public enum Event {
     /// Frame, which the host waits for, as Android's does while the surface draws in its window (DrawInWindow): the window then draws the frame for the same refresh, with the views where it put them (PlaceViews)
     public static func frameWithViews(id: Int, time: Double) -> [UInt8] {
         var w = WireWriter()
-        w.uvarint(69)
+        w.uvarint(70)
         w.int(id)
         w.float(time)
         return w.buf
@@ -2741,7 +2751,7 @@ public enum Event {
     /// Player's video went into or out of picture in picture
     public static func pictureInPictureChanged(player: Int, active: Bool) -> [UInt8] {
         var w = WireWriter()
-        w.uvarint(70)
+        w.uvarint(71)
         w.int(player)
         w.bool(active)
         return w.buf
@@ -2749,14 +2759,14 @@ public enum Event {
     /// the user asked for Player's video back from picture in picture; the host completes it on PictureInPictureRestored
     public static func pictureInPictureRestore(player: Int) -> [UInt8] {
         var w = WireWriter()
-        w.uvarint(71)
+        w.uvarint(72)
         w.int(player)
         return w.buf
     }
     /// text or a link shared with the app on Android
     public static func openShare(text: String, url: String) -> [UInt8] {
         var w = WireWriter()
-        w.uvarint(72)
+        w.uvarint(73)
         w.string(text)
         w.string(url)
         return w.buf
@@ -2764,7 +2774,7 @@ public enum Event {
     /// the user tapped the back button of the screen with Key and PreventPop on iOS
     public static func stackPopAttempt(id: Int, key: String) -> [UInt8] {
         var w = WireWriter()
-        w.uvarint(73)
+        w.uvarint(74)
         w.int(id)
         w.string(key)
         return w.buf
@@ -2772,7 +2782,7 @@ public enum Event {
     /// the answer to a call of a website data store: Cookies are ListCookies' lines; Unsupported tells the store cannot do what was asked
     public static func siteDataDone(req: Int, cookies: [String], error: String, unsupported: Bool) -> [UInt8] {
         var w = WireWriter()
-        w.uvarint(74)
+        w.uvarint(75)
         w.int(req)
         w.strings(cookies)
         w.string(error)

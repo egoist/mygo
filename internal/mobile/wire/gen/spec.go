@@ -318,6 +318,8 @@ var events = []msg{
 	{name: "TextDelete", doc: "the keyboard deleted Before units before the selection and After after it; answers TextStateReply", wait: true,
 		args: []field{f("ID", "int"), f("Before", "int"), f("After", "int")}},
 	{name: "TextSelect", doc: "the keyboard moved the selection; answers TextStateReply", wait: true, args: []field{f("ID", "int"), f("Start", "int"), f("End", "int")}},
+	{name: "TextFloat", doc: `the keyboard moves the caret as a trackpad does, held at the space bar on iOS: Phase is "begin", "update" or "end", and X, Y where its pointer is in the window`,
+		args: []field{f("ID", "int"), f("Phase", "string"), f("X", "float"), f("Y", "float")}},
 	{name: "TextCommand", doc: `an editing action of the keyboard or the edit menu: "newline", "tab", "deleteBackward", "deleteForward", "cut", "copy", "paste", "selectAll", "left", …; answers TextStateReply`, wait: true,
 		args: []field{f("ID", "int"), f("Command", "string")}},
 	{name: "TextState", doc: "the text around the selection, and the selection", wait: true,

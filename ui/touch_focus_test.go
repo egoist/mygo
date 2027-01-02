@@ -816,7 +816,7 @@ func TestTouchDragAxisOverTextInputDoesNotFocus(t *testing.T) {
 // Long-pressing a TextInput inside a ScrollView still focuses it, selects the
 // word under the finger, and shows the edit menu.
 func TestTouchLongPressTextInputInScrollViewSelectsWord(t *testing.T) {
-	withOverscroll(t, overscrollBounce)
+	withOverscroll(t, overscrollStretch)
 	val := NewSignal("hello world")
 	tt := NewTester(func() {
 		ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {

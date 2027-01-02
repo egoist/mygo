@@ -741,6 +741,11 @@ const (
 	// SurfaceScrollToTop reports a tap on iOS's status bar, which sends what
 	// scrolls under it back to its top.
 	SurfaceScrollToTop
+	// SurfaceFloatCaret reports the phone's keyboard moving the caret as a
+	// trackpad does, as iOS's does held at the space bar: Text is "begin",
+	// "update" or "end", and X, Y where its pointer is, of which only how
+	// far it goes counts.
+	SurfaceFloatCaret
 	// SurfaceStackPopped reports that the user took screens off the stack
 	// of StackSurface.SetStack, with its back button or a swipe: To is how
 	// many screens stay.

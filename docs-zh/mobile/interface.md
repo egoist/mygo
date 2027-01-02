@@ -91,7 +91,7 @@ ui.TextInput(app.email).
 	Capitalize(ui.CapitalizeNone).Autocorrect(false).Autofill(ui.AutofillEmail)
 ```
 
-`ReturnNext` 把焦点移到下一个元素；`Password` 是安全输入。键盘弹出时会让正在使用的输入元素保持可见。按住一个词会选中它，并显示系统的操作菜单（`UIEditMenuInteraction` 和 Android 的浮动工具栏）；选区两端的手柄可以拖动，并带有系统的放大镜，外观与各系统一致。轻点插入点也会显示菜单。
+`ReturnNext` 把焦点移到下一个元素；`Password` 是安全输入。键盘弹出时会让正在使用的输入元素保持可见。双击一个词会选中它，并显示系统的操作菜单（`UIEditMenuInteraction` 和 Android 的浮动工具栏）；选区两端的手柄可以拖动，并带有系统的放大镜，外观与各系统一致。按住一个词也会选中它，但在 iOS 的可编辑文本中，插入点会移到手指处并跟随手指，落在插入点上的手指也可以直接拖动它。手柄或插入点停在边缘附近时，文本和文本所在的容器会滚动。轻点插入点也会显示菜单。在 iOS 上按住键盘的空格键时，键盘就是触控板，可以在输入元素和编辑器中移动插入点（密码除外）。
 
 ## 手机的控件
 
