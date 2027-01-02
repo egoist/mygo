@@ -639,9 +639,17 @@ func (ed *editor) sync() {
 		for i := range ed.find.scope {
 			ed.find.scope[i] = mapScope(ed.find.scope[i], cs)
 		}
-		for i := range ed.folds {
-			f := &ed.folds[i]
-			f.start, f.end = mapLine(f.start, cs), mapLine(f.end, cs)
+		if len(cs) > 32 && len(ed.folds) > 0 &&
+			max(ed.folds[0].end, ed.folds[len(ed.folds)/2].end, ed.folds[len(ed.folds)-1].end) > cs[15].oldEndLine {
+			for i := range ed.folds {
+				f := &ed.folds[i]
+				f.start, f.end = mapLineMany(f.start, cs), mapLineMany(f.end, cs)
+			}
+		} else {
+			for i := range ed.folds {
+				f := &ed.folds[i]
+				f.start, f.end = mapLine(f.start, cs), mapLine(f.end, cs)
+			}
 		}
 		ed.folds = slices.DeleteFunc(ed.folds, func(f fold) bool { return f.end <= f.start })
 		for i := range ed.autoclosed {

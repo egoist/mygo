@@ -431,8 +431,10 @@ func (d *DiffState) ensure() {
 	if ver := d.Old.Version(); ver != d.revealedVer {
 		if changes, _, ok := d.Old.changesSince(d.revealedVer); ok && len(d.revealed) > 0 {
 			for _, cs := range changes {
-				for i := range d.revealed {
-					d.revealed[i] = lineSpan{mapLine(d.revealed[i].from, cs), mapLine(d.revealed[i].to, cs)}
+				if len(cs) <= 32 || !mapLineSpans(d.revealed, cs) {
+					for i := range d.revealed {
+						d.revealed[i] = lineSpan{mapLine(d.revealed[i].from, cs), mapLine(d.revealed[i].to, cs)}
+					}
 				}
 			}
 		} else if !ok {

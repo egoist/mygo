@@ -731,8 +731,10 @@ func (f *finder) moved(cs []change) {
 		out = append(out, diffRange{m.start + delta, m.end + delta})
 	}
 	f.matches = out
-	for i := range f.dirty {
-		f.dirty[i] = lineSpan{mapLine(f.dirty[i].from, cs), mapLine(f.dirty[i].to, cs)}
+	if len(cs) <= 32 || !mapLineSpans(f.dirty, cs) {
+		for i := range f.dirty {
+			f.dirty[i] = lineSpan{mapLine(f.dirty[i].from, cs), mapLine(f.dirty[i].to, cs)}
+		}
 	}
 	for _, c := range cs {
 		f.dirty = append(f.dirty, lineSpan{c.newLine, c.newEndLine})
