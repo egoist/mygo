@@ -158,7 +158,7 @@ func (s *fileWatchScan) start() ([]FileEvent, error) {
 		info = StatIdentity(info)
 	}
 	if !os.SameFile(info, s.identity) {
-		return nil, &os.PathError{Op: "watch", Path: s.dir, Err: errWatchRootChanged}
+		return nil, &os.PathError{Op: "watch", Path: s.dir, Err: ErrWatchReplaced}
 	}
 	if err = s.watchParent(); err != nil {
 		return nil, err
@@ -405,7 +405,7 @@ func (s *fileWatchScan) update() ([]FileEvent, error) {
 		return nil, err
 	}
 	if info = StatIdentity(info); !info.IsDir() || !os.SameFile(info, s.identity) {
-		return nil, &os.PathError{Op: "watch", Path: s.dir, Err: errWatchRootChanged}
+		return nil, &os.PathError{Op: "watch", Path: s.dir, Err: ErrWatchReplaced}
 	}
 	if err = s.watchParent(); err != nil {
 		return nil, err
@@ -603,7 +603,7 @@ func (s *fileWatchScan) list(dir *os.Root, p string, reuseFileInfo bool) error {
 		if p == "." {
 			return err
 		}
-		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errWatchRootChanged) {
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, ErrWatchReplaced) {
 			// Gone or replaced: what has it knows.
 			return s.list(nil, path.Dir(p), false)
 		}
@@ -744,13 +744,13 @@ func (s *fileWatchScan) openDir(dir *os.Root, name, p string, want fileWatchEntr
 	}
 	if !d.info.IsDir() || want.id != fileWatchEntryOf(d.info).id {
 		d.close()
-		return nil, &os.PathError{Op: "watch", Path: s.osPath(p), Err: errWatchRootChanged}
+		return nil, &os.PathError{Op: "watch", Path: s.osPath(p), Err: ErrWatchReplaced}
 	}
 	return d, nil
 }
 
 // openError is what opening directory p, at name in dir, failing with err
-// says: errWatchRootChanged when it is no longer the directory want, as
+// says: ErrWatchReplaced when it is no longer the directory want, as
 // when a symlink replaced it, or a directory above it in name, which the
 // root follows only within dir.
 func (s *fileWatchScan) openError(err error, dir *os.Root, name, p string, want fileWatchEntry) error {
@@ -760,13 +760,13 @@ func (s *fileWatchScan) openError(err error, dir *os.Root, name, p string, want 
 	checked, statErr := dir.Lstat(name)
 	if statErr != nil && name != s.base(p) {
 		// A directory between dir and p was replaced: what has p knows.
-		return &os.PathError{Op: "watch", Path: s.osPath(p), Err: errWatchRootChanged}
+		return &os.PathError{Op: "watch", Path: s.osPath(p), Err: ErrWatchReplaced}
 	}
 	if statErr != nil {
 		return s.pathError(statErr, p)
 	}
 	if !checked.IsDir() || want.id != fileWatchEntryOf(checked).id {
-		return &os.PathError{Op: "watch", Path: s.osPath(p), Err: errWatchRootChanged}
+		return &os.PathError{Op: "watch", Path: s.osPath(p), Err: ErrWatchReplaced}
 	}
 	return s.pathError(err, p)
 }
@@ -819,7 +819,7 @@ func (s *fileWatchScan) visit(dir *os.Root, p string, info os.FileInfo) error {
 			}
 			if !os.SameFile(info, checked) {
 				if p == "." && !s.file {
-					return errWatchRootChanged
+					return ErrWatchReplaced
 				}
 				s.races[p] = true
 				info = checked
@@ -847,7 +847,7 @@ func (s *fileWatchScan) visit(dir *os.Root, p string, info os.FileInfo) error {
 		if errors.Is(err, fs.ErrNotExist) {
 			return gone()
 		}
-		if !errors.Is(err, errWatchRootChanged) {
+		if !errors.Is(err, ErrWatchReplaced) {
 			return err
 		}
 		s.races[p] = true
@@ -982,7 +982,7 @@ func (s *fileWatchScan) add(p string, info os.FileInfo) error {
 			s.noSubtree = true
 			t.Subtree = false
 		} else if err != nil {
-			return &os.PathError{Op: "watch", Path: t.Path, Err: err}
+			return fileWatchAddError(t.Path, err)
 		} else {
 			// Directories below enrolled while the root had no target are
 			// covered by it now.
@@ -1005,7 +1005,7 @@ func (s *fileWatchScan) add(p string, info os.FileInfo) error {
 		if errors.Is(err, context.Canceled) {
 			return err
 		}
-		return &os.PathError{Op: "watch", Path: t.Path, Err: err}
+		return fileWatchAddError(t.Path, err)
 	}
 	s.record(p, t)
 	return nil
