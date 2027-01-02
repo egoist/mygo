@@ -291,6 +291,13 @@ type texture struct {
 	// source belongs to uploads of RGBA images. Holding it weakly lets
 	// an idle renderer recognize textures that cannot be used again.
 	source weak.Pointer[scene.Image]
+	// device, unless nil, is the device whose renderers share the texture
+	// as an upload of an unchanged image or an atlas (uploads.go), and
+	// holders how many of them hold it: each releases its hold as it
+	// stops drawing it, and the last of them frees the texture.
+	device  *sharedDevice
+	holders int
+	format  uint32
 }
 
 // canvasTexture is the texture a canvas (scene.NewCanvas) is drawn into,
@@ -420,10 +427,15 @@ type Renderer struct {
 	instBuf        uintptr
 	instCap        int
 
-	mask, color texture
+	// mask and color are the textures of the glyph atlases, which the
+	// renderers on the device share as their uploads of them (uploads.go).
+	mask, color *texture
 	images      map[uint64]*texture
-	video       videoState
-	frame       uint64
+	// imageFrame tracks each image's last-drawn r.frame per renderer so
+	// windows with different frame counts sweep shared textures independently.
+	imageFrame map[uint64]uint64
+	video      videoState
+	frame      uint64
 	swept       uint64 // the frame of the last sweep
 	// idle tells that TrimIdle gave back what frames took, since the
 	// last frame drawn (sharedDevice.idle).
@@ -945,20 +957,20 @@ func (r *Renderer) Release() {
 		ctxCall(r.ctx, ctxClearState)
 		ctxCall(r.ctx, ctxFlush)
 	}
-	for _, t := range r.images {
-		freeTexture(t)
+	for id, t := range r.images {
+		freeTexture(id, t)
 	}
 	r.images = nil
+	r.imageFrame = nil
 	r.releaseShared()
 	r.sweepShared(true)
 	for _, t := range r.canvases {
 		freeCanvas(t)
 	}
 	r.canvases = nil
-	for _, t := range []*texture{&r.mask, &r.color} {
-		free(&t.srv)
-		free(&t.tex)
-	}
+	r.freeAtlas(r.mask)
+	r.freeAtlas(r.color)
+	r.mask, r.color = nil, nil
 	for _, p := range r.effects {
 		free(&p.ps)
 	}
@@ -996,23 +1008,37 @@ func (r *Renderer) newTexture(t *texture, w, h int, format uint32, pix []byte, b
 		return fmt.Errorf("d3d11: cannot create a %dx%d texture: %#x", w, h, uint32(hr))
 	}
 	if hr := call(r.device, devCreateShaderResourceView, t.tex, 0, uintptr(unsafe.Pointer(&t.srv))); failed(hr) {
+		free(&t.tex)
 		return fmt.Errorf("d3d11: cannot create a texture view: %#x", uint32(hr))
 	}
-	t.w, t.h = w, h
+	t.w, t.h, t.format = w, h, format
 	return nil
 }
 
-// syncAtlas uploads what changed in an atlas.
-func (r *Renderer) syncAtlas(t *texture, a *scene.Atlas, format uint32) error {
+// syncAtlas uploads what changed in the atlas a into the texture the
+// renderer draws its glyphs from, in slot: the one the renderers on the
+// device share as their upload of it, which it holds with them (#4857),
+// or a new one, shared. A renderer drawing from another atlas, or none,
+// lets that one go — the last renderer holding it frees it — and takes
+// the upload of a's generation.
+func (r *Renderer) syncAtlas(slot **texture, a *scene.Atlas, format uint32) error {
 	if a == nil {
 		return nil
 	}
-	if t.tex == 0 || t.gen != a.Generation() || t.w != a.W || t.h != a.H {
-		if err := r.newTexture(t, a.W, a.H, format, a.Pix, a.BPP); err != nil {
-			return err
+	t := *slot
+	if t == nil || t.gen != a.Generation() || t.w != a.W || t.h != a.H || t.format != format {
+		r.freeAtlas(t)
+		*slot = nil
+		t = r.dev.takeAtlas(a.Generation(), a.W, a.H, format)
+		if t == nil {
+			t = &texture{gen: a.Generation()}
+			if err := r.newTexture(t, a.W, a.H, format, a.Pix, a.BPP); err != nil {
+				return err
+			}
+			t.ver = a.Version()
+			r.dev.shareAtlas(a.Generation(), t)
 		}
-		t.gen, t.ver = a.Generation(), a.Version()
-		return nil
+		*slot = t
 	}
 	rects, full := a.Changes(t.gen, t.ver)
 	if full {
@@ -1025,6 +1051,21 @@ func (r *Renderer) syncAtlas(t *texture, a *scene.Atlas, format uint32) error {
 	}
 	t.ver = a.Version()
 	return nil
+}
+
+// freeAtlas frees the texture an atlas's glyphs drew from (syncAtlas):
+// shared uploads are freed with their last holder; unshared (gen == 0)
+// atlases are freed immediately.
+func (r *Renderer) freeAtlas(t *texture) {
+	if t == nil {
+		return
+	}
+	if t.device != nil {
+		t.device.releaseAtlas(t)
+		return
+	}
+	free(&t.srv)
+	free(&t.tex)
 }
 
 // imageView returns the texture view of an image, uploading it when new or
@@ -1045,15 +1086,57 @@ func (r *Renderer) imageView(img *scene.Image) uintptr {
 		s.Planes[1].Pix != nil && img.W <= r.maxTexture && img.H <= r.maxTexture) {
 		return r.surfaceView(img, s)
 	}
-	t := r.images[img.ID()]
+	id := img.ID()
+	t := r.images[id]
 	if t != nil && (t.chroma != nil || t.bgra) {
 		// It showed a frame of video in planes, and no longer does.
-		freeTexture(t)
-		delete(r.images, img.ID())
+		freeTexture(id, t)
+		delete(r.images, id)
 		t = nil
 	}
 	// An image larger than textures can be goes to a smaller one.
 	w, h := gpu.TextureSize(img.W, img.H, r.maxTexture)
+	ver := img.Version()
+	if t != nil && (t.w != w || t.h != h || t.ver != ver) {
+		if next := r.dev.takeImage(id, ver, w, h); next != nil {
+			freeTexture(id, t)
+			t = next
+			r.images[id] = t
+		} else if t.w != w || t.h != h || (t.device != nil && t.device.isShared(t)) {
+			// Size changed, or another renderer still holds the old texture:
+			// allocate a fresh texture so old holders stay valid and a failed
+			// creation never leaves a zero-handle texture in r.images or d.uploads.
+			if pix := gpu.TexturePixels(img, w, h); pix != nil {
+				next := &texture{source: weak.Make(img)}
+				if err := r.newTexture(next, w, h, formatR8G8B8A8Unorm, pix, 4); err != nil {
+					return 0
+				}
+				next.ver = ver
+				r.dev.shareImage(id, next)
+				img.Uploaded()
+				freeTexture(id, t)
+				t = next
+				r.images[id] = t
+			}
+		} else {
+			if pix := gpu.TexturePixels(img, w, h); pix != nil {
+				call(r.ctx, ctxUpdateSubresource, t.tex, 0, 0, uintptr(unsafe.Pointer(&pix[0])), uintptr(w*4), 0)
+				if t.device != nil {
+					t.device.updateImage(id, t, ver)
+				} else {
+					t.ver = ver
+				}
+				img.Uploaded()
+			}
+		}
+	}
+	if t == nil {
+		// Another window on the device may hold the image's pixels at this
+		// version and size (#4857): take it rather than upload them again.
+		if t = r.dev.takeImage(id, ver, w, h); t != nil {
+			r.images[id] = t
+		}
+	}
 	if t == nil {
 		pix := gpu.TexturePixels(img, w, h)
 		if pix == nil {
@@ -1063,25 +1146,15 @@ func (r *Renderer) imageView(img *scene.Image) uintptr {
 		if err := r.newTexture(t, w, h, formatR8G8B8A8Unorm, pix, 4); err != nil {
 			return 0
 		}
-		t.ver = img.Version()
-		r.images[img.ID()] = t
+		t.ver = ver
+		r.dev.shareImage(id, t)
+		r.images[id] = t
 		img.Uploaded()
-	} else if t.w != w || t.h != h {
-		if pix := gpu.TexturePixels(img, w, h); pix != nil {
-			if err := r.newTexture(t, w, h, formatR8G8B8A8Unorm, pix, 4); err != nil {
-				return 0
-			}
-			t.ver = img.Version()
-			img.Uploaded()
-		}
-	} else if t.ver != img.Version() {
-		if pix := gpu.TexturePixels(img, w, h); pix != nil {
-			call(r.ctx, ctxUpdateSubresource, t.tex, 0, 0, uintptr(unsafe.Pointer(&pix[0])), uintptr(w*4), 0)
-			t.ver = img.Version()
-			img.Uploaded()
-		}
 	}
-	t.lastFrame = r.frame
+	if r.imageFrame == nil {
+		r.imageFrame = map[uint64]uint64{}
+	}
+	r.imageFrame[id] = r.frame
 	return t.srv
 }
 
@@ -1328,28 +1401,27 @@ func (r *Renderer) drawCanvas(c *scene.Image) error {
 	cs := c.Scene
 	cs.Width, cs.Height = c.W, c.H
 	// A canvas that keeps its glyphs (scene.Scene.Own) draws them from
-	// atlases of its own, in textures made for this drawing.
-	frame := [2]texture{r.mask, r.color}
+	// atlases of its own, in textures held for this drawing alone: the
+	// renderer's own, which the drawing restores, stay held as they were.
+	frame := [2]*texture{r.mask, r.color}
+	var own [2]*texture
 	defer func() {
-		for i, a := range [2]*texture{&r.mask, &r.color} {
-			if a.tex != frame[i].tex {
-				free(&a.srv)
-				free(&a.tex)
-			}
-			*a = frame[i]
+		r.mask, r.color = frame[0], frame[1]
+		for _, t := range own {
+			r.freeAtlas(t)
 		}
 	}()
 	if a := cs.MaskAtlas; a != nil && a != r.atlases[0] {
-		r.mask = texture{}
-		if err := r.syncAtlas(&r.mask, a, formatR8Unorm); err != nil {
+		if err := r.syncAtlas(&own[0], a, formatR8Unorm); err != nil {
 			return err
 		}
+		r.mask = own[0]
 	}
 	if a := cs.ColorAtlas; a != nil && a != r.atlases[1] {
-		r.color = texture{}
-		if err := r.syncAtlas(&r.color, a, formatR8G8B8A8Unorm); err != nil {
+		if err := r.syncAtlas(&own[1], a, formatR8G8B8A8Unorm); err != nil {
 			return err
 		}
+		r.color = own[1]
 	}
 	if err := r.drawScene(cs, &t.b, t.rtv); err != nil {
 		return err
@@ -1707,7 +1779,7 @@ func (r *Renderer) bindState(s *scene.Scene, backdrop uintptr) {
 	ctxCall(ctx, ctxVSSetConstantBuffers, 0, 1, uintptr(unsafe.Pointer(&r.cbuf)))
 	ctxCall(ctx, ctxPSSetShader, r.ps, 0, 0)
 	ctxCall(ctx, ctxPSSetSamplers, 0, 1, uintptr(unsafe.Pointer(&r.samp)))
-	views := [4]uintptr{r.mask.srv, r.color.srv, 0, backdrop}
+	views := [4]uintptr{r.mask.view(), r.color.view(), 0, backdrop}
 	ctxCall(ctx, ctxPSSetShaderResources, 0, 4, uintptr(unsafe.Pointer(&views[0])))
 	ctxCall(ctx, ctxPSSetShaderResources, 10, 1, uintptr(unsafe.Pointer(&r.stopsSRV)))
 }
@@ -2327,9 +2399,10 @@ func (r *Renderer) TrimIdle() {
 		return
 	}
 	for id, t := range r.images {
-		freeTexture(t)
+		freeTexture(id, t)
 		delete(r.images, id)
 	}
+	clear(r.imageFrame)
 	for id, t := range r.canvases {
 		freeCanvas(t)
 		delete(r.canvases, id)
@@ -2338,7 +2411,10 @@ func (r *Renderer) TrimIdle() {
 		freeTarget(&r.blurred[i].texture)
 	}
 	r.blurred, r.used = nil, 0
-	for _, t := range []*texture{&r.mask, &r.color, &r.grab, &r.backdrop[0], &r.backdrop[1], &r.blurTmp[0], &r.blurTmp[1]} {
+	r.freeAtlas(r.mask)
+	r.freeAtlas(r.color)
+	r.mask, r.color = nil, nil
+	for _, t := range []*texture{&r.grab, &r.backdrop[0], &r.backdrop[1], &r.blurTmp[0], &r.blurTmp[1]} {
 		freeTarget(t)
 	}
 	free(&r.instBuf)
@@ -2376,14 +2452,27 @@ func (t *texture) collected() bool {
 	return !t.bgra && t.chroma == nil && t.source.Value() == nil
 }
 
+// view returns the texture's shader resource view, 0 for no texture.
+func (t *texture) view() uintptr {
+	if t == nil {
+		return 0
+	}
+	return t.srv
+}
+
 // sweep frees the textures of images no frame drew for a while or
 // collected since, and those of canvases gone, or transient and not drawn
 // this frame.
 func (r *Renderer) sweep() {
 	for id, t := range r.images {
-		if r.frame-t.lastFrame > 240 || t.collected() {
-			freeTexture(t)
+		last := t.lastFrame
+		if t.device != nil {
+			last = r.imageFrame[id]
+		}
+		if r.frame-last > 240 || t.collected() {
+			freeTexture(id, t)
 			delete(r.images, id)
+			delete(r.imageFrame, id)
 		}
 	}
 	r.sweepShared(false)

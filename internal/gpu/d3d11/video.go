@@ -57,15 +57,16 @@ func (r *Renderer) surfaceView(img *scene.Image, s *scene.Surface) uintptr {
 	t := r.images[img.ID()]
 	cw, ch := (img.W+1)/2, (img.H+1)/2
 	if t != nil && (t.chroma == nil || t.w != img.W || t.h != img.H) {
-		freeTexture(t)
+		freeTexture(img.ID(), t)
 		t = nil
 	}
 	if t == nil {
 		t = &texture{chroma: &texture{}}
 		if r.planeTexture(t, img.W, img.H, formatR8Unorm, s.Planes[0]) != nil ||
 			r.planeTexture(t.chroma, cw, ch, formatR8G8Unorm, s.Planes[1]) != nil {
-			freeTexture(t)
+			freeTexture(img.ID(), t)
 			delete(r.images, img.ID())
+			delete(r.imageFrame, img.ID())
 			return 0
 		}
 		t.ver = img.Version()
@@ -164,8 +165,13 @@ func (r *Renderer) sweepShared(all bool) {
 	}
 }
 
-// freeTexture frees an image's texture, and its chroma's.
-func freeTexture(t *texture) {
+// freeTexture frees an image's texture, and its chroma's, or releases the
+// device's upload of it, which the last renderer holding it frees.
+func freeTexture(id uint64, t *texture) {
+	if t.device != nil {
+		t.device.releaseImage(id, t)
+		return
+	}
 	free(&t.srv)
 	free(&t.tex)
 	if t.chroma != nil {
