@@ -146,9 +146,12 @@ func (w *responseWriter) Flush()                      { w.w.Flush() }
 
 // FileServer serves files from fsys and falls back to index.html for
 // unknown paths without an extension, so client side routers work. Files
-// are served with their content type and support range requests. Pages
-// cannot play audio and video from a custom scheme on Linux: serve them
-// over loopback HTTP, with net/http and this handler (docs/frontend.md).
+// are served with their content type and support range requests. A
+// directory's index.html is served as the directory, not redirected to it
+// as net/http does: phones' webviews do not follow a custom scheme's
+// redirects. Pages cannot play audio and video from a custom scheme on
+// Linux: serve them over loopback HTTP, with net/http and this handler
+// (docs/frontend.md).
 func FileServer(fsys fs.FS) http.Handler {
 	files := http.FileServerFS(fsys)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -156,7 +159,8 @@ func FileServer(fsys fs.FS) http.Handler {
 		if name == "" {
 			name = "."
 		}
-		if _, err := fs.Stat(fsys, name); err != nil && path.Ext(name) == "" {
+		info, err := fs.Stat(fsys, name)
+		if err != nil && path.Ext(name) == "" {
 			index, err := fs.ReadFile(fsys, "index.html")
 			if err != nil {
 				http.NotFound(w, r)
@@ -165,6 +169,20 @@ func FileServer(fsys fs.FS) http.Handler {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			_, _ = w.Write(index)
 			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/index.html") {
+			// WKURLSchemeTask shows a redirect itself, an empty page, and an
+			// Android WebResourceResponse takes none: serve the directory,
+			// which is the same page, instead of net/http's redirect to it.
+			if err != nil || info.IsDir() {
+				http.NotFound(w, r)
+				return
+			}
+			u := *r.URL
+			u.Path, u.RawPath = "/"+strings.TrimSuffix(name, "index.html"), ""
+			r2 := *r
+			r2.URL = &u
+			r = &r2
 		}
 		files.ServeHTTP(w, r)
 	})

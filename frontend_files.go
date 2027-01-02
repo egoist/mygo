@@ -22,7 +22,9 @@ import (
 // its first bytes; index.html for a directory, and for an unknown path
 // without an extension, so that client side routers work; and a single
 // range of bytes, which media elements ask for. A directory without
-// index.html is not found rather than listed.
+// index.html is not found rather than listed, and a request of a
+// directory's index.html is answered with it rather than redirected to
+// the directory.
 func serveFiles(fsys fs.FS, w schemeserve.ResponseWriter, r *schemeserve.Request) {
 	header := textproto.MIMEHeader(w.Header())
 	u, err := url.Parse(r.URL)
@@ -49,7 +51,15 @@ func serveFiles(fsys fs.FS, w schemeserve.ResponseWriter, r *schemeserve.Request
 		return
 	}
 	if strings.HasSuffix(upath, "/index.html") {
-		redirect(w, u, "./") // as net/http: a directory's index is the directory
+		// net/http redirects it to the directory, which phones do not
+		// follow: WKURLSchemeTask shows the redirect itself, an empty page,
+		// and an Android WebResourceResponse takes no redirect. The
+		// directory is the same page: serve it.
+		if err != nil || info.IsDir() {
+			notFound(w)
+			return
+		}
+		serveFile(fsys, name, info, w, r, true)
 		return
 	}
 	if err != nil {

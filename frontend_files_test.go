@@ -73,6 +73,8 @@ func TestServeFilesAsFileServer(t *testing.T) {
 		{"GET", "/about", nil},
 		{"GET", "/about?tab=1", nil},
 		{"GET", "/about/", nil},
+		{"GET", "/about/index.html", nil},
+		{"GET", "/notes/index.html", nil}, // a directory without one
 		{"GET", "/assets/app.js/", nil},
 		{"GET", "/notes/README", nil},
 		{"GET", "/notes/page.unknownxt", nil},
@@ -124,6 +126,46 @@ func TestServeFilesAsFileServer(t *testing.T) {
 			}
 			if !bytes.Equal(got.body.Bytes(), want.Body.Bytes()) {
 				t.Errorf("body %q, FileServer's %q", got.body.Bytes(), want.Body.Bytes())
+			}
+		})
+	}
+}
+
+// A page's request of index.html is answered with the page by both file
+// servers, not with net/http's redirect to its directory: phones' webviews
+// do not follow a custom scheme's redirects (WKURLSchemeTask shows the
+// redirect itself, an empty page, and an Android WebResourceResponse takes
+// none), so location.replace("index.html") left a blank page on iOS.
+func TestServeFilesIndexWithoutRedirect(t *testing.T) {
+	fsys := fstest.MapFS{
+		"index.html":       {Data: []byte("<!doctype html><title>app</title>")},
+		"about/index.html": {Data: []byte("<!doctype html><title>about</title>")},
+		"notes/README":     {Data: []byte("plain text\n")},
+	}
+	for _, c := range []struct {
+		path   string
+		status int
+		body   string
+	}{
+		{"/index.html", statusOK, "<!doctype html><title>app</title>"},
+		{"/index.html?x=1", statusOK, "<!doctype html><title>app</title>"},
+		{"/about/index.html", statusOK, "<!doctype html><title>about</title>"},
+		{"/notes/index.html", statusNotFound, "404 page not found\n"},
+	} {
+		t.Run(c.path, func(t *testing.T) {
+			r := &schemeserve.Request{Context: context.Background(), Method: "GET", URL: "mygo://localhost" + c.path, Header: map[string][]string{}}
+			got := &filesRecorder{header: map[string][]string{}}
+			serveFiles(fsys, got, r)
+			if got.status == 0 {
+				got.status = statusOK
+			}
+			if loc := textproto.MIMEHeader(got.header).Get("Location"); got.status != c.status || got.body.String() != c.body || loc != "" {
+				t.Errorf("serveFiles: %d %q, Location %q; want %d %q", got.status, got.body.String(), loc, c.status, c.body)
+			}
+			rec := httptest.NewRecorder()
+			protocol.FileServer(fsys).ServeHTTP(rec, httptest.NewRequest("GET", "mygo://localhost"+c.path, nil))
+			if loc := rec.Header().Get("Location"); rec.Code != c.status || rec.Body.String() != c.body || loc != "" {
+				t.Errorf("protocol.FileServer: %d %q, Location %q; want %d %q", rec.Code, rec.Body.String(), loc, c.status, c.body)
 			}
 		})
 	}
