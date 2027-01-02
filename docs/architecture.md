@@ -560,7 +560,12 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
 - Flyouts (`flyout.go`) are `GtkPopover`s of their parent's content: an
   `xdg_popup` on Wayland, which the compositor places with its positioner
   and which follows the parent by itself, and an override-redirect window
-  on X11, which GDK places the same way. A focusable flyout hides by itself
+  on X11, which GDK places the same way. On Wayland one waits for the
+  frame after its window maps (`flyoutsWait`, `flyoutsShown`): GDK waits
+  for the compositor to configure a popup as it presents it, and a
+  compositor may configure one only once its parent shows on screen, as
+  Hyprland does, so that presented earlier it would wait for the frame
+  that is behind the wait. A focusable flyout hides by itself
   (`autohide`): it grabs the input and closes on a press outside it. A
   tray's flyout has no parent: it is an undecorated toplevel window over
   the others. Panels and overlays are layer surfaces of

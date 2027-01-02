@@ -113,6 +113,14 @@ type window struct {
 	flyout                       platform.Flyout
 	flyoutSize                   platform.Size
 	placed, dismissing, hidingUs bool
+	// flyoutGrab is whether a flyout takes the keyboard as it shows, for
+	// one that waits (waitingFlyouts).
+	flyoutGrab bool
+	// flyoutFrame tells that the window is mapped and that a frame went by
+	// since (flyoutsShown), where a popover can be presented on Wayland:
+	// until then the flyouts of the window wait in waitingFlyouts.
+	flyoutFrame    bool
+	waitingFlyouts []*window
 	// keyboard tells that a flyout's popover was said to have the
 	// keyboard (keyboardMoved).
 	keyboard bool
@@ -2122,6 +2130,7 @@ func (w *window) readDraggedFiles(drop ptr) {
 // Signal handlers of windows. data carries the window id.
 var (
 	cbCloseRequest, cbDestroy, cbActive, cbSurfaceLayout, cbToplevelState ptr
+	cbFlyoutsShown                                                        ptr
 	cbComputeSize, cbDecorationLayout, cbCloseLater, cbWebEvent           ptr
 	cbWindowRealize, cbWindowMap, cbSurfaceScale, cbScaleZoom             ptr
 )
@@ -2223,6 +2232,7 @@ func initWindowCallbacks() {
 		if w.shapesInput() {
 			w.applyInputShape()
 		}
+		w.flyoutsWait()
 	})
 	cbSurfaceLayout = purego.NewCallback(func(surface ptr, width, height int32, data ptr) {
 		if w := b().window(data); w != nil {
@@ -2251,6 +2261,12 @@ func initWindowCallbacks() {
 	cbCloseLater = purego.NewCallback(func(data ptr) int32 {
 		if w := b().window(data); w != nil {
 			w.Close()
+		}
+		return 0 // G_SOURCE_REMOVE
+	})
+	cbFlyoutsShown = purego.NewCallback(func(data ptr) int32 {
+		if w := b().window(data); w != nil {
+			w.flyoutsShown()
 		}
 		return 0 // G_SOURCE_REMOVE
 	})

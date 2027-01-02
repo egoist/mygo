@@ -148,6 +148,11 @@ func (w *window) contentOrigin() (x, y int) {
 	return b.X, b.Y
 }
 
+// idlePriority is G_PRIORITY_DEFAULT_IDLE, below GDK_PRIORITY_REDRAW at
+// which the frame clock paints a window: a callback at it runs after the
+// frame that shows the window (flyoutsShown).
+const idlePriority = 200
+
 // showFlyout shows a flyout, which takes the keyboard when grab is set.
 func (w *window) showFlyout(grab bool) {
 	if w.trayFlyout() {
@@ -169,12 +174,46 @@ func (w *window) showFlyout(grab bool) {
 	if gtkWidgetGetVisible(w.win) {
 		return
 	}
+	if p := w.toplevel(); w.popover && !w.b.onX11 && !p.flyoutFrame {
+		w.flyoutGrab = grab
+		if !slices.Contains(p.waitingFlyouts, w) {
+			p.waitingFlyouts = append(p.waitingFlyouts, w)
+		}
+		return
+	}
 	w.b.flyouts = append(w.b.flyouts, w)
 	gtkPopoverSetAutohide(w.win, grab && w.flyout.Focusable && w.modalChild() == nil)
 	gtkPopoverPopup(w.win)
 	w.keyboardMoved()
 	if w.b.onX11 {
 		followParents()
+	}
+}
+
+// flyoutsWait has the window mapped, on Wayland: its flyouts wait for the
+// frame after (flyoutsShown), as they did when it showed before.
+func (w *window) flyoutsWait() {
+	if w.popover || w.b.onX11 {
+		return
+	}
+	w.flyoutFrame = false
+	gIdleAddFull(idlePriority, cbFlyoutsShown, ptr(w.id), 0)
+}
+
+// flyoutsShown has the window mapped, with a frame gone by since it: a
+// popover can be presented in it now. GDK waits for the compositor to
+// configure a popup as it presents it, and a compositor may configure one
+// only once its parent shows on screen, as Hyprland does: presented
+// before, the wait never ends, with the frame that would show the parent
+// behind it. The flyouts that asked to show until then show now.
+func (w *window) flyoutsShown() {
+	w.flyoutFrame = true
+	waiting := w.waitingFlyouts
+	w.waitingFlyouts = nil
+	for _, f := range waiting {
+		if !f.closed {
+			f.showFlyout(f.flyoutGrab)
+		}
 	}
 }
 
