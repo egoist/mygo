@@ -17,6 +17,9 @@ func init() {
 		if s != nil {
 			p = s.Native().DMABUF
 		}
+		if p == nil {
+			return true
+		}
 		return vulkan.Prepare(p, ready)
 	}
 	dropPreparedGPU = vulkan.DropKept

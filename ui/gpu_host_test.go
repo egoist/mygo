@@ -607,6 +607,7 @@ func (s *composedSurface) Native() platform.SurfaceNative {
 // first frame; and a composed window, whose frames in memory need the
 // device too, waits as before.
 func TestFirstFrameShowsBeforeTheDevice(t *testing.T) {
+	saved := prepareGPU
 	made := false
 	var asked []func()
 	prepareGPU = func(_ platform.Surface, ready func()) bool {
@@ -615,7 +616,7 @@ func TestFirstFrameShowsBeforeTheDevice(t *testing.T) {
 		}
 		return made
 	}
-	t.Cleanup(func() { prepareGPU = nil })
+	t.Cleanup(func() { prepareGPU = saved })
 	var renderers []*testGPU
 	host := func() (*windowHost, *testSurface, func(), func()) {
 		h, s, frame := windowGPUHost(t, nil, func() (gpuRenderer, error) {

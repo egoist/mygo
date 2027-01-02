@@ -201,3 +201,30 @@ func TestVulkanHiddenRestoreKeepsCanvasOffCPU(t *testing.T) {
 			h.gpu != nil, h.deferred, len(canvas.img.Pix), len(h.soft.Image.Pix), h.framePath())
 	}
 }
+
+// TestPrepareGPUSkipsNilDMABUF verifies that prepareGPU returns true
+// synchronously without invoking ready or starting Vulkan when a Linux
+// surface has no DMABUF presenter (matching newGPURenderer's nil DMABUF check).
+func TestPrepareGPUSkipsNilDMABUF(t *testing.T) {
+	if prepareGPU == nil {
+		t.Fatal("prepareGPU is nil on Linux")
+	}
+	t.Setenv("MYGO_GPU", "1")
+	for _, tc := range []struct {
+		name string
+		s    platform.Surface
+	}{
+		{"nil surface", nil},
+		{"memory-only surface without DMABUF", &testSurface{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			called := false
+			if !prepareGPU(tc.s, func() { called = true }) {
+				t.Fatalf("prepareGPU(%s) = false, want true", tc.name)
+			}
+			if called {
+				t.Fatalf("prepareGPU(%s) invoked ready callback", tc.name)
+			}
+		})
+	}
+}
