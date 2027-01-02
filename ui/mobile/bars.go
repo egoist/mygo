@@ -1,6 +1,9 @@
 package mobile
 
 import (
+	"math"
+	"time"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -137,13 +140,33 @@ func BottomBar(selected *ui.Signal[int], buttons ...BarButton) ui.Element {
 // inset at the bottom, in DIPs.
 const keyboardAtLeast = 120
 
-// DrawerOptions are how a Drawer shows.
+// DrawerOptions are how a Drawer or PushDrawer shows.
 type DrawerOptions struct {
-	// Width is how wide it is, 300 by default.
+	// Width is how wide it is in DIPs, 300 by default.
 	Width float32
+	// WidthFraction, when in (0, 1], sizes the drawer to that fraction of
+	// the window or container width (e.g. 0.5 for half), taking precedence
+	// over Width.
+	WidthFraction float32
 	// End puts it at the end of the window, rather than the start: the
 	// right, or the left right to left.
 	End bool
+	// Background is its color, the theme's Background when not set.
+	Background style.Color
+}
+
+func (o DrawerOptions) fraction() (float32, bool) {
+	if o.WidthFraction > 0 && !math.IsNaN(float64(o.WidthFraction)) {
+		return min(o.WidthFraction, 1), true
+	}
+	return 0, false
+}
+
+func (o DrawerOptions) fixedWidth() float32 {
+	if o.Width > 0 && !math.IsNaN(float64(o.Width)) && !math.IsInf(float64(o.Width), 0) {
+		return o.Width
+	}
+	return 300
 }
 
 // Drawer shows a panel sliding in from the side of the window while open
@@ -152,9 +175,23 @@ type DrawerOptions struct {
 // open to false.
 func Drawer(open *ui.Signal[bool], o DrawerOptions, content func()) {
 	c := ui.Current()
-	width := o.Width
-	if width <= 0 {
-		width = 300
+	frac, useFrac := o.fraction()
+	fixedW := o.fixedWidth()
+	width := func() float32 {
+		if useFrac {
+			return c.Size().Get().Width * frac
+		}
+		return fixedW
+	}
+	peekWidth := func() float32 {
+		if useFrac {
+			return c.Size().Peek().Width * frac
+		}
+		return fixedW
+	}
+	bg := o.Background
+	if !bg.IsSet() {
+		bg = style.Palette.Background
 	}
 	in := ui.NewSignal(false)
 	shown := ui.NewSignal(false)
@@ -201,14 +238,14 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, content func()) {
 			ui.Overlay(func() {
 				back := ui.Box().Style(style.Dynamic(func() style.Attr {
 					frac := float32(0)
-					if in.Get() {
-						frac = 1 - abs(d.at.Get())/width
+					if w := width(); in.Get() && w > 0 {
+						frac = 1 - abs(d.at.Get())/w
 					}
 					return style.Of(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
 						style.Background(scrim(frac)), ui.Animate(d.transition()))
 				})).Modal().OverlayShortcut(0, ui.KeyEscape, func() { open.Set(false) }).OnClick(func() { open.Set(false) })
 				back.Children(func() {
-					st := style.Of(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Width(width), style.Background(style.Palette.Background),
+					st := style.Of(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Background(bg),
 						style.Shadow(style.BoxShadow{Blur: 16, Color: style.RGBA(0, 0, 0, 0.2)}))
 					if right {
 						st = style.Of(st, style.Right(0))
@@ -217,25 +254,27 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, content func()) {
 					}
 					safe := c.SafeArea()
 					panel := ui.Column().Style(style.Dynamic(func() style.Attr {
-						s := st
+						w := width()
+						s := style.Of(st, style.Width(w))
 						area := safe.Get()
 						s = style.Of(s, style.Padding(area.Top, 0, area.Bottom, 0))
 						x := d.at.Get()
 						if !in.Get() {
-							x = sign * width
+							x = sign * w
 						}
 						s = style.Of(s, style.X(x), style.Scale(1), ui.Animate(d.transition()))
 						return s
 					})).Role(ui.RoleDialog).OnClick(func() {})
 					d.on(panel)
 					d.bounds = func() (float32, float32) {
+						w := peekWidth()
 						if right {
-							return 0, width
+							return 0, w
 						}
-						return -width, 0
+						return -w, 0
 					}
 					d.release = func(pos, velocity float32) {
-						if abs(pos+throw(velocity)) > width/2 {
+						if w := peekWidth(); w > 0 && abs(pos+throw(velocity)) > w/2 {
 							open.Set(false)
 						}
 					}
@@ -244,8 +283,8 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, content func()) {
 						// on past open, as far as band lets it, it leaves no gap
 						// at the window's edge.
 						ui.Box().Style(style.Dynamic(func() style.Attr {
-							st := style.Of(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Width(width/2+c.Size().Get().Width),
-								style.Background(style.Palette.Background))
+							st := style.Of(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Width(width()/2+c.Size().Get().Width),
+								style.Background(bg))
 							if right {
 								return style.Of(st, style.Left(style.Percent(50)))
 							}
@@ -257,6 +296,248 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, content func()) {
 			})
 		})
 	})
+}
+
+const pushDrawerSpringDuration = 350 * time.Millisecond
+
+func pushSpring(velocity float32) ui.Animation {
+	return ui.Animation{Spring: ui.SpringOptions{
+		Duration: pushDrawerSpringDuration,
+		Bounce:   0,
+		Velocity: velocity,
+	}}
+}
+
+// PushDrawer lays out a side panel beside content on the same plane: while
+// open is true, the panel slides in from the start edge (or the end when
+// o.End is set, reversed right to left) and pushes content aside by the
+// same distance. A finger or mouse drags horizontally to open or close it,
+// a tap on the pushed content closes it, and Escape (or back on Android)
+// closes it, each updating open. It fills its parent by default: size it
+// with its Style.
+//
+//	mobile.PushDrawer(app.menu, mobile.DrawerOptions{WidthFraction: 0.5}, sidebar, mainPage)
+func PushDrawer(open *ui.Signal[bool], o DrawerOptions, drawer, content func()) ui.Element {
+	c := ui.Current()
+	bg := o.Background
+	if !bg.IsSet() {
+		bg = style.Palette.Background
+	}
+	frac, useFrac := o.fraction()
+	fixedW := o.fixedWidth()
+
+	box := ui.Box().BaseStyle(style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Clip))
+	boxSize := box.Size()
+
+	drawerWidth := func() float32 {
+		bw := boxSize.Peek().Width
+		if bw <= 0 {
+			bw = box.Bounds().W
+		}
+		if bw <= 0 {
+			bw = c.Size().Peek().Width
+		}
+		if useFrac {
+			return bw * frac
+		}
+		if bw > 0 {
+			return min(fixedW, bw)
+		}
+		return fixedW
+	}
+
+	box.Children(func() {
+		// Made anew as the direction turns, as a PageView's pages.
+		ui.Dynamic(func() {
+			// The side it slides in from, physical: the start is the right
+			// right to left.
+			right := o.End != (c.Direction() == ui.RightToLeft)
+			dir := float32(1) // +1 opens rightward (left drawer), -1 opens leftward (right drawer)
+			if right {
+				dir = -1
+			}
+			initX := float32(0)
+			if open.Peek() {
+				initX = dir * drawerWidth()
+			}
+			anim := ui.NewAnimated(initX, pushSpring(0))
+			d := newDrag(c, style.Horizontal)
+			var startX float32
+			releasing := false
+
+			// omega is the angular frequency of pushSpring's critically damped
+			// spring. Clamping closing velocity to omega*dist prevents
+			// overshooting past 0 into a blank gap on the far edge; clamping
+			// opening velocity keeps any overshoot within the outer-edge fill.
+			omega := float32(2 * math.Pi / pushDrawerSpringDuration.Seconds())
+			springTo := func(target, vel float32) {
+				if target == 0 {
+					dist := max(0, dir*anim.Peek())
+					if closingVel := -dir * vel; closingVel > omega*dist {
+						vel = -dir * omega * dist
+					}
+				} else if w := drawerWidth(); w > 0 {
+					maxVel := 2 * omega * w
+					if openingVel := dir * vel; openingVel > maxVel {
+						vel = dir * maxVel
+					}
+				}
+				anim.Stop()
+				anim.Animate(target, pushSpring(vel))
+			}
+
+			ui.Watch(open.Get, func(isOpen, _ bool) {
+				if releasing {
+					return
+				}
+				if d.dragging.Peek() {
+					d.dragging.Set(false)
+					anim.Stop()
+				}
+				target := float32(0)
+				if isOpen {
+					target = dir * drawerWidth()
+				}
+				anim.Animate(target, pushSpring(0))
+			})
+
+			// Keep the open offset in sync when the container resizes.
+			ui.Watch(boxSize.Get, func(sz ui.Size, _ ui.Size) {
+				if d.dragging.Peek() || !open.Peek() || sz.Width <= 0 {
+					return
+				}
+				target := dir * drawerWidth()
+				if anim.Settled() {
+					anim.Jump(target)
+					anim.Stop()
+				} else {
+					anim.Set(target)
+				}
+			})
+
+			// Mount the sidebar while open, dragging, or animating closed so
+			// it costs nothing and holds no focus while closed at rest.
+			shown := ui.NewMemo(func() bool {
+				return open.Get() || d.dragging.Get() || !anim.Settled()
+			})
+
+			pointer := func(ev ui.PointerEvent) {
+				v := ev.Window.X
+				now, hostTimed := d.sampleTime(ev)
+				switch ev.Kind {
+				case ui.PointerPress:
+					if ev.Button != 0 {
+						return
+					}
+					startX = anim.Peek()
+					anim.Stop()
+					d.from, d.moved = v, false
+					d.n = 0
+					d.sample(now, hostTimed, v)
+					d.dragging.Set(true)
+				case ui.PointerMove:
+					if !d.dragging.Peek() {
+						return
+					}
+					d.sample(now, hostTimed, v)
+					if abs(v-d.from) > 8 {
+						d.moved = true
+					}
+					w := drawerWidth()
+					raw := startX + (v - d.from)
+					var x float32
+					if right {
+						room := float32(0)
+						if raw < -w {
+							room = w
+						}
+						x = ui.Rubberband(raw, -w, 0, room)
+					} else {
+						room := float32(0)
+						if raw > w {
+							room = w
+						}
+						x = ui.Rubberband(raw, 0, w, room)
+					}
+					anim.Jump(x)
+				case ui.PointerRelease, ui.PointerCancel:
+					if !d.dragging.Peek() {
+						return
+					}
+					pos := anim.Peek()
+					vel := float32(0)
+					if ev.Kind == ui.PointerRelease {
+						d.sample(now, hostTimed, v)
+						vel = d.velocity(now)
+					}
+					d.dragging.Set(false)
+					w := drawerWidth()
+					wantOpen := open.Peek()
+					if w > 0 {
+						wantOpen = dir*(pos+throw(vel)) >= w/2
+					}
+					target := float32(0)
+					if wantOpen {
+						target = dir * w
+					}
+					releasing = true
+					open.Set(wantOpen)
+					releasing = false
+					springTo(target, vel)
+				}
+			}
+
+			track := ui.Box().Style(
+				style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
+				ui.LivePose(ui.AnimatedPose{X: anim}),
+			).DragAxis(style.Horizontal).OnPointer(pointer)
+
+			track.Children(func() {
+				// Main content fills the container on the same plane.
+				ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+					ui.Untrack(func() struct{} { content(); return struct{}{} })
+				})
+				// While open, a transparent cover over the main content closes
+				// the drawer on tap or Escape without dimming it.
+				ui.Show(open, func() {
+					ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).
+						OverlayShortcut(0, ui.KeyEscape, func() { open.Set(false) }).
+						OnClick(func() { open.Set(false) })
+				})
+				// Side panel sits immediately outside the start (or end) edge
+				// of the track and slides into view with it.
+				ui.Show(shown, func() {
+					var sidePos, sideW style.Attr
+					if right {
+						sidePos = style.Left(style.Percent(100))
+					} else {
+						sidePos = style.Right(style.Percent(100))
+					}
+					if useFrac {
+						sideW = style.Width(style.Percent(frac * 100))
+					} else {
+						sideW = style.Of(style.Width(fixedW), style.MaxWidth(style.Percent(100)))
+					}
+					ui.Column().Style(
+						style.Position(style.Absolute), style.Top(0), style.Bottom(0),
+						sidePos, sideW, style.Background(bg),
+					).Role(ui.RoleDialog).Children(func() {
+						// Outer-edge fill prevents a gap when rubberbanding past open.
+						ext := style.Of(style.Position(style.Absolute), style.Top(0), style.Bottom(0),
+							style.Width(style.Percent(100)), style.Background(bg))
+						if right {
+							ext = style.Of(ext, style.Left(style.Percent(100)))
+						} else {
+							ext = style.Of(ext, style.Right(style.Percent(100)))
+						}
+						ui.Box().Style(ext)
+						ui.Untrack(func() struct{} { drawer(); return struct{}{} })
+					})
+				})
+			})
+		})
+	})
+	return box
 }
 
 // FloatingButton shows Material's floating action button, or a round
