@@ -22,7 +22,7 @@ func TestAnalyze(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, d := range dirs {
-		if !d.IsDir() {
+		if !d.IsDir() || d.Name() == "perf" {
 			continue
 		}
 		t.Run(d.Name(), func(t *testing.T) {

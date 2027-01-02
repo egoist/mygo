@@ -181,3 +181,229 @@ func TestVetPGO(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
+
+func TestVetPerfAndStrict(t *testing.T) {
+	t.Parallel()
+	if testing.Short() {
+		t.Skip("compiles programs")
+	}
+	const perfOnly = `package main
+
+import (
+	"fmt"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func view() {
+	n := ui.NewSignal(0)
+	ui.Text(func() string { return fmt.Sprintf("%d", n.Get()) })
+}
+
+func main() { ui.View(view) }
+`
+	const bothErrAndPerf = `package main
+
+import (
+	"fmt"
+
+	"github.com/egoist/mygo/ui"
+)
+
+var saved = ui.Box()
+
+func view() {
+	_ = saved
+	n := ui.NewSignal(0)
+	ui.Text(func() string { return fmt.Sprintf("%d", n.Get()) })
+}
+
+func main() { ui.View(view) }
+`
+
+	perfOnlyDir := testModule(t, map[string]string{"main.go": perfOnly})
+	bothDir := testModule(t, map[string]string{"main.go": bothErrAndPerf})
+
+	t.Run("default omits perf findings", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		if err := vet([]string{perfOnlyDir}, &stdout, &stderr); err != nil {
+			t.Fatalf("default vet failed on perf-only app: %v\nstderr=%s", err, &stderr)
+		}
+		if stderr.Len() != 0 {
+			t.Errorf("expected empty stderr without -perf, got %q", &stderr)
+		}
+	})
+
+	t.Run("perf warns without failing exit code", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		if err := vet([]string{"-perf", perfOnlyDir}, &stdout, &stderr); err != nil {
+			t.Fatalf("vet -perf should warn without failing, got error: %v\nstderr=%s", err, &stderr)
+		}
+		out := stderr.String()
+		if !strings.Contains(out, "finding[PERF04]") || !strings.Contains(out, "hint:") {
+			t.Errorf("expected PERF04 finding with hint in stderr, got:\n%s", out)
+		}
+	})
+
+	t.Run("perf strict fails on findings", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		err := vet([]string{"-perf", "-strict", perfOnlyDir}, &stdout, &stderr)
+		if err == nil || !strings.Contains(err.Error(), "1 native UI performance finding(s)") {
+			t.Fatalf("vet -perf -strict err = %v, want 1 native UI performance finding(s)", err)
+		}
+		if !strings.Contains(stderr.String(), "finding[PERF04]") {
+			t.Errorf("expected PERF04 in stderr, got:\n%s", &stderr)
+		}
+	})
+
+	t.Run("strict alone implies perf", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		err := vet([]string{"-strict", perfOnlyDir}, &stdout, &stderr)
+		if err == nil || !strings.Contains(err.Error(), "1 native UI performance finding(s)") {
+			t.Fatalf("vet -strict err = %v, want 1 native UI performance finding(s)", err)
+		}
+	})
+
+	t.Run("json perf warns with code kind hint and exit 0", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		if err := vet([]string{"-json", "-perf", perfOnlyDir}, &stdout, &stderr); err != nil {
+			t.Fatalf("vet -json -perf failed on warnings-only app: %v\nstderr=%s", err, &stderr)
+		}
+		if stderr.Len() != 0 {
+			t.Errorf("unexpected stderr: %q", &stderr)
+		}
+		var report vetReport
+		if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+			t.Fatalf("invalid JSON: %v\n%s", err, &stdout)
+		}
+		if report.SchemaVersion != 1 || len(report.Go) != 0 || len(report.NativeUI) != 1 {
+			t.Fatalf("unexpected report: %s", &stdout)
+		}
+		d := report.NativeUI[0]
+		if d.Code != "PERF04" || d.Kind != "finding" || !strings.Contains(d.Hint, "ui.Textf") {
+			t.Errorf("unexpected diagnostic metadata: %+v", d)
+		}
+	})
+
+	t.Run("json perf strict fails on findings", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		err := vet([]string{"-json", "-perf", "-strict", perfOnlyDir}, &stdout, &stderr)
+		if err == nil || err.Error() != "vet reported diagnostics" {
+			t.Fatalf("vet -json -perf -strict err = %v, want 'vet reported diagnostics'", err)
+		}
+		var report vetReport
+		if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+			t.Fatalf("invalid JSON: %v\n%s", err, &stdout)
+		}
+		if len(report.NativeUI) != 1 || report.NativeUI[0].Code != "PERF04" || report.NativeUI[0].Kind != "finding" {
+			t.Errorf("unexpected report: %s", &stdout)
+		}
+	})
+
+	t.Run("json default omits perf findings", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		if err := vet([]string{"-json", perfOnlyDir}, &stdout, &stderr); err != nil {
+			t.Fatalf("vet -json failed on perf-only app: %v\nstderr=%s", err, &stderr)
+		}
+		var report vetReport
+		if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+			t.Fatalf("invalid JSON: %v\n%s", err, &stdout)
+		}
+		if len(report.Go) != 0 || len(report.NativeUI) != 0 {
+			t.Fatalf("expected empty diagnostics without -perf, got %s", &stdout)
+		}
+
+		// Default -json on an app with a semantic error must keep the exact
+		// pre-perf schema (omitting "kind", "code", and "hint" keys).
+		stdout.Reset()
+		stderr.Reset()
+		err := vet([]string{"-json", bothDir}, &stdout, &stderr)
+		if err == nil || err.Error() != "vet reported diagnostics" {
+			t.Fatalf("vet -json on bothDir err = %v, want 'vet reported diagnostics'", err)
+		}
+		var raw struct {
+			NativeUI []map[string]any `json:"nativeUI"`
+		}
+		if err := json.Unmarshal(stdout.Bytes(), &raw); err != nil {
+			t.Fatalf("raw unmarshal: %v\n%s", err, &stdout)
+		}
+		if len(raw.NativeUI) != 1 {
+			t.Fatalf("want 1 semantic diagnostic without -perf, got %d: %s", len(raw.NativeUI), &stdout)
+		}
+		for _, k := range []string{"kind", "code", "hint"} {
+			if _, ok := raw.NativeUI[0][k]; ok {
+				t.Errorf("default vet -json should omit %q key: %v", k, raw.NativeUI[0])
+			}
+		}
+	})
+
+	t.Run("non-json perf and strict with both error and finding", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		err := vet([]string{"-perf", bothDir}, &stdout, &stderr)
+		if err == nil || err.Error() != "1 native UI issue(s)" {
+			t.Fatalf("vet -perf on bothDir err = %v, want '1 native UI issue(s)'", err)
+		}
+		if !strings.Contains(stderr.String(), "finding[PERF04]") {
+			t.Errorf("expected PERF04 warning alongside error in stderr:\n%s", &stderr)
+		}
+
+		stdout.Reset()
+		stderr.Reset()
+		err = vet([]string{"-perf", "-strict", bothDir}, &stdout, &stderr)
+		if err == nil || err.Error() != "1 native UI issue(s) and 1 performance finding(s)" {
+			t.Fatalf("vet -perf -strict on bothDir err = %v, want '1 native UI issue(s) and 1 performance finding(s)'", err)
+		}
+	})
+
+	t.Run("json perf with both error and finding fails and tags each kind", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		err := vet([]string{"-json", "-perf", bothDir}, &stdout, &stderr)
+		if err == nil || err.Error() != "vet reported diagnostics" {
+			t.Fatalf("vet -json -perf err = %v, want 'vet reported diagnostics'", err)
+		}
+		var report vetReport
+		if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+			t.Fatalf("invalid JSON: %v\n%s", err, &stdout)
+		}
+		if len(report.NativeUI) != 2 {
+			t.Fatalf("want 2 diagnostics, got %d: %s", len(report.NativeUI), &stdout)
+		}
+		var sawError, sawFinding bool
+		for _, d := range report.NativeUI {
+			switch d.Kind {
+			case "error":
+				sawError = true
+				if d.Code != "" || d.Hint != "" {
+					t.Errorf("semantic error should omit code/hint, got %+v", d)
+				}
+			case "finding":
+				sawFinding = true
+				if d.Code != "PERF04" || d.Hint == "" {
+					t.Errorf("finding should have PERF04 and hint, got %+v", d)
+				}
+			default:
+				t.Errorf("unexpected kind %q in %+v", d.Kind, d)
+			}
+		}
+		if !sawError || !sawFinding {
+			t.Errorf("sawError=%t sawFinding=%t, want both true: %s", sawError, sawFinding, &stdout)
+		}
+		// Verify omitempty truly omits "code" and "hint" keys on the semantic error object.
+		var rawReport struct {
+			NativeUI []map[string]any `json:"nativeUI"`
+		}
+		if err := json.Unmarshal(stdout.Bytes(), &rawReport); err != nil {
+			t.Fatalf("raw unmarshal: %v", err)
+		}
+		for _, obj := range rawReport.NativeUI {
+			if obj["kind"] == "error" {
+				if _, hasCode := obj["code"]; hasCode {
+					t.Errorf("semantic error JSON should omit code key: %v", obj)
+				}
+				if _, hasHint := obj["hint"]; hasHint {
+					t.Errorf("semantic error JSON should omit hint key: %v", obj)
+				}
+			}
+		}
+	})
+}
