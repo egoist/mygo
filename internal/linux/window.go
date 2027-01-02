@@ -116,11 +116,13 @@ type window struct {
 	// flyoutGrab is whether a flyout takes the keyboard as it shows, for
 	// one that waits (waitingFlyouts).
 	flyoutGrab bool
-	// flyoutFrame tells that the window is mapped and that a frame went by
-	// since (flyoutsShown), where a popover can be presented on Wayland:
-	// until then the flyouts of the window wait in waitingFlyouts.
-	flyoutFrame    bool
-	waitingFlyouts []*window
+	// flyoutFrame tells that the window is mapped and has painted a frame
+	// since (flyoutsPainted, flyoutsShown), where a popover can be
+	// presented on Wayland: until then the flyouts of the window wait in
+	// waitingFlyouts. flyoutScheduled tells that flyoutsShown is queued.
+	flyoutFrame     bool
+	flyoutScheduled bool
+	waitingFlyouts  []*window
 	// keyboard tells that a flyout's popover was said to have the
 	// keyboard (keyboardMoved).
 	keyboard bool
@@ -355,6 +357,7 @@ func (b *Backend) NewWindow(o *platform.WindowOptions, h platform.WindowHandler)
 	connect(w.win, "destroy", cbDestroy, data)
 	connectAfter(w.win, "realize", cbWindowRealize, data)
 	connectAfter(w.win, "map", cbWindowMap, data)
+	connectAfter(w.win, "unmap", cbWindowUnmap, data)
 
 	b.windows[w.id] = w
 	if w.web != 0 {
@@ -531,6 +534,9 @@ func (w *window) cleanup() {
 		w.b.showing = nil
 	}
 	w.leaveFlyout()
+	w.unwaitFlyout()
+	w.waitingFlyouts = nil
+	w.flyoutFrame, w.flyoutScheduled = false, false
 	w.b.flyouts = slices.DeleteFunc(w.b.flyouts, func(x *window) bool { return x == w })
 	delete(w.b.byWebView, w.web)
 	dropOwner(w.owner)
@@ -1165,12 +1171,13 @@ func (w *window) Hide() {
 		w.b.showing = nil
 	}
 	w.layerRestore = false
+	w.flyoutsWait()
 	gtkWidgetSetVisible(w.win, false)
 	w.clearInitialMinimize()
 	w.leaveFlyout()
 }
 
-func (w *window) IsVisible() bool { return gtkWidgetGetVisible(w.win) }
+func (w *window) IsVisible() bool { return gtkWidgetGetVisible(w.win) || w.flyoutWaiting() }
 
 func (w *window) Focus() {
 	if w.host != nil {
@@ -2130,9 +2137,10 @@ func (w *window) readDraggedFiles(drop ptr) {
 // Signal handlers of windows. data carries the window id.
 var (
 	cbCloseRequest, cbDestroy, cbActive, cbSurfaceLayout, cbToplevelState ptr
-	cbFlyoutsShown                                                        ptr
+	cbFrameAfterPaint, cbFlyoutsShown                                     ptr
 	cbComputeSize, cbDecorationLayout, cbCloseLater, cbWebEvent           ptr
-	cbWindowRealize, cbWindowMap, cbSurfaceScale, cbScaleZoom             ptr
+	cbWindowRealize, cbWindowMap, cbWindowUnmap, cbSurfaceScale           ptr
+	cbScaleZoom                                                           ptr
 )
 
 func field[T any](p ptr, offset uintptr) T { return *at[T](p, offset) }
@@ -2168,6 +2176,11 @@ func initWindowCallbacks() {
 			connectAfter(s, "layout", cbSurfaceLayout, data)
 			connect(s, "notify::state", cbToplevelState, data)
 			connectAfter(s, "compute-size", cbComputeSize, data)
+			if !w.b.onX11 {
+				if clock := gdkSurfaceGetFrameClock(s); clock != 0 {
+					connectAfter(clock, "after-paint", cbFrameAfterPaint, data)
+				}
+			}
 			w.watchCapabilities(s)
 		}
 		if s := w.gdkSurface(); s != 0 && (w.surface != nil || w.web != 0) {
@@ -2233,6 +2246,16 @@ func initWindowCallbacks() {
 			w.applyInputShape()
 		}
 		w.flyoutsWait()
+	})
+	cbWindowUnmap = purego.NewCallback(func(widget, data ptr) {
+		if w := b().window(data); w != nil {
+			w.flyoutsWait()
+		}
+	})
+	cbFrameAfterPaint = purego.NewCallback(func(clock, data ptr) {
+		if w := b().window(data); w != nil {
+			w.flyoutsPainted()
+		}
 	})
 	cbSurfaceLayout = purego.NewCallback(func(surface ptr, width, height int32, data ptr) {
 		if w := b().window(data); w != nil {

@@ -174,11 +174,8 @@ func (w *window) showFlyout(grab bool) {
 	if gtkWidgetGetVisible(w.win) {
 		return
 	}
-	if p := w.toplevel(); w.popover && !w.b.onX11 && !p.flyoutFrame {
-		w.flyoutGrab = grab
-		if !slices.Contains(p.waitingFlyouts, w) {
-			p.waitingFlyouts = append(p.waitingFlyouts, w)
-		}
+	if p := w.toplevel(); w.popover && !w.b.onX11 && p != w && !p.flyoutFrame {
+		w.queueFlyout(p, grab)
 		return
 	}
 	w.b.flyouts = append(w.b.flyouts, w)
@@ -190,23 +187,71 @@ func (w *window) showFlyout(grab bool) {
 	}
 }
 
-// flyoutsWait has the window mapped, on Wayland: its flyouts wait for the
-// frame after (flyoutsShown), as they did when it showed before.
+// queueFlyout holds a popover until its toplevel window p has painted a
+// frame since it mapped on Wayland.
+func (w *window) queueFlyout(p *window, grab bool) {
+	if !slices.Contains(p.waitingFlyouts, w) {
+		w.flyoutGrab = grab
+		p.waitingFlyouts = append(p.waitingFlyouts, w)
+	} else if grab {
+		w.flyoutGrab = true
+	}
+}
+
+// unwaitFlyout drops a popover from its toplevel's waitingFlyouts.
+func (w *window) unwaitFlyout() {
+	if !w.popover {
+		return
+	}
+	if p := w.toplevel(); p != w {
+		p.waitingFlyouts = slices.DeleteFunc(p.waitingFlyouts, func(x *window) bool { return x == w })
+	}
+}
+
+// flyoutWaiting reports whether a popover is waiting for its toplevel's
+// first painted frame on Wayland.
+func (w *window) flyoutWaiting() bool {
+	if !w.popover || w.closed {
+		return false
+	}
+	p := w.toplevel()
+	return p != w && slices.Contains(p.waitingFlyouts, w)
+}
+
+// flyoutsWait resets the window's Wayland flyout readiness on map, unmap
+// or Hide: popovers wait until a frame has painted while mapped
+// (flyoutsPainted -> flyoutsShown).
 func (w *window) flyoutsWait() {
 	if w.popover || w.b.onX11 {
 		return
 	}
 	w.flyoutFrame = false
+	w.flyoutScheduled = false
+}
+
+// flyoutsPainted runs on GdkFrameClock::after-paint, once the window's
+// first frame since mapping has been attached and committed to Wayland:
+// it schedules flyoutsShown on the main loop so popovers present outside
+// the frame clock's paint cycle.
+func (w *window) flyoutsPainted() {
+	if w.popover || w.b.onX11 || w.flyoutFrame || w.flyoutScheduled || !gtkWidgetGetMapped(w.win) {
+		return
+	}
+	w.flyoutScheduled = true
 	gIdleAddFull(idlePriority, cbFlyoutsShown, ptr(w.id), 0)
 }
 
-// flyoutsShown has the window mapped, with a frame gone by since it: a
+// flyoutsShown has the window mapped, with a frame painted since it: a
 // popover can be presented in it now. GDK waits for the compositor to
 // configure a popup as it presents it, and a compositor may configure one
-// only once its parent shows on screen, as Hyprland does: presented
+// only once its parent shows on screen, as Hyprland and Sway do: presented
 // before, the wait never ends, with the frame that would show the parent
 // behind it. The flyouts that asked to show until then show now.
 func (w *window) flyoutsShown() {
+	if !w.flyoutScheduled || !gtkWidgetGetMapped(w.win) {
+		return
+	}
+	w.flyoutScheduled = false
 	w.flyoutFrame = true
 	waiting := w.waitingFlyouts
 	w.waitingFlyouts = nil
@@ -341,7 +386,11 @@ func (w *window) setAutohide(v bool) {
 	}
 	gtkPopoverSetAutohide(w.win, v)
 	if shown {
-		gtkPopoverPopup(w.win)
+		if p := w.toplevel(); w.popover && !w.b.onX11 && p != w && !p.flyoutFrame {
+			w.queueFlyout(p, v)
+		} else {
+			gtkPopoverPopup(w.win)
+		}
 	}
 	w.keyboardMoved()
 }
@@ -367,6 +416,7 @@ func (w *window) hideFlyout() {
 		w.clearInitialMinimize()
 		return
 	}
+	w.unwaitFlyout()
 	w.hidingUs = true
 	gtkPopoverPopdown(w.win)
 	w.hidingUs = false

@@ -561,10 +561,11 @@ by `mygo build` with `mygo_noinspector`) leave out its downloader and
   `xdg_popup` on Wayland, which the compositor places with its positioner
   and which follows the parent by itself, and an override-redirect window
   on X11, which GDK places the same way. On Wayland one waits for the
-  frame after its window maps (`flyoutsWait`, `flyoutsShown`): GDK waits
-  for the compositor to configure a popup as it presents it, and a
-  compositor may configure one only once its parent shows on screen, as
-  Hyprland does, so that presented earlier it would wait for the frame
+  first frame painted after its window maps (`flyoutsWait`,
+  `flyoutsPainted`, `flyoutsShown`): GDK waits for the compositor to
+  configure a popup as it presents it, and a compositor may configure
+  one only once its parent has committed a frame on screen, as Hyprland
+  and Sway do, so that presented earlier it would wait for the frame
   that is behind the wait. A focusable flyout hides by itself
   (`autohide`): it grabs the input and closes on a press outside it. A
   tray's flyout has no parent: it is an undecorated toplevel window over
