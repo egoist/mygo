@@ -3,6 +3,7 @@ package raster
 import (
 	"bytes"
 	"image"
+	"math"
 	"math/rand/v2"
 	"testing"
 
@@ -110,5 +111,59 @@ func BenchmarkClipMaskRoundedCard(b *testing.B) {
 				ClipMask(img, bc.clips, bc.area)
 			}
 		})
+	}
+}
+
+// A clip that moves or changes has its mask drawn each frame.
+func TestClipMaskDrawnAgainAllocatesNothing(t *testing.T) {
+	rounded := scene.ClipShape{Rect: scene.Rect{X: 2, Y: 2, W: 40, H: 30}, Radii: [4]float32{8, 8, 8, 8}}
+	turned := scene.ClipShape{Rect: scene.Rect{X: 4, Y: 4, W: 30, H: 30}, Transform: scene.Rotation(10)}
+	faded := scene.ClipShape{Rect: scene.Rect{X: 2, Y: 2, W: 40, H: 30}, Paint: scene.PaintLinear,
+		Gradient: [4]float32{0, 2, 0, 32}, Color: scene.Color{A: 255}}
+	stops := faded
+	stops.Paint = scene.PaintLinearStops
+	stops.Stops = []scene.Stop{{At: 0}, {At: 0.2, Color: scene.Color{A: 255}}, {At: 0.8, Color: scene.Color{A: 255}}, {At: 1}}
+	pictured := rounded
+	pictured.Mask, pictured.MaskSrc = scene.NewImageRGBA(4, 4, bytes.Repeat([]byte{128}, 64)), scene.Rect{W: 4, H: 4}
+	area := image.Rect(0, 0, 50, 40)
+	for name, clips := range map[string][]scene.ClipShape{
+		"rounded and turned": {rounded, turned},
+		"faded along a line": {faded},
+		"rounded and faded":  {rounded, faded},
+		"faded by stops":     {stops, stops},
+		"turned, by stops":   {turned, stops},
+		"masked by an image": {pictured},
+	} {
+		img := ClipMask(nil, clips, area)
+		// The fewest of several: a pool may drop what it is given.
+		least := math.Inf(1)
+		for range 50 {
+			least = min(least, testing.AllocsPerRun(1, func() { ClipMask(img, clips, area) }))
+		}
+		if least != 0 {
+			t.Errorf("%s: a mask drawn again makes %v allocations, want 0", name, least)
+		}
+	}
+}
+
+// The maskers kept keep no image, of a mask or of a clip.
+func TestClipMaskerKeepsNoImage(t *testing.T) {
+	pictured := scene.ClipShape{Rect: scene.Rect{W: 40, H: 30}, Mask: scene.NewImageRGBA(4, 4, make([]byte, 64)), MaskSrc: scene.Rect{W: 4, H: 4}}
+	kept := 0
+	for range 50 { // a pool may drop what it is given
+		ClipMask(nil, []scene.ClipShape{pictured}, image.Rect(0, 0, 50, 40))
+		m := clipMaskers.Get().(*clipMasker)
+		if m.dst != nil {
+			t.Fatal("a masker keeps the mask it drew")
+		}
+		for _, c := range m.clips {
+			kept++
+			if c.mask.img != nil {
+				t.Fatal("a masker keeps a clip's image")
+			}
+		}
+	}
+	if kept == 0 {
+		t.Error("no masker was kept")
 	}
 }

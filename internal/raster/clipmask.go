@@ -4,6 +4,8 @@ import (
 	"image"
 	"math"
 	"runtime"
+	"slices"
+	"sync"
 
 	"github.com/egoist/mygo/internal/scene"
 )
@@ -31,14 +33,16 @@ func ClipMask(dst *scene.Image, clips []scene.ClipShape, area image.Rectangle) *
 
 func rasterClipMask(dst *scene.Image, clips []scene.ClipShape, area image.Rectangle) {
 	w, h := area.Dx(), area.Dy()
-	m := &clipMasker{dst: dst, area: area, clips: make([]maskClip, len(clips))}
+	m := clipMaskers.Get().(*clipMasker)
+	m.dst, m.area, m.transformed = dst, area, false
+	m.clips = slices.Grow(m.clips[:0], len(clips))[:len(clips)]
 	for i := range clips {
 		c := &clips[i]
 		mc := &m.clips[i]
 		mc.shape = newShape(c.Rect, scene.Corners(c.Rect, c.Radii, c.Continuous))
 		mc.transform = c.Transform
 		mc.inverse, mc.valid = c.Transform.Inverse()
-		mc.mask, mc.masked = newClipMasking(c), c.Masks()
+		mc.mask, mc.masked = newClipMaskingInto(c, mc.mask.paint.stops), c.Masks()
 		b := c.Rect
 		if c.Transform.Set {
 			b = c.Transform.Bounds(c.Rect)
@@ -59,11 +63,22 @@ func rasterClipMask(dst *scene.Image, clips []scene.ClipShape, area image.Rectan
 			m.row(0, y)
 		}
 	} else {
-		var t team
-		t.do = m.row
-		t.run(workers, h)
+		m.team.run(workers, h)
 	}
+	for i := range m.clips {
+		m.clips[i].mask.reset()
+	}
+	m.dst = nil
+	clipMaskers.Put(m)
 }
+
+// clipMaskers are the maskers kept from one mask to the next, as clips that
+// move or change have theirs drawn each frame.
+var clipMaskers = sync.Pool{New: func() any {
+	m := &clipMasker{team: new(team)}
+	m.team.do = m.row
+	return m
+}}
 
 type clipMasker struct {
 	dst   *scene.Image
@@ -72,6 +87,8 @@ type clipMasker struct {
 	// transformed tells that a clip is transformed or masked, so no run
 	// is solid.
 	transformed bool
+	// team is apart, as the cores that read the fields above write to it.
+	team *team
 }
 
 type maskClip struct {
@@ -160,14 +177,22 @@ type clipMasking struct {
 	src, dst scene.Rect
 }
 
-func newClipMasking(c *scene.ClipShape) clipMasking {
-	var m clipMasking
+func newClipMasking(c *scene.ClipShape) clipMasking { return newClipMaskingInto(c, nil) }
+
+// reset lets go of the mask's image and keeps the memory of the stops, which
+// newClipMaskingInto takes.
+func (m *clipMasking) reset() { *m = clipMasking{paint: painter{stops: m.paint.stops[:0]}} }
+
+// newClipMaskingInto is newClipMasking with the gradient's stops appended to
+// buf.
+func newClipMaskingInto(c *scene.ClipShape, buf []paintStop) clipMasking {
+	m := clipMasking{paint: painter{stops: buf}}
 	if c.Paint != scene.PaintSolid {
 		op := scene.Op{Rect: c.Rect, Paint: c.Paint, Gradient: c.Gradient, Color: c.Color, Color2: c.Color2}
 		if c.Paint.HasStops() {
 			op.Stops = [2]int32{0, int32(len(c.Stops))}
 		}
-		m.paint = newPainter(&op, 1, c.Stops)
+		m.paint = newPainterInto(&op, 1, c.Stops, buf)
 	}
 	if c.Mask != nil && c.Mask.W > 0 && c.Mask.H > 0 {
 		m.img, m.src, m.dst = c.Mask, c.MaskSrc, c.Rect
