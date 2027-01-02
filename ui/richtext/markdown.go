@@ -564,7 +564,8 @@ func renderRuns(runs []Run, o renderOpts) (string, []delim) {
 	if o.heading {
 		// A heading's closing #s are not its text: escape them, unless a
 		// backslash already does, as before a heading of #s alone.
-		if k := len(strings.TrimRight(s, "#")); k < len(s) && (k-len(strings.TrimRight(s[:k], "\\")))%2 == 0 {
+		t := strings.TrimRight(s, " \t")
+		if k := len(strings.TrimRight(t, "#")); k < len(t) && (k-len(strings.TrimRight(s[:k], "\\")))%2 == 0 {
 			s = s[:k] + "\\" + s[k:]
 		}
 	}

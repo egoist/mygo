@@ -607,3 +607,12 @@ func TestCodeBlocksAtOtherDepths(t *testing.T) {
 		}
 	}
 }
+
+// A space after a heading's last # does not make it a closing one.
+func TestMarkdownHeadingHashBeforeSpace(t *testing.T) {
+	md := TextOf(Paragraph{Style: ParagraphStyle{Heading: 1}, Runs: []Run{{Text: "Title # "}}}).Markdown()
+	want := TextOf(Paragraph{Style: ParagraphStyle{Heading: 1}, Runs: []Run{{Text: "Title #"}}})
+	if got := ParseMarkdown(md); dump(got) != dump(want) {
+		t.Errorf("%q reads\n%s want\n%s", md, dump(got), dump(want))
+	}
+}
