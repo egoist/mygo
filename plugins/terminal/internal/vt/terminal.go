@@ -470,24 +470,72 @@ func (t *Terminal) SetResizePullBack(v bool) {
 // each of its runes.
 func (t *Terminal) RowText(y int) (text []rune, cols []int) {
 	c, _ := t.Size()
-	var buf [16]uint32
+	if c == 0 {
+		return nil, nil
+	}
+	first, found := t.CellAt(0, y)
+	if !found {
+		return nil, nil
+	}
+	// The C calls use the same output buffers for each cell. Pin them so
+	// the prebuilt argument lists remain valid even across stack growth.
+	scratch := new(struct {
+		ref GridRef
+		raw uint64
+		buf [16]uint32
+		n   uintptr
+	})
+	var pin runtime.Pinner
+	pin.Pin(scratch)
+	defer pin.Unpin()
+	cellArgs := [2]uintptr{uintptr(unsafe.Pointer(&scratch.ref)), uintptr(unsafe.Pointer(&scratch.raw))}
+	graphemeArgs := [4]uintptr{uintptr(unsafe.Pointer(&scratch.ref)), uintptr(unsafe.Pointer(&scratch.buf[0])), uintptr(len(scratch.buf)), uintptr(unsafe.Pointer(&scratch.n))}
+	p := point{tag: 1, y: uint32(max(y, 0))}
+	scratch.ref = first
 	for x := range c {
-		ref, found := t.CellAt(x, y)
-		if !found {
-			break
+		// Reuse the C output buffers instead of allocating them at every cell.
+		if x > 0 {
+			scratch.ref = GridRef{size: unsafe.Sizeof(GridRef{})}
+			p.x = uint16(min(x, 0xFFFF))
+			if terminalGridRef(t.h, p, &scratch.ref) != 0 {
+				break
+			}
 		}
-		var raw uint64
-		if ok(call(fnGridRefCell, uintptr(unsafe.Pointer(&ref)), uintptr(unsafe.Pointer(&raw)))) {
-			if w := Wide(cell.wide.of(raw)); w == SpacerTail || w == SpacerHead {
+		scratch.raw = 0
+		if ok(callv(fnGridRefCell, cellArgs[:])) {
+			if w := Wide(cell.wide.of(scratch.raw)); w == SpacerTail || w == SpacerHead {
+				continue
+			}
+			// The packed cell already carries a single codepoint (tag 0) or
+			// a background-only cell (2/3). Only a grapheme needs its extra
+			// codepoints fetched through grid_ref_graphemes.
+			switch cell.tag.of(scratch.raw) {
+			case 0, 2, 3:
+				if text == nil {
+					text = make([]rune, 0, c)
+					cols = make([]int, 0, c)
+				}
+				r := ' '
+				if cell.tag.of(scratch.raw) == 0 {
+					if cp := cell.codepoint.of(scratch.raw); cp != 0 {
+						r = rune(cp)
+					}
+				}
+				text = append(text, r)
+				cols = append(cols, x)
 				continue
 			}
 		}
-		var n uintptr
-		if !ok(call(fnGridRefGraphemes, uintptr(unsafe.Pointer(&ref)), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), uintptr(unsafe.Pointer(&n)))) || n == 0 {
+		if text == nil {
+			text = make([]rune, 0, c)
+			cols = make([]int, 0, c)
+		}
+		scratch.n = 0
+		if !ok(callv(fnGridRefGraphemes, graphemeArgs[:])) || scratch.n == 0 {
 			text, cols = append(text, ' '), append(cols, x)
 			continue
 		}
-		for _, r := range buf[:n] {
+		for _, r := range scratch.buf[:scratch.n] {
 			text, cols = append(text, rune(r)), append(cols, x)
 		}
 	}

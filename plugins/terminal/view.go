@@ -2462,8 +2462,9 @@ func (v *view) linkAt(col, row int) (link string, path bool, at linkSpans) {
 	for v.wraps(bottom) {
 		bottom++
 	}
-	var text []rune
-	var cols []int
+	capacity := (bottom - top + 1) * v.cols
+	text := make([]rune, 0, capacity)
+	cols := make([]int, 0, capacity)
 	for r := top; r <= bottom; r++ {
 		rt, rc := t.term.RowText(r)
 		text = append(text, rt...)
