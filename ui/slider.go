@@ -120,7 +120,7 @@ func slider(c *Context, value *Signal[float64], lo, hi, step float64) Element {
 		}
 		p.Fill(Rect{r.X, y - th/2, r.W, th}, style.Palette.Border, th/2)
 		p.Fill(fill, style.Palette.Accent, th/2)
-		paintTicks(p, r, ticks, y+knobH/2+4)
+		paintTicks(p, r, ticks, float32(step/(hi-lo)), e.rtlAt(id), y+knobH/2+4)
 		paintKnob(p, k, h)
 	})
 	Effect(func() {
@@ -172,10 +172,15 @@ func paintKnob(p *Painter, k Rect, held float32) {
 	}
 }
 
-// paintTicks paints n tick marks across a slider's values, at y.
-func paintTicks(p *Painter, r Rect, n int, y float32) {
+// paintTicks paints n tick marks at y, each where the knob is at its value:
+// gap, a fraction of the slider's values, apart from the first. The last is
+// before the end when hi is between steps.
+func paintTicks(p *Painter, r Rect, n int, gap float32, rtl bool, y float32) {
 	for i := range n {
-		x := r.X + knobW/2 + (r.W-knobW)*float32(i)/float32(max(n-1, 1))
+		x := r.X + knobW/2 + (r.W-knobW)*min(float32(i)*gap, 1)
+		if rtl {
+			x = r.X + r.W - (x - r.X)
+		}
 		p.Fill(Rect{x - 0.5, y, 1, 6}, style.Palette.TextMuted.Alpha(0.6), 0)
 	}
 }
@@ -431,7 +436,7 @@ func RangeSlider(low, high *Signal[float64], lo, hi, step float64) Element {
 		g := held.at(p, 150*time.Millisecond)
 		p.Fill(Rect{r.X, y - th/2, r.W, th}, style.Palette.Border, th/2)
 		p.Fill(Rect{min(x0, x1), y - th/2, abs32(x1 - x0), th}, style.Palette.Accent, th/2)
-		paintTicks(p, r, ticks, y+knobH/2+4)
+		paintTicks(p, r, ticks, float32(step/(hi-lo)), e.rtlAt(id), y+knobH/2+4)
 		for k, x := range [2]float32{x0, x1} {
 			h := float32(0)
 			if k == heldK {
