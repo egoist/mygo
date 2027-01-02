@@ -116,6 +116,10 @@ type VideoPlayer struct {
 	// it).
 	seekUntil, seekLast time.Time
 	sought              bool
+	// maxRate is the most pictures a second it shows of a system's video,
+	// 0 for all, and next when the next may show.
+	maxRate float64
+	next    time.Time
 
 	dec *videoDecode
 	// first is the first frame, kept for less motion and for playing
@@ -492,11 +496,18 @@ func (p *VideoPlayer) tickEngine() {
 		state = VideoReady
 	}
 	p.state, p.err = state, err
+	clock := p.e.clock()
+	if wait := p.next.Sub(clock); p.maxRate > 0 && wait > 0 && p.ready && p.sought && p.Playing() && !p.held && state == VideoReady && !time.Now().Before(p.seekUntil) {
+		// The picture due is one too many (SetMaxFrameRate).
+		p.schedule(wait)
+		return
+	}
 	if pic, changed, ok := v.Frame(time.Now()); ok {
 		p.ready = true
 		if changed {
 			p.bmp.showPicture(pic)
 			p.sought = true
+			p.pace(clock)
 		}
 		if p.state == VideoLoading {
 			// The first picture makes the engine ready: it plays on from
@@ -513,12 +524,34 @@ func (p *VideoPlayer) tickEngine() {
 	switch {
 	case p.Playing() && !p.held && p.state != VideoLoading:
 		if d := v.Interval(); d > 0 {
-			p.schedule(time.Duration(float64(d) / p.rate))
+			d = time.Duration(float64(d) / p.rate)
+			if p.maxRate > 0 && !seeking {
+				d = max(d, p.next.Sub(clock))
+			}
+			p.schedule(d)
 		} else if seeking {
 			p.schedule(16 * time.Millisecond)
 		}
 	case seeking:
 		p.schedule(16 * time.Millisecond)
+	}
+}
+
+// pace sets when the next picture may show, after one did at now: a step
+// after this one could, so that the steps stay even where a window shows
+// each a little late, and never sooner than half a step from now. A video
+// of just that rate, whose pictures come a little early or late, then
+// loses none.
+func (p *VideoPlayer) pace(now time.Time) {
+	if p.maxRate <= 0 {
+		return
+	}
+	step := time.Duration(float64(time.Second) / p.maxRate)
+	p.next = p.next.Add(step)
+	if least := now.Add(step / 2); p.next.Before(least) {
+		p.next = least
+	} else if most := now.Add(step); p.next.After(most) {
+		p.next = most
 	}
 }
 
@@ -821,6 +854,28 @@ func (p *VideoPlayer) SetRate(r float64) *VideoPlayer {
 
 // Rate returns how fast the video plays (SetRate).
 func (p *VideoPlayer) Rate() float64 { return p.rate }
+
+// SetMaxFrameRate shows at most fps pictures of a system's video a
+// second, passing over the others, or all of them for 0, as a new player
+// does. Fewer pictures paint the window less often, which saves power for
+// a video that is a background; its speed and sound stay as they are. A
+// decoder's video shows all its frames. It returns the player.
+func (p *VideoPlayer) SetMaxFrameRate(fps float64) *VideoPlayer {
+	if !(fps > 0) {
+		fps = 0
+	}
+	if p.maxRate != fps {
+		p.maxRate, p.next = fps, time.Time{}
+		if p.eng != nil && !p.closed && p.e != nil {
+			p.schedule(0)
+		}
+	}
+	return p
+}
+
+// MaxFrameRate returns the most pictures the video shows a second, 0 for
+// all it has (SetMaxFrameRate).
+func (p *VideoPlayer) MaxFrameRate() float64 { return p.maxRate }
 
 // SetVolume sets the volume of the video's sound, from 0 to 1. A
 // decoder's video has no sound. It returns the player.

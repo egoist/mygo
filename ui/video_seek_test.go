@@ -754,3 +754,84 @@ func TestVideoDropsSuspendedTime(t *testing.T) {
 	}
 	_ = start
 }
+
+// rateEngine is a system's engine whose pictures each show for every.
+type rateEngine struct {
+	pictureEngine
+	every  time.Duration
+	last   int
+	pushes bool
+}
+
+func (e *rateEngine) Frame(t time.Time) (VideoPicture, bool, bool) {
+	e.colors = []color.RGBA{videoRed}
+	pic, _, ok := e.pictureEngine.Frame(t)
+	e.state = VideoReady
+	i := int(e.pos(e.clock()) / e.every)
+	changed := i != e.last
+	e.last = i
+	return pic, changed, ok
+}
+
+func (e *rateEngine) Interval() time.Duration {
+	if e.pushes {
+		return 0
+	}
+	return e.every / 2
+}
+
+// TestVideoMaxFrameRate checks that a player shows no more pictures a
+// second than it was told, at even steps, all of a video with fewer, and
+// as many for one whose engine wakes the window for each.
+func TestVideoMaxFrameRate(t *testing.T) {
+	for _, c := range []struct {
+		name        string
+		video, most float64
+		pushes      bool
+		want        int
+	}{
+		{"all of 60", 60, 0, false, 120},
+		{"30 of 60", 60, 30, false, 60},
+		{"30 of 50", 50, 30, false, 60},
+		{"all of 30", 30, 30, false, 60},
+		{"all of 29.97", 29.97, 30, false, 60},
+		{"all of 24", 24, 30, false, 48},
+		{"30 of 60 pushed", 60, 30, true, 60},
+		{"all of 24 pushed", 24, 30, true, 48},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := &rateEngine{every: time.Duration(float64(time.Second) / c.video), last: -1, pushes: c.pushes}
+			e.shown, e.state = -1, VideoReady
+			p := NewEngineVideoPlayer(e).SetMuted(true).SetMaxFrameRate(c.most)
+			tt := newTesterWith(func(h *testHost) {
+				e.clock = func() time.Time { return h.clock }
+			}, func() { Video(p).Style(style.Width(16), style.Height(16)) }, 40, 40)
+			if p.MaxFrameRate() != c.most {
+				t.Fatalf("most %v", p.MaxFrameRate())
+			}
+			tt.Advance(time.Second)
+			start, last := tt.Now(), tt.Now()
+			shown, before, pushed := 0, e.last, e.last
+			var longest time.Duration
+			for tt.Now().Sub(start) < 2*time.Second {
+				if at := int(e.pos(e.clock()) / e.every); c.pushes && at != pushed {
+					pushed = at
+					e.wakeNow()
+				}
+				tt.Frame() // a refresh later
+				if e.last != before {
+					before, longest, last = e.last, max(longest, tt.Now().Sub(last)), tt.Now()
+					shown++
+				}
+			}
+			t.Logf("%d pictures, longest %v", shown, longest)
+			if shown < c.want-3 || shown > c.want+2 {
+				t.Errorf("%d pictures in two seconds, want %d", shown, c.want)
+			}
+			// A refresh is 16 ms: one late, and one more as it is asked for.
+			if most := 2 * time.Second / time.Duration(c.want); longest > most+32*time.Millisecond {
+				t.Errorf("one showed for %v", longest)
+			}
+		})
+	}
+}
