@@ -1284,7 +1284,10 @@ func (w *window) SetProgressBar(state string, value float64) {
 func (w *window) FlashFrame(flash bool) { w.setUrgent(flash) }
 
 func (w *window) setUrgent(v bool) {
-	if s := w.gdkSurface(); s != 0 && w.b.onX11 && !w.popover {
+	if w.closed || !w.b.onX11 || w.popover {
+		return
+	}
+	if s := w.gdkSurface(); s != 0 {
 		xlib.setUrgency(s, v)
 	}
 }
@@ -2241,29 +2244,8 @@ func initWindowCallbacks() {
 		}
 	})
 	cbActive = purego.NewCallback(func(win, pspec, data ptr) {
-		w := b().window(data)
-		if w == nil || !w.takesKeyboard() {
-			return
-		}
-		if gtkWindowIsActive(w.win) {
-			if w.b.showing == w {
-				w.b.showing = nil
-			}
-			w.b.clearBounce()
-			// The keyboard stays with a flyout's popover that has it:
-			// on X11 its grab takes X's focus from the window and gives
-			// it back, which GDK tells as the window active again.
-			if w.flyoutHasKeyboard() {
-				return
-			}
-			w.h.Focused()
-			return
-		}
-		w.altAlone = false
-		w.layerBlurred()
-		w.h.Blurred()
-		if w.trayFlyout() && w.flyout.Focusable && w.modalChild() == nil {
-			w.dismissFlyout(false)
+		if w := b().window(data); w != nil {
+			w.activeChanged()
 		}
 	})
 	cbCloseLater = purego.NewCallback(func(data ptr) int32 {
@@ -2289,6 +2271,33 @@ func initWindowCallbacks() {
 		}
 		return false
 	})
+}
+
+// activeChanged handles GtkWindow's notify::is-active signal.
+func (w *window) activeChanged() {
+	if !w.takesKeyboard() {
+		return
+	}
+	if gtkWindowIsActive(w.win) {
+		if w.b.showing == w {
+			w.b.showing = nil
+		}
+		w.b.clearBounce()
+		// The keyboard stays with a flyout's popover that has it:
+		// on X11 its grab takes X's focus from the window and gives
+		// it back, which GDK tells as the window active again.
+		if w.flyoutHasKeyboard() {
+			return
+		}
+		w.h.Focused()
+		return
+	}
+	w.altAlone = false
+	w.layerBlurred()
+	w.h.Blurred()
+	if w.trayFlyout() && w.flyout.Focusable && w.modalChild() == nil {
+		w.dismissFlyout(false)
+	}
 }
 
 // laidOut takes the size GTK gave the window as its surface's layout
