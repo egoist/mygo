@@ -2,9 +2,11 @@ package editor
 
 import (
 	"bytes"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/style"
 )
@@ -252,5 +254,77 @@ func TestIndentHeadersFollowEdits(t *testing.T) {
 	ct.tt.Frame()
 	if got := ed.scopeHeaders(2); !slices.Equal(got, []int{1}) {
 		t.Fatalf("after outdenting line 1, the scopes are %v", got)
+	}
+}
+
+type headingHighlighter struct {
+	headers map[int][]int
+}
+
+func (h *headingHighlighter) Edit(Snapshot, Snapshot, []Change)           {}
+func (h *headingHighlighter) Highlight(int, time.Duration) bool           { return true }
+func (h *headingHighlighter) Tokens(int, string, []Token) ([]Token, bool) { return nil, true }
+func (h *headingHighlighter) ScopeHeaders(line int) []int                 { return h.headers[line] }
+
+// A Highlighter implementing ScopeHeaderer provides sticky scope headers
+// directly for heading- or section-based languages.
+func TestStickyScopeHeaderer(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("# Chapter One\n")
+	for i := range 8 {
+		fmt.Fprintf(&b, "intro %d\n", i)
+	}
+	b.WriteString("## Section Alpha\n")
+	for i := range 8 {
+		fmt.Fprintf(&b, "alpha %d\n", i)
+	}
+	b.WriteString("### Deep Detail\n")
+	for i := range 40 {
+		fmt.Fprintf(&b, "detail %d\n", i)
+	}
+
+	headers := map[int][]int{}
+	for line := 1; line <= 8; line++ {
+		headers[line] = []int{0}
+	}
+	for line := 10; line <= 17; line++ {
+		headers[line] = []int{9, 0}
+	}
+	for line := 19; line < 60; line++ {
+		headers[line] = []int{18, 9, 0}
+	}
+	// Out-of-range line numbers from a custom ScopeHeaderer are ignored.
+	headers[25] = []int{999, -1, 18, 9, 0}
+
+	lang := &Language{
+		Name: "Markdown",
+		Tokenizer: HighlighterFunc(func(Snapshot, func()) Highlighter {
+			return &headingHighlighter{headers: headers}
+		}),
+	}
+	buf := NewBuffer(b.String())
+	buf.SetLanguage(lang)
+	st := &State{Buffer: buf}
+	tt := newTester(func() {
+		View(st).Style(style.Width(500), style.Height(220))
+	}, 500, 220)
+	tt.Frame()
+
+	ed := &st.ed
+	if got := ed.scopeHeaders(25); !slices.Equal(got, []int{18, 9, 0}) {
+		t.Fatalf("scopeHeaders(25) = %v, want [18 9 0]", got)
+	}
+
+	st.SetScrollY(float64(ed.view.lineHeight) * 30)
+	tt.Frame()
+	if !slices.Equal(ed.sticky, []int{0, 9, 18}) {
+		t.Fatalf("pinned %v, want [0 9 18]", ed.sticky)
+	}
+
+	// Clicking the top sticky heading jumps back to line 0.
+	tt.ClickAt(80, ed.view.lineHeight/2)
+	tt.Frame()
+	if st.ScrollY() != 0 {
+		t.Fatalf("ScrollY after clicking top sticky heading = %v, want 0", st.ScrollY())
 	}
 }

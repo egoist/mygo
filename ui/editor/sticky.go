@@ -15,9 +15,24 @@ import (
 const stickyRows = 5
 
 // scopeHeaders returns the lines heading the scopes around line,
-// innermost first: those whose brackets enclose its start, or, in a
-// language of IndentScopes, the less indented lines above it.
+// innermost first: from a Highlighter implementing ScopeHeaderer, those
+// whose brackets enclose its start, or, in a language of IndentScopes,
+// the less indented lines above it.
 func (ed *editor) scopeHeaders(line int) []int {
+	if sh, ok := ed.view.hl.(ScopeHeaderer); ok {
+		raw := sh.ScopeHeaders(line)
+		if len(raw) == 0 {
+			return nil
+		}
+		limit := min(line, ed.view.text.LineCount())
+		var headers []int
+		for _, h := range raw {
+			if h >= 0 && h < limit {
+				headers = append(headers, h)
+			}
+		}
+		return headers
+	}
 	if l := ed.language(); l != nil && l.IndentScopes {
 		return ed.indentHeaders(l, line)
 	}

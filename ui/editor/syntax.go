@@ -117,8 +117,9 @@ func (HighlighterFunc) Tokenize(line string, state uint64, tokens []Token) ([]To
 // it tells of with the invalidate function it was made with.
 //
 // A highlighter can also know the structure of the text, as a parser's
-// does: it may implement SyntaxSelector, Folder, BracketMatcher and
-// Indenter, which editors then use rather than tokens and indentation.
+// does: it may implement SyntaxSelector, Folder, ScopeHeaderer,
+// BracketMatcher and Indenter, which editors then use rather than tokens
+// and indentation.
 type Highlighter interface {
 	// Edit follows an edit of the text: old and new are the text before
 	// and after it, and changes what it replaced, in order.
@@ -150,6 +151,14 @@ type SyntaxSelector interface {
 // what indentation and brackets say.
 type Folder interface {
 	FoldEnd(line int) (end int, ok bool)
+}
+
+// ScopeHeaderer is a Highlighter knowing which heading or section lines
+// enclose a line, innermost first, for sticky scroll in heading- and
+// section-based languages where brackets and indentation do not express
+// document structure.
+type ScopeHeaderer interface {
+	ScopeHeaders(line int) []int
 }
 
 // BracketMatcher is a Highlighter matching brackets, as do and end:
