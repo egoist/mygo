@@ -430,14 +430,19 @@ func (ed *editor) paintBlocks(p *ui.Painter, r ui.Rect, f *frame) {
 	if ed.o.decor == nil || len(ed.view.heights.blocks) == 0 {
 		return
 	}
-	ed.eachBlock(f.first, f.last, func(b *block, top float64) { ed.paintBlock(p, r, b, top) })
+	ed.eachBlock(f.first, max(f.last, ed.shownTo), func(b *block, top float64) { ed.paintBlock(p, r, b, top) })
 }
 
 // eachBlock calls fn with the blocks of lines first to last, and their
 // tops in the content.
 func (ed *editor) eachBlock(first, last int, fn func(b *block, top float64)) {
 	h := &ed.view.heights
-	for line := first; line <= last; line++ {
+	i := sort.Search(len(h.blocks), func(i int) bool { return h.blocks[i].line >= first })
+	for i < len(h.blocks) && h.blocks[i].line <= last {
+		line := h.blocks[i].line
+		for i < len(h.blocks) && h.blocks[i].line == line {
+			i++
+		}
 		g := h.geometry(line)
 		above, below := h.blocksOf(line)
 		top := g.top

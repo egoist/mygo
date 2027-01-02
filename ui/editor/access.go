@@ -67,7 +67,7 @@ func (ed *editor) lineBoxes(first, last int) []ui.AccessTextLine {
 	// is at top: the lines each collapses.
 	separators := func(blks []block, top float64) {
 		for i := range blks {
-			if b := &blks[i]; b.kind == blockSeparator && b.to > b.from {
+			if b := &blks[i]; (b.kind == blockSeparator || b.kind == blockSection) && b.to > b.from {
 				if box, ok := ed.accessBox(top, float64(b.height), y0, y1); ok {
 					add(b.from, b.to-1, box)
 				}
@@ -77,7 +77,7 @@ func (ed *editor) lineBoxes(first, last int) []ui.AccessTextLine {
 	}
 	var folded *lineSpan // lines hidden with no separator yet
 	var prev ui.Rect
-	for line := ed.shown[0]; line <= min(ed.shown[1], h.n-1); {
+	for line := ed.shown[0]; line <= min(max(ed.shown[1], ed.shownTo), h.n-1); {
 		g := h.geometry(line)
 		if g.hidden {
 			sp := h.hiddenSpan(line)
@@ -131,7 +131,7 @@ func (ed *editor) accessLines(add func(ui.AccessChild)) {
 		}
 	}
 	own := !s.empty()
-	for line := ed.shown[0]; line <= min(ed.shown[1], h.n-1); line++ {
+	for line := ed.shown[0]; line <= min(max(ed.shown[1], ed.shownTo), h.n-1); line++ {
 		g := h.geometry(line)
 		if g.hidden {
 			// Collapsed: the separator over them is an element of its own,
