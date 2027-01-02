@@ -799,3 +799,17 @@ func TestRichTextOnKeySkippedWhileComposing(t *testing.T) {
 		t.Fatalf("after programmatic SetSelection, OnKey saw %v, want [KeyEscape]", seen)
 	}
 }
+
+// TestDragTextSelection: a finger dragging an end of the selection puts the
+// caret there, before the other end too, in UTF-16 units.
+func TestDragTextSelection(t *testing.T) {
+	doc := NewDocument(NewText("a𝄞b\ncd"))
+	tt, ed := budgetTester(t, doc)
+	for _, want := range [][4]int{{1, 6, 1, 5}, {6, 1, 5, 1}} {
+		ed.DragTextSelection(want[0], want[1])
+		tt.Frame()
+		if a, c := doc.Selection(); a != want[2] || c != want[3] {
+			t.Errorf("dragged from %d to %d: selected from %d to %d, want %d to %d", want[0], want[1], a, c, want[2], want[3])
+		}
+	}
+}

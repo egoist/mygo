@@ -526,3 +526,28 @@ func TestSetTextSelectionRefreshesViewAndBindings(t *testing.T) {
 		t.Fatalf("SetTextSelection reported owned writes: %v", w)
 	}
 }
+
+// TestDragTextSelection: a finger dragging an end of the selection puts the
+// caret there, before the other end too, and leaves the view where it is,
+// though the caret comes near its edge.
+func TestDragTextSelection(t *testing.T) {
+	st := &State{Buffer: NewBuffer(strings.Repeat("some code here\n", 200))}
+	tt := newTester(func() { View(st).Style(fillStyle) }, 400, 400)
+	tt.Frame()
+	set, ok := any(&st.ed).(ui.TextInputSelectionDragger)
+	if !ok {
+		t.Fatal("editor does not implement ui.TextInputSelectionDragger")
+	}
+	// The last line in view, where showing the caret would scroll.
+	last := 15 * (int(400/st.ed.view.lineHeight) - 1)
+	set.DragTextSelection(3, last)
+	tt.Frame()
+	if sel := st.Selection(); sel != (Selection{Anchor: 3, Head: last}) || st.ScrollY() != 0 {
+		t.Errorf("dragged down: selected %+v, scrolled to %v", sel, st.ScrollY())
+	}
+	set.DragTextSelection(last, 5)
+	tt.Frame()
+	if sel := st.Selection(); sel != (Selection{Anchor: last, Head: 5}) || st.ScrollY() != 0 {
+		t.Errorf("dragged back: selected %+v, scrolled to %v", sel, st.ScrollY())
+	}
+}

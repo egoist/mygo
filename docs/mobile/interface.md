@@ -172,10 +172,14 @@ ui.TextInput(app.email).
 ```
 
 `ReturnNext` moves the focus on; `Password` is a secure entry. As the keyboard
-comes up it shows the input in use. Holding a word chooses it, with the system's
-menu of what to do with it (`UIEditMenuInteraction` and Android's floating
-toolbar); the handles at its ends drag them, with the system's magnifier, drawn
-as each system's. Tapping the caret shows the menu too.
+comes up it shows the input in use. Two taps on a word choose it, with the
+system's menu of what to do with it (`UIEditMenuInteraction` and Android's
+floating toolbar); the handles at its ends drag them, with the system's
+magnifier, drawn as each system's. Holding a word chooses it too, but on iOS in
+a text to edit: there the caret goes where the finger is and follows it, and a
+finger that lands on the caret drags it at once. A handle or the caret held near
+an edge scrolls the text, and what the text is in. Tapping the caret shows the
+menu too.
 
 ## Widgets of phones
 

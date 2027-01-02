@@ -995,6 +995,16 @@ func (ed *editor) SetTextSelection(r ui.TextInputRange) {
 	ed.afterInput()
 }
 
+// DragTextSelection selects from anchor to caret as a finger drags an end
+// of the selection (ui.TextInputSelectionDragger): the view stays.
+func (ed *editor) DragTextSelection(anchor, caret int) {
+	ed.sync()
+	ed.UnmarkText()
+	t := &ed.view.text
+	ed.setSels([]sel{ed.newSel(t.FromUTF16(anchor), t.FromUTF16(caret))}, revealNone)
+	ed.afterInput()
+}
+
 func (ed *editor) BoundsForRange(r ui.TextInputRange) (ui.Rect, ui.TextInputRange, bool) {
 	ed.sync()
 	t := &ed.view.text
