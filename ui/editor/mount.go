@@ -946,7 +946,7 @@ func (ed *editor) rowKey(line int, g lineGeometry) uint64 {
 			}
 		}
 	}
-	for _, d := range ed.diags {
+	for _, d := range ed.diagnosticsForLine(f, line) {
 		if d.End >= a && d.Start <= z {
 			h.int(d.Start - a)
 			h.int(d.End - a)
