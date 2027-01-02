@@ -432,7 +432,10 @@ term, err := terminal.New(terminal.Options{
   main thread with the terminal's lock held: keep it quick, read the
   viewport through `LinkScreen` (`Size`, `RowText`, with each rune's cell
   column, and `Wraps`) rather than the terminal's locking methods, and do
-  not keep the screen after returning. A link with `Path` false opens as a
+  not keep the screen after returning. As it is asked first, a link it
+  gives hides one the program printed; `DetectLink` returns what the
+  built-in detection finds at a cell, so that an app that links words of
+  its own can leave the program's links alone. A link with `Path` false opens as a
   URL, through `OpenLink` first when it is set; a path goes to `OpenLink`
   alone.
 - `OnPaste` sees a paste of the clipboard, by the keys, a Paste menu item

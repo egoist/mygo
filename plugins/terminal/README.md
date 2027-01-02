@@ -61,7 +61,9 @@ term, err := terminal.New(terminal.Options{
 ```
 
 `LinkScreen` reads the viewport size, each row's text with its runes' cell
-columns (`RowText`) and whether a row soft-wraps (`Wraps`). It is valid only
+columns (`RowText`), whether a row soft-wraps (`Wraps`), and the link the
+built-in detection finds at a cell (`DetectLink`), which an app that links
+words of its own asks first to keep a program's links. It is valid only
 during the call: the callback runs on the main thread with the terminal's
 lock held, so it reads through `LinkScreen` rather than the terminal's
 locking methods and does not keep the screen after returning.
