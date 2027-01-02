@@ -135,6 +135,10 @@ type window struct {
 	// (pagegrant.go).
 	grantPending bool
 
+	// closing tells that Close is destroying the window, which hides it
+	// first: the blur of that hide dismisses no flyout, and a Close asked
+	// for again, as a dismissal would, finds it on its way out.
+	closing      bool
 	closed       bool
 	programmatic bool
 	movable      bool
@@ -1906,7 +1910,7 @@ func (w *window) Close() {
 		w.closeWebView()
 		return
 	}
-	if w.closed {
+	if w.closed || w.closing {
 		return
 	}
 	if s := w.surface; s != nil && s.drawing() {
@@ -1915,6 +1919,7 @@ func (w *window) Close() {
 		gIdleAddFull(-100, cbCloseLater, ptr(w.id), 0)
 		return
 	}
+	w.closing = true
 	if w.popover {
 		w.closePopover()
 		return
@@ -2140,7 +2145,7 @@ func initWindowCallbacks() {
 	b := func() *Backend { return theBackend }
 	cbCloseRequest = purego.NewCallback(func(win, data ptr) bool {
 		if w := b().window(data); w != nil {
-			return !w.h.ShouldClose()
+			return w.closeRequested()
 		}
 		return false
 	})
@@ -2273,6 +2278,16 @@ func initWindowCallbacks() {
 	})
 }
 
+// closeRequested handles GtkWindow's close-request signal: it reports
+// true to stop GTK from destroying the window.
+func (w *window) closeRequested() bool {
+	if w.closed || w.closing || !w.h.ShouldClose() {
+		return true
+	}
+	// An OnClose listener may have closed the window itself.
+	return w.closed || w.closing
+}
+
 // activeChanged handles GtkWindow's notify::is-active signal.
 func (w *window) activeChanged() {
 	if !w.takesKeyboard() {
@@ -2295,7 +2310,9 @@ func (w *window) activeChanged() {
 	w.altAlone = false
 	w.layerBlurred()
 	w.h.Blurred()
-	if w.trayFlyout() && w.flyout.Focusable && w.modalChild() == nil {
+	// A blur GDK reports as Close, close-request or Hide hides the window
+	// is no dismissal: the flyout is already closing or no longer visible.
+	if !w.closed && !w.closing && w.trayFlyout() && w.flyout.Focusable && w.modalChild() == nil && gtkWidgetGetVisible(w.win) {
 		w.dismissFlyout(false)
 	}
 }
