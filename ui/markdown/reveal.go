@@ -178,8 +178,20 @@ func unitEnd(src string, i, limit int, u RevealUnit) int {
 			return i + k + 1
 		}
 	case ByParagraph:
-		if k := strings.Index(src[i:limit], "\n\n"); k >= 0 {
-			return i + k + 2
+		for i < limit {
+			k := strings.IndexByte(src[i:limit], '\n')
+			if k < 0 {
+				break
+			}
+			i += k + 1
+			// After the LF of either line ending, the blank line
+			// itself may end in LF or CRLF.
+			if i < limit && src[i] == '\r' {
+				i++
+			}
+			if i < limit && src[i] == '\n' {
+				return i + 1
+			}
 		}
 	case BySentence:
 		for j := i; j < limit; {

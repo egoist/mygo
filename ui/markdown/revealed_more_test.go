@@ -103,6 +103,21 @@ func TestRevealedWithoutFade(t *testing.T) {
 	}
 }
 
+// The CR and LF of a blank line can arrive in separate chunks.
+func TestRevealByParagraphCRLF(t *testing.T) {
+	m, tt := newRevealChat(t, "First\r\n\r", &Options{Reveal: &Reveal{Unit: ByParagraph, Fade: -1}}, 600, 400)
+	tt.Advance(time.Second)
+	if got := shows(tt); got != "" {
+		t.Fatalf("before the final LF, showing %q", got)
+	}
+	m.text.Set("First\r\n\r\nSecond")
+	tt.Frame()
+	tt.Advance(time.Second)
+	if got := shows(tt); got != "First" {
+		t.Errorf("after the blank line, showing %q, want First", got)
+	}
+}
+
 // A sentence Stream holds back keeps the view unrevealed, without frames,
 // until the stream is done and shows it.
 func TestRevealedBySentence(t *testing.T) {
