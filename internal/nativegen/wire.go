@@ -283,6 +283,11 @@ func (w *wire) goFuncs(p func(format string, args ...any)) {
 		var enc, dec string
 		switch r.t.Kind {
 		case Slice:
+			if _, golang := words(r.elem()); golang != "" {
+				enc = "_native.Encode" + golang + "(_e, _v)"
+				dec = "return _native.Decode" + golang + "[" + w.goType(r.elem()) + "](_d)"
+				break
+			}
 			enc = fmt.Sprintf("_e.Len(len(_v))\nfor _, _x := range _v {\n%s\n}", w.goEnc(r.elem(), "_x"))
 			dec = fmt.Sprintf("_n := _d.Len()\nif _n == 0 {\nreturn nil\n}\n_v := make(%s, _n)\nfor _i := range _v {\n_v[_i] = %s\n}\nreturn _v", T, w.goDec(r.elem()))
 		case Map:
@@ -395,10 +400,15 @@ func (w *wire) swiftFuncs(p func(format string, args ...any)) {
 		var read, write string
 		switch r.t.Kind {
 		case Slice:
+			if swift, _ := words(r.elem()); swift != "" {
+				read = "    return try r." + swift + "()"
+				write = "    w." + swift + "(v)"
+				break
+			}
 			read = fmt.Sprintf("    let n = try r.count()\n    var v: %s = []\n    v.reserveCapacity(n)\n    for _ in 0..<n { v.append(%s) }\n    return v", T, w.swiftRead(r.elem(), "r"))
 			write = fmt.Sprintf("    w.count(v.count)\n    for x in v { %s }", w.swiftWrite(r.elem(), "w", "x"))
 		case Map:
-			read = fmt.Sprintf("    let n = try r.count()\n    var v: %s = [:]\n    v.reserveCapacity(n)\n    for _ in 0..<n {\n        let k = try r.string()\n        v[k] = %s\n    }\n    return v", T, w.swiftRead(r.elem(), "r"))
+			read = fmt.Sprintf("    let n = try r.count()\n    if n == 0 { return [:] }\n    var v = %s(minimumCapacity: n)\n    for _ in 0..<n {\n        let k = try r.string()\n        v[k] = %s\n    }\n    return v", T, w.swiftRead(r.elem(), "r"))
 			write = fmt.Sprintf("    w.count(v.count)\n    for (k, x) in v {\n        w.string(k)\n        %s\n    }", w.swiftWrite(r.elem(), "w", "x"))
 		case Pointer:
 			read = fmt.Sprintf("    if try r.bool() { return %s }\n    return nil", w.swiftRead(r.elem(), "r"))
@@ -433,6 +443,20 @@ func (w *wire) swiftFuncs(p func(format string, args ...any)) {
 		p("\nfunc _mygoRead_%s(_ r: inout _MygoReader) throws -> %s {\n%s\n}\n", name, T, read)
 		p("\nfunc _mygoWrite_%s(_ w: inout _MygoWriter, _ v: %s) {\n%s\n}\n", name, T, write)
 	}
+}
+
+// words returns the functions that read and write a list of r at once, in
+// Swift and in Go, or none: those of numbers that cross as they are.
+func words(r ref) (swift, golang string) {
+	switch r.t.Kind {
+	case Int:
+		return "ints", "Ints"
+	case Float:
+		if r.t.Bits != 32 {
+			return "doubles", "Floats"
+		}
+	}
+	return "", ""
 }
 
 // direct reports whether a method's arguments and result are numbers, so

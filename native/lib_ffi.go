@@ -30,8 +30,9 @@ var lastModule atomic.Uint64
 // library is the loaded implementation of a module: a native library,
 // found and loaded as package ffi finds and loads any (see ffi.Library.Path).
 type library struct {
-	lib  *ffi.Library
-	syms sync.Map // name → uintptr
+	lib   *ffi.Library
+	syms  sync.Map // name → uintptr
+	boxes sync.Map // interface → uintptr, 0 for none
 }
 
 var libc struct {
@@ -48,21 +49,8 @@ func loadLibc() error {
 		if libc.malloc, libc.free, libc.isMain, libc.err = openLibc(); libc.err != nil {
 			return
 		}
-		// One callback for every module, created once: purego's
-		// callbacks are never freed.
-		libc.callback = purego.NewCallback(func(kind, id, status, data, n uintptr) uintptr {
-			var in []byte
-			if n > 0 {
-				in = append([]byte(nil), unsafe.Slice(bytesAt(data), n)...)
-			}
-			st, out, ok := handle(uint64(kind), uint64(id), int64(status), in)
-			if !ok {
-				return 0
-			}
-			p := newBlock(st, out.bytes())
-			out.release()
-			return p
-		})
+		// One callback for every module, created once.
+		libc.callback = newCallback()
 	})
 	return libc.err
 }
@@ -74,18 +62,57 @@ func isMainThread() bool {
 	return mainThread()
 }
 
+// answerBytes is the size of the memory a caller gives for an answer, on
+// both sides: a larger one comes in a block.
+const answerBytes = 512
+
+// answerMemory is where the implementation may write the answer of a call,
+// as a block.
+type answerMemory [answerBytes / 8]uint64
+
+// hasOut is set in the kind of what the implementation tells Go when it
+// gives answerBytes of memory for the answer.
+const hasOut = 1 << 16
+
+// fromHost is what the implementation tells Go: the callback every module
+// shares. It returns the answer of a question, a block: out, where the
+// implementation gave that and it fits.
+func fromHost(kind, id, status, data, n, out uintptr) uintptr {
+	k := uint64(kind &^ hasOut)
+	in := bytesOf(data, int(n))
+	if n > 0 && k != kindAsk && k != kindInvoke {
+		// Read once this returned.
+		in = append([]byte(nil), in...)
+	}
+	st, e, ok := handle(k, uint64(id), int64(status), in)
+	if !ok {
+		return 0
+	}
+	if kind&hasOut != 0 && 16+len(e.bytes()) <= answerBytes {
+		writeBlock(out, st, e.bytes())
+	} else {
+		out = newBlock(st, e.bytes())
+	}
+	e.release()
+	return out
+}
+
 // newBlock copies a result into memory the platform frees: its status, its
 // length, then its bytes.
 func newBlock(status int64, data []byte) uintptr {
-	p, _, _ := purego.SyscallN(libc.malloc, uintptr(16+len(data)))
+	p := callC(libc.malloc, [leafArgs]uintptr{uintptr(16 + len(data))})
 	if p == 0 {
 		return 0
 	}
+	writeBlock(p, status, data)
+	return p
+}
+
+func writeBlock(p uintptr, status int64, data []byte) {
 	b := unsafe.Slice(bytesAt(p), 16+len(data))
 	binary.LittleEndian.PutUint64(b, uint64(status))
 	binary.LittleEndian.PutUint64(b[8:], uint64(len(data)))
 	copy(b[16:], data)
-	return p
 }
 
 // readBlock reads a block the platform made, which the reply frees.
@@ -98,7 +125,7 @@ func readBlock(p uintptr) reply {
 	return reply{status: int64(binary.LittleEndian.Uint64(head)), data: bytesOf(p+16, int(n)), block: p}
 }
 
-func freeBlock(p uintptr) { purego.SyscallN(libc.free, p) }
+func freeBlock(p uintptr) { callC(libc.free, [leafArgs]uintptr{p}) }
 
 func (m *Module) load() (*library, error) {
 	if !m.loaded.Load() {
@@ -281,28 +308,58 @@ func (l *library) sym(m *Module, name string) (uintptr, error) {
 	return p, nil
 }
 
-func (l *library) invoke(m *Module, name string, h uint64, args []byte, call uint64) reply {
+// box returns a box of the object h as the interface iface, which takes over
+// its reference: a call then reads the object from it, where finding the
+// interface of an object takes Swift longer than the rest of a small call.
+// It returns h where the implementation makes none: in other languages, and
+// for interfaces of the main thread's (nativegen's swiftGen.box).
+func (l *library) box(m *Module, iface string, h uint64) uint64 {
+	fn, ok := l.boxes.Load(iface)
+	if !ok {
+		// None is no error, so not looked for again.
+		p, _ := l.lib.Symbol("mygo_" + m.Symbol + "_box_" + iface)
+		fn, _ = l.boxes.LoadOrStore(iface, p)
+	}
+	if fn.(uintptr) == 0 {
+		return h
+	}
+	return uint64(callC(fn.(uintptr), [leafArgs]uintptr{uintptr(h)}))
+}
+
+// invoke calls the function name on the object h, with the arguments args,
+// which it releases or the reply holds. The implementation writes an answer
+// that fits into args' memory, and returns its address.
+func (l *library) invoke(m *Module, name string, h uint64, args *Encoder, call uint64) reply {
 	fn, err := l.sym(m, name)
 	if err != nil {
+		args.release()
 		return reply{status: statusError, data: errorBlock(err)}
 	}
-	p, _, _ := purego.SyscallN(fn, uintptr(h), bytesPointer(args), uintptr(len(args)), uintptr(call))
-	runtime.KeepAlive(args)
+	if args == nil {
+		args = NewEncoder()
+	}
+	out := uintptr(unsafe.Pointer(&args.out))
+	p := callC(fn, [leafArgs]uintptr{uintptr(h), bytesPointer(args.b), uintptr(len(args.b)), uintptr(call), out, answerBytes})
+	if p == out {
+		b := unsafe.Slice((*byte)(unsafe.Pointer(&args.out)), answerBytes)
+		return reply{status: int64(args.out[0]), data: b[16 : 16+int(args.out[1])], enc: args}
+	}
+	args.release()
 	if p == 0 {
 		return reply{status: statusOK}
 	}
 	return readBlock(p)
 }
 
-func (l *library) simple(m *Module, name string, args ...uintptr) {
+func (l *library) simple(m *Module, name string, a, b uintptr) {
 	if fn, err := l.sym(m, name); err == nil {
-		purego.SyscallN(fn, args...)
+		callC(fn, [leafArgs]uintptr{a, b})
 	}
 }
 
-func (l *library) release(m *Module, h uint64)   { l.simple(m, "release", uintptr(h)) }
-func (l *library) cancel(m *Module, call uint64) { l.simple(m, "cancel", uintptr(call)) }
-func (l *library) next(m *Module, call uint64)   { l.simple(m, "next", uintptr(call)) }
+func (l *library) release(m *Module, h uint64)   { l.simple(m, "release", uintptr(h), 0) }
+func (l *library) cancel(m *Module, call uint64) { l.simple(m, "cancel", uintptr(call), 0) }
+func (l *library) next(m *Module, call uint64)   { l.simple(m, "next", uintptr(call), 0) }
 
 // resume answers a continuation with a block the platform frees.
 func (l *library) resume(m *Module, cont uint64, status int64, data []byte) {
@@ -320,6 +377,12 @@ func (l *library) directSym(m *Module, name string, h uint64, args []uintptr) ui
 
 // direct calls fn, a method of numbers, on the object h.
 func (l *library) direct(fn uintptr, h uint64, args []uintptr) uintptr {
+	if len(args) < leafArgs {
+		var a [leafArgs]uintptr
+		a[0] = uintptr(h)
+		copy(a[1:], args)
+		return callC(fn, a)
+	}
 	// SyscallN's arguments escape, whatever their size: the fewer, the
 	// less it allocates.
 	a := make([]uintptr, 1+len(args))
@@ -333,8 +396,7 @@ func allocate(n int) uintptr {
 	if loadLibc() != nil {
 		return 0
 	}
-	p, _, _ := purego.SyscallN(libc.malloc, uintptr(max(n, 1)))
-	return p
+	return callC(libc.malloc, [leafArgs]uintptr{uintptr(max(n, 1))})
 }
 
-func deallocate(p uintptr) { purego.SyscallN(libc.free, p) }
+func deallocate(p uintptr) { callC(libc.free, [leafArgs]uintptr{p}) }

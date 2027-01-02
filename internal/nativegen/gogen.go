@@ -213,7 +213,7 @@ func (g *goGen) proxy(it *Interface) {
 	if it.View {
 		g.p("\n// NativeView returns the platform's view, or 0 once closed.\nfunc (x *%s) NativeView() uintptr { return x.o.View() }\n", name)
 	}
-	g.p("\n// %s wraps a handle of the platform's, or returns nil.\nfunc _wrap%s(h uint64) %s {\n\tif h == 0 {\n\t\treturn nil\n\t}\n\treturn &%s{_module.Object(h, %s)}\n}\n", "_wrap"+it.Name, it.Name, it.Name, name, flagsOf(it.MainThread))
+	g.p("\n// %s wraps a handle of the platform's, or returns nil.\nfunc _wrap%s(h uint64) %s {\n\tif h == 0 {\n\t\treturn nil\n\t}\n\treturn &%s{_module.Boxed(h, %q, %s)}\n}\n", "_wrap"+it.Name, it.Name, it.Name, name, it.Name, flagsOf(it.MainThread))
 	for _, m := range it.Methods {
 		g.method(it, m)
 	}

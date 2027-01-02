@@ -1,8 +1,10 @@
 package roundtrip_test
 
 import (
+	"bytes"
 	"context"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/egoist/mygo/native/internal/roundtrip"
@@ -48,6 +50,51 @@ func BenchmarkAdd(b *testing.B) {
 	e := echo(b)
 	for b.Loop() {
 		e.Add(1, 2)
+	}
+}
+
+// Answers around the size of the memory Go gives for them, from many
+// goroutines, with calls inside the callbacks of others.
+func TestAnswerSizes(t *testing.T) {
+	e := echo(t)
+	var wg sync.WaitGroup
+	for g := range 8 {
+		wg.Go(func() {
+			for n := 200; n < 270; n++ {
+				s, b := strings.Repeat(string(rune('a'+g)), n), bytes.Repeat([]byte{byte(n)}, n%37)
+				if r := e.Text(s, b); r.S != s+s || !bytes.Equal(r.B, b) {
+					t.Errorf("Text of %d bytes: %d and %d back", n, len(r.S), len(r.B))
+				}
+				sum, err := e.Ask([]int{1, 2, 3}, func(k int) (int, error) {
+					if r := e.Text(s, nil); r.S != s+s {
+						t.Errorf("Text of %d bytes in a callback: %d back", n, len(r.S))
+					}
+					return 2 * k, nil
+				})
+				if sum != 12 || err != nil {
+					t.Errorf("Ask = %d, %v", sum, err)
+				}
+			}
+		})
+	}
+	wg.Wait()
+}
+
+// A callback that does not return leaves nothing broken for the next call.
+func TestCallbackPanics(t *testing.T) {
+	e := echo(t)
+	for range 100 {
+		func() {
+			defer func() {
+				if r := recover(); r != "p" {
+					t.Errorf("recovered %v", r)
+				}
+			}()
+			e.Ask([]int{1}, func(int) (int, error) { panic("p") })
+		}()
+		if r := e.Text("ab", nil); r.S != "abab" {
+			t.Fatalf("Text after a panic = %q", r.S)
+		}
 	}
 }
 

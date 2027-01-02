@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"math"
+	"slices"
 	"sync"
 	"time"
 	"unsafe"
@@ -21,7 +22,11 @@ import (
 // callback as its handle.
 
 // Encoder writes the values of a call, for generated code.
-type Encoder struct{ b []byte }
+type Encoder struct {
+	b []byte
+	// out is memory for the answer, which most fit in (lib_ffi.go).
+	out answerMemory
+}
 
 var encoders = sync.Pool{New: func() any { return &Encoder{b: make([]byte, 0, 128)} }}
 
@@ -118,13 +123,15 @@ type Decoder struct {
 	// block is the memory the implementation gave the values in, freed
 	// with Close.
 	block uintptr
+	// enc is the encoder whose memory they are in, released with Close.
+	enc *Encoder
 }
 
 var decoders = sync.Pool{New: func() any { return new(Decoder) }}
 
-func newDecoder(b []byte, block uintptr) *Decoder {
+func (r reply) decoder() *Decoder {
 	d := decoders.Get().(*Decoder)
-	d.b, d.err, d.block = b, nil, block
+	d.b, d.err, d.block, d.enc = r.data, nil, r.block, r.enc
 	return d
 }
 
@@ -138,7 +145,8 @@ func (d *Decoder) Close() error {
 	if d.block != 0 {
 		freeBlock(d.block)
 	}
-	d.b, d.err, d.block = nil, nil, 0
+	d.enc.release()
+	d.b, d.err, d.block, d.enc = nil, nil, 0, nil
 	decoders.Put(d)
 	return err
 }
@@ -231,4 +239,95 @@ func bytesOf(p uintptr, n int) []byte {
 		return nil
 	}
 	return unsafe.Slice(bytesAt(p), n)
+}
+
+type integer interface {
+	~int | ~int8 | ~int16 | ~int32 | ~int64 | ~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uintptr
+}
+
+// EncodeInts writes a list of integers, each as Int does.
+func EncodeInts[T integer](e *Encoder, v []T) {
+	b := e.words(len(v))
+	if w := asWords(v); w != nil {
+		copy(b, w)
+		return
+	}
+	for i, x := range v {
+		binary.LittleEndian.PutUint64(b[i*8:], uint64(int64(x)))
+	}
+}
+
+// EncodeFloats writes a list of floats, each as Float does.
+func EncodeFloats[T ~float64](e *Encoder, v []T) {
+	b := e.words(len(v))
+	if w := asWords(v); w != nil {
+		copy(b, w)
+		return
+	}
+	for i, x := range v {
+		binary.LittleEndian.PutUint64(b[i*8:], math.Float64bits(float64(x)))
+	}
+}
+
+// DecodeInts reads what EncodeInts writes, nil when empty.
+func DecodeInts[T integer](d *Decoder) []T {
+	b := d.words()
+	if len(b) == 0 {
+		return nil
+	}
+	v := make([]T, len(b)/8)
+	if w := asWords(v); w != nil {
+		copy(w, b)
+		return v
+	}
+	for i := range v {
+		v[i] = T(binary.LittleEndian.Uint64(b[i*8:]))
+	}
+	return v
+}
+
+// DecodeFloats reads what EncodeFloats writes, nil when empty.
+func DecodeFloats[T ~float64](d *Decoder) []T {
+	b := d.words()
+	if len(b) == 0 {
+		return nil
+	}
+	v := make([]T, len(b)/8)
+	if w := asWords(v); w != nil {
+		copy(w, b)
+		return v
+	}
+	for i := range v {
+		v[i] = T(math.Float64frombits(binary.LittleEndian.Uint64(b[i*8:])))
+	}
+	return v
+}
+
+var littleEndian = binary.NativeEndian.Uint16([]byte{1, 0}) == 1
+
+// asWords returns the memory of v where its numbers are there as they
+// cross, 8 bytes each, little-endian; nil elsewhere, and when empty.
+func asWords[T integer | ~float64](v []T) []byte {
+	if len(v) == 0 || unsafe.Sizeof(v[0]) != 8 || !littleEndian {
+		return nil
+	}
+	return unsafe.Slice((*byte)(unsafe.Pointer(&v[0])), len(v)*8)
+}
+
+// words writes the length of a list of n numbers and returns the memory of
+// their 8 bytes each, to fill in.
+func (e *Encoder) words(n int) []byte {
+	e.Len(n)
+	at := len(e.b)
+	e.b = slices.Grow(e.b, n*8)[:at+n*8]
+	return e.b[at:]
+}
+
+// words returns the bytes of a list of numbers.
+func (d *Decoder) words() []byte {
+	n := d.Len()
+	if n > len(d.b)/8 {
+		n = -1
+	}
+	return d.take(n * 8)
 }
