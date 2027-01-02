@@ -272,14 +272,16 @@ func (d *dragger) lift() { d.waits = false }
 
 func (d *dragger) dragging() bool { return d.active != nil }
 
+func (d *dragger) holding() bool { return d.active != nil || d.src != 0 }
+
 // press notes the source around what the pointer pressed at p: unless an
 // element inside it follows the pointer's moves itself, as a text input
 // or a slider, the source drags once the pointer moves.
 func (d *dragger) press(p Point, button int) {
-	d.src = 0
 	if button != 0 || d.active != nil {
 		return
 	}
+	d.src = 0
 	e := d.e
 	for id := e.pressHit(p); id != 0; id = e.n(id).parent {
 		if e.n(id).flags&flagDisabled != 0 {

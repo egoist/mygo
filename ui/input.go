@@ -983,16 +983,77 @@ func (e *engine) ownCursor(a nodeID) style.CursorShape {
 // the count of clicks in a row to start over (engine.countAt).
 const noCount = ^nodeID(0)
 
+// activePressButton reports whether a pointer capture (value drag, scrollbar
+// drag, element press, or press-hold menu) is active and which button owns it.
+func (e *engine) activePressButton() (int, bool) {
+	if e.gesture != nil && e.gesture.holding() {
+		return 0, true
+	}
+	if e.barDrag.id != 0 {
+		return 0, true
+	}
+	if e.pressed != 0 {
+		return e.pressButton, true
+	}
+	if e.menuRelease != nil {
+		return e.menuReleaseButton, true
+	}
+	return 0, false
+}
+
+// hasContextMenu reports whether id or an enabled ancestor owns a context menu.
+func (e *engine) hasContextMenu(id nodeID) bool {
+	for at := id; at != 0; at = e.n(at).parent {
+		n := e.n(at)
+		if n.flags&flagDisabled != 0 {
+			return false
+		}
+		if x := e.ext[at]; x != nil {
+			if x.more.onMenu != nil {
+				return true
+			}
+			if c, ok := x.widget.(*clientEditor); ok {
+				if v := e.ext[c.viewer()]; v != nil && v.more.onMenu != nil {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // pointerDown presses the node under the pointer: focuses it, and tells
 // it.
 func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
+	if active, ok := e.activePressButton(); ok {
+		if button != active {
+			// Opening a context menu with the secondary button cancels an
+			// in-progress element press so the pressed control (such as a task
+			// checkbox or drag selection) is not stranded behind the menu.
+			// Other stray buttons leave the active capture intact.
+			if button == 1 && e.pressed != 0 && !e.pressEscape && e.barDrag.id == 0 && (e.gesture == nil || !e.gesture.dragging()) && e.hasContextMenu(e.pressHit(p)) {
+				e.pointerUp(e.pointer, active, true, mods)
+			} else {
+				if p != e.pointer {
+					e.pointerMoved(p, mods)
+				} else {
+					e.setMods(mods)
+				}
+				return
+			}
+		} else {
+			// A second press of the same button without an intervening release
+			// cancels the stale capture before starting the new press.
+			e.pointerUp(e.pointer, active, true, mods)
+		}
+	}
 	e.pointer = p
 	e.setMods(mods)
 	// What the system counts of clicks in a row, as macOS by their time
 	// and place, starts over on another element than the last press's.
 	last := e.countAt
 	e.countAt = noCount
-	e.menuRelease = nil
+	e.menuRelease, e.menuReleaseButton = nil, button
 	e.liftFocus.on = false
 	hadTips := e.tips != nil
 	if hadTips {
@@ -1179,7 +1240,17 @@ func (e *engine) endPress() {
 // pointerUp releases a press, clicking what it pressed if the pointer is
 // still on it.
 func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
-	if lf := e.liftFocus; lf.on {
+	if !canceled {
+		if active, ok := e.activePressButton(); ok && button != active {
+			if p != e.pointer {
+				e.pointerMoved(p, mods)
+			} else {
+				e.setMods(mods)
+			}
+			return
+		}
+	}
+	if lf := e.liftFocus; lf.on && (canceled || button == 0) {
 		e.liftFocus.on = false
 		if !canceled && e.focused == lf.from && e.alive(lf.from, lf.fromGen) {
 			// Move focus before click on lift so composition commits and
@@ -1204,7 +1275,7 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 		// The menu waiting for the release chooses nothing.
 		e.menuRelease = nil
 	}
-	if e.gesture != nil && e.gesture.release(p, canceled) {
+	if e.gesture != nil && (canceled || button == 0) && e.gesture.release(p, canceled) {
 		if !canceled && e.tips != nil {
 			e.tips.clicked()
 		}
