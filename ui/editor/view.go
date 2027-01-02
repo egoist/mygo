@@ -552,6 +552,26 @@ func (v *view) boldWeight() int {
 	return 700
 }
 
+// faceRunLinearLimit keeps short run lists on the linear path.
+const faceRunLinearLimit = 64
+
+// faceRunsIn narrows a large ordered run list to the displayed byte range,
+// returning the preceding run's end so widths and spans keep their origin.
+// The caller leaves short run lists on the linear path.
+func faceRunsIn(faces []faceRun, a, b int) ([]faceRun, int) {
+	prev := 0
+	if faces[0].end <= a {
+		i := sort.Search(len(faces), func(i int) bool { return faces[i].end > a })
+		prev = faces[i-1].end
+		faces = faces[i:]
+	}
+	if len(faces) > faceRunLinearLimit && faces[len(faces)-1].end > b {
+		i := sort.Search(len(faces), func(i int) bool { return faces[i].end >= b })
+		faces = faces[:i+1]
+	}
+	return faces, prev
+}
+
 // runsWidth returns the width of displayed bytes a to b of s, whose
 // faces are faces.
 func (v *view) runsWidth(s string, faces []faceRun, a, b int) float32 {
@@ -560,6 +580,9 @@ func (v *view) runsWidth(s string, faces []faceRun, a, b int) float32 {
 	}
 	var x float32
 	prev := 0
+	if len(faces) > faceRunLinearLimit {
+		faces, prev = faceRunsIn(faces, a, b)
+	}
 	for _, r := range faces {
 		from, to := max(prev, a), min(r.end, b)
 		prev = r.end
@@ -1431,7 +1454,11 @@ func (v *view) spansIn(s string, faces []faceRun, a, b int) string {
 	}
 	spans := v.spanScratch[:0]
 	styled := false
-	runes, prev := 0, 0
+	runes := 0
+	prev := 0
+	if len(faces) > faceRunLinearLimit {
+		faces, prev = faceRunsIn(faces, a, b)
+	}
 	for _, r := range faces {
 		from, to := max(prev, a), min(r.end, b)
 		prev = r.end
@@ -2117,6 +2144,11 @@ func (v *view) summed(s string, faces []faceRun, a, b int) bool {
 		return false
 	}
 	prev := 0
+	// summed can stop immediately at a non-monospaced run or object.
+	// Seek only when there is a long irrelevant prefix to skip.
+	if len(faces) > faceRunLinearLimit && faces[faceRunLinearLimit-1].end <= a {
+		faces, prev = faceRunsIn(faces, a, b)
+	}
 	for _, r := range faces {
 		if r.end > a && prev < b && (r.obj > 0 || r.face != 0 && v.widthsOf(r.face).mono <= 0) {
 			return false
