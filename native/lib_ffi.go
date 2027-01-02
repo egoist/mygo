@@ -216,12 +216,20 @@ func inModuleCache(dir string) bool {
 
 // checkFresh refuses a build of the implementation that mygo dev or
 // mygo native build -target host made for go test and go run, in the module's .mygo/native, once the
-// Swift sources are newer: the build would not be what they say.
+// Swift sources are newer: the build would not be what they say. Built with
+// -trimpath, the program doesn't know where that is, nor what the module
+// publishes: what it lacks then is its directory, rather than a build.
 func (m *Module) checkFresh(l *ffi.Library) error {
-	if m.Dir == "" || mygo.App.IsPackaged() {
+	if mygo.App.IsPackaged() {
 		return nil
 	}
 	path, err := l.Path()
+	if m.Dir == "" {
+		if err != nil {
+			return fmt.Errorf("native: the implementation of %s is not found, as the program was built with -trimpath, without the directory of its package: build it without (GOFLAGS=-trimpath=false for go run and go test, where go env GOFLAGS has it), run the app with mygo dev, or name the library in %s (%w)", m.Name, ffi.EnvVar(m.Name), err)
+		}
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("native: the implementation of %s is not built: run mygo dev, or mygo native build -target host %s (%w)", m.Name, m.Dir, err)
 	}
