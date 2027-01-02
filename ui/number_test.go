@@ -697,3 +697,35 @@ func TestNumberInputNoNegativeZero(t *testing.T) {
 		t.Errorf("initial -0 with step 0.1 shows %q, want \"0.0\"", got)
 	}
 }
+
+// A bound of infinity is no limit, and not a value to type: the words
+// ParseFloat reads as infinity leave the value, which shows again once the
+// focus goes.
+func TestNumberInputTypedInfinity(t *testing.T) {
+	for _, options := range [][]NumberInputOptions{nil, {{KeepPrecision: true}}} {
+		v := NewSignal(5.0)
+		tt := numberTester(v, math.Inf(-1), math.Inf(1), 0.01, options...)
+		for _, text := range []string{"inf", "+Inf", "-inf", "Infinity", "-infinity"} {
+			retype(t, tt, "Count", text)
+			if v.Peek() != 5 {
+				t.Errorf("%v: typed %q: %v", options, text, v.Peek())
+				v.Set(5)
+			}
+			tt.Click("Note")
+			if got := inputIn(t, tt, "Count").text; got != "5.00" {
+				t.Errorf("%v: after %q the input shows %q", options, text, got)
+			}
+		}
+		retype(t, tt, "Count", "1e6")
+		if v.Peek() != 1e6 {
+			t.Errorf("%v: typed 1e6: %v", options, v.Peek())
+		}
+	}
+	// Rounding a number this large to the step's decimals overflows.
+	v := NewSignal(5.0)
+	tt := numberTester(v, 0, math.Inf(1), 0.01)
+	retype(t, tt, "Count", "1e308")
+	if math.IsInf(v.Peek(), 0) {
+		t.Errorf("typed 1e308: %v", v.Peek())
+	}
+}

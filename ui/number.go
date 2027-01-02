@@ -154,7 +154,8 @@ func NumberInput(value *Signal[float64], lo, hi, step float64, options ...Number
 		Watch(text.Get, func(s, _ string) {
 			s = strings.TrimSpace(s)
 			if v, err := strconv.ParseFloat(s, 64); err == nil && v >= lo && v <= hi {
-				if v = fit(v); v != value.Peek() {
+				// Not "inf", which ParseFloat takes, where no bound refuses it.
+				if v = fit(v); v != value.Peek() && !math.IsInf(v, 0) {
 					set(v)
 				}
 			}
