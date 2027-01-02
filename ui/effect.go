@@ -610,6 +610,10 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 	if st.fx == nil && st.blur <= 0 && p.xf.Set {
 		side := max(n.w+2*m.X, n.h+2*m.Y) * p.scale
 		q, still = p.layerScale(id, Rect{x, y, n.w, n.h}, side)
+		// The pages of a slide move on whole pixels, which copy theirs:
+		// between them, each frame resamples two layers of the window's
+		// size, nearly twice the work of the GPU.
+		still = still || slideOnly && q == 1
 	}
 	s := p.scale * q
 	x0 := float32(math.Floor(float64((x - m.X) * s)))
