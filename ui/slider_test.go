@@ -124,6 +124,51 @@ func TestStepSliderReachesEnd(t *testing.T) {
 	}
 }
 
+// A tick is where the knob is at its value, also when hi is between steps
+// and the last tick before the slider's end, and right to left.
+func TestSliderTicksAreAtTheirValues(t *testing.T) {
+	for _, tc := range []struct {
+		lo, hi, step float64
+		values       []float64
+	}{
+		{0, 100, 25, []float64{0, 25, 50, 75, 100}},
+		{0, 10, 3, []float64{0, 3, 6, 9}},
+		{0, 10, 4, []float64{0, 4, 8}},
+		{5, 12, 2, []float64{5, 7, 9, 11}},
+		{0, 0.3, 0.1, []float64{0, 0.1, 0.2, 0.3}},
+		{0, 10, 20, []float64{0}},
+	} {
+		for _, dir := range []Direction{LeftToRight, RightToLeft} {
+			for name, view := range map[string]func() Element{
+				"StepSlider":  func() Element { return StepSlider(NewSignal(tc.lo), tc.lo, tc.hi, tc.step) },
+				"RangeSlider": func() Element { return RangeSlider(NewSignal(tc.lo), NewSignal(tc.hi), tc.lo, tc.hi, tc.step) },
+			} {
+				tt := NewTester(func() { view().Label("Level").Style(style.Width(220)) }, 300, 100)
+				tt.SetDirection(dir)
+				tt.Frame()
+				r := box(t, tt, "Level")
+				var got, want []float32
+				for _, f := range fillsOf(tt, tt.e.theme.Resolve(style.Palette.TextMuted.Alpha(0.6))) {
+					got = append(got, f.X+f.W/2)
+				}
+				for _, v := range tc.values {
+					x := along(r, (v-tc.lo)/(tc.hi-tc.lo)*100)
+					if dir == RightToLeft {
+						x = 2*r.X + r.W - x
+					}
+					want = append(want, x)
+				}
+				slices.Sort(got)
+				slices.Sort(want)
+				// A tick is on whole pixels, half of one away at most.
+				if !slices.EqualFunc(got, want, func(a, b float32) bool { return abs32(a-b) < 0.51 }) {
+					t.Errorf("%s of %v to %v by %v, direction %v: ticks at %v, want %v", name, tc.lo, tc.hi, tc.step, dir, got, want)
+				}
+			}
+		}
+	}
+}
+
 func TestRangeSlider(t *testing.T) {
 	low, high := NewSignal(20.0), NewSignal(80.0)
 	labels := []string{"minimum", "maximum"}
