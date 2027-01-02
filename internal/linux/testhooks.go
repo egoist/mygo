@@ -1559,8 +1559,9 @@ var gtkCriticals struct {
 }
 
 // TestGTKCriticals returns how many criticals GTK logged since it was first
-// called of its calls of windows given another object, a popover: they
-// log that GTK_IS_WINDOW failed, and do nothing.
+// called of its calls of windows or widgets given another object, as a
+// popover or one that is freed: they log that GTK_IS_WINDOW or
+// GTK_IS_WIDGET failed, and do nothing.
 func TestGTKCriticals() int {
 	if gtkCriticals.cb == 0 {
 		var setHandler func(domain *byte, levels uint32, fn, data ptr) uint32
@@ -1569,7 +1570,7 @@ func TestGTKCriticals() int {
 			return 0
 		}
 		gtkCriticals.cb = purego.NewCallback(func(domain ptr, level uint32, message, data ptr) {
-			if strings.Contains(goStr(message), "GTK_IS_WINDOW") {
+			if m := goStr(message); strings.Contains(m, "GTK_IS_WINDOW") || strings.Contains(m, "GTK_IS_WIDGET") {
 				gtkCriticals.n.Add(1)
 			}
 			defaultHandler(domain, level, message, data)

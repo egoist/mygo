@@ -861,11 +861,27 @@ func (b *Backend) PopupMenu(m *platform.Menu, pw platform.Window, pos *platform.
 	model := mb.buildMenu(m)
 	defer gObjectUnref(model)
 	const nested = 1 // GTK_POPOVER_MENU_NESTED
-	popover := gtkPopoverMenuNewFromMdlFull(model, nested)
+	// The menu holds its popover, which the window drops as it goes.
+	popover := gObjectRefSink(gtkPopoverMenuNewFromMdlFull(model, nested))
+	defer gObjectUnref(popover)
 	gtkWidgetInsertActionGroup(popover, cs("m"+itoa(owner)), ownerGroup(owner))
 	anchor := w.contentWidget()
 	gtkWidgetSetParent(popover, anchor)
-	defer gtkWidgetUnparent(popover)
+	closed := false
+	// The window may close while the menu shows. GTK leaves it to who set
+	// a popover's parent to take it out before the parent goes: after, the
+	// popover points at a widget that is freed.
+	gone := false
+	parent := gSignalConnectData(anchor, cs("destroy"), cbFunc, handlers.add(func(_, _ ptr) {
+		gone, closed = true, true
+		gtkWidgetUnparent(popover)
+	}), cbFuncNotify, 0)
+	defer func() {
+		if !gone {
+			gSignalHandlerDisconnect(anchor, parent)
+			gtkWidgetUnparent(popover)
+		}
+	}()
 	gtkPopoverSetHasArrow(popover, false)
 	gtkPopoverSetPosition(popover, 3) // GTK_POS_BOTTOM
 	gtkWidgetSetHalign(popover, 1)    // GTK_ALIGN_START
@@ -884,7 +900,6 @@ func (b *Backend) PopupMenu(m *platform.Menu, pw platform.Window, pos *platform.
 	}
 	gtkPopoverSetPointingTo(popover, &gdkRectangle{X: int32(x), Y: int32(y), Width: 1, Height: 1})
 	w.enableEditItems()
-	closed := false
 	key := connectFunc(popover, "closed", func(ptr) { closed = true })
 	defer handlers.drop(key)
 	if showMenuIcons != nil {
