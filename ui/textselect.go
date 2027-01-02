@@ -300,8 +300,14 @@ func (sc *selScope) sync() {
 		e.mark(p.Element.id, dirtyPaint)
 	}
 	if !sc.hooked && len(sc.shown) > 0 {
+		v, _ := e.selScopes.(*selScopes)
+		if v == nil {
+			v = &selScopes{}
+			e.selScopes = v
+			e.afterFrame(v.check)
+		}
 		sc.hooked = true
-		e.afterFrame(sc.check)
+		v.list = append(v.list, sc)
 	}
 	if primary := e.primarySelection(); primary != nil {
 		e.publishPrimary(primary, sc.el, sc.plainText(sc.shown))
@@ -311,18 +317,64 @@ func (sc *selScope) sync() {
 	}
 }
 
+// selScopes tracks the window's Selectable containers that currently hold a
+// selection and need checking after each frame.
+type selScopes struct {
+	list []*selScope
+}
+
+func (sc *selScope) dropTracking() {
+	sc.hooked = false
+	if sc.edge != nil && sc.edge.timer != nil {
+		sc.edge.timer()
+	}
+	sc.shown, sc.texts, sc.edge, sc.handle, sc.copyData = nil, nil, nil, false, nil
+}
+
+// check drops selections whose texts disappeared or changed, and compacts out
+// cleared or retired scopes so engine.framed never retains them.
+func (v *selScopes) check() {
+	n, live := len(v.list), 0
+	for i := range n {
+		sc := v.list[i]
+		if sc.el.node() == 0 {
+			sc.dropTracking()
+			continue
+		}
+		if len(sc.shown) == 0 {
+			sc.hooked = false
+			continue
+		}
+		sc.check()
+		if sc.el.node() == 0 {
+			sc.dropTracking()
+			continue
+		}
+		if len(sc.shown) == 0 {
+			sc.hooked = false
+			continue
+		}
+		v.list[live] = sc
+		live++
+	}
+	v.list = compact(v.list, n, live)
+}
+
 // check drops the selection, after a frame, as a text it holds is
 // removed, hidden or disabled, or changes but for text added at its end,
 // as a reply being written.
 func (sc *selScope) check() {
 	e := sc.e
-	if len(sc.shown) == 0 || e.n(sc.id).flags&flagRemoved != 0 {
+	if len(sc.shown) == 0 || sc.el.node() == 0 {
 		return
 	}
 	for _, p := range sc.shown {
 		id := p.Element.node()
 		if id == 0 || e.n(id).flags&(flagHidden|flagExiting|flagDisabled) != 0 ||
 			e.texts[id] != p.Text && !strings.HasPrefix(e.texts[id], p.Text) {
+			if sc.edge != nil && sc.edge.timer != nil {
+				sc.edge.timer()
+			}
 			sc.anchor, sc.caret, sc.edge, sc.handle = textPoint{}, textPoint{}, nil, false
 			sc.listed = -1
 			sc.sync()
