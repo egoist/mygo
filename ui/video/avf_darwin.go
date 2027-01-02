@@ -238,9 +238,12 @@ type avEngine struct {
 
 	// buf is the CVPixelBuffer that Frame last returned, retained, and
 	// pic the picture of it, which keeps its own reference to it.
-	buf  uintptr
-	pic  ui.VideoPicture
-	w, h int
+	buf uintptr
+	pic ui.VideoPicture
+	// drop releases pic's reference, and dropped that of the picture
+	// before it, which shows until the player took pic.
+	drop, dropped func()
+	w, h          int
 	// interval is Interval's, which the watching goroutine reads once
 	// the item is ready to play: 0 until it has.
 	interval atomic.Int64
@@ -490,6 +493,12 @@ func (e *avEngine) SetWake(wake func()) {
 
 func (e *avEngine) Frame(t time.Time) (ui.VideoPicture, bool, bool) {
 	defer pooled()()
+	if e.dropped != nil {
+		// The player shows the one after it since the last call, and the
+		// renderer's textures hold what a frame in flight still reads.
+		e.dropped()
+		e.dropped = nil
+	}
 	// The picture due as the frame shows, and never one from before now:
 	// a Tester's clock stands still, and the player's runs on.
 	host := caCurrentMediaTime() + max(time.Until(t), 0).Seconds()
@@ -514,9 +523,9 @@ func (e *avEngine) Frame(t time.Time) (ui.VideoPicture, bool, bool) {
 			}
 			e.buf, changed = buf, true
 			e.w, e.h = int(cvPixelBufferGetWidth(buf)), int(cvPixelBufferGetHeight(buf))
-			// The picture keeps a reference of its own, which it releases
-			// once no renderer draws it.
-			e.pic = PicturePixelBuffer(buf)
+			// The picture keeps a reference of its own.
+			e.dropped = e.drop
+			e.pic, e.drop = pixelBufferPicture(buf)
 			e.mu.Lock()
 			if e.state == ui.VideoLoading {
 				e.state = ui.VideoReady
@@ -720,7 +729,12 @@ func (e *avEngine) Close() error {
 	pop()
 	if e.buf != 0 {
 		cvBufferRelease(e.buf)
-		e.buf, e.pic = 0, ui.VideoPicture{}
+		// The elements may show the last picture on, which goes with it.
+		e.buf, e.pic, e.drop = 0, ui.VideoPicture{}, nil
+	}
+	if e.dropped != nil {
+		e.dropped()
+		e.dropped = nil
 	}
 	return nil
 }
