@@ -266,3 +266,24 @@ func TestSelectNamedLanguage(t *testing.T) {
 		t.Errorf("made %d times, texts %q, choice %q", made, tt.Texts(), choice.Peek())
 	}
 }
+
+// With no option focused, a typed letter goes to the first option it starts.
+func TestSelectTypeAheadFromNoOption(t *testing.T) {
+	for _, n := range []int{3, 60} { // drawn whole, and virtual
+		opts := []string{"Apple", "Apricot"}
+		for len(opts) < n {
+			opts = append(opts, "Banana")
+		}
+		tt := NewTester(func() {
+			Select(NewSignal(""), opts).Label("Fruit")
+		}, 400, 300)
+		if err := tt.Click("Fruit"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, KeyA)
+		if !tt.Focused("Apple") {
+			t.Errorf("%d options: typing a did not focus Apple", n)
+		}
+		tt.Close()
+	}
+}

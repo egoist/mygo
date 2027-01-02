@@ -644,7 +644,7 @@ func (p *popupBase) typeAhead(r rune, at int) nodeID {
 	}
 	p.typedAt = now
 	s := string(r)
-	from := max(at, 0)
+	from := at
 	if strings.Trim(p.typed, s) == "" {
 		p.typed += s
 		from++
@@ -652,6 +652,7 @@ func (p *popupBase) typeAhead(r rune, at int) nodeID {
 		p.typed += s
 		s = p.typed
 	}
+	from = max(from, 0)
 	n := len(p.items)
 	for k := range n {
 		it := p.items[(from+k)%n]

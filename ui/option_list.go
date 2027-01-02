@@ -514,7 +514,7 @@ func (vl *selectOptionList[T]) typeAhead(r rune, at int) int {
 	}
 	p.typedAt = now
 	s := string(r)
-	from := max(at, 0)
+	from := at
 	if strings.Trim(p.typed, s) == "" {
 		p.typed += s
 		from++
@@ -522,6 +522,7 @@ func (vl *selectOptionList[T]) typeAhead(r rune, at int) int {
 		p.typed += s
 		s = p.typed
 	}
+	from = max(from, 0)
 	n := len(vl.items)
 	for k := range n {
 		i := (from + k) % n
