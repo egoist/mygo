@@ -2027,6 +2027,47 @@ func TestThemes(t *testing.T) {
 	near("the selected text under the cursor", cell(0, 0), th.CursorText)
 }
 
+func TestFontVariants(t *testing.T) {
+	loadLib(t)
+	term, err := New(Options{Conn: newPipe(), Font: Font{Weight: 500}, NoBlink: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	term.Feed([]byte("regular bold both italic"))
+	tt := newTester(func() { View(term).Style(fill) }, 400, 120)
+	defer tt.Close()
+	plain := slices.Clone(tt.Image().Pix)
+	term.Feed([]byte("\rregular \x1b[1mbold \x1b[3mboth \x1b[22mitalic\x1b[0m"))
+	tt.Frame()
+	styled := slices.Clone(tt.Image().Pix)
+	for _, tc := range []struct {
+		font   Font
+		bold   int
+		italic bool
+	}{
+		{Font{Weight: 500, DisableBold: true}, 500, true},
+		{Font{Weight: 500, DisableBold: true, DisableItalic: true}, 500, false},
+		{Font{Weight: 500, DisableItalic: true}, 800, false},
+		{Font{Weight: 500}, 800, true},
+	} {
+		term.SetFont(tc.font)
+		tt.Frame()
+		if tc.font.DisableBold && tc.font.DisableItalic && !bytes.Equal(tt.Image().Pix, plain) {
+			t.Error("disabling both styles did not redraw existing text as plain text")
+		}
+		for i, want := range [4]int{500, tc.bold, 500, tc.bold} {
+			f := term.v.fonts[i]
+			if f.Weight != want || f.Italic != (i >= 2 && tc.italic) {
+				t.Errorf("font %+v, variant %d got weight %d, italic %t", tc.font, i, f.Weight, f.Italic)
+			}
+		}
+	}
+	if !bytes.Equal(tt.Image().Pix, styled) {
+		t.Error("restoring the font did not restore the original styles")
+	}
+}
+
 func TestFont(t *testing.T) {
 	loadLib(t)
 	for _, f := range [][]byte{gomono.TTF, gomonobold.TTF} {

@@ -584,6 +584,10 @@ term, err := terminal.New(terminal.Options{Font: terminal.Font{
 
 - `Weight` sets how heavy text is, from 100 to 900, of the weights the
   family has; bold text is 300 heavier, at least 700.
+- `DisableBold` draws bold text at the configured `Weight`. `DisableItalic`
+  draws italic text upright. Both apply independently to bold italic text.
+  Changing either with `SetFont` redraws existing text and preserves the
+  styles the program sent.
 - `Features` turn OpenType features on and off: `"ss01"` or `"+ss01"` on,
   `"calt=0"` or `"-calt"` off, `"cv05=2"` an alternate. Coding fonts make
   most of their ligatures with `calt`, the others with `liga`; a ligature
