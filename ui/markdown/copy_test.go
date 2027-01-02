@@ -469,6 +469,50 @@ func TestCopyMarkdownInsideCodeSpan(t *testing.T) {
 	}
 }
 
+// Code spans with trimmed newlines, escaped pipes in table cells, or
+// quote prefixes spanning lines copy without dropping characters.
+func TestCopyMarkdownCodeSpanBounds(t *testing.T) {
+	for _, c := range []struct {
+		name, src string
+		block     int
+		from, to  int
+		wantText  string
+		want      string
+	}{
+		{"newlines trimmed", "x `\nbar\n` y", 1, 2, 5, "x bar y", "`bar`"},
+		{"newline and space trimmed", "x `\nbar ` y", 1, 2, 5, "x bar y", "`bar`"},
+		{"space and newline trimmed", "x ` bar\n` y", 1, 2, 5, "x bar y", "`bar`"},
+		{"spaces trimmed partial", "x ` bar ` y", 1, 2, 4, "x bar y", "`ba`"},
+		{"quote multiline", "> x `a\n> b` y", 2, 2, 5, "x a b y", "`a\n> b`"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got, text := copyOne(t, c.src, c.block, c.from, c.to)
+			if text != c.wantText {
+				t.Fatalf("text %q, want %q", text, c.wantText)
+			}
+			if got != c.want {
+				t.Errorf("copied %q from %q, want %q", got, text, c.want)
+			}
+		})
+	}
+	t.Run("table escaped pipe", func(t *testing.T) {
+		_, st := rvView(t, "| `a\\|b` | c |\n|---|---|\n| 1 | 2 |\n", nil)
+		var cell int
+		for i := 1; i < st.doc.Len(); i++ {
+			if b := st.doc.Block(i); b.Kind == parser.TableCell && st.doc.Source()[b.Start:b.End] == "`a\\|b`" {
+				cell = i
+			}
+		}
+		if cell == 0 {
+			t.Fatal("table cell not found")
+		}
+		text := rvParaText(t, st, cell)
+		if got := st.copyMarkdown([]ui.SelectedText{rvPart(rvElemOf(t, st, cell), text, 0, 3)}); got != "`a\\|b`" {
+			t.Errorf("copied %q from %q, want %q", got, text, "`a\\|b`")
+		}
+	})
+}
+
 // A backslash escape makes its text inexact.
 func TestCopyMarkdownEscape(t *testing.T) {
 	got, text := copyOne(t, "1\\. first thing *here*", 1, 3, 8) // "first"

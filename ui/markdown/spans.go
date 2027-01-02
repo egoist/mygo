@@ -526,9 +526,12 @@ func (sb *spanBuilder) inlines(from, to int, s spanStyle) {
 			cs.code = true
 			// The code's text is its source's bytes but for the spaces
 			// stripped at its ends and line endings as spaces.
-			a, z := codeStart(sb.d.Source(), n), n.End-(codeStart(sb.d.Source(), n)-n.Start)
-			if z-a == len(n.Text)+2 && sb.d.Source()[a] == ' ' {
+			src := sb.d.Source()
+			ticks := codeStart(src, n) - n.Start
+			a, z := n.Start+ticks, n.End-ticks
+			if z-a == len(n.Text)+2 && (src[a] == ' ' || src[a] == '\n') && (src[z-1] == ' ' || src[z-1] == '\n') && strings.Trim(n.Text, " ") != "" {
 				a++
+				z--
 			}
 			dest := ""
 			if sb.resolve != nil && sb.resolvers&2 != 0 {
@@ -539,7 +542,7 @@ func (sb *spanBuilder) inlines(from, to int, s spanStyle) {
 				sb.p.resolved = append(sb.p.resolved, dest)
 			}
 			if dest == "" || s.inLink {
-				sb.add(n.Text, a, min(a+len(n.Text), z), z-a == len(n.Text), cs)
+				sb.add(n.Text, a, z, z-a == len(n.Text), cs)
 				continue
 			}
 			// A link of its own that keeps the code's look.
@@ -547,7 +550,7 @@ func (sb *spanBuilder) inlines(from, to int, s spanStyle) {
 			if c := sb.colorLink(dest); c.IsSet() {
 				cs.color = c
 			}
-			sb.inLink(n, dest, func() { sb.add(n.Text, a, min(a+len(n.Text), z), z-a == len(n.Text), cs) })
+			sb.inLink(n, dest, func() { sb.add(n.Text, a, z, z-a == len(n.Text), cs) })
 		case parser.Emphasis:
 			cs := s
 			cs.italic = true
