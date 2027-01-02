@@ -20,6 +20,16 @@ func itemsWeight[T any](items []T) int {
 	if len(items) == 0 {
 		return 0
 	}
+	if _, ok := any(items).([]richPara); ok {
+		return 0
+	}
+	if runs, ok := any(items).([]attrRun); ok {
+		w := 0
+		for i := range runs {
+			w += runs[i].n
+		}
+		return w
+	}
 	if _, ok := any(&items[0]).(weighted); !ok {
 		return 0
 	}
@@ -60,6 +70,14 @@ func seqLeaf[T any](items []T) *seq[T] {
 	}
 	items = items[:len(items):len(items)]
 	return &seq[T]{items: items, n: len(items), height: 1, w: itemsWeight(items)}
+}
+
+func seqLeafWeighted[T any](items []T, w int) *seq[T] {
+	if len(items) == 0 {
+		return nil
+	}
+	items = items[:len(items):len(items)]
+	return &seq[T]{items: items, n: len(items), height: 1, w: w}
 }
 
 func seqBranch[T any](a, b *seq[T]) *seq[T] {
@@ -198,7 +216,11 @@ func seqSplit[T any](s *seq[T], at int) (*seq[T], *seq[T]) {
 		return s, nil
 	}
 	if s.left == nil {
-		return seqLeaf(s.items[:at:at]), seqLeaf(s.items[at:len(s.items):len(s.items)])
+		if s.w == 0 {
+			return seqLeafWeighted(s.items[:at:at], 0), seqLeafWeighted(s.items[at:len(s.items):len(s.items)], 0)
+		}
+		lw := itemsWeight(s.items[:at])
+		return seqLeafWeighted(s.items[:at:at], lw), seqLeafWeighted(s.items[at:len(s.items):len(s.items)], s.w-lw)
 	}
 	if at < s.left.n {
 		a, b := seqSplit(s.left, at)
@@ -208,12 +230,190 @@ func seqSplit[T any](s *seq[T], at int) (*seq[T], *seq[T]) {
 	return seqJoin(s.left, a), b
 }
 
+// seqSlice returns items from index from up to index to.
+func seqSlice[T any](s *seq[T], from, to int) *seq[T] {
+	if s == nil || from >= to || to <= 0 || from >= s.n {
+		return nil
+	}
+	if from <= 0 && to >= s.n {
+		return s
+	}
+	_, rest := seqSplit(s, from)
+	mid, _ := seqSplit(rest, to-from)
+	return mid
+}
+
 // seqReplace returns s with items i up to j replaced by items, which it
 // keeps.
 func seqReplace[T any](s *seq[T], i, j int, items []T) *seq[T] {
+	if s == nil {
+		return seqBuild(items)
+	}
+	if i < 0 {
+		i = 0
+	}
+	if j > s.n {
+		j = s.n
+	}
+	if j < i {
+		j = i
+	}
+	oldLen := j - i
+	if oldLen == 0 && len(items) == 0 {
+		return s
+	}
+	if oldLen == 1 && len(items) == 1 {
+		return seqSet(s, i, items[0])
+	}
+	// Fast path: when [i, j) falls within a single leaf and the spliced leaf
+	// stays in [1, seqChunk], copy only that leaf and its root-to-leaf path
+	// in a single node slab, avoiding tree splits, joins, and rotations.
+	if out := seqReplaceInLeaf(s, i, j, items); out != nil {
+		return out
+	}
+	// Fast path: when replacing a contiguous range with the exact same number
+	// of items across multiple leaves, update touched subtrees in place.
+	if oldLen == len(items) {
+		return seqSetRange(s, i, items)
+	}
 	left, rest := seqSplit(s, i)
-	_, right := seqSplit(rest, j-i)
+	_, right := seqSplit(rest, oldLen)
 	return seqJoin(seqJoin(left, seqBuild(items)), right)
+}
+
+func seqReplaceInLeaf[T any](s *seq[T], i, j int, items []T) *seq[T] {
+	var path [64]*seq[T]
+	var wentLeft [64]bool
+	depth := 0
+	cur := s
+	for cur.left != nil {
+		ln := cur.left.n
+		if j <= ln {
+			path[depth] = cur
+			wentLeft[depth] = true
+			cur = cur.left
+			depth++
+		} else if i >= ln {
+			path[depth] = cur
+			wentLeft[depth] = false
+			i -= ln
+			j -= ln
+			cur = cur.right
+			depth++
+		} else {
+			return nil
+		}
+	}
+	newLen := len(cur.items) - (j - i) + len(items)
+	if newLen < 1 || newLen > seqChunk {
+		return nil
+	}
+	newItems := make([]T, newLen)
+	copy(newItems, cur.items[:i])
+	copy(newItems[i:], items)
+	copy(newItems[i+len(items):], cur.items[j:])
+	newW := itemsWeight(newItems)
+	nodes := make([]seq[T], depth+1)
+	child := &nodes[depth]
+	*child = seq[T]{items: newItems, n: newLen, height: 1, w: newW}
+	for d := depth - 1; d >= 0; d-- {
+		p := path[d]
+		node := &nodes[d]
+		if wentLeft[d] {
+			*node = seq[T]{left: child, right: p.right, n: child.n + p.right.n, height: p.height, w: child.w + p.right.w}
+		} else {
+			*node = seq[T]{left: p.left, right: child, n: p.left.n + child.n, height: p.height, w: p.left.w + child.w}
+		}
+		child = node
+	}
+	return child
+}
+
+// seqSetRange replaces items starting at from with items (same count) without
+// altering tree topology or heights.
+func seqSetRange[T any](s *seq[T], from int, items []T) *seq[T] {
+	if len(items) == 0 {
+		return s
+	}
+	if len(items) == 1 {
+		return seqSet(s, from, items[0])
+	}
+	if out := seqReplaceInLeaf(s, from, from+len(items), items); out != nil {
+		return out
+	}
+	to := from + len(items)
+	remNodes, remItems := seqCountRange(s, from, to)
+	st := seqRangeState[T]{remNodes: remNodes, remItems: remItems}
+	return st.update(s, items, from, to, 0)
+}
+
+func seqCountRange[T any](cur *seq[T], lo, hi int) (nodes, items int) {
+	if cur.left == nil {
+		return 1, len(cur.items)
+	}
+	nodes = 1
+	ln := cur.left.n
+	if lo < ln {
+		n, it := seqCountRange(cur.left, lo, min(hi, ln))
+		nodes += n
+		items += it
+	}
+	if hi > ln {
+		n, it := seqCountRange(cur.right, max(lo-ln, 0), hi-ln)
+		nodes += n
+		items += it
+	}
+	return nodes, items
+}
+
+type seqRangeState[T any] struct {
+	nodeSlab []seq[T]
+	itemSlab []T
+	remNodes int
+	remItems int
+}
+
+func (st *seqRangeState[T]) allocNode(n seq[T]) *seq[T] {
+	if len(st.nodeSlab) == cap(st.nodeSlab) {
+		st.nodeSlab = make([]seq[T], 0, min(st.remNodes, 64))
+	}
+	st.remNodes--
+	st.nodeSlab = append(st.nodeSlab, n)
+	return &st.nodeSlab[len(st.nodeSlab)-1]
+}
+
+func (st *seqRangeState[T]) allocItems(n int) []T {
+	if len(st.itemSlab)+n > cap(st.itemSlab) {
+		st.itemSlab = make([]T, 0, max(min(st.remItems, 256), n))
+	}
+	st.remItems -= n
+	a := len(st.itemSlab)
+	st.itemSlab = st.itemSlab[:a+n]
+	return st.itemSlab[a : a+n : a+n]
+}
+
+func (st *seqRangeState[T]) update(cur *seq[T], items []T, lo, hi, srcOff int) *seq[T] {
+	if cur.left == nil {
+		dst := st.allocItems(len(cur.items))
+		if lo > 0 {
+			copy(dst[:lo], cur.items[:lo])
+		}
+		copy(dst[lo:hi], items[srcOff:srcOff+(hi-lo)])
+		if hi < len(cur.items) {
+			copy(dst[hi:], cur.items[hi:])
+		}
+		return st.allocNode(seq[T]{items: dst, n: cur.n, height: 1, w: itemsWeight(dst)})
+	}
+	ln := cur.left.n
+	l, r := cur.left, cur.right
+	if lo < ln {
+		l = st.update(l, items, lo, min(hi, ln), srcOff)
+	}
+	if hi > ln {
+		lSkip := max(ln-lo, 0)
+		r = st.update(r, items, max(lo-ln, 0), hi-ln, srcOff+lSkip)
+	}
+	return st.allocNode(seq[T]{left: l, right: r, n: cur.n, height: cur.height, w: l.w + r.w})
 }
 
 // seqAt returns item i.
@@ -229,20 +429,149 @@ func seqAt[T any](s *seq[T], i int) *T {
 	return &s.items[i]
 }
 
+// seqSetCopyLimit caps in-place leaf copying in seqSet: larger leaves split
+// around the edited item without copying untouched siblings, keeping both
+// single cold edits and repeated edits on the same item cheap.
+const seqSetCopyLimit = 8
+
+type seqNodePool[T any] struct {
+	buf []seq[T]
+}
+
+func (p *seqNodePool[T]) leaf(items []T, w int) *seq[T] {
+	if len(items) == 0 {
+		return nil
+	}
+	items = items[:len(items):len(items)]
+	n := seq[T]{items: items, n: len(items), height: 1, w: w}
+	if len(p.buf) < cap(p.buf) {
+		p.buf = append(p.buf, n)
+		return &p.buf[len(p.buf)-1]
+	}
+	return &seq[T]{items: items, n: len(items), height: 1, w: w}
+}
+
+func (p *seqNodePool[T]) branch(a, b *seq[T]) *seq[T] {
+	if a == nil {
+		return b
+	}
+	if b == nil {
+		return a
+	}
+	if len(p.buf) < cap(p.buf) {
+		p.buf = append(p.buf, seq[T]{left: a, right: b, n: a.n + b.n, height: 1 + max(a.height, b.height), w: a.w + b.w})
+		return &p.buf[len(p.buf)-1]
+	}
+	return &seq[T]{left: a, right: b, n: a.n + b.n, height: 1 + max(a.height, b.height), w: a.w + b.w}
+}
+
+func (p *seqNodePool[T]) balance(s *seq[T]) *seq[T] {
+	if seqHeight(s.left)-seqHeight(s.right) > 1 {
+		a := s.left
+		if seqHeight(a.left) < seqHeight(a.right) {
+			b := a.right
+			a = p.branch(p.branch(a.left, b.left), b.right)
+		}
+		return p.branch(a.left, p.branch(a.right, s.right))
+	}
+	if seqHeight(s.right)-seqHeight(s.left) > 1 {
+		b := s.right
+		if seqHeight(b.right) < seqHeight(b.left) {
+			a := b.left
+			b = p.branch(a.left, p.branch(a.right, b.right))
+		}
+		return p.branch(p.branch(s.left, b.left), b.right)
+	}
+	return s
+}
+
+// seqSplitLeafAndRebalance replaces the leaf at path[depth-1] with up to three
+// leaves (left, mid, right) and rebalances AVL heights up to the root using a
+// single contiguous node slab.
+func seqSplitLeafAndRebalance[T any](path *[64]*seq[T], wentLeft *[64]bool, depth int,
+	leftItems []T, lw int, midItems []T, mw int, rightItems []T, rw int) *seq[T] {
+	// Up to 5 local nodes (3 leaves + 2 branches) plus at most depth+6 path
+	// and rotation nodes fit in one bounded slab.
+	pool := seqNodePool[T]{buf: make([]seq[T], 0, depth+11)}
+	left := pool.leaf(leftItems, lw)
+	mid := pool.leaf(midItems, mw)
+	right := pool.leaf(rightItems, rw)
+	var sub *seq[T]
+	if depth > 0 && !wentLeft[depth-1] {
+		sub = pool.branch(left, pool.branch(mid, right))
+	} else {
+		sub = pool.branch(pool.branch(left, mid), right)
+	}
+	for d := depth - 1; d >= 0; d-- {
+		p := path[d]
+		if wentLeft[d] {
+			sub = pool.balance(pool.branch(sub, p.right))
+		} else {
+			sub = pool.balance(pool.branch(p.left, sub))
+		}
+	}
+	return sub
+}
+
 // seqSet returns s with item i replaced by v.
 func seqSet[T any](s *seq[T], i int, v T) *seq[T] {
-	if s.left == nil {
-		items := make([]T, len(s.items))
-		copy(items, s.items)
-		items[i] = v
-		return &seq[T]{items: items, n: s.n, height: 1, w: itemsWeight(items)}
+	var path [64]*seq[T]
+	var wentLeft [64]bool
+	depth := 0
+	cur := s
+	for cur.left != nil {
+		path[depth] = cur
+		if i < cur.left.n {
+			wentLeft[depth] = true
+			cur = cur.left
+		} else {
+			wentLeft[depth] = false
+			i -= cur.left.n
+			cur = cur.right
+		}
+		depth++
 	}
-	if i < s.left.n {
-		l := seqSet(s.left, i, v)
-		return &seq[T]{left: l, right: s.right, n: s.n, height: s.height, w: l.w + s.right.w}
+	if len(cur.items) <= seqSetCopyLimit {
+		items := make([]T, len(cur.items))
+		copy(items, cur.items)
+		var newW int
+		if runs, ok := any(items).([]attrRun); ok {
+			oldW := runs[i].n
+			items[i] = v
+			newW = cur.w - oldW + runs[i].n
+		} else {
+			items[i] = v
+			newW = itemsWeight(items)
+		}
+		nodes := make([]seq[T], depth+1)
+		child := &nodes[depth]
+		*child = seq[T]{items: items, n: cur.n, height: 1, w: newW}
+		for d := depth - 1; d >= 0; d-- {
+			p := path[d]
+			node := &nodes[d]
+			if wentLeft[d] {
+				*node = seq[T]{left: child, right: p.right, n: p.n, height: p.height, w: child.w + p.right.w}
+			} else {
+				*node = seq[T]{left: p.left, right: child, n: p.n, height: p.height, w: p.left.w + child.w}
+			}
+			child = node
+		}
+		return child
 	}
-	r := seqSet(s.right, i-s.left.n, v)
-	return &seq[T]{left: s.left, right: r, n: s.n, height: s.height, w: s.left.w + r.w}
+	// Large leaf: share the untouched prefix and suffix slices instead of
+	// copying all len(cur.items) elements. Subsequent edits on item i then hit
+	// the 1-item leaf fast path above.
+	midItems := make([]T, 1)
+	midItems[0] = v
+	midW := itemsWeight(midItems)
+	var lw, rw int
+	if cur.w != 0 {
+		lw = itemsWeight(cur.items[:i])
+		oldW := itemsWeight(cur.items[i : i+1])
+		rw = cur.w - lw - oldW
+	}
+	return seqSplitLeafAndRebalance(&path, &wentLeft, depth,
+		cur.items[:i:i], lw, midItems, midW, cur.items[i+1:len(cur.items):len(cur.items)], rw)
 }
 
 // seqEach calls fn with the items from index from on, and their indices,
@@ -276,6 +605,16 @@ func seqWalk[T any](s *seq[T], from, base int, fn func(i int, v *T) bool) bool {
 func seqLocate[T any](s *seq[T], x int) (index, before int, item *T) {
 	for s != nil {
 		if s.left == nil {
+			if runs, ok := any(s.items).([]attrRun); ok {
+				for k := range runs {
+					w := runs[k].n
+					if before+w >= x {
+						return index + k, before, &s.items[k]
+					}
+					before += w
+				}
+				return index + len(runs), before, nil
+			}
 			for k := range s.items {
 				w := any(&s.items[k]).(weighted).weight()
 				if before+w >= x {
