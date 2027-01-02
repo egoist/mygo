@@ -146,6 +146,7 @@ var (
 	gMainLoopUnref                 func(loop ptr)
 	gSignalConnectData             func(instance ptr, signal *byte, handler ptr, data ptr, destroy ptr, flags int32) uint64
 	gSignalHandlerDisconnect       func(instance ptr, id uint64)
+	gSignalHandlerIsConnected      func(instance ptr, id uint64) bool
 	gObjectRef                     func(obj ptr) ptr
 	gObjectRefSink                 func(obj ptr) ptr
 	gObjectUnref                   func(obj ptr)
@@ -717,6 +718,7 @@ func load() error {
 	o := libGObject
 	mustBind(o, &gSignalConnectData, "g_signal_connect_data")
 	mustBind(o, &gSignalHandlerDisconnect, "g_signal_handler_disconnect")
+	mustBind(o, &gSignalHandlerIsConnected, "g_signal_handler_is_connected")
 	mustBind(o, &gObjectRef, "g_object_ref")
 	mustBind(o, &gObjectRefSink, "g_object_ref_sink")
 	mustBind(o, &gObjectUnref, "g_object_unref")

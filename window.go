@@ -2599,6 +2599,10 @@ func (h *windowHandler) MenuItemClicked(id int) {
 	}
 }
 
+func (h *windowHandler) WillShowFlyout() {
+	h.w.fitShow(false)
+}
+
 // ThumbButtonClicked runs the Click of the thumbnail toolbar button at id,
 // the position SetThumbBar gave it. The shell only reports clicks of
 // buttons that are shown and enabled, and the toolbar's size keeps the

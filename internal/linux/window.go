@@ -116,13 +116,17 @@ type window struct {
 	// flyoutGrab is whether a flyout takes the keyboard as it shows, for
 	// one that waits (waitingFlyouts).
 	flyoutGrab bool
-	// flyoutFrame tells that the window is mapped and has painted a frame
-	// since (flyoutsPainted, flyoutsShown), where a popover can be
-	// presented on Wayland: until then the flyouts of the window wait in
-	// waitingFlyouts. flyoutScheduled tells that flyoutsShown is queued.
-	flyoutFrame     bool
-	flyoutScheduled bool
-	waitingFlyouts  []*window
+	// flyoutFrame tells that the window (toplevel or popover) is mapped
+	// and has completed a GdkFrameClock::paint cycle since (flyoutsPainted,
+	// flyoutsShown), so a child popover can be presented on Wayland: until
+	// then direct child flyouts wait in waitingFlyouts. flyoutScheduled
+	// tells that flyoutsShown is queued. flyoutClock and flyoutClockHandler
+	// track the referenced GdkFrameClock signal connection.
+	flyoutFrame        bool
+	flyoutScheduled    bool
+	waitingFlyouts     []*window
+	flyoutClock        ptr
+	flyoutClockHandler uint64
 	// keyboard tells that a flyout's popover was said to have the
 	// keyboard (keyboardMoved).
 	keyboard bool
@@ -354,10 +358,7 @@ func (b *Backend) NewWindow(o *platform.WindowOptions, h platform.WindowHandler)
 		connect(w.win, "close-request", cbCloseRequest, data)
 		connect(w.win, "notify::is-active", cbActive, data)
 	}
-	connect(w.win, "destroy", cbDestroy, data)
-	connectAfter(w.win, "realize", cbWindowRealize, data)
-	connectAfter(w.win, "map", cbWindowMap, data)
-	connectAfter(w.win, "unmap", cbWindowUnmap, data)
+	w.connectLifecycle(data)
 
 	b.windows[w.id] = w
 	if w.web != 0 {
@@ -535,6 +536,7 @@ func (w *window) cleanup() {
 	}
 	w.leaveFlyout()
 	w.unwaitFlyout()
+	w.unwatchFlyoutPaint()
 	w.waitingFlyouts = nil
 	w.flyoutFrame, w.flyoutScheduled = false, false
 	w.b.flyouts = slices.DeleteFunc(w.b.flyouts, func(x *window) bool { return x == w })
@@ -1171,6 +1173,7 @@ func (w *window) Hide() {
 		w.b.showing = nil
 	}
 	w.layerRestore = false
+	w.parkFlyouts()
 	w.flyoutsWait()
 	gtkWidgetSetVisible(w.win, false)
 	w.clearInitialMinimize()
@@ -2137,7 +2140,7 @@ func (w *window) readDraggedFiles(drop ptr) {
 // Signal handlers of windows. data carries the window id.
 var (
 	cbCloseRequest, cbDestroy, cbActive, cbSurfaceLayout, cbToplevelState ptr
-	cbFrameAfterPaint, cbFlyoutsShown                                     ptr
+	cbFramePaint, cbFlyoutsShown                                          ptr
 	cbComputeSize, cbDecorationLayout, cbCloseLater, cbWebEvent           ptr
 	cbWindowRealize, cbWindowMap, cbWindowUnmap, cbSurfaceScale           ptr
 	cbScaleZoom                                                           ptr
@@ -2172,23 +2175,21 @@ func initWindowCallbacks() {
 		if w == nil {
 			return
 		}
-		if s := w.gdkSurface(); s != 0 && !w.popover {
-			connectAfter(s, "layout", cbSurfaceLayout, data)
-			connect(s, "notify::state", cbToplevelState, data)
-			connectAfter(s, "compute-size", cbComputeSize, data)
-			if !w.b.onX11 {
-				if clock := gdkSurfaceGetFrameClock(s); clock != 0 {
-					connectAfter(clock, "after-paint", cbFrameAfterPaint, data)
-				}
+		if s := w.gdkSurface(); s != 0 {
+			if !w.popover {
+				connectAfter(s, "layout", cbSurfaceLayout, data)
+				connect(s, "notify::state", cbToplevelState, data)
+				connectAfter(s, "compute-size", cbComputeSize, data)
+				w.watchCapabilities(s)
 			}
-			w.watchCapabilities(s)
-		}
-		if s := w.gdkSurface(); s != 0 && (w.surface != nil || w.web != 0) {
-			// GdkSurface:scale came in GTK 4.12: before, scale-factor.
-			if gdkSurfaceGetScale != nil {
-				connect(s, "notify::scale", cbSurfaceScale, data)
-			} else {
-				connect(s, "notify::scale-factor", cbSurfaceScale, data)
+			w.watchFlyoutPaint(s)
+			if w.surface != nil || w.web != 0 {
+				// GdkSurface:scale came in GTK 4.12: before, scale-factor.
+				if gdkSurfaceGetScale != nil {
+					connect(s, "notify::scale", cbSurfaceScale, data)
+				} else {
+					connect(s, "notify::scale-factor", cbSurfaceScale, data)
+				}
 			}
 		}
 		if w.untitled {
@@ -2252,7 +2253,7 @@ func initWindowCallbacks() {
 			w.flyoutsWait()
 		}
 	})
-	cbFrameAfterPaint = purego.NewCallback(func(clock, data ptr) {
+	cbFramePaint = purego.NewCallback(func(clock, data ptr) {
 		if w := b().window(data); w != nil {
 			w.flyoutsPainted()
 		}
