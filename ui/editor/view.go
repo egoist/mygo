@@ -1341,80 +1341,142 @@ func (v *view) tokens(n int, s string, dst []Token) ([]Token, bool) {
 // when all are regular.
 func (v *view) facesOf(l *lineLayout, dst []faceRun) []faceRun {
 	dst = dst[:0]
+	if len(l.toks) == 0 && len(l.reps) == 0 {
+		return dst
+	}
 	styled := false
 	if v.styled {
-		for _, t := range l.toks {
+		toks := l.toks
+		// A long line with only regular faces doesn't need display mapping.
+		// Keep the direct one-pass path for small token lists.
+		if len(toks) > 8 {
+			hasStyled := false
+			for _, t := range toks {
+				if v.faces[t.Kind] != 0 {
+					hasStyled = true
+					break
+				}
+			}
+			if !hasStyled {
+				dst = slices.Grow(dst, 1)
+				toks = nil
+			}
+		}
+		for _, t := range toks {
 			f := v.faces[t.Kind]
 			styled = styled || f != 0
-			e := l.toDisp(t.End, false)
+			e := t.End
+			if l.segs != nil {
+				e = l.toDisp(e, false)
+			}
 			if n := len(dst); n > 0 && (dst[n-1].face == f || dst[n-1].end >= e) {
 				dst[n-1].end = max(dst[n-1].end, e)
 				continue
 			}
 			dst = append(dst, faceRun{end: e, face: f})
 		}
-	}
-	if !styled {
-		dst = dst[:0]
-	}
-	objects := false
-	for i, sg := range l.segs {
-		n := segLen(l, i)
-		switch {
-		case n == 0:
-		case sg.kind == segInlay && styled:
-			dst = setRun(dst, sg.disp, sg.disp+n, faceRun{})
-		case sg.kind == segReplace && l.reps[sg.rep].Content != nil:
-			dst = setRun(dst, sg.disp, sg.disp+n, faceRun{obj: v.objectWidth(&l.reps[sg.rep])})
-			objects = true
-		case sg.kind == segReplace && styled:
-			dst = setRun(dst, sg.disp, sg.disp+n, faceRun{face: v.faces[kindAt(l.toks, sg.from)]})
+		if !styled {
+			dst = dst[:0]
 		}
 	}
-	if !styled && !objects {
-		return dst[:0]
+
+	if len(l.segs) == 0 || !styled && len(l.reps) == 0 {
+		return dst
 	}
-	return dst
+	w := faceRunMerge{src: dst}
+	for i, sg := range l.segs {
+		if sg.kind != segInlay && sg.kind != segReplace {
+			continue
+		}
+		n := segLen(l, i)
+		if n == 0 {
+			continue
+		}
+		var f faceRun
+		switch {
+		case sg.kind == segInlay && styled:
+		case sg.kind == segReplace && l.reps[sg.rep].Content != nil:
+			f.obj = v.objectWidth(&l.reps[sg.rep])
+		case sg.kind == segReplace && styled:
+			f.face = v.faces[kindAt(l.toks, sg.from)]
+		default:
+			continue
+		}
+		w.set(sg.disp, sg.disp+n, f, len(l.segs)-i)
+	}
+	if w.out == nil {
+		return dst
+	}
+	return w.finish()
 }
 
-// setRun makes displayed bytes a to b of runs f, bytes past the last run
-// being regular.
-func setRun(runs []faceRun, a, b int, f faceRun) []faceRun {
-	if a >= b {
-		return runs
+// faceRunMerge overlays ordered, disjoint display intervals without
+// rebuilding the earlier runs at each boundary.
+type faceRunMerge struct {
+	src, out []faceRun
+	pos      int
+}
+
+func (w *faceRunMerge) add(e int, r faceRun) {
+	r.end = e
+	n := len(w.out)
+	switch {
+	case n > 0 && w.out[n-1].end >= e:
+	case n > 0 && w.out[n-1].face == r.face && w.out[n-1].obj == r.obj:
+		w.out[n-1].end = e
+	default:
+		w.out = append(w.out, r)
 	}
-	out := make([]faceRun, 0, len(runs)+3)
-	add := func(e int, r faceRun) {
-		r.end = e
-		n := len(out)
+}
+
+func (w *faceRunMerge) set(a, b int, f faceRun, remaining int) {
+	if w.out == nil {
+		// Each overlay can introduce at most two new runs. If there is room,
+		// move unread runs ahead of the output so the scratch can be reused.
+		n := len(w.src)
+		extra := 2 * remaining
 		switch {
-		case n > 0 && out[n-1].end >= e:
-		case n > 0 && out[n-1].face == r.face && out[n-1].obj == r.obj:
-			out[n-1].end = e
+		case n == 0 && cap(w.src) > 0:
+			w.out = w.src[:0]
+		case n > 0 && cap(w.src)-n >= extra:
+			w.out = w.src[:0]
+			src := w.src[:n+extra][extra:]
+			copy(src, w.src)
+			w.src = src
 		default:
-			out = append(out, r)
+			w.out = make([]faceRun, 0, n+max(3, min(extra, 16)))
 		}
 	}
-	prev := 0
-	for _, r := range runs {
-		if prev < a {
-			add(min(r.end, a), r)
+	if w.pos < a {
+		for len(w.src) > 0 && w.src[0].end <= a {
+			r := w.src[0]
+			w.add(r.end, r)
+			w.pos = r.end
+			w.src = w.src[1:]
 		}
-		if r.end > a && prev < b {
-			add(min(r.end, b), f)
+		if w.pos < a {
+			r := faceRun{}
+			if len(w.src) > 0 {
+				r = w.src[0]
+			}
+			w.add(a, r)
 		}
-		if r.end > b {
-			add(r.end, r)
-		}
-		prev = r.end
 	}
-	if prev < b {
-		if prev < a {
-			add(a, faceRun{})
-		}
-		add(b, f)
+	w.add(b, f)
+	w.pos = b
+	for len(w.src) > 0 && w.src[0].end <= b {
+		w.src = w.src[1:]
 	}
-	return out
+}
+
+func (w *faceRunMerge) finish() []faceRun {
+	if w.out == nil {
+		return w.src
+	}
+	for _, r := range w.src {
+		w.add(r.end, r)
+	}
+	return w.out
 }
 
 // spansOf returns the spans of the faces of displayed bytes a to b of
