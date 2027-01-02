@@ -101,7 +101,10 @@ follow changes automatically without polling:
 
 Control playback with `Play()`, `Pause()`, `Seek(d)`, `SetLoop(bool)` /
 `Loop()`, `SetRate(r)` / `Rate()`, `SetVolume(v)` / `Volume()`,
-`SetMuted(bool)` / `Muted()`, and `Close()` (stops playback and sound):
+`SetMuted(bool)` / `Muted()`, and `Close()` (stops playback and sound).
+`SetMaxFrameRate(fps)` / `MaxFrameRate()` shows at most that many pictures
+of a system's video a second, which saves power for a background; 0, the
+default, shows them all:
 
 ```go
 seek := ui.NewSignal(0.0)
