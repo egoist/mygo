@@ -93,6 +93,133 @@ func TestDownloadsOnce(t *testing.T) {
 	}
 }
 
+func useTestCache(t *testing.T) *cache {
+	t.Helper()
+	m, _ := testCache(t)
+	was := shared
+	shared = m
+	t.Cleanup(func() { shared = was })
+	return m
+}
+
+func TestSetCacheDir(t *testing.T) {
+	dir := t.TempDir()
+	m := useTestCache(t)
+	data := picture(t, 8, 8)
+	var hits atomic.Int32
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Cache-Control", "max-age=3600")
+		if _, err := w.Write(data); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer s.Close()
+	// The first write in each directory should prune it.
+	Preload(s.URL)
+	idle(t, m)
+	old, _ := m.paths(s.URL)
+	if !fileThere(old) {
+		t.Fatal("first preload did not reach disk")
+	}
+	subdir := filepath.Join(dir, "mygo-netimage")
+	if err := os.Mkdir(subdir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(dir, "tmp-app")
+	stale := filepath.Join(subdir, "tmp-stale")
+	for _, path := range []string{other, stale} {
+		if err := os.WriteFile(path, []byte("data"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := SetCacheDir(dir); err != nil {
+		t.Fatal(err)
+	}
+	Preload(s.URL)
+	idle(t, m)
+	body, meta := m.paths(s.URL)
+	if got := filepath.Dir(body); got != subdir {
+		t.Fatalf("cache directory %q, want %q", got, subdir)
+	}
+	if !fileThere(body) || !fileThere(meta) {
+		t.Fatal("missing picture or metadata in the new cache")
+	}
+	wait.Until(t, "the new cache to be pruned", func() bool { return !fileThere(stale) })
+	get(t, m, s.URL, 100)
+	if got := hits.Load(); got != 2 {
+		t.Errorf("downloaded %d times, want once per directory", got)
+	}
+
+	Clear()
+	if fileThere(body) || fileThere(meta) || !fileThere(other) || !fileThere(old) {
+		t.Error("Clear should remove only the current cache")
+	}
+	if err := SetCacheDir(""); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := m.directory(), newCache().directory(); got != want {
+		t.Errorf("reset cache directory %q, want %q", got, want)
+	}
+}
+
+func TestSetCacheDirRelative(t *testing.T) {
+	a, b := t.TempDir(), t.TempDir()
+	useTestCache(t)
+	for _, dir := range []string{a, b} {
+		if err := os.Mkdir(filepath.Join(dir, "mygo-netimage"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(a)
+	if err := SetCacheDir("."); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(b)
+	Clear()
+	if fileThere(filepath.Join(a, "mygo-netimage")) || !fileThere(filepath.Join(b, "mygo-netimage")) {
+		t.Error("Clear followed a change of working directory")
+	}
+}
+
+// A spoiled picture belongs to the directory it was read from, even if
+// the app changed directories while the server was being asked.
+func TestSetCacheDirDuringFetch(t *testing.T) {
+	dir := t.TempDir()
+	m := useTestCache(t)
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := SetCacheDir(dir); err != nil {
+			t.Error(err)
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer s.Close()
+	old, oldMeta := m.paths(s.URL)
+	if err := os.WriteFile(old, []byte("spoiled"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	next := filepath.Join(dir, "mygo-netimage", filepath.Base(old))
+	if err := os.MkdirAll(filepath.Dir(next), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(next, picture(t, 8, 8), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{oldMeta, next + ".json"} {
+		if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m.request(s.URL, 100, nil)
+	idle(t, m)
+	if got, want := m.directory(), filepath.Dir(next); got != want {
+		t.Fatalf("cache directory after fetch %q, want %q", got, want)
+	}
+	if fileThere(old) || fileThere(oldMeta) || !fileThere(next) || !fileThere(next+".json") {
+		t.Error("only the spoiled copy and its metadata should be removed")
+	}
+}
+
 // Past its freshness it asks, and the server may say it stays the same.
 func TestRevalidates(t *testing.T) {
 	data := picture(t, 8, 8)

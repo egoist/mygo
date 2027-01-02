@@ -212,13 +212,32 @@ func SetClient(c *http.Client) {
 	shared.client = c
 }
 
+// SetCacheDir sets the parent of the mygo-netimage disk cache. Call it
+// before loading pictures. An empty dir restores [os.UserCacheDir].
+// It resolves relative paths now, leaving the cache unchanged on error.
+// [Clear] removes the whole mygo-netimage subdirectory.
+func SetCacheDir(dir string) error {
+	if dir != "" {
+		abs, err := filepath.Abs(dir)
+		if err != nil {
+			return err
+		}
+		dir = filepath.Join(abs, cacheSubdir)
+	}
+	shared.mu.Lock()
+	defer shared.mu.Unlock()
+	shared.dir = dir
+	return nil
+}
+
 const (
 	fadeTime    = 180 * time.Millisecond
 	defaultSide = 2048
 	// memoryLimit bounds the pixels held, in bytes.
 	memoryLimit = 128 << 20
 	// diskLimit bounds the pictures on disk, in bytes.
-	diskLimit = 256 << 20
+	diskLimit   = 256 << 20
+	cacheSubdir = "mygo-netimage"
 	// workers download at a time.
 	workers = 6
 	// abandoned is how long after its last showing a picture still waiting
@@ -270,7 +289,7 @@ type cache struct {
 	held      int64
 	client    *http.Client
 	dir       string
-	pruned    bool
+	prunedDir string
 	tmpSeq    uint64
 	activeTmp map[string]struct{}
 	once      sync.Once
@@ -414,13 +433,12 @@ func (m *cache) bring(e *entry) {
 			// had stands.
 			src, size, err = safeDecode(r.fallback, e.key.side)
 			r.store = nil
-		} else if err != nil && r.fromDisk {
-			// Spoiled: the next time asks the server.
+		} else if err != nil && r.diskPath != "" {
+			// Remove the spoiled copy where we read it, even if the
+			// app has since changed the cache directory.
 			m.disk.Lock()
-			if body, meta := m.paths(e.key.url); body != "" {
-				os.Remove(body)
-				os.Remove(meta)
-			}
+			os.Remove(r.diskPath)
+			os.Remove(r.diskPath + ".json")
 			m.disk.Unlock()
 		}
 	} else if err == nil && r.store != nil && !isPicture(r.data) {
@@ -445,7 +463,7 @@ func (m *cache) bring(e *entry) {
 		e.err, e.failed = err, now
 	default:
 		e.src, e.err, e.size = src, nil, size
-		e.came, e.fresh = now, r.fromDisk && now.Sub(e.used) < 50*time.Millisecond
+		e.came, e.fresh = now, r.diskPath != "" && now.Sub(e.used) < 50*time.Millisecond
 		m.held += size
 		m.evictLocked(e)
 	}
@@ -587,7 +605,7 @@ func (m *cache) directory() string {
 		if err != nil {
 			return ""
 		}
-		m.dir = filepath.Join(cache, "mygo-netimage")
+		m.dir = filepath.Join(cache, cacheSubdir)
 	}
 	return m.dir
 }
@@ -614,11 +632,11 @@ type metadata struct {
 // fetched is what fetch found.
 type fetched struct {
 	data []byte
-	// fromDisk says it took no download; store writes it to disk, once it's
-	// known to be a picture; fallback is the disk's copy, older, while data is
-	// new.
-	fromDisk bool
-	store    func(*entry)
+	// diskPath is the file data came from, empty for a download.
+	diskPath string
+	// store writes data to disk once it's known to be a picture.
+	store func(*entry)
+	// fallback is the disk's older copy when data is new.
 	fallback []byte
 }
 
@@ -651,11 +669,11 @@ func (m *cache) fetch(rawURL string) (fetched, error) {
 				json.Unmarshal(raw, &meta)
 			}
 			if m.now().Before(meta.FreshUntil) {
-				return fetched{data: cached, fromDisk: true}, nil
+				return fetched{data: cached, diskPath: body}, nil
 			}
 		}
 	}
-	stale := fetched{data: cached, fromDisk: true}
+	stale := fetched{data: cached, diskPath: body}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", rawURL, nil)
@@ -824,8 +842,8 @@ func (m *cache) store(e *entry, body, metaPath string, data []byte, meta metadat
 		return
 	}
 	m.mu.Lock()
-	first := !m.pruned
-	m.pruned = true
+	first := m.prunedDir != dir
+	m.prunedDir = dir
 	m.mu.Unlock()
 	if first {
 		go m.prune(dir, diskLimit)
@@ -838,8 +856,8 @@ func (m *cache) writeMeta(path string, meta metadata) {
 	}
 }
 
-// prune removes what was written longest ago, once a run: a cache may not grow
-// without end on a phone.
+// prune removes what was written longest ago on the first write to a
+// directory. A cache may not grow without end on a phone.
 func (m *cache) prune(dir string, limit int64) {
 	m.disk.Lock()
 	defer m.disk.Unlock()

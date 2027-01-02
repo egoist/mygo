@@ -266,6 +266,16 @@ redirects) through the system's proxy; call `netimage.SetClient` to
 reach a local or private server or to customize authentication and
 redirect handling.
 
+To give an app its own disk cache, call `netimage.SetCacheDir(dir)` before
+loading or preloading pictures. For example, pass the directory returned by
+`mygo.App.Path(mygo.PathCache)`. The cache lives in `dir/mygo-netimage`.
+Reserve that subdirectory for pictures, as `netimage.Clear()` removes it
+entirely.
+
+`SetCacheDir` resolves relative paths at the time of the call. If that
+fails, it returns an error and leaves the previous setting in place.
+`netimage.SetCacheDir("")` restores the default parent, `os.UserCacheDir()`.
+
 ## Accessibility
 
 An unlabeled `ui.Image` is treated as decorative and omitted from the
