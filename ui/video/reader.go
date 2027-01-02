@@ -87,8 +87,8 @@ type frameReader interface {
 // still be decoded on to, rather than from its keyframe.
 const farAhead = time.Second
 
-// ErrClosed reports a Reader used after Close.
-var ErrClosed = errors.New("video: reader closed")
+// ErrClosed reports a Reader or a Decoder used after Close.
+var ErrClosed = errors.New("video: used after Close")
 
 // ErrDeviceLost reports that the GPU decoding a Reader's pictures was
 // reset or removed while it read one (as Windows does to a GPU that

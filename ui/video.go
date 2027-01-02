@@ -1210,7 +1210,7 @@ func (b *Bitmap) Update(img image.Image) {
 // for the next frame.
 func (b *Bitmap) showPicture(pic VideoPicture) {
 	p := pic.picture()
-	if p == nil {
+	if p == nil || p.Show != nil && !p.Show() {
 		return
 	}
 	b.keepPixels()

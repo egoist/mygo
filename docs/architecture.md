@@ -4695,7 +4695,17 @@ closed window is retained.
   NV12's planes as they are, and I420's with its Cb and Cr interleaved
   into a plane of NV12's chroma that the bitmap keeps, a quarter of the
   frame's bytes, so that the renderers and their shaders know one layout
-  of planes. The
+  of planes. `video.Decoder` (`ui/video/decoder.go`) decodes an app's own
+  packets, for `Bitmap.UpdatePicture`: a `packetDecoder` of each system (a
+  `VTDecompressionSession`, or a pipeline of `appsrc`, `decodebin` and
+  `appsink`) decodes one run of packets of one configuration, and the
+  Decoder does the rest once for all of them. It rewrites Annex B to NAL
+  units after lengths with a configuration record (`nal.go`), orders the
+  pictures VideoToolbox gives in decoding order by holding back as many as
+  the stream's parameter sets say, and starts another `packetDecoder` at a
+  keyframe with other parameter sets, or after iOS took the session from an
+  app in the background. VideoToolbox's sessions, `Reader.Keyframes`' too,
+  share one callback, routed by its refcon (`vtRoute`). The
   window asks for the next picture with `After` at the engine's interval,
   or an engine that knows when one comes (GStreamer's appsink, the
   element's `requestVideoFrameCallback`) wakes it (`SetWake`),

@@ -26,7 +26,11 @@ const FullRange = ui.YUVMatrix(scene.FullRange)
 // the engine closes, as converting them to RGBA may run at any point
 // then, on the main thread.
 func PictureNV12(y, uv []byte, yStride, uvStride, w, h int, m ui.YUVMatrix) ui.VideoPicture {
-	s := &scene.Surface{
+	return picture(nv12Surface(y, uv, yStride, uvStride, m), w, h, nil)
+}
+
+func nv12Surface(y, uv []byte, yStride, uvStride int, m ui.YUVMatrix) *scene.Surface {
+	return &scene.Surface{
 		Format: scene.SurfaceNV12,
 		Matrix: scene.YUVMatrix(m),
 		Planes: [2]scene.Plane{
@@ -34,7 +38,6 @@ func PictureNV12(y, uv []byte, yStride, uvStride, w, h int, m ui.YUVMatrix) ui.V
 			{Pix: uv, Stride: uvStride},
 		},
 	}
-	return picture(s, w, h, nil)
 }
 
 // PictureBGRA returns a picture of a frame in BGRA, 8 bits a sample, in

@@ -80,6 +80,19 @@ func (b *Bitmap) UpdateYUV(img *YUVImage) {
 	b.showPicture(VideoPicture{&videobridge.Picture{Surface: s, W: w, H: h, RGBA: func(dst []byte) []byte { return s.RGBA(dst, w, h) }}})
 }
 
+// UpdatePicture shows a frame of video where its decoder left it in place
+// of the bitmap's picture, as Update does: one of package ui/video's
+// Decoder, or of its functions that make pictures (PictureNV12). The GPU
+// samples the frame where it is, without a copy where the system allows
+// it. An empty picture changes nothing. Call it on the main thread, in the
+// view or through Window.Update.
+func (b *Bitmap) UpdatePicture(pic VideoPicture) {
+	if b.img.Scene != nil {
+		return // an effect's layer, which the engine draws
+	}
+	b.showPicture(pic)
+}
+
 // surface returns the frame of video showing img, NV12's planes as they
 // are and I420's chroma interleaved into chroma, which it grows as
 // needed. It panics on planes too small for img's size.

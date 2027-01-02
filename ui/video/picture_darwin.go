@@ -107,11 +107,23 @@ func PicturePixelBuffer(buf uintptr) ui.VideoPicture {
 	if buf == 0 || loadCoreVideo() != nil || cvBufferRetain(buf) == 0 {
 		return ui.VideoPicture{}
 	}
-	w, h := int(cvPixelBufferGetWidth(buf)), int(cvPixelBufferGetHeight(buf))
+	s, w, h := pixelBufferSurface(buf)
+	if s == nil {
+		cvBufferRelease(buf)
+		return ui.VideoPicture{}
+	}
+	runtime.AddCleanup(s, func(b uintptr) { cvBufferRelease(b) }, buf)
+	return picture(s, w, h, func(dst []byte) []byte { return pixelBufferPixels(s, dst, w, h) })
+}
+
+// pixelBufferSurface is the surface of a pixel buffer and its size; nil
+// for a buffer in a format renderers do not take.
+func pixelBufferSurface(buf uintptr) (s *scene.Surface, w, h int) {
+	w, h = int(cvPixelBufferGetWidth(buf)), int(cvPixelBufferGetHeight(buf))
 	// Its size in square pixels, which its aspect ratio attachment gives,
 	// fits the picture in its box.
 	size := cvImageBufferGetDisplaySize(buf)
-	s := &scene.Surface{Native: buf, DisplaySize: [2]float32{float32(size.W), float32(size.H)}}
+	s = &scene.Surface{Native: buf, DisplaySize: [2]float32{float32(size.W), float32(size.H)}}
 	switch cvPixelBufferGetPixelFormat(buf) {
 	case cvPixelFormat420v, cvPixelFormat420f:
 		s.Format = scene.SurfaceNV12
@@ -122,15 +134,12 @@ func PicturePixelBuffer(buf uintptr) ui.VideoPicture {
 	case cvPixelFormatBGRA:
 		s.Format = scene.SurfaceBGRA
 	default:
-		cvBufferRelease(buf)
-		return ui.VideoPicture{}
+		return nil, 0, 0
 	}
 	if w <= 0 || h <= 0 {
-		cvBufferRelease(buf)
-		return ui.VideoPicture{}
+		return nil, 0, 0
 	}
-	runtime.AddCleanup(s, func(b uintptr) { cvBufferRelease(b) }, buf)
-	return picture(s, w, h, func(dst []byte) []byte { return pixelBufferPixels(s, dst, w, h) })
+	return s, w, h
 }
 
 // matrixOf is the YUV matrix a pixel buffer's attachment says, or

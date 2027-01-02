@@ -516,6 +516,76 @@ iOS, Media Foundation's Source Reader on Windows, and GStreamer on Linux
 `gstreamer1.0-libav`'s for H.264). Elsewhere `NewReader` returns an error
 wrapping `ErrUnsupported`.
 
+## Decoding packets
+
+`video.NewDecoder` decodes a stream packet by packet, for an app that gets
+packets rather than a file or a URL: a WebRTC call, a remote desktop, an
+RTSP camera, a container the system does not read. It decodes with the
+system's decoder, in hardware where it can, and gives each picture where
+the decoder left it, for `Bitmap.UpdatePicture` to show:
+
+```go
+d, err := video.NewDecoder(video.StreamConfig{Codec: video.H264, Format: video.AnnexB})
+if err != nil {
+	return err
+}
+go func() {
+	defer d.Flush()
+	for p := range packets { // in decoding order, as they arrive
+		if err := d.Decode(video.Packet{Data: p.Data, PTS: p.Time}); err != nil {
+			return
+		}
+	}
+}()
+go func() {
+	defer d.Close()
+	for {
+		pic, err := d.Next() // in the order they show; io.EOF after Flush
+		if err != nil {
+			return
+		}
+		win.Update(func() {
+			bmp.UpdatePicture(pic.VideoPicture())
+			pic.Release()
+		})
+	}
+}()
+```
+
+One goroutine gives packets and another takes pictures: `Decode` waits
+while four pictures wait for `Next`, so that a decoder never runs far
+ahead of what shows. The decoder keeps no clock and plays no sound. The app
+shows each picture as it comes, or at its `PTS`, against its own clock.
+
+- **Formats.** `H264`, `HEVC`, `AV1` and `VP9`. H.264 and HEVC come as MP4
+  and Matroska store them (`LengthPrefixed`, with the avcC or hvcC record in
+  `Config`), or with start codes and the parameter sets in the packets
+  (`AnnexB`), as RTP, MPEG-TS and encoders give them. AV1 takes its av1C
+  record in `Config`, and VP9 needs none.
+- **Changes along the stream.** New parameter sets, or a VP9 keyframe of
+  another size, start another of the system's decoders at that keyframe,
+  after all the pictures before it: a call that changes its resolution goes
+  on.
+- **Loss.** Packets before the first keyframe are passed over. One damaged
+  or lost costs the pictures that need it, and all of them come again from
+  the next keyframe: ask the sender for one after a loss.
+- **Memory.** `Release` each picture once done with it. The bitmap showing
+  it goes on showing it, and a picture that never shows gives its memory
+  back at once.
+- **Seeking.** `Flush` ends a decoder. To seek, close it and give another
+  the packets from the keyframe before the time sought.
+
+It decodes with VideoToolbox on macOS and iOS, whose pictures Metal draws
+without a copy, and with GStreamer on Linux, where it copies them into
+memory (`gstreamer1.0-plugins-base`, `gstreamer1.0-plugins-good` for VP9,
+`gstreamer1.0-libav` for H.264 and HEVC, and `gstreamer1.0-plugins-bad` for
+AV1). GStreamer's software decoders of H.264 and HEVC decode several
+pictures at once, which holds each back by up to a few hundred
+milliseconds: a call notices. Without a decoder of the codec, the error
+wraps `errors.ErrUnsupported`, from `NewDecoder` or, where only the packets
+tell, from the calls after it. On Windows, Android and in browsers
+`NewDecoder` returns an error wrapping `ErrUnsupported`.
+
 ## Accessibility
 
 Videos are decorations ignored by assistive technology unless `Label`

@@ -16,6 +16,11 @@ type Picture struct {
 	// captures and smaller levels, into dst when it has room. Nil for a
 	// picture only on the GPU.
 	RGBA func(dst []byte) []byte
+	// Show, if any, is called as a bitmap takes the picture to show it,
+	// from when its memory stays until nothing refers to Surface. It
+	// returns false for a picture whose memory is gone, which does not
+	// show.
+	Show func() bool
 }
 
 // Box is set by package ui, which returns the ui.VideoPicture that holds
