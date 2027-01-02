@@ -284,8 +284,11 @@ func (s Time) Ticks(count int) []Tick {
 // formatTime labels a tick with the finest unit it is not round in, as
 // d3's multi-scale time format.
 func formatTime(t time.Time) string {
-	_, mo, d := t.Date()
+	y, mo, d := t.Date()
 	h, mi, s := t.Clock()
+	if t.Equal(dayStart(y, mo, d, t.Location())) {
+		h, mi, s = 0, 0, 0 // clocks may skip midnight, and the day begin at 1:00
+	}
 	switch {
 	case t.Nanosecond() != 0:
 		return t.Format(".000")

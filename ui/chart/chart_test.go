@@ -288,7 +288,12 @@ func TestTimeTicksClockChanges(t *testing.T) {
 		{"America/New_York", "2026-11-01T00:00", "2026-11-01T04:00", 5, "Nov 01:00 01:00 02:00 03:00 04:00"},
 		{"Europe/Helsinki", "2026-03-29T04:00", "2026-03-29T16:00", 4, "06:00 09:00 12:00 15:00"},           // 3:00 is skipped
 		{"Australia/Lord_Howe", "2026-10-04T00:00", "2026-10-04T05:00", 5, "Oct 4 01:00 03:00 04:00 05:00"}, // 2:00 to 2:30 is
-		{"America/Santiago", "2026-09-03T12:00", "2026-09-08T12:00", 5, "Sep 4 Sep 5 01:00 Sep 7 Sep 8"},    // Sep 6 begins at 1:00
+		{"America/Santiago", "2026-09-03T12:00", "2026-09-08T12:00", 5, "Sep 4 Sep 5 Sep 6 Sep 7 Sep 8"},    // Sep 6 begins at 1:00
+		{"America/Santiago", "2026-09-05T22:00", "2026-09-06T04:00", 6, "22:00 23:00 Sep 6 02:00 03:00 04:00"},
+		{"Africa/Cairo", "2026-04-22T12:00", "2026-04-25T12:00", 3, "Apr 23 Apr 24 Apr 25"},
+		{"Asia/Beirut", "2026-03-20T00:00", "2026-04-10T00:00", 3, "Mar 22 Mar 29 Apr 5"},
+		{"Asia/Amman", "2022-02-24T12:00", "2022-02-26T12:00", 2, "Feb 25 Feb 26"},
+		{"America/Asuncion", "2017-09-30T12:00", "2017-10-02T12:00", 2, "Oct Oct 2"}, // the month begins at 1:00
 		{"America/Santiago", "2026-09-05T12:00", "2026-09-06T12:00", 8, "12:00 15:00 18:00 21:00 03:00 06:00 09:00 12:00"},
 		{"Pacific/Apia", "2011-12-28T12:00", "2012-01-02T12:00", 5, "Dec 29 Dec 31 2012 Jan 2"}, // no Dec 30
 	} {
