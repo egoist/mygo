@@ -272,3 +272,17 @@ func TestHeadingLineHeight(t *testing.T) {
 		t.Errorf("body text %v high", h)
 	}
 }
+
+// A numbered list after a quoted one starts at 1, as its Markdown reads.
+func TestListNumberAcrossQuotation(t *testing.T) {
+	item := func(quote bool, s string) Paragraph {
+		return Paragraph{Style: ParagraphStyle{List: Numbers, Quote: quote}, Runs: []Run{{Text: s}}}
+	}
+	text := TextOf(item(true, "a"), item(true, "b"), item(false, "c"), item(false, "d"))
+	ed := &editor{}
+	for p, want := range []int{1, 2, 1, 2} {
+		if got := ed.listNumber(text, p); got != want {
+			t.Errorf("paragraph %d is numbered %d, want %d", p, got, want)
+		}
+	}
+}

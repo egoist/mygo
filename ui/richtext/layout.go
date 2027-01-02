@@ -431,6 +431,9 @@ func (ed *editor) listNumber(t Text, p int) int {
 			if qs.Indent > st.Indent {
 				return true
 			}
+			if qs.quoteDepth() != st.quoteDepth() {
+				return false // a list of its own
+			}
 			if qs.List == Numbers {
 				n = ed.listNumber(t, q) + 1
 			}
