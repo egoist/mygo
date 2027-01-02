@@ -1644,3 +1644,55 @@ func TestImportantCascade(t *testing.T) {
 		}
 	})
 }
+
+func TestStyleSheetCommentBraces(t *testing.T) {
+	want := color.RGBA{0, 0, 255, 255}
+	for _, tc := range []struct {
+		name string
+		src  string
+		opts Options
+	}{
+		{
+			"close_brace_in_rule_comment",
+			`<svg viewBox="0 0 1 1"><style>rect { /* note: } */ fill: #00f; }</style><rect width="1" height="1" fill="#f00"/></svg>`,
+			Options{},
+		},
+		{
+			"open_brace_in_rule_comment",
+			`<svg viewBox="0 0 1 1"><style>rect { /* { */ fill: #f00; } rect { fill: #00f; }</style><rect width="1" height="1"/></svg>`,
+			Options{},
+		},
+		{
+			"slash_star_slash_and_adjacent_comments",
+			`<svg viewBox="0 0 1 1"><style>rect { /*/} *//* { */ fill: #00f; }</style><rect width="1" height="1" fill="#f00"/></svg>`,
+			Options{},
+		},
+		{
+			"close_brace_in_media_comment",
+			`<svg viewBox="0 0 1 1"><style>@media print { /* } */ .x {} rect { fill: #f00; } }</style><rect width="1" height="1" fill="#00f"/></svg>`,
+			Options{},
+		},
+		{
+			"open_brace_in_media_comment",
+			`<svg viewBox="0 0 1 1"><style>@media print { /* { */ rect { fill: #f00; } } rect { fill: #00f; }</style><rect width="1" height="1" fill="#f00"/></svg>`,
+			Options{},
+		},
+		{
+			"braces_in_keyframes_comment",
+			`<svg viewBox="0 0 1 1"><style>@keyframes k { /* } */ to { /* } */ fill: #00f; } } rect { animation: k 1s forwards; }</style><rect width="1" height="1" fill="#f00"/></svg>`,
+			Options{},
+		},
+		{
+			"unclosed_comment_with_brace",
+			`<svg viewBox="0 0 1 1"><style>rect { fill: #00f; /* unclosed } rect { fill: #f00; }</style><rect width="1" height="1"/></svg>`,
+			Options{},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			img := drawWith(t, tc.src, 1, 1, tc.opts)
+			if got := at(img, 0, 0); got != want {
+				t.Errorf("pixel (0,0) = %v, want %v", got, want)
+			}
+		})
+	}
+}

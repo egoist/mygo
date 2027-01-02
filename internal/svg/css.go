@@ -521,11 +521,20 @@ func dynamic(sel string) bool {
 	return false
 }
 
-// blockEnd returns the index after the block opening at s[open].
+// blockEnd returns the index after the block opening at s[open],
+// ignoring braces inside CSS comments.
 func blockEnd(s string, open int) int {
 	depth := 0
 	for i := open; i < len(s); i++ {
 		switch s[i] {
+		case '/':
+			if i+1 < len(s) && s[i+1] == '*' {
+				end := strings.Index(s[i+2:], "*/")
+				if end < 0 {
+					return len(s)
+				}
+				i += end + 3
+			}
 		case '{':
 			depth++
 		case '}':
