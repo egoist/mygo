@@ -276,3 +276,38 @@ func onMainQueue(t *testing.T, fn func()) {
 	defer block.Release()
 	dispatchSync(mainQueue, block)
 }
+
+// TestPicturesReleasedAsTheyGo checks that a picture is released once the
+// one after it shows, and not as late as the collector runs, which does
+// not see the decoder's memory: frames of 4K came to over 1 GB.
+func TestPicturesReleasedAsTheyGo(t *testing.T) {
+	e := openedPaused(t)
+	pics := []ui.VideoPicture{e.pic}
+	next := func() {
+		if pic, changed, _ := e.Frame(time.Now()); changed {
+			pics = append(pics, pic)
+		}
+	}
+	e.Play()
+	wait.Until(t, "four pictures", func() bool {
+		next()
+		return len(pics) >= 4
+	})
+	e.Pause()
+	// The player asks again, showing the last by now.
+	for n := 0; n != len(pics); {
+		n = len(pics)
+		next()
+	}
+	blank := show(t, ui.VideoPicture{})
+	for i, pic := range pics {
+		if kept, last := show(t, pic) != blank, i == len(pics)-1; kept != last {
+			t.Errorf("picture %d of %d is kept: %v, want %v", i+1, len(pics), kept, last)
+		}
+	}
+	// What shows the last one shows it on with the engine closed.
+	e.Close()
+	if show(t, pics[len(pics)-1]) == blank {
+		t.Error("the last picture went with the engine")
+	}
+}

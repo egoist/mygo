@@ -104,8 +104,18 @@ func loadCoreVideo() error {
 // right away; the picture releases it once no renderer draws it any
 // more. A buffer in another format, or 0, gives an empty picture.
 func PicturePixelBuffer(buf uintptr) ui.VideoPicture {
+	pic, _ := pixelBufferPicture(buf)
+	return pic
+}
+
+// pixelBufferPicture is PicturePixelBuffer, with a function that releases
+// the buffer at once, for an engine to call when the picture no longer
+// shows: the collector does not see the decoder's memory, 12 MB for each
+// frame of 4K, and lets a hundred of them wait. It is nil for an empty
+// picture, and what still has the picture after it draws nothing.
+func pixelBufferPicture(buf uintptr) (pic ui.VideoPicture, drop func()) {
 	if buf == 0 || loadCoreVideo() != nil || cvBufferRetain(buf) == 0 {
-		return ui.VideoPicture{}
+		return ui.VideoPicture{}, nil
 	}
 	w, h := int(cvPixelBufferGetWidth(buf)), int(cvPixelBufferGetHeight(buf))
 	// Its size in square pixels, which its aspect ratio attachment gives,
@@ -123,14 +133,22 @@ func PicturePixelBuffer(buf uintptr) ui.VideoPicture {
 		s.Format = scene.SurfaceBGRA
 	default:
 		cvBufferRelease(buf)
-		return ui.VideoPicture{}
+		return ui.VideoPicture{}, nil
 	}
 	if w <= 0 || h <= 0 {
 		cvBufferRelease(buf)
-		return ui.VideoPicture{}
+		return ui.VideoPicture{}, nil
 	}
-	runtime.AddCleanup(s, func(b uintptr) { cvBufferRelease(b) }, buf)
-	return picture(s, w, h, func(dst []byte) []byte { return pixelBufferPixels(s, dst, w, h) })
+	cleanup := runtime.AddCleanup(s, func(b uintptr) { cvBufferRelease(b) }, buf)
+	drop = func() {
+		if s.Native == 0 {
+			return
+		}
+		cleanup.Stop()
+		s.Native = 0
+		cvBufferRelease(buf)
+	}
+	return picture(s, w, h, func(dst []byte) []byte { return pixelBufferPixels(s, dst, w, h) }), drop
 }
 
 // matrixOf is the YUV matrix a pixel buffer's attachment says, or
