@@ -1189,6 +1189,10 @@ func videoDuration(d time.Duration) time.Duration {
 func (b *Bitmap) Update(img image.Image) {
 	s := scene.NewImage(img)
 	b.keepPixels() // its pixels are its own from now on
+	var prev *scene.Surface
+	if b.img != nil {
+		prev = b.img.Surface
+	}
 	if s.W == b.img.W && s.H == b.img.H && b.img.Surface == nil && b.img.Scene == nil {
 		b.img.Pix = s.Pix
 		b.img.Changed()
@@ -1200,6 +1204,9 @@ func (b *Bitmap) Update(img image.Image) {
 		if resized {
 			b.resized()
 		}
+	}
+	if prev != nil && prev.Release != nil {
+		prev.Release()
 	}
 	b.repaint()
 }
@@ -1214,6 +1221,10 @@ func (b *Bitmap) showPicture(pic VideoPicture) {
 		return
 	}
 	b.keepPixels()
+	var prev *scene.Surface
+	if b.img != nil {
+		prev = b.img.Surface
+	}
 	before := b.displaySize()
 	img := b.img
 	if img.W != p.W || img.H != p.H || img.Surface == nil {
@@ -1237,6 +1248,9 @@ func (b *Bitmap) showPicture(pic VideoPicture) {
 		return b.videoPix
 	}
 	img.Changed()
+	if prev != nil && prev != p.Surface && prev.Release != nil {
+		prev.Release()
+	}
 	b.repaint()
 }
 

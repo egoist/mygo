@@ -6,6 +6,7 @@ import (
 	"errors"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -95,14 +96,25 @@ func loadCoreVideo() error {
 	return cvErr
 }
 
+type pixelBufferRef struct {
+	buf atomic.Uintptr
+}
+
+func (r *pixelBufferRef) release() {
+	if b := r.buf.Swap(0); b != 0 {
+		cvBufferRelease(b)
+	}
+}
+
 // PicturePixelBuffer returns a picture of a CVPixelBufferRef, a frame a
 // decoder left on an IOSurface, which the Metal renderer draws without a
 // copy: NV12 for kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange and its
 // full-range variant, BGRA for kCVPixelFormatType_32BGRA.
 //
 // It retains the buffer, so the engine may release its own reference
-// right away; the picture releases it once no renderer draws it any
-// more. A buffer in another format, or 0, gives an empty picture.
+// right away; the picture releases it as soon as the bitmap moves to a
+// newer picture (with a runtime.AddCleanup fallback for pictures that are
+// never shown). A buffer in another format, or 0, gives an empty picture.
 func PicturePixelBuffer(buf uintptr) ui.VideoPicture {
 	if buf == 0 || loadCoreVideo() != nil || cvBufferRetain(buf) == 0 {
 		return ui.VideoPicture{}
@@ -129,7 +141,10 @@ func PicturePixelBuffer(buf uintptr) ui.VideoPicture {
 		cvBufferRelease(buf)
 		return ui.VideoPicture{}
 	}
-	runtime.AddCleanup(s, func(b uintptr) { cvBufferRelease(b) }, buf)
+	ref := &pixelBufferRef{}
+	ref.buf.Store(buf)
+	s.Release = ref.release
+	runtime.AddCleanup(s, func(r *pixelBufferRef) { r.release() }, ref)
 	return picture(s, w, h, func(dst []byte) []byte { return pixelBufferPixels(s, dst, w, h) })
 }
 
