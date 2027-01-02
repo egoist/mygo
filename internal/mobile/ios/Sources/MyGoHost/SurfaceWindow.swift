@@ -1119,6 +1119,10 @@ final class SurfaceWindow: HostWindow, UITextInput, UIPointerInteractionDelegate
         case #selector(UIResponderStandardEditActions.copy(_:)): return menuActions.contains("copy")
         case #selector(UIResponderStandardEditActions.paste(_:)): return menuActions.contains("paste")
         case #selector(UIResponderStandardEditActions.selectAll(_:)): return menuActions.contains("selectAll")
+        // Scan Text, in the menu's AutoFill: UIKit knows whether the device
+        // reads text from its camera, and types what it reads.
+        case #selector(captureTextFromCamera(_:)):
+            return editing && !isSecureTextEntry && super.canPerformAction(action, withSender: sender)
         default: return false
         }
     }
