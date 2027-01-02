@@ -404,6 +404,9 @@ term, err := terminal.New(terminal.Options{
   Calls can nest or overlap. Read `ProgramStatuses()` for the current
   records. Without the callback the terminal keeps no records and leaves
   queries unanswered.
+- `Progress()` returns the last progress a program reported (OSC 9;4), as
+  build tools and coding agents do for a taskbar: a percentage, an error, a
+  pause, or work of unknown length. It stays until the next report.
 - `DisableLinkClick` turns off Command+click (Control+click elsewhere)
   for hyperlinks, URLs and file paths. Hovering no longer previews a link.
   A program tracking the mouse receives the click as it would over plain
@@ -701,7 +704,9 @@ The terminal's methods are safe from any goroutine:
   tells it as it changes, to show a preview of the link over the view.
 - `Viewport` tells what the terminal shows of its rows, which count from
   the top of the scrollback, and `ScrollToRow` and `ScrollToBottom` move
-  it. `RowText` reads a row it shows and `CursorRow` finds the cursor's.
+  it. `RowText` reads a row it shows, `ScreenText` the screen programs
+  draw on, however far it is scrolled back, and `CursorRow` finds the
+  cursor's.
   `RowMetrics` gives a row's height and the first row's distance from the
   view's top, once a view drew it: with them, an app can draw over rows it
   knows, or move between them, such as a shell's prompts.

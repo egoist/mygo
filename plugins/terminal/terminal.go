@@ -624,6 +624,8 @@ type Terminal struct {
 	closed  bool
 	clipOut []string // what programs copied, for the view to write
 	lastDir string   // the directory OnDirChange last reported
+	// progress is the last OSC 9;4 report, nil before one.
+	progress *Progress
 
 	// input follows ConPTY's win32-input-mode (DEC private mode 9001),
 	// which keys are sent in while it is on (encodeWin32Key).
@@ -891,6 +893,11 @@ func (t *Terminal) newVT(cols, rows int, quiet *quietVT) (*vt.Terminal, error) {
 		Notify: func(title, body string) {
 			if !q() {
 				t.events.notify = append(t.events.notify, [2]string{title, body})
+			}
+		},
+		Progress: func(state, percent int) {
+			if !q() {
+				t.progress = &Progress{State: ProgressState(state), Percent: max(percent, 0), HasPercent: percent >= 0}
 			}
 		},
 	})

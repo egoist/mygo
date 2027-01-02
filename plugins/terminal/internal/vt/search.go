@@ -163,6 +163,7 @@ func (t *Terminal) ScreenRow(ref *GridRef) (int, bool) {
 
 // GhosttyPointTag's coordinate systems.
 const (
+	pointActive   = 0
 	pointViewport = 1
 	pointScreen   = 2
 )

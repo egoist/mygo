@@ -454,8 +454,13 @@ func (t *Terminal) ScrollToRow(row int) {
 
 // CellAt returns the cell at column x of row y of the viewport.
 func (t *Terminal) CellAt(x, y int) (GridRef, bool) {
+	return t.cellIn(pointViewport, x, y)
+}
+
+// cellIn returns the cell at column x of row y of a GhosttyPointTag's rows.
+func (t *Terminal) cellIn(tag int32, x, y int) (GridRef, bool) {
 	ref := GridRef{size: unsafe.Sizeof(GridRef{})}
-	p := point{tag: 1, x: uint16(max(0, min(x, 0xFFFF))), y: uint32(max(y, 0))}
+	p := point{tag: tag, x: uint16(max(0, min(x, 0xFFFF))), y: uint32(max(y, 0))}
 	return ref, terminalGridRef(t.h, p, &ref) == 0
 }
 
@@ -598,7 +603,30 @@ func (t *Terminal) SelectionText() (string, bool) {
 // Text returns the text of the screen and its scrollback, with
 // soft-wrapped lines joined and trailing spaces trimmed.
 func (t *Terminal) Text() string {
-	opts := formatterOptions{size: unsafe.Sizeof(formatterOptions{}), unwrap: true, trim: true}
+	return t.plainText(nil, true)
+}
+
+// ScreenText returns the text of the screen that programs draw on, wherever
+// the viewport is: a line for each row, trailing spaces trimmed.
+func (t *Terminal) ScreenText() string {
+	cols, rows := t.Size()
+	start, found := t.cellIn(pointActive, 0, 0)
+	end, foundEnd := t.cellIn(pointActive, cols-1, rows-1)
+	if !found || !foundEnd {
+		return ""
+	}
+	return t.plainText(&Selection{size: unsafe.Sizeof(Selection{}), start: start, end: end}, false)
+}
+
+// plainText returns the text of sel, or of everything for nil.
+func (t *Terminal) plainText(sel *Selection, unwrap bool) string {
+	opts := formatterOptions{size: unsafe.Sizeof(formatterOptions{}), unwrap: unwrap, trim: true}
+	if sel != nil {
+		var pin runtime.Pinner
+		pin.Pin(sel)
+		defer pin.Unpin()
+		opts.selection = uintptr(unsafe.Pointer(sel))
+	}
 	opts.extra.size = unsafe.Sizeof(opts.extra)
 	opts.extra.screen.size = unsafe.Sizeof(opts.extra.screen)
 	var f uintptr
