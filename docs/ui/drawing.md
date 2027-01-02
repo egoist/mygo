@@ -238,12 +238,45 @@ call it once per shadow, the last first, for several, as CSS's
 `text-shadow`. `p.GlyphStroke(glyphs, x, baselineY, color, width, stroke)`
 strokes their outlines as `ui.TextStroke` strokes text's: painted before
 them, half the stroke shows around them; after, it covers their edges
-too, as CSS's `-webkit-text-stroke`.
+too, as CSS's `-webkit-text-stroke`. `g.Ink(top, bottom)` returns how far
+left and right a glyph's ink reaches between two heights, in DIPs below
+the baseline, from the start of the text as `X` is, for an underline that
+skips descenders (below).
 `font.Metrics()` returns `Ascent`, `Descent` and `LineGap`, and
 `CapHeight` and `XHeight`, how high a capital H and an x reach above the
 baseline (estimated where the font doesn't say); `p.Scale()` returns
 device pixels per DIP. `ui.Shape` does not cache its output, so
 keep the slice when painting across frames.
+
+```go
+glyphs := ui.Shape("gypsy", font)
+last := glyphs[len(glyphs)-1]
+// An underline 2 to 3 DIPs below the baseline, 1 clear of the ink there.
+var line []ui.Rect
+at := float32(0)
+for _, g := range glyphs {
+	if left, right, ok := g.Ink(2, 3); ok {
+		if left-1 > at {
+			line = append(line, ui.Rect{X: at, Y: 2, W: left - 1 - at, H: 1})
+		}
+		at = max(at, right+1)
+	}
+}
+if end := last.X + last.Advance; end > at {
+	line = append(line, ui.Rect{X: at, Y: 2, W: end - at, H: 1})
+}
+
+box.Draw(func(p *ui.Painter, r ui.Rect) {
+	x, y := r.X, r.Y+font.Metrics().Ascent
+	for _, l := range line {
+		p.Fill(ui.Rect{X: x + l.X, Y: y + l.Y, W: l.W, H: l.H}, s.Palette.Text, 0)
+	}
+	p.Glyphs(glyphs, x, y, s.Palette.Text)
+})
+```
+
+`Ink` rasterizes the glyph at each call: keep what it returns with the
+glyphs when painting across frames.
 
 ## Images and icons
 
