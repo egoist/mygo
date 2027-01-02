@@ -37,6 +37,19 @@ func FormatList(locale string, items []string, o ListOptions) string {
 	return NewListFormatter(locale, o).Format(items)
 }
 
+// ListPart is an item or a literal in a formatted list. ItemIndex is the
+// zero-based index of the original item, or -1 for a locale-supplied literal.
+type ListPart struct {
+	Text      string
+	ItemIndex int
+}
+
+// FormatListParts formats a list as separate items and locale-supplied literals.
+// Invalid options panic, even for no items.
+func FormatListParts(locale string, items []string, o ListOptions) []ListPart {
+	return NewListFormatter(locale, o).FormatParts(items)
+}
+
 // ListFormatter is immutable and safe for concurrent use; only its users link list data.
 type ListFormatter struct {
 	patterns [4]listPattern
@@ -44,6 +57,12 @@ type ListFormatter struct {
 }
 
 type listPattern struct{ before, between, after string }
+
+type listLayout struct {
+	before, after string
+	// The first two and last separators may differ. Only middle can repeat.
+	first, second, middle, last string
+}
 
 type listFormatterKey struct {
 	locale int
@@ -96,36 +115,97 @@ func (f *ListFormatter) Format(items []string) string {
 	case 2:
 		p := f.ending(f.patterns[0], items[1])
 		return p.before + items[0] + p.between + items[1] + p.after
+	case 3:
+		// Concatenate the pattern pieces directly for a short plain-text list.
+		start, end := f.patterns[1], f.ending(f.patterns[3], items[2])
+		return end.before + start.before + items[0] + start.between + items[1] +
+			start.after + end.between + items[2] + end.after
 	}
-	start, middle := f.patterns[1], f.patterns[2]
-	end := f.ending(f.patterns[3], items[len(items)-1])
-	n := len(start.before) + len(start.between) + len(start.after) +
-		(len(items)-3)*(len(middle.before)+len(middle.between)+len(middle.after)) +
-		len(end.before) + len(end.between) + len(end.after)
+	l := f.layout(items)
+	n := len(l.before) + len(l.after) + len(l.first) + len(l.second) + len(l.last) +
+		(len(items)-4)*len(l.middle)
 	for _, item := range items {
 		n += len(item)
 	}
 	var b strings.Builder
 	b.Grow(n)
-	// Expand the nested patterns without repeatedly copying the accumulated list.
-	b.WriteString(end.before)
-	for range len(items) - 3 {
-		b.WriteString(middle.before)
-	}
-	b.WriteString(start.before)
+	b.WriteString(l.before)
 	b.WriteString(items[0])
-	b.WriteString(start.between)
-	b.WriteString(items[1])
-	b.WriteString(start.after)
-	for _, item := range items[2 : len(items)-1] {
-		b.WriteString(middle.between)
-		b.WriteString(item)
-		b.WriteString(middle.after)
+	for i := 1; i < len(items); i++ {
+		b.WriteString(l.separator(i, len(items)))
+		b.WriteString(items[i])
 	}
-	b.WriteString(end.between)
-	b.WriteString(items[len(items)-1])
-	b.WriteString(end.after)
+	b.WriteString(l.after)
 	return b.String()
+}
+
+// FormatParts returns the same text as Format in parts. Each item has its own
+// part, even when empty, and each intervening run of literal text has one part.
+// It returns nil for no items. The caller owns the returned slice.
+func (f *ListFormatter) FormatParts(items []string) []ListPart {
+	switch len(items) {
+	case 0:
+		return nil
+	case 1:
+		return []ListPart{{Text: items[0], ItemIndex: 0}}
+	}
+	l := f.layout(items)
+	parts := make([]ListPart, 0, 2*len(items)+1)
+	if l.before != "" {
+		parts = append(parts, ListPart{Text: l.before, ItemIndex: -1})
+	}
+	parts = append(parts, ListPart{Text: items[0], ItemIndex: 0})
+	for i := 1; i < len(items); i++ {
+		if text := l.separator(i, len(items)); text != "" {
+			parts = append(parts, ListPart{Text: text, ItemIndex: -1})
+		}
+		parts = append(parts, ListPart{Text: items[i], ItemIndex: i})
+	}
+	if l.after != "" {
+		parts = append(parts, ListPart{Text: l.after, ItemIndex: -1})
+	}
+	return parts
+}
+
+// layout flattens the nested patterns into literals before, between and after
+// the items, without copying any item text.
+func (f *ListFormatter) layout(items []string) listLayout {
+	if len(items) == 2 {
+		p := f.ending(f.patterns[0], items[1])
+		return listLayout{before: p.before, first: p.between, after: p.after}
+	}
+	start := f.patterns[1]
+	end := f.ending(f.patterns[3], items[len(items)-1])
+	if len(items) == 3 {
+		return listLayout{
+			before: end.before + start.before,
+			after:  end.after,
+			first:  start.between,
+			last:   start.after + end.between,
+		}
+	}
+	middle := f.patterns[2]
+	return listLayout{
+		before: end.before + strings.Repeat(middle.before, len(items)-3) + start.before,
+		after:  end.after,
+		first:  start.between,
+		second: start.after + middle.between,
+		middle: middle.after + middle.between,
+		last:   middle.after + end.between,
+	}
+}
+
+func (l *listLayout) separator(next, count int) string {
+	switch {
+	case next == 1:
+		return l.first
+	case next == count-1:
+		return l.last
+	case next == 2:
+		return l.second
+	default:
+		return l.middle
+	}
 }
 
 // ICU changes only these exact pair/end patterns, including when a unit list uses one.

@@ -53,14 +53,50 @@ func TestFormatList(t *testing.T) {
 
 func TestListInvalidOptions(t *testing.T) {
 	for _, o := range []ListOptions{{Type: ListType(255)}, {Style: ListStyle(255)}} {
-		func() {
-			defer func() {
-				if recover() == nil {
-					t.Errorf("options %+v did not panic", o)
-				}
+		for _, format := range []func(){
+			func() { FormatList("en", nil, o) },
+			func() { FormatListParts("en", nil, o) },
+		} {
+			func() {
+				defer func() {
+					if recover() == nil {
+						t.Errorf("options %+v did not panic", o)
+					}
+				}()
+				format()
 			}()
-			FormatList("en", nil, o)
-		}()
+		}
+	}
+}
+
+func TestFormatListParts(t *testing.T) {
+	for _, c := range []struct {
+		locale string
+		items  []string
+		want   []ListPart
+	}{
+		{"en", nil, nil},
+		{"en", []string{""}, []ListPart{{"", 0}}},
+		{"en", []string{" and ", "", " and "}, []ListPart{{" and ", 0}, {", ", -1}, {"", 1}, {", and ", -1}, {" and ", 2}}},
+		{"en-GB", []string{"A", "B", "C"}, []ListPart{{"A", 0}, {", ", -1}, {"B", 1}, {" and ", -1}, {"C", 2}}},
+		{"es", []string{"padre", "hijo"}, []ListPart{{"padre", 0}, {" e ", -1}, {"hijo", 1}}},
+		{"he", []string{"א", "ב", "Go"}, []ListPart{{"א", 0}, {", ", -1}, {"ב", 1}, {" ו-", -1}, {"Go", 2}}},
+	} {
+		if got := FormatListParts(c.locale, c.items, ListOptions{}); !slices.Equal(got, c.want) {
+			t.Errorf("%s %q: got %#v, want %#v", c.locale, c.items, got, c.want)
+		}
+	}
+
+	f := NewListFormatter("en", ListOptions{})
+	items := []string{"A", "B"}
+	parts := f.FormatParts(items)
+	items[0] = "C"
+	if parts[0].Text != "A" {
+		t.Fatalf("changing the input also changed the parts: %#v", parts)
+	}
+	parts[2].Text = "D"
+	if next := f.FormatParts(items); next[2].Text != "B" {
+		t.Fatalf("changing the output also changed the input or a later call: %#v", next)
 	}
 }
 
@@ -77,13 +113,18 @@ func TestListDoesNotLoadNumberDates(t *testing.T) {
 }
 
 func TestListConcurrent(t *testing.T) {
+	items := []string{"A", "B", "C"}
+	wantParts := []ListPart{{"A", 0}, {", ", -1}, {"B", 1}, {" et ", -1}, {"C", 2}}
 	var wg sync.WaitGroup
 	for range 16 {
 		wg.Go(func() {
 			f := NewListFormatter("fr-CA", ListOptions{})
 			for range 100 {
-				if got := f.Format([]string{"A", "B", "C"}); got != "A, B et C" {
+				if got := f.Format(items); got != "A, B et C" {
 					t.Errorf("got %q", got)
+				}
+				if got := f.FormatParts(items); !slices.Equal(got, wantParts) {
+					t.Errorf("got %#v, want %#v", got, wantParts)
 				}
 			}
 		})
@@ -97,9 +138,11 @@ func TestListLongInput(t *testing.T) {
 		items[i] = "a"
 	}
 	want := strings.Repeat("a, ", len(items)-1) + "and a"
-	if got := NewListFormatter("en", ListOptions{}).Format(items); got != want {
+	f := NewListFormatter("en", ListOptions{})
+	if got := f.Format(items); got != want {
 		t.Fatalf("long list: got length %d, want %d", len(got), len(want))
 	}
+	checkListParts(t, f.FormatParts(items), items, want)
 }
 
 func TestListPatternExpansion(t *testing.T) {
@@ -112,12 +155,43 @@ func TestListPatternExpansion(t *testing.T) {
 	}{
 		{[]string{"A", "B"}, "(A|B)"},
 		{[]string{"A", "B", "C"}, "{<A|B>!C}"},
+		{[]string{"A", "B", "C", "D"}, "{[<A|B>+C]!D}"},
 		{[]string{"A", "B", "C", "D", "E"}, "{[[<A|B>+C]+D]!E}"},
 		{[]string{"{0}", "{1}", "\xff"}, "{<{0}|{1}>!\xff}"},
 	} {
 		if got := f.Format(c.items); got != c.want {
 			t.Errorf("%q: got %q, want %q", c.items, got, c.want)
 		}
+		checkListParts(t, f.FormatParts(c.items), c.items, c.want)
+	}
+	want := []ListPart{
+		{"{[[<", -1}, {"A", 0}, {"|", -1}, {"B", 1}, {">+", -1}, {"C", 2},
+		{"]+", -1}, {"D", 3}, {"]!", -1}, {"E", 4}, {"}", -1},
+	}
+	if got := f.FormatParts([]string{"A", "B", "C", "D", "E"}); !slices.Equal(got, want) {
+		t.Errorf("wrapped parts: got %#v, want %#v", got, want)
+	}
+}
+
+func checkListParts(t *testing.T, parts []ListPart, items []string, want string) {
+	t.Helper()
+	var b strings.Builder
+	var next int
+	for i, part := range parts {
+		if part.ItemIndex == -1 {
+			if part.Text == "" || i > 0 && parts[i-1].ItemIndex == -1 {
+				t.Fatalf("invalid literal at part %d of %#v", i, parts)
+			}
+		} else {
+			if next >= len(items) || part.ItemIndex != next || part.Text != items[next] {
+				t.Fatalf("part %d of %#v does not match item %d of %q", i, parts, next, items)
+			}
+			next++
+		}
+		b.WriteString(part.Text)
+	}
+	if next != len(items) || b.String() != want {
+		t.Fatalf("parts %#v for %q: joined %q, want %q", parts, items, b.String(), want)
 	}
 }
 
@@ -154,10 +228,12 @@ func TestListMatchesICU(t *testing.T) {
 				t.Fatal("incomplete golden row")
 			}
 			for i, c := range golden.Cases {
-				got := FormatList(locale, c.Items, ListOptions{Type: c.Type, Style: c.Style})
+				f := NewListFormatter(locale, ListOptions{Type: c.Type, Style: c.Style})
+				got := f.Format(c.Items)
 				if got != row[i] {
 					t.Fatalf("%+v: got %q, want %q", c, got, row[i])
 				}
+				checkListParts(t, f.FormatParts(c.Items), c.Items, row[i])
 			}
 		})
 	}
