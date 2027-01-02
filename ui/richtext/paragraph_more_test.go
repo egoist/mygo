@@ -275,14 +275,83 @@ func TestHeadingLineHeight(t *testing.T) {
 
 // A numbered list after a quoted one starts at 1, as its Markdown reads.
 func TestListNumberAcrossQuotation(t *testing.T) {
-	item := func(quote bool, s string) Paragraph {
-		return Paragraph{Style: ParagraphStyle{List: Numbers, Quote: quote}, Runs: []Run{{Text: s}}}
-	}
-	text := TextOf(item(true, "a"), item(true, "b"), item(false, "c"), item(false, "d"))
-	ed := &editor{}
-	for p, want := range []int{1, 2, 1, 2} {
-		if got := ed.listNumber(text, p); got != want {
-			t.Errorf("paragraph %d is numbered %d, want %d", p, got, want)
+	item := func(quoteDepth, indent int, s string) Paragraph {
+		return Paragraph{
+			Style: ParagraphStyle{List: Numbers, Quote: quoteDepth > 0, QuoteDepth: quoteDepth, Indent: indent},
+			Runs:  []Run{{Text: s}},
 		}
 	}
+	cases := []struct {
+		name string
+		text Text
+		want []int
+	}{
+		{
+			name: "quoted then unquoted",
+			text: TextOf(item(1, 0, "a"), item(1, 0, "b"), item(0, 0, "c"), item(0, 0, "d")),
+			want: []int{1, 2, 1, 2},
+		},
+		{
+			name: "unquoted then quoted",
+			text: TextOf(item(0, 0, "a"), item(0, 0, "b"), item(1, 0, "c"), item(1, 0, "d")),
+			want: []int{1, 2, 1, 2},
+		},
+		{
+			name: "nested quote depth change",
+			text: TextOf(item(2, 0, "a"), item(2, 0, "b"), item(1, 0, "c"), item(1, 0, "d")),
+			want: []int{1, 2, 1, 2},
+		},
+		{
+			name: "shallower indented item breaks quotation",
+			text: TextOf(item(1, 0, "a"), item(0, 1, "b"), item(1, 0, "c")),
+			want: []int{1, 1, 1},
+		},
+		{
+			name: "nested quote broken by outer quote indented item",
+			text: TextOf(item(2, 0, "a"), item(1, 1, "b"), item(2, 0, "c")),
+			want: []int{1, 1, 1},
+		},
+		{
+			name: "quoted sublist inside unquoted item continues outer list",
+			text: ParseMarkdown("1. a\n\n   > 1. b\n\n2. c"),
+			want: []int{1, 1, 2},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ed := &editor{}
+			for p, want := range tc.want {
+				if got := ed.listNumber(tc.text, p); got != want {
+					t.Errorf("paragraph %d is numbered %d, want %d", p, got, want)
+				}
+			}
+		})
+	}
+	// Live editor markers also restart when a quotation ends and update on ToggleQuote.
+	doc := NewDocument(TextOf(item(1, 0, "a"), item(1, 0, "b"), item(0, 0, "c"), item(0, 0, "d")))
+	var ed *editor
+	madeEditor = func(e *editor) { ed = e }
+	defer func() { madeEditor = nil }()
+	tt := ui.NewTester(func() {
+		fillEditor(doc, EditorOptions{})
+	}, 300, 300)
+	checkMarkers := func(want ...string) {
+		t.Helper()
+		for i, w := range want {
+			pv := ed.rows[seqAt(ed.text.seq(), i).id]
+			if pv == nil || pv.marker != w {
+				got := "<nil>"
+				if pv != nil {
+					got = pv.marker
+				}
+				t.Errorf("row %d marker = %q, want %q", i, got, w)
+			}
+		}
+	}
+	checkMarkers("1.", "2.", "1.", "2.")
+	// Quoting paragraph 2 joins it to the quoted list, leaving paragraph 3 at 1.
+	doc.SetSelection(4, 4)
+	doc.ToggleQuote()
+	tt.Frame()
+	checkMarkers("1.", "2.", "3.", "1.")
 }
