@@ -695,6 +695,7 @@ type htmlBuilder struct {
 type openItem struct {
 	depth int
 	done  bool
+	paras int // the paragraphs before the item
 }
 
 // ParseHTML returns the attributed text of an HTML document or fragment,
@@ -750,6 +751,15 @@ func (b *htmlBuilder) flush() {
 	b.paras = append(b.paras, p)
 	b.cur, b.started, b.space = Paragraph{}, false, true
 	b.firstDone()
+}
+
+// emptyItem writes the empty paragraph of an item that begins with a block,
+// which is then under it, as Markdown reads it.
+func (b *htmlBuilder) emptyItem() {
+	if n := len(b.items); n > 0 && !b.items[n-1].done && b.items[n-1].depth == len(b.lists) && b.items[n-1].paras == len(b.paras) {
+		b.begin()
+		b.flush()
+	}
 }
 
 // firstDone ends the first paragraph of the innermost item, if it is in
@@ -919,7 +929,7 @@ func (b *htmlBuilder) node(n *xhtml.Node, a Attributes) {
 		}
 		b.style = ParagraphStyle{List: kind, Indent: max(len(b.lists)-1, 0), Align: saved.Align, Quote: saved.Quote, QuoteDepth: saved.QuoteDepth}
 		block = true
-		b.items = append(b.items, openItem{depth: len(b.lists)})
+		b.items = append(b.items, openItem{depth: len(b.lists), paras: len(b.paras)})
 		defer func() { b.items = b.items[:len(b.items)-1] }()
 	case atom.P, atom.Div, atom.Section, atom.Article, atom.Header, atom.Footer, atom.Main, atom.Aside, atom.Nav,
 		atom.Figure, atom.Figcaption, atom.Tr, atom.Dt, atom.Dd, atom.Address, atom.Center:
@@ -931,6 +941,7 @@ func (b *htmlBuilder) node(n *xhtml.Node, a Attributes) {
 		block = true
 	case atom.Blockquote:
 		b.flush()
+		b.emptyItem()
 		if b.style.Quote {
 			b.style.QuoteDepth = b.style.quoteDepth() + 1
 		}
@@ -938,6 +949,7 @@ func (b *htmlBuilder) node(n *xhtml.Node, a Attributes) {
 		block = true
 	case atom.Pre:
 		b.flush()
+		b.emptyItem()
 		b.style = ParagraphStyle{CodeBlock: true, CodeInfo: preLanguage(n), Indent: saved.Indent, Quote: saved.Quote, QuoteDepth: saved.QuoteDepth}
 		b.pre++
 		defer func() { b.pre-- }()

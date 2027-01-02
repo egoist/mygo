@@ -678,3 +678,21 @@ func TestParseRTFSurrogates(t *testing.T) {
 		t.Fatalf("unpaired high surrogate before valid pair = %q, want %q", got, "😀")
 	}
 }
+
+// A block that starts an item is under it, and one block still.
+func TestHTMLBlockFirstInItem(t *testing.T) {
+	item := Paragraph{Style: ParagraphStyle{List: Bullets}}
+	under := func(st ParagraphStyle, s string) Paragraph {
+		st.Indent = 1
+		return Paragraph{Style: st, Runs: []Run{{Text: s}}}
+	}
+	code, quote := ParagraphStyle{CodeBlock: true}, ParagraphStyle{Quote: true}
+	for html, want := range map[string]Text{
+		"<ul><li><pre><code>a\nb</code></pre></li></ul>":              TextOf(item, under(code, "a"), under(code, "b")),
+		"<ul><li><blockquote><p>a</p><p>b</p></blockquote></li></ul>": TextOf(item, under(quote, "a"), under(quote, "b")),
+	} {
+		if got := ParseHTML(html); dump(got) != dump(want) {
+			t.Errorf("%s reads\n%s want\n%s", html, dump(got), dump(want))
+		}
+	}
+}
