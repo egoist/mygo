@@ -207,7 +207,8 @@ func (u *UpdaterModule) RolledBack() string { return rolledBackOnce() }
 // records the start so a later start puts the previous version back if
 // this one ends before showing a window, quitting normally or calling
 // ConfirmStart; on a start after one that did, it restores and opens the
-// previous version and exits.
+// previous version and exits. A first start that App.Run ends because there
+// is no display, as on Linux in a remote shell, does not count.
 //
 // Call it before work in main that can fail ahead of App.Run, such as
 // opening a database or reading settings, and after any App.SetName or

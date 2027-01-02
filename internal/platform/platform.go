@@ -55,6 +55,10 @@ func (unsupportedMessage) Unwrap() error   { return ErrUnsupported }
 // then.
 var ErrNavigated = errors.New("mygo: the page navigated away before it answered")
 
+// ErrNoDisplay is what Init fails with when there is no display that a
+// program could open, as on Linux in a remote shell.
+var ErrNoDisplay = errors.New("mygo: cannot open display (is DISPLAY or WAYLAND_DISPLAY set?)")
+
 // ErrNotificationsDenied is what ShowNotification fails with when the user
 // does not allow the app to show notifications.
 var ErrNotificationsDenied = errors.New("mygo: the user does not allow notifications")

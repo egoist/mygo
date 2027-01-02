@@ -169,7 +169,10 @@ func (b *Backend) Init(h platform.AppHandler, opts platform.AppOptions) error {
 		}
 	}
 	if !gtkInitCheck() {
-		return errors.New("mygo: cannot open display (is DISPLAY or WAYLAND_DISPLAY set?)")
+		if !displayAnswers() {
+			return platform.ErrNoDisplay
+		}
+		return errors.New("mygo: GTK cannot open the display, which does answer (is GDK_BACKEND another kind?)")
 	}
 	display := gdkDisplayGetDefault()
 	var x11Type, waylandType func() uintptr
