@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // A server's terminal has no View, but applications must still be able
@@ -83,5 +85,44 @@ func TestHeadlessAppearanceChanges(t *testing.T) {
 	term.UseTheme(LightTheme())
 	if got := p.take(term); got != "" {
 		t.Fatalf("unsubscribed application received %q", got)
+	}
+}
+
+// A view takes its window's appearance from the start: a program that
+// asked to be told of changes (mode 2031) hears of none as a view shows a
+// terminal that was dark in a dark window, the first or another.
+func TestViewKeepsAppearance(t *testing.T) {
+	loadLib(t)
+	p := newPipe()
+	term, err := New(Options{Conn: p})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	term.UseTheme(DarkTheme())
+	term.Feed([]byte("\x1b[?2031h"))
+	p.take(term)
+	window := func(dark bool) {
+		tt := ui.NewTesterWith(func() { show(term) }, 400, 200, ui.TesterOptions{Dark: dark})
+		defer tt.Close()
+		for range 4 {
+			tt.Frame()
+		}
+	}
+	for _, step := range []struct {
+		name string
+		dark bool
+		want string
+	}{
+		{"the first window, dark", true, ""},
+		{"another dark window", true, ""},
+		{"a light window", false, "\x1b[?997;2n"},
+		{"another light window", false, ""},
+		{"a dark window", true, "\x1b[?997;1n"},
+	} {
+		window(step.dark)
+		if got := p.take(term); got != step.want {
+			t.Errorf("%s: the program was told %q, want %q", step.name, got, step.want)
+		}
 	}
 }

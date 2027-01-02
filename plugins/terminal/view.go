@@ -654,6 +654,11 @@ func (v *view) refresh() {
 		v.painter, v.painterGen = t.opts.CursorPainter, t.painterGen
 		v.painterChanged = true
 	}
+	if v.pscale == 0 {
+		// Not painted since it was made: paintRoot has yet to see the
+		// window's theme, and a program would be told of a change.
+		v.dark = c.Theme().Dark
+	}
 	theme := t.opts.Theme
 	if v.dark && t.opts.DarkTheme != nil {
 		theme = t.opts.DarkTheme
