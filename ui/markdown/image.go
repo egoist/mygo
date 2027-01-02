@@ -493,10 +493,17 @@ func (st *viewState) image(c *ui.Context, r *blockRow, url string) ui.Reader[ui.
 	}
 	st.imgLeases[lease] = struct{}{}
 	if r != nil {
-		r.imgLeases = append(r.imgLeases, lease)
+		if r.imgLeases == nil {
+			r.imgLeases = map[*imageLease]struct{}{}
+		}
+		r.imgLeases[lease] = struct{}{}
 	}
 	ui.OnCleanup(func() {
 		alive = false
+		// A row can outlive its images as the paragraph changes.
+		if r != nil {
+			delete(r.imgLeases, lease)
+		}
 		if lease.released {
 			return
 		}
@@ -526,7 +533,7 @@ func (st *viewState) releaseRowImages(rows []*blockRow) {
 	var leases []*imageLease
 	var walk func(r *blockRow)
 	walk = func(r *blockRow) {
-		for _, l := range r.imgLeases {
+		for l := range r.imgLeases {
 			if !l.released {
 				l.released = true
 				delete(st.imgLeases, l)

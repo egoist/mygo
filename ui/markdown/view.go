@@ -685,7 +685,7 @@ type blockRow struct {
 	code      *codeState
 	tab       *tableState
 	imgs      *ui.Signal[[]imageRef]
-	imgLeases []*imageLease
+	imgLeases map[*imageLease]struct{}
 	// el is the element showing the block, once made, which anchors
 	// scroll to; backEl is a footnote's return link while shown.
 	el     ui.Element
