@@ -202,21 +202,57 @@ func (c clipboard) Formats() []transfer.Format {
 }
 
 func (c clipboard) ReadData(formats []transfer.Format) (transfer.Data, error) {
+	all := len(formats) == 0
+	var holds wire.ClipboardHoldsReply
+	if all {
+		holds = c.holds()
+		if holds.Text {
+			formats = append(formats, transfer.Text)
+		}
+		if holds.Image {
+			formats = append(formats, transfer.PNG)
+		}
+		if len(formats) == 0 {
+			return transfer.Data{}, nil
+		}
+	} else {
+		wantSupported := false
+		for _, f := range formats {
+			if f == transfer.Text || f == transfer.PNG {
+				wantSupported = true
+				break
+			}
+		}
+		if !wantSupported {
+			return transfer.Data{}, transfer.ErrFormat
+		}
+		holds = c.holds()
+	}
 	var reps []transfer.Representation
-	for _, f := range formats {
+	for i, f := range formats {
+		if slices.Contains(formats[:i], f) {
+			continue
+		}
 		switch f {
 		case transfer.Text:
-			if s, ok := c.text(); ok {
-				reps = append(reps, transfer.Bytes(transfer.Text, []byte(s)))
+			if holds.Text {
+				if s, ok := c.text(); ok {
+					reps = append(reps, transfer.Bytes(transfer.Text, []byte(s)))
+				}
 			}
 		case transfer.PNG:
-			if png := c.ReadImage(); len(png) > 0 {
-				reps = append(reps, transfer.Bytes(transfer.PNG, png))
+			if holds.Image {
+				if png := c.ReadImage(); len(png) > 0 {
+					reps = append(reps, transfer.Bytes(transfer.PNG, png))
+				}
 			}
 		}
 	}
 	if len(reps) == 0 {
-		return transfer.Data{}, nil
+		if all {
+			return transfer.Data{}, nil
+		}
+		return transfer.Data{}, transfer.ErrFormat
 	}
 	return transfer.New(transfer.NewItem(reps...)), nil
 }
@@ -227,20 +263,29 @@ func (c clipboard) WatchChanges(func()) (func(), error) { return nil, platform.E
 
 // WriteData writes d. Phones keep no concealed flag the app can set
 // through these calls, so concealed is ignored.
-func (c clipboard) WriteData(d transfer.Data, _ bool, _ func()) error {
-	wrote := false
-	if b, err := d.Read(transfer.PNG); err == nil {
-		c.WriteImage(b)
-		wrote = true
+func (c clipboard) WriteData(d transfer.Data, _ bool, released func()) error {
+	if len(d.Formats()) == 0 {
+		c.Clear()
+		if released != nil {
+			released()
+		}
+		return nil
 	}
 	// The system's clipboard holds one or the other through these calls:
 	// text, what's pasted most, wins.
 	if b, err := d.Read(transfer.Text); err == nil {
 		c.WriteText(string(b))
-		wrote = true
-	}
-	if !wrote {
+	} else if !errors.Is(err, transfer.ErrFormat) {
+		return err
+	} else if b, err := d.Read(transfer.PNG); err == nil {
+		c.WriteImage(b)
+	} else if !errors.Is(err, transfer.ErrFormat) {
+		return err
+	} else {
 		return errUnsupported
+	}
+	if released != nil {
+		released()
 	}
 	return nil
 }
