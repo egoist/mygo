@@ -2,6 +2,7 @@ package update
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"math/rand/v2"
 	"os"
@@ -199,6 +200,28 @@ func TestPatchNegativeSizesAndReaderAtEOF(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPatchFlushError(t *testing.T) {
+	old := bytes.Repeat([]byte("abcdefgh"), 2048)
+	newData := bytes.Clone(old)
+	newData[1234] = 'Z'
+	patch := Diff(old, newData)
+
+	sentinel := errors.New("flush failed")
+	// Size > 4096 exercises buffered output and requires Patch to surface Flush errors.
+	w := &failOnWrite{err: sentinel}
+	if err := Patch(w, int64(len(newData)), bytes.NewReader(old), int64(len(old)), bytes.NewReader(patch), int64(len(patch))); !errors.Is(err, sentinel) {
+		t.Fatalf("Patch = %v, want %v", err, sentinel)
+	}
+}
+
+type failOnWrite struct {
+	err error
+}
+
+func (f *failOnWrite) Write([]byte) (int, error) {
+	return 0, f.err
 }
 
 func FuzzPatch(f *testing.F) {

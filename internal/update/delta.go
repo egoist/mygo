@@ -16,8 +16,10 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 // Delta updates, as Sparkle's: a delta turns the app of an earlier version
@@ -375,6 +377,14 @@ func relPath(dir, p string) string {
 // maxDeltaIndex limits the index of a delta that an app reads.
 const maxDeltaIndex = 16 << 20
 
+// defaultDeltaWorkers bounds concurrent file copies/patches during ApplyDelta.
+const defaultDeltaWorkers = 4
+
+type fileJob struct {
+	entry  deltaEntry
+	offset int64
+}
+
 var errDamagedDelta = errors.New("damaged delta update")
 
 // ApplyDelta makes in newDir, which must not exist, the app that the delta
@@ -443,32 +453,93 @@ func ApplyDelta(r io.ReaderAt, size int64, from, to, oldDir, newDir string) erro
 	}
 	defer newRoot.Close()
 	offset = start + int64(indexLen)
+	createdDirs := map[string]bool{".": true}
+	ensureDir := func(dir string) error {
+		if createdDirs[dir] {
+			return nil
+		}
+		if err := newRoot.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+		for d := dir; d != "." && !createdDirs[d]; d = filepath.Dir(d) {
+			createdDirs[d] = true
+		}
+		return nil
+	}
+	var jobs []fileJob
 	for _, e := range index.Entries {
 		name := filepath.FromSlash(e.Path)
 		if dir := filepath.Dir(name); dir != "." {
-			if err := newRoot.MkdirAll(dir, 0o755); err != nil {
+			if err := ensureDir(dir); err != nil {
 				return err
 			}
 		}
 		switch {
 		case e.Dir:
-			err = newRoot.MkdirAll(name, 0o755)
+			if err := ensureDir(name); err != nil {
+				return err
+			}
 		case e.Link != "":
-			err = newRoot.Symlink(filepath.FromSlash(e.Link), name)
+			if err := newRoot.Symlink(filepath.FromSlash(e.Link), name); err != nil {
+				return err
+			}
 		default:
-			err = applyFile(e, io.NewSectionReader(r, offset, e.Data), oldRoot, newRoot)
+			jobs = append(jobs, fileJob{entry: e, offset: offset})
 			offset += e.Data
 		}
-		if err != nil {
-			return err
-		}
 	}
-	return nil
+	return applyDeltaFiles(r, jobs, oldRoot, newRoot, min(runtime.GOMAXPROCS(0), defaultDeltaWorkers))
+}
+
+func applyDeltaFiles(r io.ReaderAt, jobs []fileJob, oldRoot, newRoot *os.Root, workers int) error {
+	if len(jobs) == 0 {
+		return nil
+	}
+	workers = max(1, min(workers, len(jobs)))
+	if workers == 1 {
+		copyBuf := make([]byte, 256<<10)
+		for _, job := range jobs {
+			if err := applyFile(job.entry, io.NewSectionReader(r, job.offset, job.entry.Data), oldRoot, newRoot, copyBuf); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	var (
+		next     atomic.Int64
+		failed   atomic.Bool
+		errOnce  sync.Once
+		firstErr error
+		wg       sync.WaitGroup
+	)
+	for range workers {
+		wg.Go(func() {
+			copyBuf := make([]byte, 256<<10)
+			for {
+				if failed.Load() {
+					return
+				}
+				i := int(next.Add(1) - 1)
+				if i >= len(jobs) {
+					return
+				}
+				job := jobs[i]
+				if err := applyFile(job.entry, io.NewSectionReader(r, job.offset, job.entry.Data), oldRoot, newRoot, copyBuf); err != nil {
+					failed.Store(true)
+					errOnce.Do(func() { firstErr = err })
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+	return firstErr
 }
 
 // applyFile makes the file of e from data, its data in the delta.
-func applyFile(e deltaEntry, data *io.SectionReader, oldRoot, newRoot *os.Root) error {
-	f, err := newRoot.OpenFile(filepath.FromSlash(e.Path), os.O_CREATE|os.O_EXCL|os.O_WRONLY, fs.FileMode(e.Mode).Perm()|0o200)
+func applyFile(e deltaEntry, data *io.SectionReader, oldRoot, newRoot *os.Root, copyBuf []byte) error {
+	mode := fs.FileMode(e.Mode).Perm()
+	f, err := newRoot.OpenFile(filepath.FromSlash(e.Path), os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode|0o200)
 	if err != nil {
 		return err
 	}
@@ -476,7 +547,11 @@ func applyFile(e deltaEntry, data *io.SectionReader, oldRoot, newRoot *os.Root) 
 	h := sha256.New()
 	out := &limitWriter{w: io.MultiWriter(f, h), n: e.Size}
 	if e.From == "" {
-		_, err = io.Copy(out, flate.NewReader(data))
+		var zr io.Reader = data
+		if e.Data > 4096 {
+			zr = bufio.NewReaderSize(data, int(min(e.Data, 64<<10)))
+		}
+		_, err = io.CopyBuffer(out, flate.NewReader(zr), copyBuf)
 	} else {
 		var src *os.File
 		if src, err = oldRoot.Open(filepath.FromSlash(e.From)); err != nil {
@@ -489,20 +564,27 @@ func applyFile(e deltaEntry, data *io.SectionReader, oldRoot, newRoot *os.Root) 
 		case !info.Mode().IsRegular():
 			err = fmt.Errorf("%s is not a file", e.From)
 		case e.Data == 0:
-			_, err = io.Copy(out, src)
+			_, err = io.CopyBuffer(out, src, copyBuf)
 		default:
 			err = Patch(out, e.Size, src, info.Size(), data, e.Data)
 		}
 	}
-	if err == nil {
-		err = f.Close()
+	if err == nil && out.n == 0 && hex.EncodeToString(h.Sum(nil)) == e.SHA256 {
+		// On Windows, OpenFile already left the file writable; Chmod only toggles read-only.
+		if runtime.GOOS != "windows" || mode&0o200 == 0 {
+			err = f.Chmod(mode)
+		}
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		return err
 	}
-	if err == errDamagedPatch || err == errTooLong || err == nil && (out.n != 0 || hex.EncodeToString(h.Sum(nil)) != e.SHA256) {
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == errDamagedPatch || err == errTooLong || err == nil {
 		// Most likely, the app is not the one the delta was made from.
 		return fmt.Errorf("the delta update made %s wrong", e.Path)
-	}
-	if err == nil {
-		err = newRoot.Chmod(filepath.FromSlash(e.Path), fs.FileMode(e.Mode).Perm())
 	}
 	return err
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/flate"
 	"compress/gzip"
+	"fmt"
 	"io"
 	"io/fs"
 	"maps"
@@ -271,6 +272,84 @@ func TestDeltaStapledTicket(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestApplyDeltaManyFilesAndError(t *testing.T) {
+	r := rand.New(rand.NewPCG(11, 12))
+	baseBin := make([]byte, 64<<10)
+	for i := range baseBin {
+		baseBin[i] = byte(r.Uint32())
+	}
+	newBin := slices.Clone(baseBin)
+	for i := 0; i < len(newBin); i += 512 {
+		newBin[i]++
+	}
+	oldApp := map[string]string{
+		"app.exe":         string(baseBin),
+		"nested/empty/":   "",
+		"readonly.txt":    "unchanged-ro",
+		"lib/v1/item.txt": "lib-item",
+	}
+	newApp := map[string]string{
+		"app.exe":         string(newBin),
+		"nested/empty/":   "",
+		"readonly.txt":    "unchanged-ro",
+		"lib/v1/item.txt": "lib-item",
+		"nested/added.js": strings.Repeat("console.log('new');\n", 400),
+	}
+	if runtime.GOOS != "windows" {
+		oldApp["lib/current"] = "->v1"
+		newApp["lib/current"] = "->v1"
+	}
+	for i := range 200 {
+		rel := fmt.Sprintf("res/pkg-%02d/sub-%02d/file-%03d.txt", i%10, (i/10)%5, i)
+		body := fmt.Sprintf("payload-%d-%s", i, strings.Repeat("x", 128))
+		oldApp[rel] = body
+		newApp[rel] = body
+	}
+	oldDir, newDir := writeTree(t, oldApp), writeTree(t, newApp)
+	out := filepath.Join(t.TempDir(), "applied")
+	badOut := filepath.Join(t.TempDir(), "bad")
+	t.Cleanup(func() {
+		for _, d := range []string{oldDir, newDir, out, badOut} {
+			_ = os.Chmod(filepath.Join(d, "readonly.txt"), 0o644)
+		}
+	})
+	if err := os.Chmod(filepath.Join(oldDir, "readonly.txt"), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(newDir, "readonly.txt"), 0o444); err != nil {
+		t.Fatal(err)
+	}
+
+	var delta bytes.Buffer
+	if err := WriteDelta(&delta, "1.0.0", "1.1.0", oldDir, newDir, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyDelta(bytes.NewReader(delta.Bytes()), int64(delta.Len()), "1.0.0", "1.1.0", oldDir, out); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := readTree(t, out), readTree(t, newDir); !maps.Equal(got, want) {
+		t.Fatalf("applied tree mismatch: got %d entries, want %d", len(got), len(want))
+	}
+	roInfo, err := os.Stat(filepath.Join(out, "readonly.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if roInfo.Mode().Perm()&0o200 != 0 {
+		t.Fatalf("readonly.txt mode = %v, want read-only", roInfo.Mode().Perm())
+	}
+
+	// Corrupt one unchanged source file so concurrent workers cancel cleanly.
+	badOld := writeTree(t, oldApp)
+	badFile := "res/pkg-05/sub-02/file-125.txt"
+	if err := os.WriteFile(filepath.Join(badOld, filepath.FromSlash(badFile)), []byte("corrupted"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err = ApplyDelta(bytes.NewReader(delta.Bytes()), int64(delta.Len()), "1.0.0", "1.1.0", badOld, badOut)
+	if err == nil || !strings.Contains(err.Error(), badFile+" wrong") {
+		t.Fatalf("ApplyDelta with corrupted source = %v, want error mentioning %s", err, badFile)
 	}
 }
 
