@@ -1145,6 +1145,7 @@ func (s *System) start(e engine) {
 	if f, ok := e.(fontRenderer); ok && s.rendering != nil {
 		f.setFontRendering(s.rendering)
 	}
+	_, s.subpixel = e.textParams()
 	s.hearFontLoads()
 }
 

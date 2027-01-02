@@ -518,6 +518,7 @@ func (s *System) glyphLocked(f *Font, id uint32, scale, x float32, shade Shade, 
 	if f == nil {
 		return GlyphImage{}
 	}
+	_ = s.engine()
 	shade = f.shadeFor(shade)
 	subpixel := opaque && s.subpixel
 	hint = !s.unhinted(hint)
@@ -614,6 +615,7 @@ func (s *System) Origin(f *Font, scale, x float32, opaque bool) float32 {
 	if f == nil {
 		return x
 	}
+	_ = s.engine()
 	q, n, carry := s.place(f, scale, opaque && s.subpixel, x)
 	return float32(math.Floor(float64(x))) + carry + float32(q)/float32(n)
 }
@@ -774,10 +776,15 @@ func (s *System) rasterizeShadow(f *Font, id uint32, scale, dx float32, shade Sh
 // TextParams returns how renderers correct the coverage of glyphs, as
 // the system's settings say, for the frame being painted, and has glyphs
 // on opaque backgrounds take subpixel antialiasing if they ask for it.
+// While the text engine has not started yet, it returns the zero value
+// without starting it.
 func (s *System) TextParams() scene.TextParams {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	p, subpixel := s.engine().textParams()
+	if s.eng == nil {
+		return scene.TextParams{}
+	}
+	p, subpixel := s.eng.textParams()
 	s.subpixel = subpixel
 	return p
 }

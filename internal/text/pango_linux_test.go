@@ -628,6 +628,26 @@ func TestReuseResetsFontRendering(t *testing.T) {
 	}
 }
 
+func TestTextParamsLazyStartSyncsSubpixel(t *testing.T) {
+	const family = "MyGo Test Lazy Subpixel"
+	s := New()
+	defer s.CloseEngine()
+	s.SetFontRendering("subpixel", "slight", "rgb", false)
+	// Before the engine starts, TextParams must stay lazy (zero value, eng == nil).
+	_ = s.TextParams()
+	if s.eng != nil {
+		t.Fatal("TextParams eagerly initialized text engine")
+	}
+	if err := s.RegisterFont(goregular.TTF, family); err != nil {
+		t.Fatal(err)
+	}
+	// Starting the engine lazily (via Layout / RegisterFont) must sync s.subpixel immediately.
+	_ = s.Layout(Params{Text: "Hi", Style: Style{Size: 14, Family: family}})
+	if !s.subpixel {
+		t.Fatal("s.subpixel was not synchronized on lazy engine start")
+	}
+}
+
 // Reusing the scratch cairo surface and output buffer across glyph
 // rasterizations must match a fresh surface pixel-for-pixel across sizes
 // (including growing the scratch surface, shrinking back, and glyphs larger

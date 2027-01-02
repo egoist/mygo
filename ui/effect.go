@@ -664,7 +664,7 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 			ls.Drawn = image.Pt(w, h)
 		}
 		ls.Scale = s
-		ls.MaskAtlas, ls.ColorAtlas, ls.Text = p.s.MaskAtlas, p.s.ColorAtlas, p.s.Text
+		ls.MaskAtlas, ls.ColorAtlas = p.s.MaskAtlas, p.s.ColorAtlas
 		// The content moved to the layer's corner, untransformed, so that
 		// it paints the pixels it paints in the window, and nothing
 		// beyond its part of the layer.
@@ -696,6 +696,7 @@ func (p *Painter) paintLayer(id nodeID, st *effectState, x, y float32) (inLayer 
 			e.forgetPaint(id)
 			return false
 		}
+		ls.Text = e.text.TextParams()
 		st.stale, st.fleeting = false, e.text.TransientUses() != uses
 		st.img.Changed()
 		p.s.Canvases = append(p.s.Canvases, st.img)

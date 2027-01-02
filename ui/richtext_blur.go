@@ -148,7 +148,7 @@ func (tn *textNode) paintBlurred(p *Painter, l *text.Layout, x, y float32, ts *t
 		ls.Drawn = image.Pt(w, h)
 	}
 	ls.Scale = s
-	ls.MaskAtlas, ls.ColorAtlas, ls.Text = p.s.MaskAtlas, p.s.ColorAtlas, p.s.Text
+	ls.MaskAtlas, ls.ColorAtlas = p.s.MaskAtlas, p.s.ColorAtlas
 	// The words moved to the layer's corner, unposed, so that they paint
 	// the pixels they paint in the window.
 	sp := &Painter{e: e, s: ls, prev: ls, scale: s, opacity: 1, clip: unbounded, copying: p.copying, copies: p.copies, now: p.now}
@@ -159,6 +159,7 @@ func (tn *textNode) paintBlurred(p *Painter, l *text.Layout, x, y float32, ts *t
 	} else {
 		content()
 	}
+	ls.Text = e.text.TextParams()
 	st.img.Changed()
 	p.s.Canvases = append(p.s.Canvases, st.img)
 	e.stats.Layers++

@@ -96,7 +96,6 @@ func (e *engine) paint() {
 		}
 		cur.Scale = s
 		cur.MaskAtlas, cur.ColorAtlas = e.text.MaskAtlas, e.text.ColorAtlas
-		cur.Text = e.text.TextParams()
 		// The window's background, none where the root's is not opaque:
 		// Reset leaves the one this scene had two frames ago.
 		cur.Background = scene.Color{}
@@ -158,6 +157,7 @@ func (e *engine) paint() {
 		if corner > 0 {
 			cur.Ops = append(cur.Ops, scene.Op{Kind: scene.OpPopClip})
 		}
+		cur.Text = e.text.TextParams()
 		// Kept for the next paint's.
 		e.opaqueUnder = e.painter.under[:0]
 		e.holes, e.lastHoles = e.lastHoles[:0], e.painter.holes
@@ -387,7 +387,6 @@ func (e *engine) tryPatchPaint(pw, ph int, s float32) bool {
 	cur.Reset(pw, ph, prev.Background)
 	cur.Scale = s
 	cur.MaskAtlas, cur.ColorAtlas = e.text.MaskAtlas, e.text.ColorAtlas
-	cur.Text = e.text.TextParams()
 	p := &e.painter
 	p.e, p.s, p.prev, p.scale, p.opacity = e, cur, prev, s, 1
 	p.clip, p.under, p.holes, p.sameHoles = clip, under, e.holes[:0], true
@@ -398,11 +397,13 @@ func (e *engine) tryPatchPaint(pw, ph int, s float32) bool {
 	fleeting, spilled := e.text.TransientUses(), e.spilled()
 	savedMarks := len(e.paintMarks)
 	e.painter.self(target, tx, ty, [3]int32{}, [3]int32{}, false)
+	cur.Text = e.text.TextParams()
 
 	// Verify target's output is simple, whole, non-fleeting, same op count, and
 	// did not cause an atlas repack.
 	gens := [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
 	ok := !e.text.Full() && gens == e.textGen &&
+		cur.Text == prev.Text &&
 		len(e.painter.holes) == 0 && len(e.canvasDraws) == 0 &&
 		(e.paths == nil || len(e.paths.spill.layers) == 0) &&
 		len(cur.Effects) == 0 && len(cur.Wide) == 0 && len(cur.Images) == 0 &&
@@ -1513,7 +1514,7 @@ func (p *Painter) paintStretchLayer(
 			ls.Drawn = image.Pt(w, h)
 		}
 		ls.Scale = s
-		ls.MaskAtlas, ls.ColorAtlas, ls.Text = p.s.MaskAtlas, p.s.ColorAtlas, p.s.Text
+		ls.MaskAtlas, ls.ColorAtlas = p.s.MaskAtlas, p.s.ColorAtlas
 		uses := e.text.TransientUses()
 		sp := &Painter{
 			e:       e,
@@ -1541,6 +1542,7 @@ func (p *Painter) paintStretchLayer(
 			e.forgetPaint(id)
 			return false
 		}
+		ls.Text = e.text.TextParams()
 		sl.fleeting = e.text.TransientUses() != uses
 		sl.img.Changed()
 		p.s.Canvases = append(p.s.Canvases, sl.img)

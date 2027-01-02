@@ -52,9 +52,10 @@ func (cv *Canvas) Draw(p *Painter, fn func(cp *Painter)) {
 	s := cv.img.Scene
 	s.Reset(cv.img.W, cv.img.H, scene.Color{})
 	s.Scale = 1
-	s.MaskAtlas, s.ColorAtlas, s.Text = p.s.MaskAtlas, p.s.ColorAtlas, p.s.Text
+	s.MaskAtlas, s.ColorAtlas = p.s.MaskAtlas, p.s.ColorAtlas
 	cp := &Painter{e: p.e, s: s, prev: s, scale: 1, opacity: 1, clip: Rect{W: float32(cv.img.W), H: float32(cv.img.H)}}
 	fn(cp)
+	s.Text = p.e.text.TextParams()
 	cv.keep()
 	cv.img.Changed()
 	// The frame's renderer draws it, before the frame: canvases drawn in
