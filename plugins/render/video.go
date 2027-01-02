@@ -88,9 +88,15 @@ type videoSpec struct {
 	alpha                 bool
 	// sound is the sound track, interleaved stereo at 48 kHz, nil for
 	// none.
-	sound  []int16
-	ffmpeg string
+	sound           []int16
+	ffmpeg          string
+	ctx             context.Context
+	explicitBitrate bool
 }
+
+// newGPUFFmpegSink, where set, encodes on the GPU frames drawn on it, for
+// ffmpeg to mux (nvenc_windows_amd64.go), and fails where it can't.
+var newGPUFFmpegSink func(spec videoSpec, d drawer) (sink, error)
 
 // Video renders the composition into a video file at path: an MP4 (.mp4,
 // .m4v), a QuickTime movie (.mov), or a WebM (.webm), with the sound its
@@ -101,7 +107,11 @@ func Video(ctx context.Context, comp Composition, path string, o Options) error 
 	if err := comp.validate(); err != nil {
 		return err
 	}
-	spec := videoSpec{w: comp.Width, h: comp.Height, codec: o.Codec, bitrate: o.Bitrate, audioBitrate: o.AudioBitrate, ffmpeg: o.FFmpeg}
+	spec := videoSpec{
+		w: comp.Width, h: comp.Height,
+		codec: o.Codec, bitrate: o.Bitrate, audioBitrate: o.AudioBitrate,
+		ffmpeg: o.FFmpeg, ctx: ctx, explicitBitrate: o.Bitrate > 0,
+	}
 	spec.num, spec.den = comp.rate()
 	switch ext := strings.ToLower(filepath.Ext(path)); ext {
 	case ".mp4", ".m4v":
@@ -158,6 +168,11 @@ func Video(ctx context.Context, comp Composition, path string, o Options) error 
 	spec.path = tmp
 	err = run(ctx, comp, o, func(s *session, d drawer) (sink, error) {
 		if o.Encoder == FFmpeg {
+			if newGPUFFmpegSink != nil {
+				if s, err := newGPUFFmpegSink(spec, d); err == nil {
+					return s, nil
+				}
+			}
 			return newFFmpegSink(ctx, spec)
 		}
 		return newVideoSink(ctx, spec, d)
