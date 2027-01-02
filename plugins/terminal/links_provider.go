@@ -81,6 +81,22 @@ func (s LinkScreen) Wraps(row int) bool {
 	return s.s.v.wraps(row)
 }
 
+// DetectLink returns the link the terminal finds itself at a cell of the
+// viewport, as it does where Options.LinkAt answers with none: a hyperlink
+// (OSC 8), a URL printed as text or, with Options.OpenLink, a file path.
+// ok is false where there is none. An app that links words of its own asks
+// it first, to leave the program's links as they are.
+func (s LinkScreen) DetectLink(col, row int) (link Link, ok bool) {
+	if s.s == nil || !s.s.valid || s.s.v.t.term == nil || col < 0 || col >= s.s.cols || row < 0 || row >= s.s.rows {
+		return Link{}, false
+	}
+	text, path, at := s.s.v.detectedLink(col, row)
+	if text == "" {
+		return Link{}, false
+	}
+	return Link{Text: text, Path: path, Spans: at}, true
+}
+
 // linkSpans is the cells of a link in the viewport: one range for each row
 // it covers, sorted by row and column; nil is no link.
 type linkSpans []LinkSpan

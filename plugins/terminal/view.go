@@ -2439,6 +2439,14 @@ func (v *view) linkAt(col, row int) (link string, path bool, at linkSpans) {
 			return link, path, at
 		}
 	}
+	return v.detectedLink(col, row)
+}
+
+// detectedLink is the link at the cell that the terminal finds itself,
+// without Options.LinkAt, which reads it through LinkScreen.DetectLink;
+// t.mu is held.
+func (v *view) detectedLink(col, row int) (link string, path bool, at linkSpans) {
+	t := v.t
 	if url := v.hyperlinkAt(col, row); url != "" {
 		// The hyperlink's cells are those around the cell with its URL,
 		// counted across the rows it wraps over.

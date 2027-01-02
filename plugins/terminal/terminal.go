@@ -325,7 +325,9 @@ type Options struct {
 	// (hyperlinks, URLs and printed paths). It runs on the main thread
 	// with the terminal's lock held: it must be quick, read the viewport
 	// through LinkScreen rather than the terminal's methods (which lock),
-	// and must not keep the screen after returning.
+	// and must not keep the screen after returning. Asked first, it can
+	// hide a program's own link; LinkScreen.DetectLink tells what the
+	// built-in detection finds at the cell.
 	LinkAt func(screen LinkScreen, col, row int) (Link, bool)
 	// OnPaste sees a paste of the clipboard (ActionPaste's keys, a Paste
 	// menu item, a secondary click with RightClickPaste) before the

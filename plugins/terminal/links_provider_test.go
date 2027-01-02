@@ -197,6 +197,85 @@ func TestLinkProviderFallback(t *testing.T) {
 	}
 }
 
+// TestLinkScreenDetectLink: an app that links a word of its own asks what
+// the terminal finds there, and leaves the program's links as they are.
+func TestLinkScreenDetectLink(t *testing.T) {
+	loadLib(t)
+	const word = "main"
+	run := func(openLink, ask bool, line string, col int) (link string, path bool, found Link, ok bool) {
+		opts := Options{Conn: newPipe()}
+		if openLink {
+			opts.OpenLink = func(string) bool { return true }
+		}
+		opts.LinkAt = func(screen LinkScreen, c, row int) (Link, bool) {
+			if _, out := screen.DetectLink(-1, 0); out {
+				t.Error("a link left of the viewport")
+			}
+			if _, out := screen.DetectLink(0, 1000); out {
+				t.Error("a link below the viewport")
+			}
+			if found, ok = screen.DetectLink(c, row); ok && ask {
+				return Link{}, false
+			}
+			text, _ := screen.RowText(row)
+			i := strings.Index(text, word)
+			if i < 0 || c < i || c >= i+len(word) {
+				return Link{}, false
+			}
+			return Link{Text: "app:main", Spans: []LinkSpan{{Row: row, Col0: i, Col1: i + len(word)}}}, true
+		}
+		term, err := New(opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer term.Close()
+		tt := newTester(func() { show(term) }, 400, 200)
+		defer tt.Close()
+		term.Feed([]byte(line))
+		tt.Frame()
+		x, y := cellCenter(term, col, 0)
+		tt.Move(x, y)
+		tt.HoldModifiers(ui.Cmd)
+		link, path, _ = term.HoveredLink()
+		return link, path, found, ok
+	}
+	at := func(from, to int) []LinkSpan { return []LinkSpan{{Row: 0, Col0: from, Col1: to}} }
+	const url = "https://example.org/main"
+	for _, tc := range []struct {
+		name, line string
+		openLink   bool
+		want       Link
+	}{
+		{"hyperlink", "\x1b]8;;" + url + "\x1b\\main\x1b]8;;\x1b\\", false, Link{Text: url, Spans: at(0, 4)}},
+		{"url", url, false, Link{Text: url, Spans: at(0, len(url))}},
+		{"path", "./main.go:3", true, Link{Text: "./main.go:3", Path: true, Spans: at(0, 11)}},
+		{"path without OpenLink", "./main.go:3", false, Link{}},
+		{"plain word", "main", true, Link{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			col := strings.LastIndex(strings.TrimSuffix(tc.line, "\x1b]8;;\x1b\\"), word) + 1
+			if tc.name == "hyperlink" {
+				col = 1
+			}
+			link, path, found, ok := run(tc.openLink, true, tc.line, col)
+			if ok != (tc.want.Text != "") || found.Text != tc.want.Text || found.Path != tc.want.Path || !slices.Equal(found.Spans, tc.want.Spans) {
+				t.Errorf("DetectLink = %+v, %v, want %+v", found, ok, tc.want)
+			}
+			want := tc.want.Text
+			if want == "" {
+				want = "app:main"
+			}
+			if link != want || path != tc.want.Path {
+				t.Errorf("the link under the pointer: %q, path %v, want %q, %v", link, path, want, tc.want.Path)
+			}
+			// An app that doesn't ask has its own link there.
+			if link, _, _, _ := run(tc.openLink, false, tc.line, col); link != "app:main" {
+				t.Errorf("without asking, the link under the pointer: %q, want the app's", link)
+			}
+		})
+	}
+}
+
 // TestLinkScreenNoDeadlock: LinkScreen reads the rows and the size inside
 // the callback, which runs with the terminal's lock held, without waiting
 // on the lock.
