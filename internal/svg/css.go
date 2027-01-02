@@ -396,18 +396,12 @@ func (s *selector) match(e *elem) bool {
 
 // parse adds the rules of a style sheet, in media.
 func (sh *sheet) parse(s string, media uint8, rep *report) {
+	s = stripComments(s)
 	for {
 		s = strings.TrimSpace(s)
 		switch {
 		case s == "":
 			return
-		case strings.HasPrefix(s, "/*"):
-			end := strings.Index(s[2:], "*/")
-			if end < 0 {
-				return
-			}
-			s = s[end+4:]
-			continue
 		case strings.HasPrefix(s, "<!--"):
 			s = s[4:]
 			continue
@@ -431,11 +425,11 @@ func (sh *sheet) parse(s string, media uint8, rep *report) {
 			end := blockEnd(s, i)
 			switch name {
 			case "media":
-				if m := sh.media(stripComments(s[len("@media"):i]), rep); m&media != 0 {
+				if m := sh.media(s[len("@media"):i], rep); m&media != 0 {
 					sh.parse(strings.TrimSuffix(s[i+1:end], "}"), m&media, rep)
 				}
 			case "keyframes", "-webkit-keyframes":
-				kfName := strings.Trim(strings.TrimSpace(stripComments(s[1+len(name):i])), `"'`)
+				kfName := strings.Trim(strings.TrimSpace(s[1+len(name):i]), `"'`)
 				if kfName != "" && len(sh.keyframes) < maxRules {
 					sh.parseKeyframes(kfName, strings.TrimSuffix(s[i+1:end], "}"), media, rep)
 				}
@@ -451,8 +445,8 @@ func (sh *sheet) parse(s string, media uint8, rep *report) {
 		}
 		end := blockEnd(s, open)
 		body := strings.TrimSuffix(s[open+1:end], "}")
-		decls := parseDecls(stripComments(body), rep)
-		for part := range strings.SplitSeq(stripComments(s[:open]), ",") {
+		decls := parseDecls(body, rep)
+		for part := range strings.SplitSeq(s[:open], ",") {
 			part = strings.TrimSpace(part)
 			if sel, ok := parseSelector(part); ok {
 				sh.rules = append(sh.rules, rule{sel, decls, media})
@@ -521,20 +515,11 @@ func dynamic(sel string) bool {
 	return false
 }
 
-// blockEnd returns the index after the block opening at s[open],
-// ignoring braces inside CSS comments.
+// blockEnd returns the index after the block opening at s[open].
 func blockEnd(s string, open int) int {
 	depth := 0
 	for i := open; i < len(s); i++ {
 		switch s[i] {
-		case '/':
-			if i+1 < len(s) && s[i+1] == '*' {
-				end := strings.Index(s[i+2:], "*/")
-				if end < 0 {
-					return len(s)
-				}
-				i += end + 3
-			}
 		case '{':
 			depth++
 		case '}':
@@ -547,16 +532,25 @@ func blockEnd(s string, open int) int {
 }
 
 func stripComments(s string) string {
+	i := strings.Index(s, "/*")
+	if i < 0 {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
 	for {
-		i := strings.Index(s, "/*")
-		if i < 0 {
-			return s
-		}
+		b.WriteString(s[:i])
 		j := strings.Index(s[i+2:], "*/")
 		if j < 0 {
-			return s[:i]
+			return b.String()
 		}
-		s = s[:i] + " " + s[i+2+j+2:]
+		b.WriteByte(' ')
+		s = s[i+2+j+2:]
+		i = strings.Index(s, "/*")
+		if i < 0 {
+			b.WriteString(s)
+			return b.String()
+		}
 	}
 }
 
@@ -643,6 +637,7 @@ func parseCompound(s string) (compound, int, bool) {
 // parseDecls parses declarations, such as those of a style attribute: of
 // the properties MyGo draws, and custom ones.
 func parseDecls(s string, rep *report) []decl {
+	s = stripComments(s)
 	var out []decl
 	for _, part := range splitDecls(s) {
 		name, value, ok := strings.Cut(part, ":")
@@ -783,14 +778,6 @@ func (sh *sheet) parseKeyframes(name, s string, media uint8, rep *report) {
 		if s == "" {
 			break
 		}
-		if strings.HasPrefix(s, "/*") {
-			end := strings.Index(s[2:], "*/")
-			if end < 0 {
-				break
-			}
-			s = s[end+4:]
-			continue
-		}
 		open := strings.IndexByte(s, '{')
 		if open < 0 {
 			break
@@ -798,7 +785,7 @@ func (sh *sheet) parseKeyframes(name, s string, media uint8, rep *report) {
 		end := blockEnd(s, open)
 		body := strings.TrimSuffix(s[open+1:end], "}")
 		var isFrom, isTo bool
-		for stop := range strings.SplitSeq(stripComments(s[:open]), ",") {
+		for stop := range strings.SplitSeq(s[:open], ",") {
 			switch p := strings.ToLower(strings.TrimSpace(stop)); p {
 			case "from":
 				isFrom = true
@@ -818,7 +805,7 @@ func (sh *sheet) parseKeyframes(name, s string, media uint8, rep *report) {
 		}
 		if isFrom || isTo {
 			// Per CSS Animations 1 §3, !important declarations in @keyframes are ignored.
-			decls := slices.DeleteFunc(parseDecls(stripComments(body), rep), func(d decl) bool {
+			decls := slices.DeleteFunc(parseDecls(body, rep), func(d decl) bool {
 				return d.important
 			})
 			if isFrom {

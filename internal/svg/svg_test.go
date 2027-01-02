@@ -1687,6 +1687,31 @@ func TestStyleSheetCommentBraces(t *testing.T) {
 			`<svg viewBox="0 0 1 1"><style>rect { fill: #00f; /* unclosed } rect { fill: #f00; }</style><rect width="1" height="1"/></svg>`,
 			Options{},
 		},
+		{
+			"brace_in_selector_comment",
+			`<svg viewBox="0 0 1 1"><style>rect /* { */ { fill: #00f; }</style><rect width="1" height="1" fill="#f00"/></svg>`,
+			Options{},
+		},
+		{
+			"semicolon_and_brace_in_media_prelude_comment",
+			`<svg viewBox="0 0 1 1"><style>@media /* ; */ screen /* { */ { rect { fill: #00f; } }</style><rect width="1" height="1" fill="#f00"/></svg>`,
+			Options{},
+		},
+		{
+			"brace_in_keyframes_prelude_and_stop_comment",
+			`<svg viewBox="0 0 1 1"><style>@keyframes /* ; */ k /* { */ { to /* { */ { /* } */ fill: #00f; } } rect { animation: k 1s forwards; }</style><rect width="1" height="1" fill="#f00"/></svg>`,
+			Options{},
+		},
+		{
+			"semicolon_in_import_comment",
+			`<svg viewBox="0 0 1 1"><style>@import /* ; */ "a.css"; rect { fill: #00f; }</style><rect width="1" height="1" fill="#f00"/></svg>`,
+			Options{},
+		},
+		{
+			"inline_style_comment",
+			`<svg viewBox="0 0 1 1"><rect style="/* fill: #f00; */ fill: #00f;" width="1" height="1" fill="#f00"/></svg>`,
+			Options{},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			img := drawWith(t, tc.src, 1, 1, tc.opts)
