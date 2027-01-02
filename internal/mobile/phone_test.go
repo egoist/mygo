@@ -488,6 +488,42 @@ func TestOpenURLsFileURLValidation(t *testing.T) {
 	}
 }
 
+// A share answers through ShareResult, and its error reaches Go as the error mygo.Share returns.
+func TestShareReturnsHostError(t *testing.T) {
+	b, h := startBackend(t)
+	got := make(chan error, 1)
+	onMain(b, func() {
+		b.Share(platform.ShareRequest{Text: "log", Paths: []string{"/data/user/0/dev.mygo.example/databases/app.log"}}, func(err error) {
+			got <- err
+		})
+	})
+	wait.Until(t, "the share call", func() bool { return h.called(wire.CallShare) })
+	h.mu.Lock()
+	req := 0
+	for i, op := range h.calls {
+		if op == wire.CallShare {
+			r := wire.Reader{Buf: h.msgs[i]}
+			_ = r.Uvarint()
+			req = r.Int()
+		}
+	}
+	h.mu.Unlock()
+	if req == 0 {
+		t.Fatal("the share call has no request number")
+	}
+	h.onUI(func() {
+		deliver(encodeEvent(func(w *wire.Writer) {
+			w.Uvarint(wire.EventShareResult)
+			w.Int(req)
+			w.String("java.lang.IllegalArgumentException: Failed to find configured root")
+		}), true)
+	})
+	err := wait.For(t, "the share error", got)
+	if err == nil || err.Error() != "java.lang.IllegalArgumentException: Failed to find configured root" {
+		t.Fatalf("Share error = %v, want the host's error", err)
+	}
+}
+
 // A plugin's method answers through its request, or with its error.
 func TestPluginCall(t *testing.T) {
 	b, h := startBackend(t)

@@ -1134,26 +1134,23 @@ object HostImpl : HostCalls {
             Go.send(Event.shareResult(c.req, "mygo: no window to share from"))
             return
         }
-        val text = listOf(c.text, c.url).filter { it.isNotEmpty() }.joinToString("\n")
-        val uris = ArrayList(c.paths.map { FileProvider.getUriForFile(app, app.packageName + ".mygo.files", File(it)) })
-        val send = when {
-            uris.size > 1 -> Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-            uris.size == 1 -> {
-                val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(File(c.paths[0]).extension.lowercase()) ?: "application/octet-stream"
-                Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uris[0])
+        answerShare(c.req, { req, error -> Go.send(Event.shareResult(req, error)) }) {
+            val text = listOf(c.text, c.url).filter { it.isNotEmpty() }.joinToString("\n")
+            val uris = ArrayList(c.paths.map { FileProvider.getUriForFile(app, app.packageName + ".mygo.files", File(it)) })
+            val send = when {
+                uris.size > 1 -> Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                uris.size == 1 -> {
+                    val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(File(c.paths[0]).extension.lowercase()) ?: "application/octet-stream"
+                    Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uris[0])
+                }
+                else -> Intent(Intent.ACTION_SEND).setType("text/plain")
             }
-            else -> Intent(Intent.ACTION_SEND).setType("text/plain")
-        }
-        if (uris.isNotEmpty()) {
-            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            send.clipData = ClipData.newRawUri(null, uris[0]).also { d -> uris.drop(1).forEach { d.addItem(ClipData.Item(it)) } }
-        }
-        if (text.isNotEmpty()) send.putExtra(Intent.EXTRA_TEXT, text)
-        try {
+            if (uris.isNotEmpty()) {
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                send.clipData = ClipData.newRawUri(null, uris[0]).also { d -> uris.drop(1).forEach { d.addItem(ClipData.Item(it)) } }
+            }
+            if (text.isNotEmpty()) send.putExtra(Intent.EXTRA_TEXT, text)
             a.startActivity(Intent.createChooser(send, null))
-            Go.send(Event.shareResult(c.req, ""))
-        } catch (e: Exception) {
-            Go.send(Event.shareResult(c.req, e.toString()))
         }
     }
 
