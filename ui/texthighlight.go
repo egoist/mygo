@@ -3,16 +3,29 @@ package ui
 import (
 	"slices"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/style"
 )
+
+// TextMatcher finds matches of a pattern in s, returning [start, end]
+// byte offset pairs in order (stopping after n matches when n >= 0, or
+// returning all successive matches when n < 0). *regexp.Regexp satisfies
+// TextMatcher.
+type TextMatcher interface {
+	FindAllStringIndex(s string, n int) [][]int
+}
 
 // TextHighlight marks what its terms match in the texts an element shows,
 // as a browser's find in page marks them: over the words as they are
 // laid out, painted under the glyphs, leaving the texts, their runs and
 // what Copy puts on the clipboard as they are. Element.HighlightText
 // gives it its element.
+//
+// TextHighlight walks laid-out texts in the element tree; for virtualized
+// lists (List) where off-screen items are not mounted, count matches in
+// app code and mark visible rows with Spans (or use ui/editor).
 //
 // With FindBar, it finds in a Markdown view, a Selectable document or
 // any texts, the bar's query its term and the bar's match its current
@@ -26,9 +39,9 @@ import (
 //	ui.FindBar(finding, query, found.Count, match)
 //	markdown.View(doc, nil).HighlightText(found)
 type TextHighlight struct {
-	// Terms are what the texts are searched for, case-insensitively,
-	// each match marked: a search's keywords, a find's query. An empty
-	// term matches nothing; where matches overlap, the one starting
+	// Terms are what the texts are searched for, case-insensitively by
+	// default, each match marked: a search's keywords, a find's query. An
+	// empty term matches nothing; where matches overlap, the one starting
 	// first is marked.
 	Terms func() []string
 	// Current is the match shown as the current one, from 0, counting in
@@ -36,11 +49,35 @@ type TextHighlight struct {
 	// CurrentColor, and scrolled into view as it changes or the terms do.
 	// Without it, or below 0, no match is.
 	Current func() int
+	// CaseSensitive, when set and returning true, matches Terms with exact
+	// letter case instead of case-insensitively, and omits the "(?i)" flag
+	// passed to Regexp.
+	CaseSensitive func() bool
+	// WholeWord, when set and returning true, keeps only matches that
+	// start and end on word boundaries. It applies to both literal Terms
+	// and Regexp matchers.
+	WholeWord func() bool
+	// Regexp, when set, compiles each non-empty term in Terms as a regular
+	// expression (prefixed with "(?m)", or "(?mi)" when not CaseSensitive).
+	// Keeping compilation in a caller-supplied callback keeps package
+	// regexp opt-in for binary size:
+	//
+	//	Regexp: func(expr string) (ui.TextMatcher, error) {
+	//		if !useRegex.Get() {
+	//			return nil, nil
+	//		}
+	//		return regexp.Compile(expr)
+	//	}
+	//
+	// Returning (nil, nil) falls back to literal matching for that term.
+	// Returning a non-nil error records it in Err and matches nothing.
+	Regexp func(expr string) (TextMatcher, error)
 	// Color marks the matches, and CurrentColor the current one: a light
 	// yellow and an orange by default, as the code editor's.
 	Color, CurrentColor style.Color
 
 	count *Signal[int]
+	err   *Signal[error]
 }
 
 // Count returns how many matches the texts have, as they were last laid
@@ -54,13 +91,34 @@ func (h *TextHighlight) counter() *Signal[int] {
 	return h.count
 }
 
+// Err returns the compilation error from Regexp for the current terms, or
+// nil when all terms compiled or Regexp is inactive. It tracks changes in
+// a binding or an effect, as FindBar's Invalid does.
+func (h *TextHighlight) Err() error { return h.errSig().Get() }
+
+func (h *TextHighlight) errSig() *Signal[error] {
+	if h.err == nil {
+		h.err = NewSignalFunc[error](nil, sameTextErr).OwnedWrite()
+	}
+	return h.err
+}
+
+func sameTextErr(a, b error) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Error() == b.Error()
+}
+
 // HighlightText marks what h matches in the texts the element shows, or
 // in its own text if it is one: texts, rich texts, Markdown's, of
 // Selectable containers or not, but for those hidden, inert or
 // Unselectable, the labels of the controls inside it, as a code block's
-// Copy button, and the texts of text inputs, which TextRanges style. A
-// TextHighlight marks the texts of one element; an element may have
-// several, as a search's keywords and a find's matches.
+// Copy button, and the texts of text inputs, which TextRanges style. Only
+// laid-out texts mounted in the element tree are searched (not off-screen
+// rows of a virtualized List). A TextHighlight marks the texts of one
+// element; an element may have several, as a search's keywords and a
+// find's matches.
 func (el Element) HighlightText(h *TextHighlight) Element {
 	id := el.node()
 	if id == 0 || h == nil {
@@ -82,33 +140,71 @@ func (el Element) HighlightText(h *TextHighlight) Element {
 		if h.Terms != nil {
 			t = h.Terms()
 		}
-		cur := -1
-		if h.Current != nil {
-			cur = h.Current()
-		}
-		changed := first || !slices.Equal(t, terms)
-		if !changed && cur == hl.current {
+		caseSens := h.CaseSensitive != nil && h.CaseSensitive()
+		wholeWord := h.WholeWord != nil && h.WholeWord()
+		if h.Regexp == nil && !first && slices.Equal(t, terms) && caseSens == hl.caseSens && wholeWord == hl.wholeWord {
 			return
 		}
 		first = false
 		terms = append(terms[:0], t...)
+		hl.caseSens, hl.wholeWord = caseSens, wholeWord
 		hl.terms = hl.terms[:0]
+		hl.matchers = hl.matchers[:0]
+		var compileErr error
 		for _, s := range t {
-			if s != "" {
+			if s == "" {
+				continue
+			}
+			if h.Regexp != nil {
+				expr := "(?m)" + s
+				if !caseSens {
+					expr = "(?mi)" + s
+				}
+				m, err := h.Regexp(expr)
+				if err != nil {
+					compileErr = err
+					hl.terms = hl.terms[:0]
+					hl.matchers = hl.matchers[:0]
+					break
+				}
+				if m != nil {
+					hl.matchers = append(hl.matchers, m)
+					continue
+				}
+			}
+			if caseSens {
+				hl.terms = append(hl.terms, []rune(s))
+			} else {
 				hl.terms = append(hl.terms, lowerRunes(nil, s))
 			}
 		}
-		hl.current, hl.stale = cur, true
-		hl.reveal = hl.reveal || cur >= 0
+		if compileErr != nil || h.err != nil {
+			h.errSig().Set(compileErr)
+		}
+		hl.stale = true
+		hl.reveal = hl.reveal || hl.current >= 0
 		if e.alive(id, hl.gen) {
 			e.mark(id, dirtyPaint)
 		}
 	})
+	if h.Current != nil {
+		Effect(func() {
+			cur := h.Current()
+			if cur == hl.current {
+				return
+			}
+			hl.current, hl.stale = cur, true
+			hl.reveal = hl.reveal || cur >= 0
+			if e.alive(id, hl.gen) {
+				e.mark(id, dirtyPaint)
+			}
+		})
+	}
 	OnCleanup(func() {
 		if i := slices.Index(tm.hs, hl); i >= 0 {
 			tm.hs = slices.Delete(tm.hs, i, i+1)
 		}
-		hl.matches, hl.terms = nil, nil
+		hl.matches, hl.terms, hl.matchers = nil, nil, nil
 		tm.merge()
 	})
 	return el
@@ -149,28 +245,32 @@ type textMatch struct {
 
 // highlighter is the state of a TextHighlight on its element.
 type highlighter struct {
-	e       *engine
-	h       *TextHighlight
-	root    nodeID
-	gen     uint32
-	terms   [][]rune
-	current int
+	e         *engine
+	h         *TextHighlight
+	root      nodeID
+	gen       uint32
+	terms     [][]rune
+	matchers  []TextMatcher
+	caseSens  bool
+	wholeWord bool
+	current   int
 	// stale says the terms or the current match changed, reveal that the
 	// current match is to come into view.
 	stale, reveal bool
 	matches       []textMatch
 	count         int
-	// low are the texts as last searched, lowercased; spare the map
-	// before, reused.
-	low   map[nodeID]lowText
-	spare map[nodeID]lowText
+	// cache holds the texts as last searched, exact and/or lowercased;
+	// spare is the map before, reused.
+	cache map[nodeID]cachedText
+	spare map[nodeID]cachedText
 	texts []nodeID
 }
 
-// lowText is a text and its runes lowercased.
-type lowText struct {
-	s   string
-	low []rune
+// cachedText is a text and its exact and/or lowercased runes.
+type cachedText struct {
+	s     string
+	runes []rune
+	low   []rune
 }
 
 func (tm *textMarks) laid() bool {
@@ -232,26 +332,50 @@ func (hl *highlighter) find() bool {
 	e := hl.e
 	was := hl.matches
 	hl.matches = nil
-	if len(hl.terms) == 0 {
-		hl.low = nil
+	if len(hl.terms) == 0 && len(hl.matchers) == 0 {
+		hl.cache = nil
 		return len(was) > 0
 	}
 	hl.texts = e.textsIn(hl.root, hl.root, hl.texts[:0])
-	low := hl.spare
-	if low == nil {
-		low = map[nodeID]lowText{}
+	cache := hl.spare
+	if cache == nil {
+		cache = map[nodeID]cachedText{}
 	}
-	clear(low)
+	clear(cache)
+	needLow := len(hl.terms) > 0 && !hl.caseSens
+	needRunes := (len(hl.terms) > 0 && hl.caseSens) || (len(hl.matchers) > 0 && hl.wholeWord)
 	for _, id := range hl.texts {
 		s := e.texts[id]
-		lt, ok := hl.low[id]
-		if !ok || lt.s != s {
-			lt = lowText{s: s, low: lowerRunes(nil, s)}
+		if s == "" {
+			continue
 		}
-		low[id] = lt
-		hl.matches = appendMatches(hl.matches, id, lt.low, hl.terms)
+		ct, ok := hl.cache[id]
+		if !ok || ct.s != s {
+			ct = cachedText{s: s}
+		}
+		if needLow && ct.low == nil {
+			ct.low = lowerRunes(nil, s)
+		}
+		if needRunes && ct.runes == nil {
+			ct.runes = []rune(s)
+		}
+		cache[id] = ct
+		start := len(hl.matches)
+		if len(hl.terms) > 0 {
+			hay := ct.low
+			if hl.caseSens {
+				hay = ct.runes
+			}
+			hl.matches = appendLiteralMatches(hl.matches, id, hay, hl.terms, hl.wholeWord)
+		}
+		if len(hl.matchers) > 0 {
+			hl.matches = appendMatcherMatches(hl.matches, id, s, ct.runes, hl.matchers, hl.wholeWord)
+		}
+		if len(hl.terms)+len(hl.matchers) > 1 || len(hl.matchers) > 0 {
+			hl.matches = dedupMatches(hl.matches, start)
+		}
 	}
-	hl.low, hl.spare = low, hl.low
+	hl.cache, hl.spare = cache, hl.cache
 	return !slices.Equal(was, hl.matches)
 }
 
@@ -282,36 +406,87 @@ func (e *engine) textsIn(id, root nodeID, out []nodeID) []nodeID {
 	return out
 }
 
-// appendMatches appends the matches of terms in text id, lowercased as
-// low, in order, those overlapping one before them left out.
-func appendMatches(out []textMatch, id nodeID, low []rune, terms [][]rune) []textMatch {
-	start := len(out)
+// appendLiteralMatches appends the matches of literal terms in text id.
+func appendLiteralMatches(out []textMatch, id nodeID, hay []rune, terms [][]rune, wholeWord bool) []textMatch {
 	for _, t := range terms {
-		for i := 0; i+len(t) <= len(low); i++ {
-			if low[i] == t[0] && slices.Equal(low[i:i+len(t)], t) {
+		for i := 0; i+len(t) <= len(hay); i++ {
+			if hay[i] == t[0] && slices.Equal(hay[i:i+len(t)], t) {
+				if wholeWord && !wholeWordAt(hay, i, i+len(t)) {
+					continue
+				}
 				out = append(out, textMatch{id, i, i + len(t)})
 				i += len(t) - 1
 			}
 		}
 	}
-	found := out[start:]
-	if len(terms) > 1 {
-		slices.SortFunc(found, func(a, b textMatch) int {
-			if a.a != b.a {
-				return a.a - b.a
+	return out
+}
+
+// appendMatcherMatches appends matches of each TextMatcher in s,
+// converting byte offsets to rune offsets.
+func appendMatcherMatches(out []textMatch, id nodeID, s string, runes []rune, matchers []TextMatcher, wholeWord bool) []textMatch {
+	for _, m := range matchers {
+		idx := m.FindAllStringIndex(s, -1)
+		bytePos, runePos := 0, 0
+		for _, pair := range idx {
+			if len(pair) < 2 || pair[0] < 0 || pair[1] <= pair[0] || pair[1] > len(s) {
+				continue
 			}
-			return b.b - a.b
-		})
-		end := -1
-		found = slices.DeleteFunc(found, func(m textMatch) bool {
-			if m.a < end {
-				return true
+			if pair[0] < bytePos {
+				runePos = utf8.RuneCountInString(s[:pair[0]])
+				bytePos = pair[0]
+			} else {
+				runePos += utf8.RuneCountInString(s[bytePos:pair[0]])
+				bytePos = pair[0]
 			}
-			end = m.b
-			return false
-		})
+			a := runePos
+			runePos += utf8.RuneCountInString(s[bytePos:pair[1]])
+			bytePos = pair[1]
+			b := runePos
+			if a < b && (!wholeWord || wholeWordAt(runes, a, b)) {
+				out = append(out, textMatch{id, a, b})
+			}
+		}
 	}
+	return out
+}
+
+// dedupMatches sorts matches in out[start:] by earliest start (then
+// longest match) and drops matches overlapping an earlier one.
+func dedupMatches(out []textMatch, start int) []textMatch {
+	found := out[start:]
+	if len(found) <= 1 {
+		return out
+	}
+	slices.SortFunc(found, func(a, b textMatch) int {
+		if a.a != b.a {
+			return a.a - b.a
+		}
+		return b.b - a.b
+	})
+	end := -1
+	found = slices.DeleteFunc(found, func(m textMatch) bool {
+		if m.a < end {
+			return true
+		}
+		end = m.b
+		return false
+	})
 	return append(out[:start], found...)
+}
+
+// wholeWordAt reports whether runes[a:b] begins and ends on word boundaries.
+func wholeWordAt(runes []rune, a, b int) bool {
+	if a < 0 || b <= a || b > len(runes) {
+		return false
+	}
+	if a > 0 && text.IsWordRune(runes[a-1]) && !text.StandsAlone(runes[a-1]) && !text.StandsAlone(runes[a]) {
+		return false
+	}
+	if b < len(runes) && text.IsWordRune(runes[b]) && !text.StandsAlone(runes[b]) && !text.StandsAlone(runes[b-1]) {
+		return false
+	}
+	return true
 }
 
 // lowerRunes appends the runes of s, lowercased one for one, so that

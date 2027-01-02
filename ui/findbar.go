@@ -11,10 +11,12 @@ import (
 // findLook is the look of find bars, made as the first of them is
 // (lazy).
 type findLook struct {
-	findBarStyle    style.Attr
-	findInputStyle  style.Attr
-	findStatusStyle style.Attr
-	findStepStyle   style.Attr
+	findBarStyle         style.Attr
+	findInputStyle       style.Attr
+	findToggleGroupStyle style.Attr
+	findToggleStyle      style.Attr
+	findStatusStyle      style.Attr
+	findStepStyle        style.Attr
 }
 
 var findLookOf lazy[findLook]
@@ -26,7 +28,12 @@ func findLooks() *findLook {
 				style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(8), style.Padding(6, 12), style.NoShrink(true),
 				style.Background(style.Palette.Surface),
 			),
-			findInputStyle:  style.Of(style.Grow(1), style.MinWidth(100), style.MaxWidth(360), style.Padding(6, 10, 6, 28)),
+			findInputStyle:       style.Of(style.Grow(1), style.MinWidth(100), style.MaxWidth(360), style.Padding(6, 10, 6, 28)),
+			findToggleGroupStyle: style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(4), style.NoShrink(true)),
+			findToggleStyle: style.Of(
+				buttonStyle.get(), style.Padding(6, 8),
+				style.Checked(style.Background(style.Palette.Accent), style.BorderColor(style.Palette.Accent), style.TextColor(style.Palette.AccentText)),
+			),
 			findStatusStyle: style.Of(style.MinWidth(72), style.TextColor(style.Palette.TextMuted), style.NoWrap(true)),
 			findStepStyle:   style.Of(buttonStyle.get(), style.Padding(6, 8)),
 		}
@@ -34,17 +41,92 @@ func findLooks() *findLook {
 }
 
 // FindBarElement is a FindBar: the box holding the bar while open, which
-// Style lays out, with Focus to bring the keyboard back to its field.
+// Style lays out, with Focus to bring the keyboard back to its field, and
+// chainable methods for search toggles (CaseSensitive, WholeWord, Regexp),
+// invalid-query feedback (Invalid), and app-specific controls (Extra).
 type FindBarElement struct {
 	Element
-	open      *Signal[bool]
-	refocus   *Signal[uint64]
-	focusOpts []FocusOptions
+	open         *Signal[bool]
+	refocus      *Signal[uint64]
+	focusOpts    []FocusOptions
+	optsVer      *Signal[uint64]
+	caseSens     *Signal[bool]
+	wholeWord    *Signal[bool]
+	regex        *Signal[bool]
+	extra        func()
+	invalid      *Signal[bool]
+	invalidOwner *reactive.Owner
 }
 
 // Style sets the bar's style, as Element.Style does.
 func (f *FindBarElement) Style(attrs ...style.Attr) *FindBarElement {
+	if f == nil {
+		return nil
+	}
 	f.Element.Style(attrs...)
+	return f
+}
+
+// CaseSensitive adds a "Match case" toggle button ("Aa") to the bar,
+// bound to on. Passing nil removes it.
+func (f *FindBarElement) CaseSensitive(on *Signal[bool]) *FindBarElement {
+	if f == nil || !f.Valid() {
+		return f
+	}
+	f.caseSens = on
+	f.optsVer.Set(f.optsVer.Peek() + 1)
+	return f
+}
+
+// WholeWord adds a "Match whole word" toggle button ("ab") to the bar,
+// bound to on. Passing nil removes it.
+func (f *FindBarElement) WholeWord(on *Signal[bool]) *FindBarElement {
+	if f == nil || !f.Valid() {
+		return f
+	}
+	f.wholeWord = on
+	f.optsVer.Set(f.optsVer.Peek() + 1)
+	return f
+}
+
+// Regexp adds a "Use regular expression" toggle button (".*") to the bar,
+// bound to on. Passing nil removes it.
+func (f *FindBarElement) Regexp(on *Signal[bool]) *FindBarElement {
+	if f == nil || !f.Valid() {
+		return f
+	}
+	f.regex = on
+	f.optsVer.Set(f.optsVer.Peek() + 1)
+	return f
+}
+
+// Invalid marks the find field invalid, shows "Invalid" in place of the
+// match count, and disables stepping while v is true, as when a regular
+// expression query fails to compile. v is a bool, or a function, signal or
+// memo giving one.
+func (f *FindBarElement) Invalid[V BoolValue](v V) *FindBarElement {
+	if f == nil || !f.Valid() {
+		return f
+	}
+	if f.invalidOwner != nil {
+		f.invalidOwner.Dispose()
+		f.invalidOwner = nil
+	}
+	owner := reactive.NewRoot()
+	f.invalidOwner = owner
+	owner.Run(func() { bindBool(v, f.invalid.Set) })
+	return f
+}
+
+// Extra builds additional app-specific controls (such as a scope picker)
+// inside the bar, after any search toggles and before the match count.
+// Passing nil removes them.
+func (f *FindBarElement) Extra(fn func()) *FindBarElement {
+	if f == nil || !f.Valid() {
+		return f
+	}
+	f.extra = fn
+	f.optsVer.Set(f.optsVer.Peek() + 1)
 	return f
 }
 
@@ -80,6 +162,10 @@ func (f *FindBarElement) Focus(options ...FocusOptions) {
 // which the bar keeps below the count. Assistive technology hears the
 // count as it changes.
 //
+// Chain CaseSensitive, WholeWord, Regexp, Invalid and Extra on the
+// returned element to show search option toggles, invalid-query feedback,
+// or app-specific controls such as a scope picker.
+//
 // Call Focus on the returned element beside open.Set(true) so pressing
 // Cmd+F again while the bar is open returns to its field with the query
 // selected:
@@ -97,7 +183,15 @@ func FindBar(open *Signal[bool], query *Signal[string], matches func() int, curr
 	fb := &FindBarElement{
 		open:    open,
 		refocus: NewSignal[uint64](0).OwnedWrite(),
+		optsVer: NewSignal[uint64](0).OwnedWrite(),
+		invalid: NewSignal(false).OwnedWrite(),
 	}
+	OnCleanup(func() {
+		if fb.invalidOwner != nil {
+			fb.invalidOwner.Dispose()
+			fb.invalidOwner = nil
+		}
+	})
 	wrap := c.add(kindBox).baseStyle(style.NoShrink(true)).Hidden(func() bool { return !open.Get() })
 	fb.Element = wrap
 	wrap.Children(func() {
@@ -112,6 +206,9 @@ func FindBar(open *Signal[bool], query *Signal[string], matches func() int, curr
 				}
 			})
 			step := func(d int) {
+				if fb.invalid.Peek() {
+					return
+				}
 				if n := count.Peek(); n > 0 {
 					current.Set((current.Peek() + d + n) % n)
 				}
@@ -132,6 +229,7 @@ func FindBar(open *Signal[bool], query *Signal[string], matches func() int, curr
 				in.Label(func() string { return f.texts().Find() })
 				// The placeholder follows the app's language.
 				in.Placeholder(func() string { return f.texts().Find() })
+				in.Invalid(fb.invalid)
 				in.OnSubmit(func() {
 					if e.mods&Shift != 0 {
 						step(-1)
@@ -145,7 +243,30 @@ func FindBar(open *Signal[bool], query *Signal[string], matches func() int, curr
 				fb.focusOpts = nil
 				in.ed.anchor, in.ed.caret = 0, in.ed.n()
 				in.Focus(opts...)
+				DynamicOn(fb.optsVer.Get, func(uint64) {
+					if fb.caseSens != nil || fb.wholeWord != nil || fb.regex != nil {
+						Box().baseStyle(findLooks().findToggleGroupStyle).Children(func() {
+							toggle := func(on *Signal[bool], label string, tip func() string) {
+								if on == nil {
+									return
+								}
+								Button(label).baseStyle(findLooks().findToggleStyle).Label(tip).Tooltip(tip).Checked(on).OnClick(func() {
+									on.Set(!on.Peek())
+								})
+							}
+							toggle(fb.caseSens, "Aa", func() string { return f.texts().MatchCase() })
+							toggle(fb.wholeWord, "ab", func() string { return f.texts().MatchWholeWord() })
+							toggle(fb.regex, ".*", func() string { return f.texts().UseRegularExpression() })
+						})
+					}
+					if fb.extra != nil {
+						fb.extra()
+					}
+				})
 				Text(func() string {
+					if fb.invalid.Get() {
+						return f.texts().Invalid()
+					}
 					n := count.Get()
 					switch {
 					case query.Get() == "":
@@ -163,7 +284,7 @@ func FindBar(open *Signal[bool], query *Signal[string], matches func() int, curr
 						}
 						return f.texts().Next()
 					})
-					b.Disabled(func() bool { return count.Get() == 0 })
+					b.Disabled(func() bool { return fb.invalid.Get() || count.Get() == 0 })
 					b.OnClick(func() {
 						if up {
 							step(-1)
