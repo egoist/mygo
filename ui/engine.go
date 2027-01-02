@@ -721,6 +721,11 @@ type engine struct {
 	// press opened a menu drawn in the window, which took the press.
 	menuRelease       func(p Point)
 	menuReleaseButton int
+	// pointerDownActive is true while pointerDown is dispatching a press
+	// of pointerDownButton, so menus opened outside pointerDown (touch
+	// long-press, assistive AccessLongPress) do not arm menuRelease.
+	pointerDownActive bool
+	pointerDownButton int
 	// announcing are the texts for screen readers to read out once, which
 	// the next frame's access tree carries (Context.Announce).
 	announcing []string

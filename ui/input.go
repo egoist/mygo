@@ -1001,22 +1001,26 @@ func (e *engine) activePressButton() (int, bool) {
 	return 0, false
 }
 
+// armMenuRelease records fn to run when the button currently pressing in
+// pointerDown is released. Context menus opened outside pointerDown (such as
+// touch long-press or assistive AccessLongPress) have no matching release and
+// must not arm a capture.
+func (e *engine) armMenuRelease(fn func(Point)) {
+	if !e.pointerDownActive {
+		return
+	}
+	e.menuRelease = fn
+	e.menuReleaseButton = e.pointerDownButton
+}
+
 // hasContextMenu reports whether id or an enabled ancestor owns a context menu.
 func (e *engine) hasContextMenu(id nodeID) bool {
 	for at := id; at != 0; at = e.n(at).parent {
-		n := e.n(at)
-		if n.flags&flagDisabled != 0 {
+		if e.n(at).flags&flagDisabled != 0 {
 			return false
 		}
-		if x := e.ext[at]; x != nil {
-			if x.more.onMenu != nil {
-				return true
-			}
-			if c, ok := x.widget.(*clientEditor); ok {
-				if v := e.ext[c.viewer()]; v != nil && v.more.onMenu != nil {
-					return true
-				}
-			}
+		if x := e.ext[at]; x != nil && x.more.onMenu != nil {
+			return true
 		}
 	}
 	return false
@@ -1033,6 +1037,9 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 			// Other stray buttons leave the active capture intact.
 			if button == 1 && e.pressed != 0 && !e.pressEscape && e.barDrag.id == 0 && (e.gesture == nil || !e.gesture.dragging()) && e.hasContextMenu(e.pressHit(p)) {
 				e.pointerUp(e.pointer, active, true, mods)
+				if e.closed || e.closing {
+					return
+				}
 			} else {
 				if p != e.pointer {
 					e.pointerMoved(p, mods)
@@ -1045,15 +1052,23 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 			// A second press of the same button without an intervening release
 			// cancels the stale capture before starting the new press.
 			e.pointerUp(e.pointer, active, true, mods)
+			if e.closed || e.closing {
+				return
+			}
 		}
 	}
+	prevDown, prevBtn := e.pointerDownActive, e.pointerDownButton
+	e.pointerDownActive, e.pointerDownButton = true, button
+	defer func() {
+		e.pointerDownActive, e.pointerDownButton = prevDown, prevBtn
+	}()
 	e.pointer = p
 	e.setMods(mods)
 	// What the system counts of clicks in a row, as macOS by their time
 	// and place, starts over on another element than the last press's.
 	last := e.countAt
 	e.countAt = noCount
-	e.menuRelease, e.menuReleaseButton = nil, button
+	e.menuRelease = nil
 	e.liftFocus.on = false
 	hadTips := e.tips != nil
 	if hadTips {

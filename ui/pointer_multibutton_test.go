@@ -3,7 +3,9 @@ package ui
 import (
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
 
@@ -237,6 +239,54 @@ func TestPointerMultiButtonCapture(t *testing.T) {
 		tt.ReleaseButton(btnB.Bounds().Center(), 0)
 		if tt.e.n(btnB.id).state&statePressed != 0 || tt.e.pressed != 0 {
 			t.Error("Beta stayed pressed after release")
+		}
+	})
+
+	t.Run("long-press and AccessLongPress context menus do not arm stale menuRelease button", func(t *testing.T) {
+		for _, mode := range []string{"touch", "access"} {
+			t.Run(mode, func(t *testing.T) {
+				chose := 0
+				var menuBox Element
+				tt := NewTester(func() {
+					Box().Style(style.Padding(16)).Children(func() {
+						menuBox = Box().Label("MenuTarget").Style(style.Width(100), style.Height(40)).PopoverMenu(func(m *Menu) {
+							m.Item("Inspect").OnClick(func() { chose++ })
+						})
+					})
+				}, 300, 200)
+				defer tt.Close()
+
+				// Prior secondary click elsewhere leaves menuReleaseButton == 1 if tracked globally.
+				empty := Point{250, 180}
+				tt.PressButton(empty, 1, 1)
+				tt.ReleaseButton(empty, 1)
+
+				mCenter := menuBox.Bounds().Center()
+				if mode == "touch" {
+					tt.FingerDown(mCenter)
+					tt.Advance(longPressDelay + 50*time.Millisecond)
+					tt.FingerUp(mCenter)
+				} else {
+					tt.send(platform.SurfaceEvent{
+						Kind:   platform.AccessAction,
+						ID:     uint64(menuBox.id),
+						Action: platform.AccessLongPress,
+					})
+					tt.Frame()
+				}
+				if !tt.HasText("Inspect") {
+					t.Fatalf("%s: context menu did not open", mode)
+				}
+				if tt.e.menuRelease != nil {
+					t.Fatalf("%s: context menu opened outside pointerDown left menuRelease armed", mode)
+				}
+				item := box(t, tt, "Inspect").Center()
+				tt.PressButton(item, 0, 1)
+				tt.ReleaseButton(item, 0)
+				if chose != 1 {
+					t.Fatalf("%s: clicking menu item chose %d times, want 1", mode, chose)
+				}
+			})
 		}
 	})
 }

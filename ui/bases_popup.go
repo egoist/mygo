@@ -127,7 +127,7 @@ func (p *popupBase) triggeredBy(el Element) {
 		e.setState(id, statePressed, false)
 		p.toggle(0)
 		if p.open.Peek() {
-			e.menuRelease = p.releaseFrom(ev.Window)
+			e.armMenuRelease(p.releaseFrom(ev.Window))
 		}
 	}, x.more.onPointer), x.more.onPointer == nil || x.fingerPans
 	el.OnKey(func(k KeyEvent) bool {
@@ -803,7 +803,7 @@ func ContextMenuBase(target Element, open *Signal[bool]) *MenuParts {
 		}
 		open.Set(true)
 		if !keys && e.pressed == 0 {
-			e.menuRelease = p.releaseFrom(at)
+			e.armMenuRelease(p.releaseFrom(at))
 		}
 	}
 	return m

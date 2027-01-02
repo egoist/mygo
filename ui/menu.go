@@ -626,7 +626,7 @@ func (el Element) menuTriggerWith(build func(m *Menu), drawn, button bool, open 
 			e.setState(id, statePressed, false)
 			t.toggle(false)
 			if t.dm != nil {
-				e.menuRelease = t.dm.releaseFrom(ev.Window)
+				e.armMenuRelease(t.dm.releaseFrom(ev.Window))
 			}
 		}
 		if prev != nil {
@@ -781,7 +781,7 @@ func (t *menuTrigger) show(p Point, keys bool) {
 	if !t.button && !keys && e.pressed == 0 {
 		// A context menu the pointer opened: releasing the button on an
 		// item chooses it.
-		e.menuRelease = dm.releaseFrom(p)
+		e.armMenuRelease(dm.releaseFrom(p))
 	}
 }
 
