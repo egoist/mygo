@@ -38,9 +38,10 @@ type engine struct {
 	paints uint64
 	// checkScene enables sceneMisfit validation after incremental paints.
 	checkScene bool
-	// paintDirty tracks whether a single node was marked dirtyPaint/dirtyRedraw
-	// since the last paint (0 = none, paintDirtyMany = multiple/unknown),
-	// paired with e.moved and e.treeGen at that paint for tryPatchPaint.
+	// paintDirty tracks nodes marked dirtyPaint/dirtyRedraw since the last
+	// paint (0 = none, single nodeID, paintDirtyMulti = tracked in
+	// e.patch.dirty up to maxPaintDirty, paintDirtyMany = overflow), paired
+	// with e.moved and e.treeGen at that paint for tryPatchPaint.
 	paintDirty   nodeID
 	paintMoved   uint32
 	paintTreeGen uint64
@@ -242,6 +243,8 @@ type engine struct {
 	picturesMax int
 	// paths is what painting paths reuses, once one is (path.go).
 	paths *pathState
+	// patch holds lazily allocated scratch buffers for tryPatchPaint.
+	patch *patchScratch
 	// opaqueUnder and holes are the painter's, kept from one paint to the next
 	// (Painter.under), and lastHoles the holes of the last scene.
 	opaqueUnder      []opaqueBox

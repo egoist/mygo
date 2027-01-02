@@ -202,108 +202,372 @@ func (e *engine) paint() {
 	// frame paints, which an idle window may not do for long. A layer of
 	// an element that left, as large as the window, goes with it.
 	prev.Reset(0, 0, scene.Color{})
-	e.paintDirty = 0
-	e.paintMoved = e.moved
-	e.paintTreeGen = e.treeGen
+	e.resetPaintDirty()
 	e.painter = Painter{}
 }
 
-// tryPatchPaint handles the common single-node repaint fast path without
-// copying clean siblings, running KeepSame, or resetting prev:
-//   - Case A (offscreen/hidden single target): skips painting completely when
-//     an ancestor hides it or a valid flowIndex excludes its subtree from view.
-//   - Case B (visible single leaf): paints only target into cur and patches
-//     prev.Ops / prev.Glyphs / prev.Kept in place when op count and invariants
-//     hold.
+// patchScratch holds reusable scratch buffers for tryPatchPaint.
+type patchScratch struct {
+	dirty  []nodeID
+	vis    []patchTarget
+	off    []uint64
+	chains []nodeID
+	under  []opaqueBox
+	glyphs []scene.Glyph
+}
+
+// patchTarget holds pre-validated metadata for one dirty visible node in
+// tryPatchPaint. Kept pointer-free and uncomparable so slice copies stay cheap
+// and no type:.eq helper is emitted.
+type patchTarget struct {
+	_          [0]func()
+	sameMask   uint64
+	tx, ty     float32
+	clip       Rect
+	id         nodeID
+	themeNode  nodeID // 0 = savedTheme; else layer root or Themed ancestor
+	oldOpA     int32
+	oldOpN     int32
+	oldGlA     int32
+	oldGlN     int32
+	newOpStart int32
+	newGlStart int32
+	newGlN     int32
+	rootIdx    int16 // -1 for e.root, >=0 for e.layers[rootIdx]
+	chainStart uint16
+	underStart uint16
+	underLen   uint16
+	kidsReused uint16
+	chainLen   uint8
+	flags      uint8
+}
+
+const (
+	ptBgOnly uint8 = 1 << iota
+	ptLCD
+)
+
+// tryPatchPaint handles incremental repainting of up to maxPaintDirty dirty
+// nodes without copying clean siblings, running KeepSame, or resetting prev:
+//   - Case A (offscreen/hidden targets): skips painting completely when a
+//     clean ancestor hides them or a valid flowIndex excludes them from view.
+//   - Case B (visible leaves & simple container backgrounds): paints only the
+//     dirty nodes into cur and patches prev.Ops / prev.Glyphs / prev.Kept in
+//     place when op counts and invariants hold.
+//
+// Guards for Images, Stops, Effects, Wide colors, GlyphTransforms, Canvases,
+// Themed subtrees, ZIndex/Sticky, and Layers are localized to the dirty
+// targets and their ancestor chains so unrelated visual features elsewhere in
+// the window do not disable incremental patching.
+//
 //go:noinline
 func (e *engine) tryPatchPaint(pw, ph int, s float32) bool {
-	if e.moved != e.paintMoved || e.treeGen != e.paintTreeGen || e.checkScene || noInkCull {
+	if e.moved != e.paintMoved || e.treeGen != e.paintTreeGen || e.checkScene || noInkCull ||
+		e.paintDirty == 0 || e.paintDirty == paintDirtyMany || e.looked != 0 {
 		return false
 	}
-	nodes := e.nodes
-	target := e.paintDirty
-	if target == 0 || target == paintDirtyMany || int(target) >= len(nodes) || target == e.root {
-		return false
-	}
-	if len(e.layers) > 0 || e.gesture != nil || e.touch != nil || e.matches != nil ||
+	if e.gesture != nil || e.touch != nil || e.matches != nil ||
 		len(e.canvasDraws) > 0 || len(e.canvasRedo) > 0 ||
 		(e.paths != nil && len(e.paths.spill.layers) > 0) ||
-		len(e.lastHoles) > 0 || len(e.stickies) > 0 || e.themed || e.zUsed || e.web != nil ||
-		e.atlasesWritten() {
+		len(e.lastHoles) > 0 || e.web != nil ||
+		e.atlasesWritten() || (len(e.stickies) > 0 && e.stuckMoved != e.moved) {
 		return false
 	}
 	prev := e.prev
-	if prev == nil || prev.Frame == 0 ||
-		len(prev.Effects) > 0 || len(prev.Wide) > 0 || len(prev.Images) > 0 ||
-		len(prev.GlyphTransforms) > 0 || len(prev.Stops) > 0 || len(prev.Canvases) > 0 {
+	if prev == nil || prev.Frame == 0 {
 		return false
 	}
+	nodes := e.nodes
 	rootN := &nodes[e.root]
-	if !rootN.painted || rootN.paintFlags&paintFleeting != 0 {
+	if !rootN.painted || rootN.paintFlags&paintFleeting != 0 || rootN.flags&flagMoving != 0 || rootN.live {
 		return false
 	}
+	savedTheme := e.theme
 	wantBg := scene.Color{}
-	if bg := e.theme.Resolve(e.paintStyle(e.root).Background); bg.A == 255 {
+	if bg := savedTheme.Resolve(e.styles.get(rootN.rstyle).Background); bg.A == 255 {
 		wantBg = sceneColor(bg)
 	}
 	if wantBg != prev.Background {
 		return false
 	}
+	if len(e.layers) > 0 {
+		if rootN.opA != 0 || rootN.glA != 0 {
+			return false
+		}
+		expOp, expGl := rootN.opN, rootN.glN
+		for _, l := range e.layers {
+			if l.ghost || l.root == 0 || int(l.root) >= len(nodes) {
+				return false
+			}
+			ln := &nodes[l.root]
+			if !ln.painted {
+				if ln.dirty&(dirtyPaint|dirtyRedraw|dirtyPaint<<16) != 0 {
+					return false
+				}
+				continue
+			}
+			if ln.paintFlags&paintFleeting != 0 || ln.opA != expOp || ln.glA != expGl ||
+				ln.dirty&(dirtyPaint|dirtyRedraw) != 0 {
+				return false
+			}
+			expOp += ln.opN
+			expGl += ln.glN
+		}
+		if expOp != int32(len(prev.Ops)) || expGl != int32(len(prev.Glyphs)) {
+			return false
+		}
+	}
 
-	// Build ancestor chain target -> ... -> e.root.
-	var chain [64]nodeID
+	ps := e.patch
+	if ps == nil {
+		ps = &patchScratch{}
+		e.patch = ps
+	}
+	var one [1]nodeID
+	var targets []nodeID
+	if e.paintDirty == paintDirtyMulti {
+		targets = ps.dirty
+	} else {
+		one[0] = e.paintDirty
+		targets = one[:]
+	}
+	ps.off = ps.off[:0]
+	ps.chains = ps.chains[:0]
+	e.opaqueUnder = e.opaqueUnder[:0]
+	if cap(ps.vis) < len(targets) {
+		ps.vis = make([]patchTarget, len(targets))
+	} else {
+		ps.vis = ps.vis[:len(targets)]
+	}
+	hasPrevExtras := len(prev.Effects) > 0 || len(prev.Images) > 0 || len(prev.Stops) > 0 || len(prev.Wide) > 0
+
+	// Phase 1: classify and pre-validate all dirty targets without mutating prev.
+	nvis := 0
+	for _, target := range targets {
+		offKey, ok := e.validatePatchTarget(target, prev, savedTheme, s, hasPrevExtras, ps, &ps.vis[nvis])
+		if !ok {
+			e.opaqueUnder = e.opaqueUnder[:0]
+			return false
+		}
+		if offKey != 0 {
+			ps.off = append(ps.off, offKey)
+		} else {
+			nvis++
+		}
+	}
+	ps.vis = ps.vis[:nvis]
+	vis := ps.vis
+	// All dirty targets were offscreen/hidden: skip painting completely.
+	if len(vis) == 0 {
+		e.paints++
+		e.clearOffscreenTargets(ps.off, ps.chains)
+		e.opaqueUnder = e.opaqueUnder[:0]
+		e.resetPaintDirty()
+		return true
+	}
+
+	// Sort visible targets by oldOpA ascending and verify strictly disjoint ranges.
+	for i := 1; i < len(vis); i++ {
+		v := vis[i]
+		j := i
+		for ; j > 0 && vis[j-1].oldOpA > v.oldOpA; j-- {
+			vis[j] = vis[j-1]
+		}
+		vis[j] = v
+	}
+	for i := 1; i < len(vis); i++ {
+		if vis[i-1].oldOpA+vis[i-1].oldOpN > vis[i].oldOpA ||
+			vis[i-1].oldGlA+vis[i-1].oldGlN > vis[i].oldGlA {
+			e.opaqueUnder = e.opaqueUnder[:0]
+			return false
+		}
+	}
+
+	// Phase 2: paint every visible target into scratch cur without mutating prev.
+	cur := e.cur
+	e.text.BeginFrame()
+	cur.Reset(pw, ph, prev.Background)
+	cur.Scale = s
+	cur.MaskAtlas, cur.ColorAtlas = e.text.MaskAtlas, e.text.ColorAtlas
+	cur.Text = e.text.TextParams()
+	p := &e.painter
+	p.e, p.s, p.prev, p.scale, p.opacity = e, cur, prev, s, 1
+	p.holes, p.sameHoles = e.holes[:0], true
+
+	ext := e.ext
+	under := e.opaqueUnder
+	fleeting, spilled := e.text.TransientUses(), e.spilled()
+	savedMarks := len(e.paintMarks)
+	ok := true
+	for vi := range vis {
+		v := &vis[vi]
+		tn := &nodes[v.id]
+		e.theme = savedTheme
+		if v.themeNode != 0 {
+			e.theme = e.themeOf(v.themeNode)
+		}
+		p.clip = v.clip
+		p.under = append(ps.under[:0], under[v.underStart:v.underStart+v.underLen]...)
+		bgOnly := v.flags&ptBgOnly != 0
+		if !bgOnly && (tn.kind == kindText || ext[v.id] != nil) && p.lcdAt(Rect{v.tx, v.ty, tn.w, tn.h}) {
+			v.flags |= ptLCD
+		}
+		opStart := int32(len(cur.Ops))
+		glStart := int32(len(cur.Glyphs))
+		if bgOnly {
+			tst := e.styles.get(tn.rstyle)
+			box := Rect{v.tx, v.ty, tn.w, tn.h}
+			radii := tst.radii()
+			p.background(v.id, ext[v.id], box, radii, p.pixelRadii(radii), tst, true)
+		} else {
+			p.self(v.id, v.tx, v.ty, [3]int32{}, [3]int32{}, false)
+		}
+		ps.under = p.under[:0]
+		if int32(len(cur.Ops))-opStart != v.oldOpN || (bgOnly && int32(len(cur.Glyphs)) != glStart) {
+			ok = false
+			break
+		}
+		v.newOpStart = opStart
+		v.newGlStart = glStart
+		v.newGlN = int32(len(cur.Glyphs)) - glStart
+	}
+	e.theme = savedTheme
+
+	gens := [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
+	ok = ok && !e.text.Full() && gens == e.textGen &&
+		len(p.holes) == 0 && len(e.canvasDraws) == 0 &&
+		(e.paths == nil || len(e.paths.spill.layers) == 0) &&
+		len(cur.Effects) == 0 && len(cur.Wide) == 0 && len(cur.Images) == 0 &&
+		len(cur.GlyphTransforms) == 0 && len(cur.Stops) == 0 && len(cur.Canvases) == 0 &&
+		p.culls == 0 &&
+		e.text.TransientUses() == fleeting && e.spilled() == spilled
+	if ok {
+		e.commitPatchTargets(prev, cur, ps)
+	} else {
+		clear(e.canvasDraws)
+		e.canvasDraws = e.canvasDraws[:0]
+		e.paintMarks = e.paintMarks[:savedMarks]
+	}
+	e.opaqueUnder = under[:0]
+	e.painter = Painter{}
+	cur.Reset(0, 0, scene.Color{})
+	e.text.EndFrame()
+	if ok {
+		e.textGen = [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
+		e.textVer = [2]uint64{e.text.MaskAtlas.Version(), e.text.ColorAtlas.Version()}
+		e.resetPaintDirty()
+	}
+	return ok
+}
+
+func hasPatchBlocker(xe *nodeExt) bool {
+	return xe != nil && (xe.more.fx != nil || xe.more.fading != nil || xe.more.mask != nil ||
+		xe.more.motion != nil || xe.more.material != nil ||
+		xe.more.draw != nil || xe.more.drawOver != nil ||
+		xe.more.rules != nil || xe.scroll.virt != nil || xe.zmode)
+}
+
+// validatePatchTarget classifies and validates a single dirty node for
+// tryPatchPaint. On success it returns either a non-zero packed offscreen key
+// (Case A) or populates *pt (Case B).
+//
+//go:noinline
+func (e *engine) validatePatchTarget(
+	target nodeID, prev *scene.Scene, savedTheme *Theme, s float32, hasPrevExtras bool,
+	ps *patchScratch, pt *patchTarget,
+) (uint64, bool) {
+	nodes := e.nodes
+	if target == 0 || int(target) >= len(nodes) || target == e.root {
+		return 0, false
+	}
+	chainStart := len(ps.chains)
 	depth := 0
 	for id := target; id != 0; id = nodes[id].parent {
-		if depth >= len(chain) {
-			return false
+		if depth >= 64 {
+			return 0, false
 		}
-		chain[depth] = id
+		ps.chains = append(ps.chains, id)
 		depth++
 	}
-	if depth < 2 || chain[depth-1] != e.root {
-		return false
+	if depth < 2 {
+		return 0, false
 	}
-
-	tn := &nodes[target]
-	// Case A: target was not painted last frame and is unconditionally excluded
-	// by a clean hidden/invisible ancestor or a valid flowIndex viewport.
-	if !tn.painted {
-		return e.tryPatchOffscreen(target, chain[:depth])
-	}
-
-	// Case B: visible single leaf node patched into prev in place.
-	if tn.first != 0 || tn.kind == kindGroup || tn.paintFlags&paintWhole == 0 ||
-		tn.paintFlags&paintFleeting != 0 ||
-		tn.flags&(flagRemoved|flagHidden|flagExiting|flagPosed|flagMoving|flagCollapsing) != 0 ||
-		tn.lifted || tn.deferred {
-		return false
-	}
-	ext := e.ext
-	if txe := ext[target]; txe != nil {
-		if txe.more.fx != nil || txe.more.fading != nil || txe.more.mask != nil ||
-			txe.more.theme != nil || txe.more.motion != nil ||
-			txe.more.drawOver != nil {
-			return false
+	chain := ps.chains[chainStart : chainStart+depth]
+	top := chain[depth-1]
+	rootIdx := int16(-1)
+	curTheme := savedTheme
+	var themeNode nodeID
+	var flags uint8
+	if top != e.root {
+		if len(e.layers) == 0 {
+			return 0, false
 		}
-		if txe.more.draw != nil {
-			if _, ok := txe.widget.(*textEdit); !ok {
-				return false
+		for li, l := range e.layers {
+			if l.root == top && nodes[top].painted {
+				rootIdx = int16(li)
+				break
+			}
+		}
+		if rootIdx < 0 {
+			return 0, false
+		}
+		if e.themed {
+			curTheme = e.themeOf(top)
+			if curTheme != savedTheme {
+				themeNode = top
 			}
 		}
 	}
-	tst := e.paintStyle(target)
-	if tst.Invisible || tst.Blur > 0 || tst.ClipInset.IsSet() {
-		return false
-	}
-	if o, ok := tst.Opacity.Value(); ok && o <= 0 {
-		return false
+
+	tn := &nodes[target]
+	if !tn.painted {
+		exclK, excluded := e.findOffscreenExclusion(chain)
+		if !excluded {
+			return 0, false
+		}
+		return uint64(uint16(chainStart)) | uint64(uint16(depth))<<16 | uint64(uint16(exclK))<<32, true
 	}
 
-	// Walk clean ancestors root -> target.parent to compute origin, clip, under,
-	// and absolute op/glyph/stop base indices in prev.
+	if tn.kind == kindGroup || tn.paintFlags&paintWhole == 0 ||
+		tn.paintFlags&paintFleeting != 0 ||
+		tn.flags&(flagRemoved|flagHidden|flagExiting|flagPosed|flagMoving|flagCollapsing) != 0 ||
+		tn.live || tn.lifted || tn.deferred {
+		return 0, false
+	}
+	ext := e.ext
+	txe := ext[target]
+	tst := e.styles.get(tn.rstyle)
+	if tst.Invisible || tst.Blur > 0 || tst.ClipInset.IsSet() ||
+		(e.zUsed && (tst.ZIndex != 0 || (tst.Position == style.Sticky && tst.Attach == 0))) {
+		return 0, false
+	}
+
+	var kidsReused uint16
+	bgOnly := tn.first != 0
+	if bgOnly {
+		var okBg bool
+		kidsReused, okBg = e.validatePatchContainer(target, tn, txe, tst)
+		if !okBg {
+			return 0, false
+		}
+		flags |= ptBgOnly
+	} else if txe != nil {
+		if txe.more.fx != nil || txe.more.fading != nil || txe.more.mask != nil ||
+			txe.more.theme != nil || txe.more.motion != nil || txe.more.drawOver != nil {
+			return 0, false
+		}
+		if txe.more.draw != nil {
+			if _, isTE := txe.widget.(*textEdit); !isTE {
+				return 0, false
+			}
+		}
+	}
+
+	// Walk clean ancestors root -> target.parent.
 	ox, oy := float32(0), float32(0)
 	clip := Rect{0, 0, e.width, e.height}
-	under := e.opaqueUnder[:0]
+	under := e.opaqueUnder
+	underStart := len(under)
 	if prev.Background.A == 255 {
 		under = append(under, opaqueBox{r: clip, opaque: true})
 	}
@@ -314,9 +578,8 @@ func (e *engine) tryPatchPaint(pw, ph int, s float32) bool {
 		if !an.painted || an.paintFlags&paintKids == 0 || an.paintFlags&paintFleeting != 0 ||
 			an.dirty&(dirtyPaint|dirtyRedraw) != 0 ||
 			an.flags&(flagRemoved|flagHidden|flagExiting|flagPosed|flagMoving|flagCollapsing) != 0 ||
-			an.lifted || an.deferred {
-			e.opaqueUnder = under[:0]
-			return false
+			an.live || an.lifted || an.deferred {
+			return 0, false
 		}
 		absOp += an.opA
 		absGl += an.glA
@@ -325,31 +588,26 @@ func (e *engine) tryPatchPaint(pw, ph int, s float32) bool {
 		}
 		ax, ay := ox+an.x, oy+an.y
 		if an.px != ax || an.py != ay {
-			e.opaqueUnder = under[:0]
-			return false
+			return 0, false
 		}
 		xe := ext[a]
-		if xe != nil {
-			if xe.more.fx != nil || xe.more.fading != nil || xe.more.mask != nil ||
-				xe.more.theme != nil || xe.more.motion != nil || xe.more.material != nil ||
-				xe.more.draw != nil || xe.more.drawOver != nil ||
-				xe.more.rules != nil ||
-				xe.scroll.virt != nil {
-				e.opaqueUnder = under[:0]
-				return false
-			}
+		if hasPatchBlocker(xe) {
+			return 0, false
 		}
-		st := e.paintStyle(a)
-		if st.Invisible || st.Blur > 0 || st.ClipInset.IsSet() {
-			e.opaqueUnder = under[:0]
-			return false
+		if xe != nil && xe.more.theme != nil {
+			curTheme = e.drawnScoped(xe.more.theme)
+			themeNode = a
 		}
-		if o, ok := st.Opacity.Value(); ok && o < 1 {
-			e.opaqueUnder = under[:0]
-			return false
+		st := e.styles.get(an.rstyle)
+		if st.Invisible || st.Blur > 0 || st.ClipInset.IsSet() ||
+			(e.zUsed && (st.ZIndex != 0 || (st.Position == style.Sticky && st.Attach == 0) || e.zOrdered(a))) {
+			return 0, false
+		}
+		if o, set := st.Opacity.Value(); set && o < 1 {
+			return 0, false
 		}
 		box := Rect{ax, ay, an.w, an.h}
-		if bg := e.theme.shown(st.Background); bg.A > 0 && st.Gradient == nil {
+		if bg := curTheme.shown(st.Background); bg.A > 0 && st.Gradient == nil {
 			under = append(under, opaqueBox{r: box, opaque: bg.A == 255})
 		}
 		ox, oy = ax, ay
@@ -366,94 +624,155 @@ func (e *engine) tryPatchPaint(pw, ph int, s float32) bool {
 			}
 		}
 	}
+	e.opaqueUnder = under
+
 	tx, ty := ox+tn.x, oy+tn.y
 	if tn.px != tx || tn.py != ty || tn.w <= 0 || tn.h <= 0 ||
 		tx+tn.w <= clip.X || tx >= clip.X+clip.W || ty+tn.h <= clip.Y || ty >= clip.Y+clip.H {
-		e.opaqueUnder = under[:0]
-		return false
+		return 0, false
 	}
 	oldOpA, oldOpN := absOp+tn.opA, tn.opN
 	oldGlA, oldGlN := absGl+tn.glA, tn.glN
+	if bgOnly {
+		oldOpN, oldGlN = 1, 0
+	}
 	if oldOpA < 0 || oldOpN < 0 || int(oldOpA+oldOpN) > len(prev.Ops) ||
 		oldGlA < 0 || oldGlN < 0 || int(oldGlA+oldGlN) > len(prev.Glyphs) ||
 		tn.stN != 0 || oldOpN > 64 {
-		e.opaqueUnder = under[:0]
-		return false
+		return 0, false
+	}
+	if bgOnly {
+		oldOp := &prev.Ops[oldOpA]
+		if oldOp.Kind != scene.OpFill || oldOp.ImageIdx != 0 || oldOp.Wide != 0 || oldOp.Stops != [2]int32{} {
+			return 0, false
+		}
+		// Preserve exact opaqueness & presence in children's p.under for LCD subpixel invariance.
+		newBg := curTheme.shown(tst.Background)
+		if (oldOp.Color.A == 0) != (newBg.A == 0) || (oldOp.Color.A == 255) != (newBg.A == 255) {
+			return 0, false
+		}
+	} else if hasPrevExtras {
+		for k := range oldOpN {
+			op := &prev.Ops[oldOpA+k]
+			if op.Kind == scene.OpEffect || op.ImageIdx != 0 || op.Wide != 0 || op.Stops != [2]int32{} {
+				return 0, false
+			}
+		}
 	}
 
-	// Paint target alone into cur (scratch).
-	cur := e.cur
-	e.text.BeginFrame()
-	cur.Reset(pw, ph, prev.Background)
-	cur.Scale = s
-	cur.MaskAtlas, cur.ColorAtlas = e.text.MaskAtlas, e.text.ColorAtlas
-	cur.Text = e.text.TextParams()
-	p := &e.painter
-	p.e, p.s, p.prev, p.scale, p.opacity = e, cur, prev, s, 1
-	p.clip, p.under, p.holes, p.sameHoles = clip, under, e.holes[:0], true
-	lcd := false
-	if tn.kind == kindText || ext[target] != nil {
-		lcd = e.painter.lcdAt(Rect{tx, ty, tn.w, tn.h})
+	*pt = patchTarget{
+		id:         target,
+		themeNode:  themeNode,
+		rootIdx:    rootIdx,
+		chainStart: uint16(chainStart),
+		chainLen:   uint8(depth),
+		underStart: uint16(underStart),
+		underLen:   uint16(len(under) - underStart),
+		kidsReused: kidsReused,
+		flags:      flags,
+		tx:         tx,
+		ty:         ty,
+		clip:       clip,
+		oldOpA:     oldOpA,
+		oldOpN:     oldOpN,
+		oldGlA:     oldGlA,
+		oldGlN:     oldGlN,
 	}
-	fleeting, spilled := e.text.TransientUses(), e.spilled()
-	savedMarks := len(e.paintMarks)
-	e.painter.self(target, tx, ty, [3]int32{}, [3]int32{}, false)
-
-	// Verify target's output is simple, whole, non-fleeting, same op count, and
-	// did not cause an atlas repack.
-	gens := [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
-	ok := !e.text.Full() && gens == e.textGen &&
-		len(e.painter.holes) == 0 && len(e.canvasDraws) == 0 &&
-		(e.paths == nil || len(e.paths.spill.layers) == 0) &&
-		len(cur.Effects) == 0 && len(cur.Wide) == 0 && len(cur.Images) == 0 &&
-		len(cur.GlyphTransforms) == 0 && len(cur.Stops) == 0 && len(cur.Canvases) == 0 &&
-		e.painter.culls == 0 &&
-		e.text.TransientUses() == fleeting && e.spilled() == spilled &&
-		int32(len(cur.Ops)) == oldOpN
-	if ok {
-		e.commitPatchLeaf(prev, cur, target, chain[:depth], oldOpA, oldOpN, oldGlA, oldGlN, lcd)
-	} else {
-		clear(e.canvasDraws)
-		e.canvasDraws = e.canvasDraws[:0]
-		e.paintMarks = e.paintMarks[:savedMarks]
-	}
-	e.opaqueUnder = e.painter.under[:0]
-	e.painter = Painter{}
-	cur.Reset(0, 0, scene.Color{})
-	e.text.EndFrame()
-	if ok {
-		e.textGen = [2]uint64{e.text.MaskAtlas.Generation(), e.text.ColorAtlas.Generation()}
-		e.textVer = [2]uint64{e.text.MaskAtlas.Version(), e.text.ColorAtlas.Version()}
-		e.paintDirty = 0
-		e.paintMoved = e.moved
-		e.paintTreeGen = e.treeGen
-	}
-	return ok
+	return 0, true
 }
 
 //go:noinline
-func (e *engine) tryPatchOffscreen(target nodeID, chain []nodeID) bool {
+func (e *engine) validatePatchContainer(target nodeID, tn *node, txe *nodeExt, tst *cstyle) (uint16, bool) {
+	if tn.kind != kindBox || tn.paintFlags&paintKids == 0 ||
+		tn.dirty&(dirtyPaint<<16) != 0 || tn.stN != 0 || tn.opN < 1 ||
+		hasPatchBlocker(txe) || (txe != nil && txe.more.theme != nil) {
+		return 0, false
+	}
+	if tst.clips() || tst.posed() || tst.Shadow.Color.IsSet() || tst.Shadows != nil ||
+		tst.Gradient != nil || tst.BorderGradient != nil {
+		return 0, false
+	}
+	if o, set := tst.Opacity.Value(); set && o < 1 {
+		return 0, false
+	}
+	if (e.focused == target && e.focusVisible) || (inspectorBuilt && e.insp != nil && e.insp.forced(target)&stateFocusVisible != 0) ||
+		(e.zUsed && e.zOrdered(target)) {
+		return 0, false
+	}
+	// Verify target emitted exactly 1 op before its painted children and 0 ops after.
+	nodes := e.nodes
+	var kidsOpN int32
+	var kidsReused uint16
+	if txe != nil && txe.more.flow != nil && txe.more.flow.valid {
+		fi := txe.more.flow
+		spans := fi.spans[fi.visA:fi.visB]
+		for i := range spans {
+			cn := &nodes[spans[i].id]
+			if cn.painted {
+				if cn.opA < 1 {
+					return 0, false
+				}
+				kidsOpN += cn.opN
+				kidsReused++
+			}
+		}
+	} else {
+		for c := tn.first; c != 0; c = nodes[c].next {
+			cn := &nodes[c]
+			if cn.painted {
+				if cn.opA < 1 {
+					return 0, false
+				}
+				kidsOpN += cn.opN
+				kidsReused++
+			}
+		}
+	}
+	return kidsReused, 1+kidsOpN == tn.opN
+}
+
+//go:noinline
+func (e *engine) clearOffscreenTargets(off []uint64, chains []nodeID) {
+	for _, k := range off {
+		cs, cl, excl := uint16(k), uint16(k>>16), uint16(k>>32)
+		ch := chains[cs : cs+cl]
+		for j := uint16(0); j <= excl; j++ {
+			e.skipLayers(ch[j])
+		}
+		for j := excl; j < cl; j++ {
+			e.unmarkPaint(ch[j])
+		}
+	}
+}
+
+// findOffscreenExclusion checks whether chain[0] (unpainted last frame) is
+// unconditionally excluded by a clean hidden/invisible ancestor or a valid
+// flowIndex viewport, returning the excluding ancestor index in chain.
+//
+//go:noinline
+func (e *engine) findOffscreenExclusion(chain []nodeID) (int, bool) {
 	nodes := e.nodes
 	for k := len(chain) - 1; k >= 1; k-- {
 		a := chain[k]
 		an := &nodes[a]
 		if an.dirty&(dirtyPaint|dirtyRedraw) != 0 ||
 			an.flags&(flagRemoved|flagExiting|flagPosed|flagMoving|flagCollapsing) != 0 ||
-			an.lifted || an.deferred {
-			return false
+			an.live || an.lifted || an.deferred {
+			return 0, false
 		}
-		excluded := an.flags&flagHidden != 0 || (an.kind != kindGroup && e.paintStyle(a).Invisible)
+		excluded := an.flags&flagHidden != 0 || (an.kind != kindGroup && e.styles.get(an.rstyle).Invisible)
 		if !excluded {
 			if !an.painted || an.paintFlags&paintKids == 0 || an.paintFlags&paintFleeting != 0 {
-				return false
+				return 0, false
 			}
 			if xe := e.ext[a]; xe != nil && xe.more.flow != nil && xe.more.flow.valid {
 				fi := xe.more.flow
 				child := chain[k-1]
 				if !nodes[child].painted {
 					excluded = true
-					for i := fi.visA; i < fi.visB; i++ {
-						if fi.spans[i].id == child {
+					spans := fi.spans[fi.visA:fi.visB]
+					for i := range spans {
+						if spans[i].id == child {
 							excluded = false
 							break
 						}
@@ -462,66 +781,103 @@ func (e *engine) tryPatchOffscreen(target nodeID, chain []nodeID) bool {
 			}
 		}
 		if excluded {
-			e.paints++
-			for j := 0; j <= k; j++ {
-				e.skipLayers(chain[j])
-			}
-			for j := k; j < len(chain); j++ {
-				e.unmarkPaint(chain[j])
-			}
-			e.paintDirty = 0
-			e.paintMoved = e.moved
-			e.paintTreeGen = e.treeGen
-			return true
+			return k, true
 		}
 	}
-	return false
+	return 0, false
 }
 
 //go:noinline
-func (e *engine) commitPatchLeaf(prev, cur *scene.Scene, target nodeID, chain []nodeID, oldOpA, oldOpN, oldGlA, oldGlN int32, lcd bool) {
-	// Compare target's old ops against cur.Ops BEFORE mutating prev.Glyphs.
-	var sameMask uint64
-	for k := range oldOpN {
-		if scene.SameOp(prev, oldOpA+k, cur, k) {
-			sameMask |= 1 << uint(k)
-		}
-	}
-
-	// Splice prev.Glyphs and rebase trailing OpGlyphs + sibling glA if needed.
-	newGlN := int32(len(cur.Glyphs))
-	dGl := newGlN - oldGlN
-	if dGl == 0 {
-		copy(prev.Glyphs[oldGlA:oldGlA+newGlN], cur.Glyphs)
+func (e *engine) splicePatchGlyphs(prev, cur *scene.Scene, ps *patchScratch, totalDGl int32) {
+	vis, chains := ps.vis, ps.chains
+	oldTotal := len(prev.Glyphs)
+	newTotal := oldTotal + int(totalDGl)
+	glyphs := prev.Glyphs
+	if cap(glyphs) < newTotal {
+		grown := make([]scene.Glyph, max(oldTotal, newTotal), max(newTotal, cap(glyphs)*2))
+		copy(grown, glyphs)
+		glyphs = grown
 	} else {
-		oldTotal := len(prev.Glyphs)
-		newTotal := oldTotal + int(dGl)
-		if cap(prev.Glyphs) < newTotal {
-			grown := make([]scene.Glyph, max(oldTotal, newTotal), max(newTotal, cap(prev.Glyphs)*2))
-			copy(grown, prev.Glyphs)
-			prev.Glyphs = grown
-		} else {
-			prev.Glyphs = prev.Glyphs[:max(oldTotal, newTotal)]
+		glyphs = glyphs[:max(oldTotal, newTotal)]
+	}
+	firstLo := vis[0].oldGlA
+	lastHi := vis[len(vis)-1].oldGlA + vis[len(vis)-1].oldGlN
+	var mid []scene.Glyph
+	if len(vis) > 1 {
+		midLen := int(lastHi - firstLo)
+		if cap(ps.glyphs) < midLen {
+			ps.glyphs = make([]scene.Glyph, midLen)
 		}
-		copy(prev.Glyphs[oldGlA+newGlN:newTotal], prev.Glyphs[oldGlA+oldGlN:oldTotal])
-		copy(prev.Glyphs[oldGlA:oldGlA+newGlN], cur.Glyphs)
-		prev.Glyphs = prev.Glyphs[:newTotal]
-		for i := oldOpA + oldOpN; i < int32(len(prev.Ops)); i++ {
-			if prev.Ops[i].Kind == scene.OpGlyphs {
-				prev.Ops[i].Start += dGl
-				prev.Ops[i].End += dGl
+		mid = ps.glyphs[:midLen]
+		copy(mid, glyphs[firstLo:lastHi])
+	}
+	if totalDGl != 0 && int(lastHi) < oldTotal {
+		copy(glyphs[lastHi+totalDGl:], glyphs[lastHi:oldTotal])
+	}
+	curGlyphs := cur.Glyphs
+	pos, src := firstLo, firstLo
+	for vi := range vis {
+		v := &vis[vi]
+		if v.oldGlA > src {
+			gap := v.oldGlA - src
+			copy(glyphs[pos:], mid[src-firstLo:v.oldGlA-firstLo])
+			pos += gap
+		}
+		nextSrc := v.oldGlA + v.oldGlN
+		v.oldGlA = pos
+		if v.newGlN > 0 {
+			copy(glyphs[pos:], curGlyphs[v.newGlStart:v.newGlStart+v.newGlN])
+			pos += v.newGlN
+		}
+		src = nextSrc
+	}
+	prev.Glyphs = glyphs[:newTotal]
+
+	// Shift trailing OpGlyphs and OpEffect.Glyphs in one pass across gaps,
+	// and update ancestor glN, trailing sibling glA, and trailing layer glA.
+	ops := prev.Ops
+	effects := prev.Effects
+	hasEffects := len(effects) > 0
+	nodes, ext, layers := e.nodes, e.ext, e.layers
+	var cumDGl int32
+	for vi := range vis {
+		v := &vis[vi]
+		dGl := v.newGlN - v.oldGlN
+		cumDGl += dGl
+		if cumDGl != 0 {
+			gapStart := v.oldOpA + v.oldOpN
+			gapEnd := int32(len(ops))
+			if vi+1 < len(vis) {
+				gapEnd = vis[vi+1].oldOpA
+			}
+			gapOps := ops[gapStart:gapEnd]
+			for i := range gapOps {
+				op := &gapOps[i]
+				if op.Kind == scene.OpGlyphs {
+					op.Start += cumDGl
+					op.End += cumDGl
+				} else if hasEffects && op.Kind == scene.OpEffect {
+					if g := &effects[op.Start].Glyphs; *g != [2]int32{} {
+						g[0] += cumDGl
+						g[1] += cumDGl
+					}
+				}
 			}
 		}
-		nodes := e.nodes
-		for k := 1; k < len(chain); k++ {
-			a := chain[k]
+		if dGl == 0 {
+			continue
+		}
+		ch := chains[v.chainStart : v.chainStart+uint16(v.chainLen)]
+		for k := 1; k < len(ch); k++ {
+			a := ch[k]
 			nodes[a].glN += dGl
-			child := chain[k-1]
-			if xe := e.ext[a]; xe != nil && xe.more.flow != nil && xe.more.flow.valid {
+			child := ch[k-1]
+			if xe := ext[a]; xe != nil && xe.more.flow != nil && xe.more.flow.valid {
 				fi := xe.more.flow
+				spans := fi.spans[fi.visA:fi.visB]
 				found := false
-				for i := fi.visA; i < fi.visB; i++ {
-					sid := fi.spans[i].id
+				for i := range spans {
+					sid := spans[i].id
 					if found {
 						if sn := &nodes[sid]; sn.painted {
 							sn.glA += dGl
@@ -538,37 +894,100 @@ func (e *engine) commitPatchLeaf(prev, cur *scene.Scene, target nodeID, chain []
 				}
 			}
 		}
-	}
-
-	// Rebase cur.Ops glyph indices and write them into prev.Ops.
-	for i := range cur.Ops {
-		if cur.Ops[i].Kind == scene.OpGlyphs {
-			cur.Ops[i].Start += oldGlA
-			cur.Ops[i].End += oldGlA
+		for li := int(v.rootIdx) + 1; li < len(layers); li++ {
+			if ln := &nodes[layers[li].root]; ln.painted {
+				ln.glA += dGl
+			}
 		}
 	}
-	copy(prev.Ops[oldOpA:oldOpA+oldOpN], cur.Ops)
+}
 
-	// Record Kept runs for scene.Differ.
-	kept := appendKeptRun(prev.Kept[:0], 0, oldOpA)
-	for k := range oldOpN {
-		if sameMask&(1<<uint(k)) != 0 {
-			kept = appendKeptRun(kept, oldOpA+k, 1)
+//go:noinline
+func (e *engine) commitPatchTargets(prev, cur *scene.Scene, ps *patchScratch) {
+	vis, off, chains := ps.vis, ps.off, ps.chains
+	// Compare each target's old ops against cur.Ops BEFORE mutating prev.Glyphs.
+	anyDGl := false
+	var totalDGl int32
+	for vi := range vis {
+		v := &vis[vi]
+		var sameMask uint64
+		for k := range v.oldOpN {
+			if scene.SameOp(prev, v.oldOpA+k, cur, v.newOpStart+k) {
+				sameMask |= 1 << uint(k)
+			}
+		}
+		v.sameMask = sameMask
+		if d := v.newGlN - v.oldGlN; d != 0 {
+			anyDGl = true
+			totalDGl += d
 		}
 	}
-	prev.Kept = appendKeptRun(kept, oldOpA+oldOpN, int32(len(prev.Ops))-(oldOpA+oldOpN))
+
+	if !anyDGl {
+		for vi := range vis {
+			v := &vis[vi]
+			if v.newGlN > 0 {
+				copy(prev.Glyphs[v.oldGlA:v.oldGlA+v.newGlN], cur.Glyphs[v.newGlStart:v.newGlStart+v.newGlN])
+			}
+		}
+	} else {
+		e.splicePatchGlyphs(prev, cur, ps, totalDGl)
+	}
+
+	// Rebase and write each target's ops into prev.Ops (v.oldGlA is already
+	// rebased by splicePatchGlyphs when anyDGl is true).
+	for vi := range vis {
+		v := &vis[vi]
+		shift := v.oldGlA - v.newGlStart
+		for k := range v.oldOpN {
+			op := cur.Ops[v.newOpStart+k]
+			if op.Kind == scene.OpGlyphs {
+				op.Start += shift
+				op.End += shift
+			}
+			prev.Ops[v.oldOpA+k] = op
+		}
+	}
+
+	// Record Kept runs for scene.Differ in one linear pass.
+	kept := prev.Kept[:0]
+	pos := int32(0)
+	for vi := range vis {
+		v := &vis[vi]
+		kept = appendKeptRun(kept, pos, v.oldOpA-pos)
+		for k := range v.oldOpN {
+			if v.sameMask&(1<<uint(k)) != 0 {
+				kept = appendKeptRun(kept, v.oldOpA+k, 1)
+			}
+		}
+		pos = v.oldOpA + v.oldOpN
+	}
+	prev.Kept = appendKeptRun(kept, pos, int32(len(prev.Ops))-pos)
 	prev.KeptFrom = prev.Frame
 	prev.Frame = scene.NewFrame()
 
-	// Update target metadata and clear dirty bits along chain.
+	// Update target metadata and clear dirty bits along all patched & offscreen chains.
 	e.paints++
-	e.stats.Painted++
-	tn := &e.nodes[target]
-	tn.glN = newGlN
-	tn.lcd = lcd
-	tn.paintFlags = paintWhole
-	for j := range chain {
-		e.unmarkPaint(chain[j])
+	nodes := e.nodes
+	for vi := range vis {
+		v := &vis[vi]
+		if !(inspectorBuilt && v.rootIdx >= 0 && e.layers[v.rootIdx].flags&layerUncounted != 0) {
+			e.stats.Painted++
+			e.stats.Reused += int(v.kidsReused)
+		}
+		tn := &nodes[v.id]
+		if v.flags&ptBgOnly == 0 {
+			tn.glN = v.newGlN
+			tn.lcd = v.flags&ptLCD != 0
+			tn.paintFlags = paintWhole
+		}
+		ch := chains[v.chainStart : v.chainStart+uint16(v.chainLen)]
+		for j := range ch {
+			e.unmarkPaint(ch[j])
+		}
+	}
+	if len(off) > 0 {
+		e.clearOffscreenTargets(off, chains)
 	}
 	if checkScene {
 		if bad := sceneMisfit(prev); bad != "" {

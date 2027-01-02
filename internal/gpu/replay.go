@@ -522,10 +522,14 @@ func setPatchClip(c *clip, ctx clipCtx) {
 	*c = clip{rect: ctx.rect, radii: ctx.radii, scissor: ctx.scissor}
 }
 
+// maxPatchOps is the maximum number of changed ops handled by tryPatch.
+const maxPatchOps = 64
+
 // tryPatch updates b.Instances and b.Batches in place when the Differ found
-// that s matches the previously built scene in order with 0 or at most 32
-// replayable ops changed, avoiding markEnclosing, planCull, and full instance
-// buffer copies.
+// that s matches the previously built scene in order with 0 or at most
+// maxPatchOps replayable ops changed, avoiding markEnclosing, planCull, and
+// full instance buffer copies.
+//
 //go:noinline
 func (b *Builder) tryPatch(s *scene.Scene, folded bool) bool {
 	rp := &b.rp
@@ -540,7 +544,7 @@ func (b *Builder) tryPatch(s *scene.Scene, folded bool) bool {
 		return false
 	}
 	changed, ok := b.Differ.SameOrderChanged()
-	if !ok || len(changed) > 32 {
+	if !ok || len(changed) > maxPatchOps {
 		return false
 	}
 	n := len(s.Ops)
@@ -556,7 +560,7 @@ func (b *Builder) tryPatch(s *scene.Scene, folded bool) bool {
 	}
 
 	// Pre-validate every changed op before mutating any Builder state.
-	var newInfos [32]cullInfo
+	var newInfos [maxPatchOps]cullInfo
 	var curClip clip
 	for ci, idx := range changed {
 		if idx < 0 || int(idx) >= n || b.culled[idx] {
@@ -633,9 +637,9 @@ func (b *Builder) tryPatch(s *scene.Scene, folded bool) bool {
 	}
 	b.stack = b.stack[:2]
 	setPatchClip(&b.stack[0], rp.clips[0])
-	var instOff [33]int32
-	var runOff [33]int32
-	var newCores [32]int32
+	var instOff [maxPatchOps + 1]int32
+	var runOff [maxPatchOps + 1]int32
+	var newCores [maxPatchOps]int32
 	for ci, idx := range changed {
 		b.Batches = b.Batches[:0]
 		b.joinSmall, b.joinPlain = false, false
@@ -730,11 +734,11 @@ func (b *Builder) tryPatch(s *scene.Scene, folded bool) bool {
 }
 
 //go:noinline
-func (b *Builder) tryPatchSplice(n int, changed []int32, instOff, runOff *[33]int32, newCores *[32]int32) {
+func (b *Builder) tryPatchSplice(n int, changed []int32, instOff, runOff *[maxPatchOps + 1]int32, newCores *[maxPatchOps]int32) {
 	rp := &b.rp
-	var deltaInst [32]int32
-	var deltaRun [32]int32
-	var deltaCores [32]int32
+	var deltaInst [maxPatchOps]int32
+	var deltaRun [maxPatchOps]int32
+	var deltaCores [maxPatchOps]int32
 	var totalInstDelta, totalRunDelta, totalCoresDelta int32
 	for ci, idx := range changed {
 		deltaInst[ci] = (instOff[ci+1] - instOff[ci]) - (b.OpStart[idx+1] - b.OpStart[idx])
@@ -818,7 +822,7 @@ func scratchSlice[T any](s []T, n int) []T {
 }
 
 //go:noinline
-func spliceRaw(dst, patch, mid []byte, elem, oldN, newN int, starts, changed []int32, off *[33]int32, totalDelta int32) {
+func spliceRaw(dst, patch, mid []byte, elem, oldN, newN int, starts, changed []int32, off *[maxPatchOps + 1]int32, totalDelta int32) {
 	firstLo := int(starts[changed[0]]) * elem
 	oldSuffix := int(starts[changed[len(changed)-1]+1]) * elem
 	if len(changed) > 1 {
