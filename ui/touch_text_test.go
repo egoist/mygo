@@ -90,6 +90,121 @@ func TestTouchTextHandles(t *testing.T) {
 	}
 }
 
+// A tap on a caret or selection handle of the focused text input asks for
+// the on-screen keyboard again, which the user may have dismissed while the
+// input kept the focus, as a tap anywhere else on it does.
+func TestTouchTextTapHandleShowsKeyboard(t *testing.T) {
+	withOverscroll(t, overscrollStretch)
+	t.Run("caret handle", func(t *testing.T) {
+		tt, _ := textTester(t)
+		r := box(t, tt, "Note")
+		tap := func(p Point) {
+			t.Helper()
+			tt.FingerDown(p)
+			tt.Advance(50 * time.Millisecond)
+			tt.FingerUp(p)
+			tt.Advance(16 * time.Millisecond)
+		}
+		tap(Point{r.X + 10, r.Y + r.H/2})
+		tap(Point{r.X + r.W/2, r.Y + r.H/2})
+		f := tt.e.touch.(*fingers)
+		_, _, end, _, ok := f.handles()
+		if !ok || !f.caretHandle() {
+			t.Fatalf("after placing the caret: handles %v, caret handle %v", ok, f.caretHandle())
+		}
+		at := Point{float32(end.X), float32(end.Y + end.H + 9)}
+		if h := f.handleAt(at.X, at.Y); h != handleCaret {
+			t.Fatalf("a finger at %v takes handle %d, want the caret's", at, h)
+		}
+		before := tt.TextInputState().ShowKeyboard
+		tap(at)
+		if got := tt.TextInputState().ShowKeyboard; got == before {
+			t.Errorf("a tap on the caret's handle left ShowKeyboard at %d", got)
+		}
+	})
+	t.Run("selection handle", func(t *testing.T) {
+		tt, _ := textTester(t)
+		r := box(t, tt, "Note")
+		at := Point{r.X + r.W*0.75 - 100, r.Y + r.H/2}
+		tt.FingerDown(at)
+		tt.Advance(600 * time.Millisecond)
+		tt.FingerUp(at)
+		tt.Frame()
+		f := tt.e.touch.(*fingers)
+		_, _, end, _, ok := f.handles()
+		if !ok {
+			t.Fatal("no handles after holding a word")
+		}
+		hp := Point{float32(end.X), float32(end.Y + end.H)}
+		if h := f.handleAt(hp.X, hp.Y); h != handleEnd {
+			t.Fatalf("a finger at %v takes handle %d, want the selection's end", hp, h)
+		}
+		before := tt.TextInputState().ShowKeyboard
+		tt.FingerDown(hp)
+		tt.FingerUp(hp)
+		tt.Advance(16 * time.Millisecond)
+		if got := tt.TextInputState().ShowKeyboard; got == before {
+			t.Errorf("a tap on a selection handle left ShowKeyboard at %d", got)
+		}
+	})
+	t.Run("dragged handle does not ask for keyboard", func(t *testing.T) {
+		tt, _ := textTester(t)
+		r := box(t, tt, "Note")
+		tap := func(p Point) {
+			t.Helper()
+			tt.FingerDown(p)
+			tt.Advance(50 * time.Millisecond)
+			tt.FingerUp(p)
+			tt.Advance(16 * time.Millisecond)
+		}
+		tap(Point{r.X + 10, r.Y + r.H/2})
+		tap(Point{r.X + r.W/2, r.Y + r.H/2})
+		f := tt.e.touch.(*fingers)
+		_, _, end, _, ok := f.handles()
+		if !ok || !f.caretHandle() {
+			t.Fatalf("after placing the caret: handles %v, caret handle %v", ok, f.caretHandle())
+		}
+		at := Point{float32(end.X), float32(end.Y + end.H + 9)}
+		to := Point{at.X - 30, at.Y}
+		before := tt.TextInputState().ShowKeyboard
+		tt.FingerDown(at)
+		tt.FingerMove(to)
+		tt.FingerUp(to)
+		tt.Advance(16 * time.Millisecond)
+		if got := tt.TextInputState().ShowKeyboard; got != before {
+			t.Errorf("a dragged caret handle left ShowKeyboard at %d, want %d", got, before)
+		}
+	})
+}
+
+// A cancelled handle drag asks for no keyboard, as a drag that moves does.
+func TestTouchTextCancelledHandleAsksNoKeyboard(t *testing.T) {
+	withOverscroll(t, overscrollStretch)
+	tt, _ := textTester(t)
+	r := box(t, tt, "Note")
+	tap := func(p Point) {
+		tt.FingerDown(p)
+		tt.Advance(50 * time.Millisecond)
+		tt.FingerUp(p)
+		tt.Advance(16 * time.Millisecond)
+	}
+	tap(Point{r.X + 10, r.Y + r.H/2})
+	tap(Point{r.X + r.W/2, r.Y + r.H/2})
+	f := tt.e.touch.(*fingers)
+	_, _, end, _, ok := f.handles()
+	if !ok || !f.caretHandle() {
+		t.Fatalf("after placing the caret: handles %v, caret handle %v", ok, f.caretHandle())
+	}
+	at := Point{float32(end.X), float32(end.Y + end.H + 9)}
+	before := tt.TextInputState().ShowKeyboard
+	tt.FingerDown(at)
+	tt.FingerCancel()
+	tt.Advance(16 * time.Millisecond)
+	if got := tt.TextInputState().ShowKeyboard; got != before {
+		t.Errorf("a cancelled handle drag left ShowKeyboard at %d, was %d", got, before)
+	}
+}
+
 // TestTouchTextPosed: in a pane that a pose moves into the window, as the
 // second page of a PageView, the handles of a selection show and the edit
 // menu points at it, wherever the layout put the text.

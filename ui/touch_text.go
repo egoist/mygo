@@ -41,12 +41,15 @@ type touchText struct {
 	// caretAt is when the caret handle started showing: keys typed hide
 	// it.
 	caretAt time.Time
-	// held is the handle a finger holds, and scope or alone the
-	// Selectable container or text whose selection it ends, nil for an
-	// input's: Selecting is true of it until the finger lets go.
-	held  int
-	scope *selScope
-	alone *textNode
+	// held is the handle a finger holds, handleMoved that the finger
+	// moved past the slop while holding it, so lifting was no tap, and
+	// scope or alone the Selectable container or text whose selection it
+	// ends, nil for an input's: Selecting is true of it until the finger
+	// lets go.
+	held        int
+	handleMoved bool
+	scope       *selScope
+	alone       *textNode
 	// menu says the system's edit menu shows, which menuFocus had the
 	// focus as it came: it goes as a finger lands, keys type, or the
 	// focus leaves what it was for, as Android's TextView has it.
@@ -392,7 +395,7 @@ func (f *fingers) handleAt(x, y float32) int {
 // holdHandle takes the handle h for the finger that went down on it.
 func (f *fingers) holdHandle(h int) {
 	t := &f.tx
-	t.held = h
+	t.held, t.handleMoved = h, false
 	f.hideEditMenu()
 	if _, _, _, ok := f.inputHandles(); ok {
 		return
@@ -632,6 +635,34 @@ func (f *fingers) textDown() {
 	f.hideEditMenu()
 }
 
+// showKeyboard asks the host to show the on-screen keyboard again, which
+// the user may have dismissed while the focused text input kept the focus,
+// as a tap on an editable one does, as Android's TextView has it. Password
+// fields and legacy TextClients have no selection handles.
+func (f *fingers) showKeyboard() {
+	e, t := f.e, &f.tx
+	id := e.focused
+	if id == 0 || e.n(id).flags&flagTextInput == 0 || e.disabledIn(id, 0) {
+		return
+	}
+	c, ok := f.textClient()
+	editable := ok && !c.isReadOnly()
+	if !ok {
+		switch ed := e.editor().(type) {
+		case *textEdit:
+			editable = !ed.isReadOnly()
+		case textClient:
+			editable = true
+		}
+	}
+	if editable {
+		t.keyboardShows++
+		if !ok {
+			e.wake()
+		}
+	}
+}
+
 // textTapped follows a finger's tap, once the window took it: on a text
 // input, which it placed the caret of, the caret's handle shows, and
 // tapped again on the caret, the menu of what can be done there, unless
@@ -649,25 +680,10 @@ func (f *fingers) textTapped(tap textTap, pressed, countAt nodeID) {
 	if sameFocus && !sameField {
 		return
 	}
-	c, ok := f.textClient()
-	if sameField && !e.disabledIn(id, 0) {
-		// Password fields and legacy TextClients have no selection handles.
-		editable := ok && !c.isReadOnly()
-		if !ok {
-			switch ed := e.editor().(type) {
-			case *textEdit:
-				editable = !ed.isReadOnly()
-			case textClient:
-				editable = true
-			}
-		}
-		if editable {
-			t.keyboardShows++
-			if !ok {
-				e.wake()
-			}
-		}
+	if sameField {
+		f.showKeyboard()
 	}
+	c, ok := f.textClient()
 	if !ok {
 		return
 	}
