@@ -38,11 +38,99 @@ func endCode(ending string) byte {
 
 // lineEnds is how the lines of a text ended as they were read: a code
 // for each \n of the text, in order, the text itself keeping only \n.
-// It is a rope too, so that an edit changes it in the time it changes
-// the text, and a version of it is a pointer that snapshots share.
+// Uniform files (\n, \r\n, or \r throughout) store only the ending code
+// and break count without allocating a second rope; mixed files fall
+// back to a rope of codes, materialized lazily.
 type lineEnds struct {
 	codes    rope.Text
-	crlf, cr int // how many codes are endCRLF and endCR; the rest are endLF
+	total    int
+	uniform  byte // endLF, endCRLF, or endCR when all breaks match; 0 when stored in codes
+	crlf, cr int  // how many codes are endCRLF and endCR; the rest are endLF
+}
+
+func uniformLineEnds(code byte, n int) lineEnds {
+	e := lineEnds{total: n, uniform: code}
+	switch code {
+	case endCRLF:
+		e.crlf = n
+	case endCR:
+		e.cr = n
+	}
+	return e
+}
+
+func newLineEndsFromCodes(codes string) lineEnds {
+	n := len(codes)
+	if n == 0 {
+		return uniformLineEnds(endLF, 0)
+	}
+	var e lineEnds
+	e.total = n
+	e.count(codes, 1)
+	if c := e.compact(); c.uniform != 0 {
+		return c
+	}
+	e.codes = rope.New(codes)
+	return e
+}
+
+func isUniformCodes(s string, code byte) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] != code {
+			return false
+		}
+	}
+	return true
+}
+
+func (e lineEnds) compact() lineEnds {
+	if e.total == 0 {
+		return uniformLineEnds(endLF, 0)
+	}
+	switch {
+	case e.crlf == 0 && e.cr == 0:
+		return uniformLineEnds(endLF, e.total)
+	case e.crlf == e.total && e.cr == 0:
+		return uniformLineEnds(endCRLF, e.total)
+	case e.cr == e.total && e.crlf == 0:
+		return uniformLineEnds(endCR, e.total)
+	}
+	return e
+}
+
+func (e lineEnds) len() int { return e.total }
+
+func (e lineEnds) slice(a, z int) string {
+	if a < 0 {
+		a = 0
+	}
+	if z > e.total {
+		z = e.total
+	}
+	if a >= z {
+		return ""
+	}
+	if e.uniform != 0 {
+		return strings.Repeat(string(e.uniform), z-a)
+	}
+	return e.codes.Slice(a, z)
+}
+
+func (e lineEnds) same(other lineEnds) bool {
+	if e.total != other.total || e.crlf != other.crlf || e.cr != other.cr {
+		return false
+	}
+	if e.total == 0 {
+		return true
+	}
+	if e.uniform != 0 && other.uniform != 0 {
+		return e.uniform == other.uniform
+	}
+	if e.uniform != 0 || other.uniform != 0 {
+		// Counts match and one side is uniform, so all breaks are identical.
+		return true
+	}
+	return sameText(e.codes, other.codes)
 }
 
 // readEnds returns s with each line break, \r\n, a lone \r or \n, made
@@ -85,11 +173,11 @@ func lf(s string) string {
 
 // newLineEnds returns text as the buffer keeps it, and its line endings.
 func newLineEnds(text string) (string, lineEnds) {
-	t, codes := readAllEnds(text)
-	var e lineEnds
-	e.codes = rope.New(codes)
-	e.count(codes, 1)
-	return t, e
+	t, codes := readEnds(text)
+	if codes == "" {
+		return t, uniformLineEnds(endLF, strings.Count(t, "\n"))
+	}
+	return t, newLineEndsFromCodes(codes)
 }
 
 // readAllEnds is readEnds with an explicit code for every break.
@@ -109,14 +197,27 @@ func (e *lineEnds) count(codes string, sign int) {
 
 // at returns the code of line break i, \n past the codes.
 func (e lineEnds) at(i int) byte {
-	if i < 0 || i >= e.codes.Len() {
+	if i < 0 || i >= e.total {
 		return endLF
+	}
+	if e.uniform != 0 {
+		return e.uniform
 	}
 	return e.codes.ByteAt(i)
 }
 
 // replace returns e with the codes of breaks a to z replaced by codes.
 func (e lineEnds) replace(a, z int, codes string) lineEnds {
+	if e.total == 0 && a == 0 && z == 0 {
+		return newLineEndsFromCodes(codes)
+	}
+	if e.uniform != 0 && isUniformCodes(codes, e.uniform) {
+		return uniformLineEnds(e.uniform, e.total-(z-a)+len(codes))
+	}
+	if e.uniform != 0 {
+		e.codes = rope.New(strings.Repeat(string(e.uniform), e.total))
+		e.uniform = 0
+	}
 	old := e.codes.Slice(a, z)
 	if old == codes {
 		return e
@@ -124,7 +225,8 @@ func (e lineEnds) replace(a, z int, codes string) lineEnds {
 	e.count(old, -1)
 	e.count(codes, 1)
 	e.codes = e.codes.Replace(a, z, codes)
-	return e
+	e.total = e.codes.Len()
+	return e.compact()
 }
 
 // made returns the codes of the k line breaks an edit inserts in place of
@@ -148,9 +250,9 @@ func (e lineEnds) made(line, endLine, k int, own string) string {
 	b.Grow(k)
 	m := min(endLine-line, k)
 	if m > 0 {
-		b.WriteString(e.codes.Slice(line, line+m))
+		b.WriteString(e.slice(line, line+m))
 	}
-	n := e.codes.Len()
+	n := e.len()
 	for i := m; i < k; i++ {
 		switch {
 		case endLine < n:
@@ -178,7 +280,7 @@ func fixCR(text rope.Text, ends lineEnds, from, to int) lineEnds {
 	if ends.cr == 0 {
 		return ends
 	}
-	for j := max(from, 0); j <= to && j+1 < ends.codes.Len(); j++ {
+	for j := max(from, 0); j <= to && j+1 < ends.len(); j++ {
 		if ends.at(j) == endCR && ends.at(j+1) == endLF && text.LineStart(j+1) == text.LineEnd(j+1) {
 			ends = ends.replace(j+1, j+2, string(endCRLF))
 		}
@@ -189,6 +291,9 @@ func fixCR(text rope.Text, ends lineEnds, from, to int) lineEnds {
 // dominant returns the ending most lines have, the first line's on a tie
 // with it, and \n for a text of one line.
 func (e lineEnds) dominant() string {
+	if e.uniform != 0 {
+		return ending(e.uniform)
+	}
 	n := func(c byte) int {
 		switch c {
 		case endCRLF:
@@ -196,7 +301,7 @@ func (e lineEnds) dominant() string {
 		case endCR:
 			return e.cr
 		}
-		return e.codes.Len() - e.crlf - e.cr
+		return e.len() - e.crlf - e.cr
 	}
 	best := e.at(0)
 	for _, c := range []byte{endLF, endCRLF, endCR} {
@@ -209,7 +314,10 @@ func (e lineEnds) dominant() string {
 
 // mixed reports whether the line breaks have more than one ending.
 func (e lineEnds) mixed() bool {
-	lf := e.codes.Len() - e.crlf - e.cr
+	if e.uniform != 0 {
+		return false
+	}
+	lf := e.len() - e.crlf - e.cr
 	kinds := 0
 	for _, n := range []int{lf, e.crlf, e.cr} {
 		if n > 0 {
@@ -221,17 +329,12 @@ func (e lineEnds) mixed() bool {
 
 // convert returns e with every line ending code.
 func (e lineEnds) convert(code byte) lineEnds {
-	n := e.codes.Len()
-	codes := strings.Repeat(string(code), n)
-	var out lineEnds
-	out.codes = rope.New(codes)
-	out.count(codes, 1)
-	return out
+	return uniformLineEnds(code, e.len())
 }
 
 // writeText writes t to w with each line's ending of e.
 func writeText(t rope.Text, e lineEnds, w io.Writer) (int64, error) {
-	lf := e.codes.Len() - e.crlf - e.cr
+	lf := e.len() - e.crlf - e.cr
 	var only string // the one ending all lines have
 	switch {
 	case e.crlf == 0 && e.cr == 0:

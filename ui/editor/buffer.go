@@ -151,13 +151,14 @@ type transaction struct {
 	// found them (dropCompose), kept while it composes: the step lets
 	// go of them once the composition ends (settle), as each version
 	// keeps the chunks edits since copied alive.
-	before, beforeEnds rope.Text
-	composing          bool
+	before     rope.Text
+	beforeEnds lineEnds
+	composing  bool
 }
 
 // settle ends what the step keeps of its composition.
 func (tx *transaction) settle() {
-	tx.before, tx.beforeEnds, tx.composing = rope.Text{}, rope.Text{}, false
+	tx.before, tx.beforeEnds, tx.composing = rope.Text{}, lineEnds{}, false
 }
 
 // editKind groups edits into undo steps: typing in a row is one step,
@@ -326,7 +327,7 @@ func (b *Buffer) SetLanguage(l *Language) {
 func (b *Buffer) Modified() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return !sameText(b.text, b.saved) || !sameText(b.ends.codes, b.savedEnds.codes)
+	return !sameText(b.text, b.saved) || !b.ends.same(b.savedEnds)
 }
 
 // sameText reports whether a and b hold the same bytes, comparing them
@@ -643,7 +644,7 @@ func inverse(before rope.Text, ends lineEnds, changes []change, kept []byte) ([]
 	for i, c := range changes {
 		out[i] = Edit{Start: c.newStart, End: c.newEnd, Text: before.Slice(c.oldStart, c.oldEnd)}
 		if c.oldEndLine > c.oldLine {
-			codes[i] = ends.codes.Slice(c.oldLine, c.oldEndLine)
+			codes[i] = ends.slice(c.oldLine, c.oldEndLine)
 		}
 		if kept != nil && kept[i] != 0 {
 			codes[i] += string(kept[i])
@@ -724,7 +725,7 @@ func (b *Buffer) editEnds(edits []Edit, codes []string, kind editKind, owner, se
 			tx.name = b.openName
 		}
 		if kind == editCompose {
-			tx.before, tx.beforeEnds, tx.composing = before, beforeEnds.codes, true
+			tx.before, tx.beforeEnds, tx.composing = before, beforeEnds, true
 		}
 		b.undo = append(b.undo, tx)
 		if len(b.undo) > undoMax {
@@ -834,8 +835,8 @@ func (b *Buffer) replace(edits []Edit, codes []string) (_ rope.Text, _ lineEnds,
 		c.newLine = c.oldLine + lineDelta
 		c.newEndLine = c.newLine + strings.Count(e.Text, "\n")
 		if unchanged {
-			limit := min(c.oldLine+len(explicit), beforeEnds.codes.Len())
-			if explicit == beforeEnds.codes.Slice(c.oldLine, limit) {
+			limit := min(c.oldLine+len(explicit), beforeEnds.len())
+			if explicit == beforeEnds.slice(c.oldLine, limit) {
 				continue
 			}
 		} else if len(edits) == 1 {
@@ -890,7 +891,7 @@ func (b *Buffer) replace(edits []Edit, codes []string) (_ rope.Text, _ lineEnds,
 	owns := func(i int) bool {
 		c := changes[i]
 		return (i+1 == len(changes) || changes[i+1].oldLine > c.oldEndLine) &&
-			c.oldEndLine < beforeEnds.codes.Len() && c.newEndLine < ends.codes.Len()
+			c.oldEndLine < beforeEnds.len() && c.newEndLine < ends.len()
 	}
 	for i, c := range changes {
 		if after[i] != 0 && owns(i) && ends.at(c.newEndLine) != after[i] {
@@ -904,8 +905,8 @@ func (b *Buffer) replace(edits []Edit, codes []string) (_ rope.Text, _ lineEnds,
 	for i, c := range changes {
 		if !changed {
 			// fixCR can also change the first two breaks after the edit.
-			end := min(c.newEndLine+2, ends.codes.Len())
-			changed = ends.codes.Slice(c.newLine, end) != beforeEnds.codes.Slice(c.oldLine, end)
+			end := min(c.newEndLine+2, ends.len())
+			changed = ends.slice(c.newLine, end) != beforeEnds.slice(c.oldLine, end)
 		}
 		if owns(i) {
 			if was := beforeEnds.at(c.oldEndLine); ends.at(c.newEndLine) != was {
@@ -950,7 +951,7 @@ func (b *Buffer) dropCompose(owner any) {
 	if tx.owner != owner || tx.kind != editCompose {
 		return
 	}
-	if !tx.composing || !sameText(b.text, tx.before) || !sameText(b.ends.codes, tx.beforeEnds) {
+	if !tx.composing || !sameText(b.text, tx.before) || !b.ends.same(tx.beforeEnds) {
 		tx.settle()
 		return
 	}
@@ -1482,7 +1483,7 @@ func (s Snapshot) Line(i int) string { return s.t.Line(i) }
 // LineEndingAt returns the line ending of line i, from 0. It returns
 // the empty string for a line without a terminator or outside the text.
 func (s Snapshot) LineEndingAt(i int) string {
-	if i < 0 || i >= s.ends.codes.Len() {
+	if i < 0 || i >= s.ends.len() {
 		return ""
 	}
 	return ending(s.ends.at(i))

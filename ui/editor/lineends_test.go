@@ -27,7 +27,7 @@ func checkEnds(t *testing.T, b *Buffer) {
 	t.Helper()
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	codes := b.ends.codes.String()
+	codes := b.ends.slice(0, b.ends.len())
 	if len(codes) != b.text.LineCount()-1 {
 		t.Fatalf("%d line ending codes for %d line breaks", len(codes), b.text.LineCount()-1)
 	}
@@ -45,6 +45,9 @@ func checkEnds(t *testing.T, b *Buffer) {
 	}
 	if b.ends.mixed() != (kinds > 1) {
 		t.Fatalf("mixed %v for codes %q", b.ends.mixed(), codes)
+	}
+	if kinds <= 1 && b.ends.codes.Len() != 0 {
+		t.Fatalf("uniform endings kept %d rope bytes", b.ends.codes.Len())
 	}
 }
 
@@ -738,7 +741,7 @@ func TestWriteToUniformLineEndsPartialWrite(t *testing.T) {
 // their endings, worked out from the whole text rather than by chunk.
 func wantWritten(s Snapshot) string {
 	lines := strings.Split(s.t.String(), "\n")
-	codes := s.ends.codes.String()
+	codes := s.ends.slice(0, s.ends.len())
 	var out strings.Builder
 	for i, line := range lines {
 		out.WriteString(line)
@@ -821,18 +824,17 @@ func TestLineEndsReplaceUnchanged(t *testing.T) {
 		strings.Repeat("c", 2*rope.ChunkBytes),
 		strings.Repeat("ncr", rope.ChunkBytes),
 	} {
-		e := lineEnds{codes: rope.New(codes)}
-		e.count(codes, 1)
+		e := newLineEndsFromCodes(codes)
 		for _, r := range [][2]int{{0, 0}, {1, 2}, {rope.ChunkBytes - 2, rope.ChunkBytes + 2}, {0, len(codes)}} {
 			got := e.replace(r[0], r[1], codes[r[0]:r[1]])
-			if !got.codes.Same(e.codes) || got.crlf != e.crlf || got.cr != e.cr {
+			if !got.same(e) || !got.codes.Same(e.codes) || got.crlf != e.crlf || got.cr != e.cr {
 				t.Fatalf("unchanged range %v rebuilt the endings", r)
 			}
 		}
 		a, z := rope.ChunkBytes-2, rope.ChunkBytes+2
 		want := codes[:a] + "rnc" + codes[z:]
 		got := e.replace(a, z, "rnc")
-		if got.codes.String() != want || got.crlf != strings.Count(want, "c") || got.cr != strings.Count(want, "r") || e.codes.String() != codes {
+		if got.slice(0, got.len()) != want || got.crlf != strings.Count(want, "c") || got.cr != strings.Count(want, "r") || e.slice(0, e.len()) != codes {
 			t.Fatal("changed range did not preserve the endings and their counts")
 		}
 	}

@@ -113,10 +113,10 @@ func (ed *editor) moveLines(dir int) bool {
 	// Each line takes its ending with it: the breaks of an edit end, in
 	// order, the lines it puts in, the one after it the last of them.
 	ends := func(e lineEnds) []string {
-		n := e.codes.Len()
+		n := e.len()
 		codes := make([]string, len(spans))
 		for i, sp := range spans {
-			inner := e.codes.Slice(sp.from, sp.to) // the block's
+			inner := e.slice(sp.from, sp.to) // the block's
 			if dir < 0 {
 				// The block, then the line above it.
 				if sp.to < n {

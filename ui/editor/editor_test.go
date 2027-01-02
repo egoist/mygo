@@ -1178,7 +1178,7 @@ func TestCodeEditorCompositionCancelLeavesNoUndoStep(t *testing.T) {
 	ct.tt.Compose("に", 1)
 	ct.tt.Type("日")
 	ct.want("a日|")
-	if u := ct.st.Buffer.undo; len(u) != 1 || !u[0].before.Same(rope.Text{}) || !u[0].beforeEnds.Same(rope.Text{}) {
+	if u := ct.st.Buffer.undo; len(u) != 1 || !u[0].before.Same(rope.Text{}) || !u[0].beforeEnds.codes.Same(rope.Text{}) || u[0].beforeEnds.len() != 0 {
 		t.Fatalf("a committed composition keeps the text it found: %d steps", len(u))
 	}
 	ct.key(ui.Cmd, ui.KeyZ)
