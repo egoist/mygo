@@ -57,23 +57,82 @@ func (t Text) LineOf(off int) int {
 		line += n.left.sum.Lines
 		n = n.right
 	}
-	return line + strings.Count(n.text[:off], "\n")
+	return line + leafLinesBefore(n, off)
 }
 
 // Slice returns bytes a to b.
 func (t Text) Slice(a, b int) string {
-	a, b = max(0, min(a, t.Len())), max(0, min(b, t.Len()))
+	n := t.n
+	if n == nil {
+		return ""
+	}
+	total := n.sum.Bytes
+	a, b = max(0, min(a, total)), max(0, min(b, total))
 	if a >= b {
 		return ""
 	}
-	var out strings.Builder
-	out.Grow(b - a)
-	Read(t.n, a, b, &out)
-	return out.String()
+	cur, lo, hi := n, a, b
+	for cur.left != nil {
+		lb := cur.left.sum.Bytes
+		if hi <= lb {
+			cur = cur.left
+		} else if lo >= lb {
+			lo -= lb
+			hi -= lb
+			cur = cur.right
+		} else {
+			var out strings.Builder
+			out.Grow(b - a)
+			Read(cur, lo, hi, &out)
+			return out.String()
+		}
+	}
+	if lo == 0 && hi == len(cur.text) {
+		return cur.text
+	}
+	return strings.Clone(cur.text[lo:hi])
 }
 
 // Line returns line i, without its newline.
-func (t Text) Line(i int) string { return t.Slice(t.LineRange(i)) }
+func (t Text) Line(i int) string {
+	n := t.n
+	if n == nil || i < 0 || i > n.sum.Lines {
+		return ""
+	}
+	total := n.sum.Bytes
+	line, offset := i, 0
+	for n.left != nil {
+		if line <= n.left.sum.Lines {
+			n = n.left
+		} else {
+			line -= n.left.sum.Lines
+			offset += n.left.sum.Bytes
+			n = n.right
+		}
+	}
+	lines := n.lines().bytes
+	from := 0
+	if line > 0 {
+		from = int(lines[line-1]) + 1
+	}
+	if line < len(lines) {
+		to := int(lines[line])
+		if from == to {
+			return ""
+		}
+		return strings.Clone(n.text[from:to])
+	}
+	if offset+len(n.text) == total {
+		if from == len(n.text) {
+			return ""
+		}
+		if from == 0 {
+			return n.text
+		}
+		return strings.Clone(n.text[from:])
+	}
+	return t.Slice(offset+from, t.LineEnd(i))
+}
 
 // LineRange returns the bytes line i holds, from LineStart to LineEnd,
 // finding both with one walk down the tree where the line ends in the
@@ -127,24 +186,74 @@ func (t Text) ByteAt(off int) byte {
 // RuneAt returns the rune starting at off and its size, 0 and 0 at the
 // end.
 func (t Text) RuneAt(off int) (rune, int) {
-	if off < 0 || off >= t.Len() {
+	n := t.n
+	if n == nil || off < 0 || off >= n.sum.Bytes {
 		return 0, 0
 	}
-	if b := t.ByteAt(off); b < utf8.RuneSelf {
+	total := n.sum.Bytes
+	lo := off
+	for n.left != nil {
+		if lo < n.left.sum.Bytes {
+			n = n.left
+		} else {
+			lo -= n.left.sum.Bytes
+			n = n.right
+		}
+	}
+	if b := n.text[lo]; b < utf8.RuneSelf {
 		return rune(b), 1
 	}
-	return utf8.DecodeRuneInString(t.Slice(off, off+utf8.UTFMax))
+	rem := len(n.text) - lo
+	if rem >= utf8.UTFMax || off+rem == total {
+		return utf8.DecodeRuneInString(n.text[lo:])
+	}
+	var buf [utf8.UTFMax]byte
+	k := readBytes(t.n, off, min(off+utf8.UTFMax, total), buf[:0])
+	return utf8.DecodeRune(buf[:k])
 }
 
 // RuneBefore returns the rune ending at off and its size.
 func (t Text) RuneBefore(off int) (rune, int) {
-	if off <= 0 || off > t.Len() {
+	n := t.n
+	if n == nil || off <= 0 || off > n.sum.Bytes {
 		return 0, 0
 	}
-	if b := t.ByteAt(off - 1); b < utf8.RuneSelf {
+	lo := off - 1
+	for n.left != nil {
+		if lo < n.left.sum.Bytes {
+			n = n.left
+		} else {
+			lo -= n.left.sum.Bytes
+			n = n.right
+		}
+	}
+	if b := n.text[lo]; b < utf8.RuneSelf {
 		return rune(b), 1
 	}
-	return utf8.DecodeLastRuneInString(t.Slice(max(0, off-utf8.UTFMax), off))
+	if lo+1 >= utf8.UTFMax || off-1 == lo {
+		return utf8.DecodeLastRuneInString(n.text[:lo+1])
+	}
+	var buf [utf8.UTFMax]byte
+	k := readBytes(t.n, max(0, off-utf8.UTFMax), off, buf[:0])
+	return utf8.DecodeLastRune(buf[:k])
+}
+
+func readBytes(n *Node, start, end int, dst []byte) int {
+	if n == nil || start >= end {
+		return len(dst)
+	}
+	if n.left == nil {
+		dst = append(dst, n.text[start:end]...)
+		return len(dst)
+	}
+	split := n.left.sum.Bytes
+	if start < split {
+		dst = dst[:readBytes(n.left, start, min(end, split), dst)]
+	}
+	if end > split {
+		dst = dst[:readBytes(n.right, max(0, start-split), end-split, dst)]
+	}
+	return len(dst)
 }
 
 // UTF16 returns how many UTF-16 units come before byte off.
