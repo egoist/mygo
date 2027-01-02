@@ -555,6 +555,29 @@ func TestGridMargins(t *testing.T) {
 // Items spanning several tracks that fit their content: the tracks are as
 // large together as the item asks, shared as CSS shares it (the boxes are
 // those of the same grids in Chrome).
+// An item with only a row takes an implicit column rather than a taken cell.
+func TestGridRowOnlyItems(t *testing.T) {
+	two := sty.Of(sty.Columns(sty.Tracks(sty.Fixed(100), sty.Fixed(100))), sty.Width(200))
+	cell := func(w float32, attrs ...sty.Attr) sty.Attr {
+		return sty.Of(append(attrs, sty.Width(w), sty.Height(20), sty.RowStart(1))...)
+	}
+	b, _ := boxesOf(t, func() {
+		Box().Style(two).Children(func() {
+			cellBox("a", cell(100, sty.ColumnStart(1)))
+			cellBox("b", cell(100, sty.ColumnStart(2)))
+			cellBox("c", cell(30))
+		})
+		Box().Style(two).Children(func() {
+			cellBox("d", cell(100, sty.ColumnStart(1)))
+			cellBox("e", cell(130, sty.ColumnSpan(2)))
+		})
+	}, 600, 400, "a", "b", "c", "d", "e")
+	checkBoxes(t, b, map[string]Rect{
+		"a": {0, 0, 100, 20}, "b": {100, 0, 100, 20}, "c": {200, 0, 30, 20},
+		"d": {0, 20, 100, 20}, "e": {100, 20, 130, 20},
+	})
+}
+
 func TestGridSpanningItems(t *testing.T) {
 	fit := func(n int) sty.Attr { return sty.Columns(sty.Repeat(n, sty.FitContent())) }
 	size := func(w, h float32) sty.Attr { return sty.Of(sty.Width(w), sty.Height(h)) }

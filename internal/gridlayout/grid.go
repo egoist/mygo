@@ -611,8 +611,21 @@ func place(s *Scratch, g *Grid, items []Item) (nc, nr int) {
 	nr = 0
 	occFirst := len(s.occ)
 	occupied := func(r, c int) bool {
+		if c >= nc {
+			return false // an implicit column not added yet
+		}
 		i := occFirst + r*nc + c
 		return i < len(s.occ) && s.occ[i]
+	}
+	// widen adds implicit columns, moving the rows to the new stride.
+	widen := func(n int) {
+		rows := (len(s.occ) - occFirst) / nc
+		grown := make([]bool, occFirst+rows*n)
+		copy(grown, s.occ[:occFirst])
+		for r := range rows {
+			copy(grown[occFirst+r*n:], s.occ[occFirst+r*nc:occFirst+(r+1)*nc])
+		}
+		s.occ, nc = grown, n
 	}
 	fits := func(it *Item, r, c int) bool {
 		for rr := r; rr < r+it.RowSpan; rr++ {
@@ -658,8 +671,11 @@ func place(s *Scratch, g *Grid, items []Item) (nc, nr int) {
 			continue
 		}
 		c := 0
-		for c+it.ColSpan < nc && !fits(it, it.Row, c) {
+		for !fits(it, it.Row, c) {
 			c++
+		}
+		if c+it.ColSpan > nc {
+			widen(c + it.ColSpan)
 		}
 		mark(it, it.Row, c)
 	}
