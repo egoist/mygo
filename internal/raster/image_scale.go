@@ -90,6 +90,11 @@ func (r *renderer) scaledImage(op *scene.Op, img *scene.Image, opacity, sx, sy f
 		cy := imageEdge(dst.Y, dst.Y+dst.H, py)
 		cl, ch := r.clipSolid(y)
 		for i, col := range cols {
+			a, b := (*[4]byte)(top[col.left:]), (*[4]byte)(top[col.right:])
+			c, d := (*[4]byte)(bottom[col.left:]), (*[4]byte)(bottom[col.right:])
+			if a[3]|b[3]|c[3]|d[3] == 0 {
+				continue
+			}
 			cov := opacity * (col.coverage * cy)
 			if x := x0 + i; x < cl || x >= ch {
 				cov *= r.clipCoverage(x, y)
@@ -97,8 +102,6 @@ func (r *renderer) scaledImage(op *scene.Op, img *scene.Image, opacity, sx, sy f
 			if cov <= 0 {
 				continue
 			}
-			a, b := (*[4]byte)(top[col.left:]), (*[4]byte)(top[col.right:])
-			c, d := (*[4]byte)(bottom[col.left:]), (*[4]byte)(bottom[col.right:])
 			wx, ix, iy := col.weight, 1-col.weight, 1-wy
 			color := [4]float32{
 				scaleChannel(a[0], b[0], c[0], d[0], wx, ix, wy, iy),
@@ -128,6 +131,10 @@ func scaleChannel(a, b, c, d byte, wx, ix, wy, iy float32) float32 {
 func interpolateHorizontal(out [][4]float32, texels []byte, cols []imageColumn) {
 	for i, c := range cols {
 		a, b := (*[4]byte)(texels[c.left:]), (*[4]byte)(texels[c.right:])
+		if a[3]|b[3] == 0 && a[0]|b[0]|a[1]|b[1]|a[2]|b[2] == 0 {
+			out[i] = [4]float32{}
+			continue
+		}
 		w, inv := c.weight, 1-c.weight
 		out[i] = [4]float32{
 			float32(float32(a[0])*inv) + float32(b[0])*w,
@@ -175,6 +182,10 @@ func (r *renderer) scaledImageReuseRows(op *scene.Op, img *scene.Image, opacity,
 		row := r.dst.Pix[y*r.dst.Stride+4*x0:][:4*n]
 		iy := 1 - wy
 		for x, c := range cols {
+			t, u := &top[x], &bot[x]
+			if t[3] == 0 && u[3] == 0 {
+				continue
+			}
 			cov := opacity * (c.coverage * cy)
 			if p := x + x0; p < cl || p >= ch {
 				cov *= r.clipCoverage(p, y)
@@ -182,7 +193,6 @@ func (r *renderer) scaledImageReuseRows(op *scene.Op, img *scene.Image, opacity,
 			if cov <= 0 {
 				continue
 			}
-			t, u := &top[x], &bot[x]
 			k := [4]float32{
 				(float32(t[0]*iy) + u[0]*wy) / 255,
 				(float32(t[1]*iy) + u[1]*wy) / 255,
