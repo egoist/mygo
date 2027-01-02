@@ -740,6 +740,10 @@ func TestUpdaterJudgeStart(t *testing.T) {
 		// previous version stays kept, and the next start is the first again.
 		target, main = install()
 		prev = previousDir(target)
+		_, wantFrom, _, err := readPreviousMark(prev)
+		if err != nil {
+			t.Fatalf("initial mark: %v", err)
+		}
 		exits, started = nil, nil
 		for range 2 {
 			updatedStartOnce = sync.Once{}
@@ -748,7 +752,7 @@ func TestUpdaterJudgeStart(t *testing.T) {
 				t.Fatalf("initFailed = %v", err)
 			}
 			end()
-			if v, from, isStarted, err := readPreviousMark(prev); err != nil || v != "1.2.0" || from != "1.1.9" || isStarted {
+			if v, from, isStarted, err := readPreviousMark(prev); err != nil || v != "1.2.0" || from != wantFrom || isStarted {
 				t.Fatalf("mark after a start without a display: %s from %s, started=%v err=%v", v, from, isStarted, err)
 			}
 		}
