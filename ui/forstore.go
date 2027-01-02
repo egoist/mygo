@@ -702,4 +702,8 @@ func (f *forStoreList[T, K]) update(list []T) {
 			f.snap = f.snap[:0]
 		}
 	}
+	f.placing = false
+	if rowsPlaced != nil {
+		rowsPlaced(e, f.id)
+	}
 }
