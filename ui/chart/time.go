@@ -129,16 +129,14 @@ func tickInterval(lo, hi time.Time, count int) interval {
 // t's location: the field of the unit a multiple of n, as d3-time's every.
 func (iv interval) floor(t time.Time) time.Time {
 	y, mo, d := t.Date()
-	h, mi, s := t.Clock()
 	loc := t.Location()
 	switch iv.u {
+	// Back from t, as time.Date may give the other of the two times a clock
+	// shows when it goes back an hour.
 	case unitMilli:
-		ms := t.Nanosecond() / 1e6
-		return time.Date(y, mo, d, h, mi, s, (ms-ms%iv.n)*1e6, loc)
-	case unitSecond:
-		return time.Date(y, mo, d, h, mi, s-s%iv.n, 0, loc)
-	case unitMinute:
-		return time.Date(y, mo, d, h, mi-mi%iv.n, 0, 0, loc)
+		return t.Add(-(time.Duration(t.Nanosecond()) % (time.Duration(iv.n) * time.Millisecond)))
+	case unitSecond, unitMinute:
+		return t.Add(-(pastHour(t) % iv.d))
 	case unitHour:
 		for p := pastHour(t); p != 0 || t.Hour()%iv.n != 0; p = pastHour(t) {
 			if p == 0 {

@@ -323,6 +323,47 @@ func TestTimeTicksClockChanges(t *testing.T) {
 	}
 }
 
+// When clocks go back, an hour shows twice: the round times of a span in
+// either of them stay in that hour, a step or less from the span, and not
+// an hour from it.
+func TestTimeRepeatedHour(t *testing.T) {
+	for _, tc := range []struct {
+		zone string
+		back string // the change, in UTC
+		hour time.Duration
+	}{
+		{"America/New_York", "2026-11-01T06:00:00Z", time.Hour},
+		{"Europe/Berlin", "2026-10-25T01:00:00Z", time.Hour},
+		{"Australia/Lord_Howe", "2026-04-04T15:00:00Z", 30 * time.Minute},
+	} {
+		loc, err := time.LoadLocation(tc.zone)
+		if err != nil {
+			t.Skip(err) // a system without zones
+		}
+		back, err := time.Parse(time.RFC3339, tc.back)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, hour := range []time.Time{back.Add(-tc.hour), back} {
+			from := hour.Add(3*time.Minute + 7*time.Second + 30*time.Millisecond).In(loc)
+			for _, span := range []struct{ d, step time.Duration }{
+				{900 * time.Millisecond, 200 * time.Millisecond},
+				{40 * time.Second, 5 * time.Second},
+				{20 * time.Minute, 5 * time.Minute},
+			} {
+				to := from.Add(span.d)
+				nice := NewTime(from, to).Nice(5)
+				if lo, hi := from.Sub(nice.From), nice.To.Sub(to); lo < 0 || lo >= span.step || hi < 0 || hi >= span.step {
+					t.Errorf("%s: %v to %v is niced to %v to %v", tc.zone, from, to, nice.From, nice.To)
+				}
+				if n := len(NewTime(from, to).Ticks(5)); n < 3 {
+					t.Errorf("%s: %v to %v has %d ticks", tc.zone, from, to, n)
+				}
+			}
+		}
+	}
+}
+
 func TestStack(t *testing.T) {
 	seg := func(v [][][2]float64) [][]Segment {
 		out := make([][]Segment, len(v))
