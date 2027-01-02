@@ -300,6 +300,34 @@ func TestSetImageCancelsInFlightAndQueuedLoads(t *testing.T) {
 	}
 }
 
+// A paragraph keeps its row as its images change. It must let go of each
+// old image so that eviction can free its pixels.
+func TestImageReplacementReleasesRowLeases(t *testing.T) {
+	o := &Options{LoadImage: func(context.Context, string) (ui.ImageSource, error) {
+		return ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 10, 10))), nil
+	}}
+	o.images.limit = 400 // one image
+	doc := ui.NewSignal("![a](a.png) ![b](b.png)")
+	var view *ViewElement
+	tt := ui.NewTester(func() { view = View(doc.Get, o) }, 200, 120)
+	defer tt.Close()
+	wait.Until(t, "both images to load", func() bool {
+		return imageLoaded(tt, "a", 10, 10) && imageLoaded(tt, "b", 10, 10)
+	})
+	doc.Set("![b](b.png)")
+	tt.Frame()
+	doc.Set("![c](c.png)")
+	wait.Until(t, "the new image to load", func() bool {
+		return imageLoaded(tt, "c", 10, 10)
+	})
+	if hasImageEntry(o, "a.png") || hasImageEntry(o, "b.png") {
+		t.Fatal("old images still cached")
+	}
+	if n := len(view.st.root.kidRows()[0].imgLeases); n != 1 {
+		t.Errorf("row holds %d image leases, want 1", n)
+	}
+}
+
 func TestLoadImageCacheEvictionLRU(t *testing.T) {
 	// Each 10×10 RGBA bitmap is 400 bytes; limit 800 bytes holds at most 2.
 	bmp := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 10, 10)))
