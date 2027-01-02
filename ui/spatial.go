@@ -263,7 +263,7 @@ func (s *spatialNav) inputKey(k KeyEvent) bool {
 	case KeyLeft, KeyRight:
 		if ed, ok := e.ext[id].widget.(*textEdit); ok && open {
 			a, b := ed.sel()
-			if k.Key == KeyLeft && b > 0 || k.Key == KeyRight && a < ed.count() {
+			if k.Key == KeyLeft && b > 0 || k.Key == KeyRight && a < ed.n() {
 				return false // the caret's
 			}
 		}

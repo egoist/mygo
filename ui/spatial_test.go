@@ -701,3 +701,25 @@ func TestSpatialFocusTouching(t *testing.T) {
 		}
 	}
 }
+
+// Right moves the caret through the whole text before it leaves the input.
+func TestSpatialFocusTextInputRightToEnd(t *testing.T) {
+	tt := spatialTester(func() {
+		Row().Style(style.Gap(10)).Children(func() {
+			TextInput(NewSignal("abc")).Label("Name").Style(style.Width(200))
+			Button("East").OnClick(func() {})
+		})
+	}, 500, 200)
+	tt.Key(0, KeyEnter)
+	tt.Key(0, KeyHome)
+	for i := range 3 {
+		tt.Key(0, KeyRight)
+		if !tt.Focused("Name") {
+			t.Fatalf("Right %d left the input before the end of its text", i+1)
+		}
+	}
+	tt.Key(0, KeyRight)
+	if !tt.Focused("East") {
+		t.Fatal("Right at the end of the text kept the focus in the input")
+	}
+}
