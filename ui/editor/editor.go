@@ -330,7 +330,6 @@ type editor struct {
 	frame          frame
 	overlayPainted uint64
 	bgPainted      uint64
-	hash           *hasher
 	// lookGen counts the changes of how everything looks, as the theme's.
 	lookGen int
 	// themeOpt is the State's Theme the editor's colors were resolved
@@ -533,18 +532,19 @@ func (ed *editor) init(buf *Buffer, o options, t *ui.Theme) {
 
 func (ed *editor) buf() *Buffer { return ed.view.buf }
 
-// tabSize returns the columns of a tab.
+// tabSize returns the tab width, clamped to [1, 16] to match
+// view.setStyle and keep 0 free as unset in lineLayout.indentTab.
 func (ed *editor) tabSize() int {
 	if ed.o.tabSize > 0 {
-		return ed.o.tabSize
+		return min(ed.o.tabSize, 16)
 	}
 	if ed.o.indent == IndentDetect {
-		if ind := ed.detectIndent(); ind.Style == IndentSpaces {
-			return ind.Width
+		if ind := ed.detectIndent(); ind.Style == IndentSpaces && ind.Width > 0 {
+			return min(ind.Width, 16)
 		}
 	}
 	if l := ed.language(); l != nil && l.TabSize > 0 {
-		return l.TabSize
+		return min(l.TabSize, 16)
 	}
 	return 4
 }

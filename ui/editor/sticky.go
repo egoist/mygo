@@ -228,15 +228,6 @@ func (ed *editor) followSticky() {
 	}
 }
 
-// stickyKeys returns the rowKey of each line pinned, as the band paints
-// the text and the gutter of its row.
-func (ed *editor) stickyKeys() (keys [stickyRows]uint64) {
-	for i, line := range ed.sticky {
-		keys[i] = ed.rowKey(line, ed.view.heights.geometry(line))
-	}
-	return keys
-}
-
 // paintSticky draws the pinned headers over the top of the view, r the
 // editor's box.
 func (ed *editor) paintSticky(p *ui.Painter, r ui.Rect) {
