@@ -1089,45 +1089,38 @@ func (ed *editor) paintWhitespace(p *ui.Painter, f *frame, l *lineLayout, row *r
 	if mode == WhitespaceNone {
 		return
 	}
+	a, b := l.fromDisp(row.from), l.fromDisp(row.to)
+	switch mode {
+	case WhitespaceSelection:
+		// Selections are ordered and disjoint. Paint only the source byte
+		// ranges they cover in this row, without revisiting unselected text.
+		for _, s := range selectionsIn(ed.sels, l.start+a, l.start+b) {
+			from, to := max(a, s.start()-l.start), min(b, s.end()-l.start)
+			if from < to {
+				ed.paintWhitespaceRange(p, l, row, ox, y, from, to, false)
+			}
+		}
+		return
+	case WhitespaceTrailing:
+		a = max(a, len(strings.TrimRight(l.text, " \t")))
+	case WhitespaceAll, WhitespaceBoundary:
+	default:
+		return
+	}
+	ed.paintWhitespaceRange(p, l, row, ox, y, a, b, mode == WhitespaceBoundary)
+}
+
+func (ed *editor) paintWhitespaceRange(p *ui.Painter, l *lineLayout, row *rowLayout, ox, y float32, a, b int, boundary bool) {
 	v := &ed.view
 	ct := ed.theme
 	s := l.text
-	// The row's text alone, and in Selection mode only rows a selection
-	// meets.
-	a, b := l.fromDisp(row.from), l.fromDisp(row.to)
-	if mode == WhitespaceSelection && !slices.ContainsFunc(ed.sels, func(sel sel) bool {
-		return !sel.empty() && sel.start() < l.start+b && sel.end() > l.start+a
-	}) {
-		return
-	}
-	trailFrom := 0
-	if mode == WhitespaceTrailing {
-		trailFrom = len(strings.TrimRight(s, " \t"))
-		a = max(a, trailFrom)
-	}
+	cy := y + l.rowHeight/2
 	for i := a; i < b; i++ {
 		c := s[i]
 		if c != ' ' && c != '\t' || l.replaced(i) {
 			continue
 		}
-		show := false
-		switch mode {
-		case WhitespaceAll:
-			show = true
-		case WhitespaceTrailing:
-			show = i >= trailFrom
-		case WhitespaceBoundary:
-			single := c == ' ' && i > 0 && i+1 < len(s) && s[i-1] != ' ' && s[i-1] != '\t' && s[i+1] != ' ' && s[i+1] != '\t'
-			show = !single
-		case WhitespaceSelection:
-			for _, sel := range ed.sels {
-				if l.start+i >= sel.start() && l.start+i < sel.end() {
-					show = true
-					break
-				}
-			}
-		}
-		if !show {
+		if boundary && c == ' ' && i > 0 && i+1 < len(s) && s[i-1] != ' ' && s[i-1] != '\t' && s[i+1] != ' ' && s[i+1] != '\t' {
 			continue
 		}
 		da, db := l.dispSpan(i, i+1)
@@ -1136,7 +1129,6 @@ func (ed *editor) paintWhitespace(p *ui.Painter, f *frame, l *lineLayout, row *r
 		}
 		x0 := ox + v.xOf(l, row, da)
 		x1 := ox + v.xOf(l, row, db)
-		cy := y + l.rowHeight/2
 		if c == ' ' {
 			dot := float32(2)
 			p.Fill(ui.Rect{X: (x0+x1)/2 - dot/2, Y: cy - dot/2, W: dot, H: dot}, ct.Whitespace, dot/2)
