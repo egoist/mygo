@@ -236,7 +236,7 @@ func TestLanguageFor(t *testing.T) {
 	for name, want := range map[string]string{"main.go": "Go", "a/b/Makefile": "Makefile", "x.TSX": "TypeScript", "Dockerfile": "Dockerfile", "x.unknown": "",
 		"main.dart": "Dart", "schema.graphql": "GraphQL", "q.gql": "GraphQL", "plot.r": "R", "plot.R": "R", "Main.scala": "Scala", "build.sc": "Scala", "flake.nix": "Nix",
 		"user.rbs": "Ruby", "show.html.erb": "ERB", "model.rb.tt": "ERB", "nginx.conf.j2": "Jinja", "page.jinja2": "Jinja",
-		"App.svelte": "Svelte", "x.vue": "HTML",
+		"App.svelte": "Svelte", "x.vue": "HTML", "blur.metal": "C++",
 		"main.tf": "HCL", "prod.tfvars": "HCL", "config.hcl": "HCL"} {
 		l := LanguageFor(name)
 		got := ""
