@@ -73,15 +73,22 @@ export function find(text: string, opts: FindOptions = {}): FindResult {
     CSS.highlights.set("mygo-find-active", new Highlight(range));
   } else {
     const sel = getSelection();
-    sel?.removeAllRanges();
-    sel?.addRange(range);
+    if (sel) {
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
   }
-  range.startContainer.parentElement?.scrollIntoView({ block: "center", inline: "nearest" });
+  if (range.startContainer.parentElement) {
+    range.startContainer.parentElement.scrollIntoView({ block: "center", inline: "nearest" });
+  }
   return { matches: n, active: state.active + 1 };
 }
 
 export function stopFind() {
-  if (state && !highlights()) getSelection()?.removeAllRanges();
+  if (state && !highlights()) {
+    const sel = getSelection();
+    if (sel) sel.removeAllRanges();
+  }
   state = null;
   if (highlights()) {
     CSS.highlights.delete("mygo-find");

@@ -18,9 +18,11 @@ export function pick(
   parse: (value: string) => string | null,
 ): string | null {
   for (const m of metas) {
-    const media = m.getAttribute("media")?.trim();
+    const rawMedia = m.getAttribute("media");
+    const media = rawMedia ? rawMedia.trim() : "";
     if (media && !matches(media)) continue;
-    const c = parse(m.getAttribute("content") ?? "");
+    const rawContent = m.getAttribute("content");
+    const c = parse(rawContent != null ? rawContent : "");
     if (c !== null) return c;
   }
   return null;
@@ -47,7 +49,7 @@ export function reporter(post: (color: string) => void) {
   const report = (c: string | null) => {
     if (c === last || (c === null && last === undefined && !ready)) return;
     last = c;
-    post(c ?? "");
+    post(c != null ? c : "");
   };
   return {
     report,
@@ -93,9 +95,9 @@ export function watchThemeColor(post: (color: string) => void): (again?: boolean
         observe();
         changed = true;
       } else if (rec.type === "attributes") {
-        changed ||= isMeta(rec.target);
+        changed = changed || isMeta(rec.target);
       } else {
-        changed ||= hasMeta(rec.addedNodes) || hasMeta(rec.removedNodes);
+        changed = changed || hasMeta(rec.addedNodes) || hasMeta(rec.removedNodes);
       }
     }
     if (changed) update();

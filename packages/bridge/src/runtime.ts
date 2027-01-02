@@ -64,11 +64,10 @@ export interface Internal {
 
 /** Error thrown by `call` when the Go method returns an error. */
 export class CallError extends Error {
-  constructor(
-    readonly method: string,
-    message: string,
-  ) {
+  declare readonly method: string;
+  constructor(method: string, message: string) {
     super(message);
+    this.method = method;
     this.name = "CallError";
   }
 }
@@ -119,7 +118,7 @@ export function createRuntime(
   // signal of the options: Go is told to cancel the call, and the promise
   // rejects with the signal's reason.
   const callWith = <T>(method: string, args: unknown[], options?: CallOptions): Promise<T> => {
-    const signal = options?.signal;
+    const signal = options ? options.signal : undefined;
     if (!signal) return sendCall<T>(method, args);
     if (signal.aborted) return Promise.reject(abortReason(signal));
     return sendCall<T>(method, args, signal);
@@ -133,14 +132,18 @@ export function createRuntime(
       let chans: ChannelState[] | undefined;
       let srcs: SourceState[] | undefined;
       const drop = () => {
-        chans?.forEach((c) => {
-          channels.delete(c.id);
-          c.id = 0;
-        });
-        srcs?.forEach((s) => {
-          s.close(); // rejects sends waiting for room
-          s.id = 0;
-        });
+        if (chans) {
+          chans.forEach((c) => {
+            channels.delete(c.id);
+            c.id = 0;
+          });
+        }
+        if (srcs) {
+          srcs.forEach((s) => {
+            s.close(); // rejects sends waiting for room
+            s.id = 0;
+          });
+        }
       };
       for (const arg of args) {
         const obj = typeof arg === "object" && arg !== null ? arg : undefined;
@@ -153,7 +156,8 @@ export function createRuntime(
           }
           ch.id = ++channelSeq;
           channels.set(ch.id, ch);
-          (chans ??= []).push(ch);
+          if (!chans) chans = [];
+          chans.push(ch);
           continue;
         }
         const src = obj ? sourceStates.get(obj) : undefined;
@@ -165,7 +169,8 @@ export function createRuntime(
           }
           src.id = ++channelSeq;
           sources.set(src.id, src);
-          (srcs ??= []).push(src);
+          if (!srcs) srcs = [];
+          srcs.push(src);
         }
       }
       // A signal that aborts tells Go to cancel the call, and rejects the
@@ -181,7 +186,7 @@ export function createRuntime(
           } catch {
             // The page is being torn down.
           }
-          chans?.forEach((c) => c.end());
+          if (chans) chans.forEach((c) => c.end());
           reject(abortReason(signal));
         };
         signal.addEventListener("abort", onAbort, { once: true });
@@ -192,7 +197,7 @@ export function createRuntime(
         send({ t: "call", id, k: token, m: method, a: args, cancel: signal ? true : undefined });
       } catch (err) {
         pending.delete(id);
-        if (onAbort) signal?.removeEventListener("abort", onAbort);
+        if (onAbort && signal) signal.removeEventListener("abort", onAbort);
         drop();
         reject(err);
       }
@@ -459,7 +464,7 @@ export function createRuntime(
           }
           if (msg.n === "mygo:locale") {
             const p = msg.p as Partial<LocaleChange> | undefined;
-            if (typeof p?.locale !== "string") continue;
+            if (!p || typeof p.locale !== "string") continue;
             // Go tells a page the language again as it loads, for one that
             // started loading as it changed: listeners hear of a language
             // the page did not have only.
@@ -485,22 +490,24 @@ export function createRuntime(
           else ch.push(msg.p, msg.a === 1);
         } else if (msg.t === "src-ack") {
           if (msg.k !== token) continue;
-          sources.get(msg.c)?.ack(msg.n);
+          const src = sources.get(msg.c);
+          if (src) src.ack(msg.n);
         } else if (msg.t === "src-close") {
           if (msg.k !== token) continue;
-          sources.get(msg.c)?.close();
+          const src = sources.get(msg.c);
+          if (src) src.close();
         } else if (msg.t === "reply") {
           if (msg.k !== token) continue;
           const p = pending.get(msg.id);
           if (!p) continue;
           pending.delete(msg.id);
-          p.done?.();
+          if (p.done) p.done();
           // Go closed the call's channels before replying, unless the call
           // failed before they were made; its sources too.
-          p.channels?.forEach((c) => c.end());
-          p.sources?.forEach((s) => s.close());
+          if (p.channels) p.channels.forEach((c) => c.end());
+          if (p.sources) p.sources.forEach((s) => s.close());
           if (msg.ok) p.resolve(msg.v);
-          else p.reject(new CallError(p.method, msg.e ?? "unknown error"));
+          else p.reject(new CallError(p.method, msg.e != null ? msg.e : "unknown error"));
         }
       }
     },
@@ -513,9 +520,9 @@ export function createRuntime(
     const left = [...pending.values()];
     pending.clear();
     for (const p of left) {
-      p.done?.();
-      p.channels?.forEach((c) => c.end());
-      p.sources?.forEach((s) => s.close());
+      if (p.done) p.done();
+      if (p.channels) p.channels.forEach((c) => c.end());
+      if (p.sources) p.sources.forEach((s) => s.close());
       p.reject(new CallError(p.method, "the page was left before the call returned"));
     }
   };
@@ -571,10 +578,10 @@ export function createRuntime(
       // can, as a compositor would. What is not a finite number would reach
       // Go as null, which decodes as 0, so it is refused here.
       setSize: (width: number, height: number) =>
-        lengths("setSize", width, height) ??
+        lengths("setSize", width, height) ||
         call<void>("mygo:window.SetSize", Math.round(width), Math.round(height)),
       setPosition: (x: number, y: number) =>
-        lengths("setPosition", x, y) ??
+        lengths("setPosition", x, y) ||
         call<void>("mygo:window.SetPosition", Math.round(x), Math.round(y)),
       center: win("Center"),
       setAlwaysOnTop: winWith("SetAlwaysOnTop"),

@@ -136,6 +136,10 @@ class WebWindow(context: Context, c: CreateWindowCall) : HostWindow(context, c.i
     /** Whether the page slows down while it can't be seen: not with ThrottlingOff. */
     val throttles = !c.noBackgroundThrottling
     private val schemes = c.schemes.toSet()
+    private val documentStartSupported = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+    private val fallbackScriptPath = "/__mygo_init_${java.util.UUID.randomUUID()}.js"
+    @Volatile
+    private var fallbackScripts: List<String> = emptyList()
     private var scripts = ArrayList<ScriptHandler>()
     private var defaultUA = ""
     private var suffix = c.userAgentSuffix
@@ -167,7 +171,7 @@ class WebWindow(context: Context, c: CreateWindowCall) : HostWindow(context, c.i
         // Only the app's own pages post bodies to its schemes: other sites keep the browser's own fetch and
         // XMLHttpRequest, which some, as Google's sign-in, refuse to run without.
         val origins = Schemes.origins(schemes)
-        if (origins.isNotEmpty() && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+        if (origins.isNotEmpty() && documentStartSupported) {
             WebViewCompat.addDocumentStartJavaScript(web, Schemes.bodyScript, origins)
         }
         // The web view's own background, which the bars around it take,
@@ -214,12 +218,12 @@ class WebWindow(context: Context, c: CreateWindowCall) : HostWindow(context, c.i
     fun setScripts(sources: List<String>, flags: List<String>) {
         for (h in scripts) h.remove()
         scripts = ArrayList()
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
-        for ((i, src) in sources.withIndex()) {
-            val f = flags.getOrElse(i) { "" }
-            var js = src
-            if (f.contains('e')) js = "document.readyState==='loading'?document.addEventListener('DOMContentLoaded',function(){$js},{once:true}):(function(){$js})();"
-            if (!f.contains('a')) js = "if(window===window.top){$js}"
+        val wrapped = sources.mapIndexed { i, src -> wrapUserScript(src, flags.getOrElse(i) { "" }) }
+        if (!documentStartSupported) {
+            fallbackScripts = wrapped
+            return
+        }
+        for (js in wrapped) {
             scripts.add(WebViewCompat.addDocumentStartJavaScript(web, js, setOf("*")))
         }
     }
@@ -247,7 +251,39 @@ class WebWindow(context: Context, c: CreateWindowCall) : HostWindow(context, c.i
     }
 
     fun loadHTML(html: String, base: String) {
-        web.loadDataWithBaseURL(base.ifEmpty { null }, html, "text/html", "utf-8", null)
+        val content = if (!documentStartSupported && base.isNotEmpty() && appHost(Uri.parse(base)) &&
+            (fallbackScripts.isNotEmpty() || schemes.isNotEmpty())
+        ) {
+            injectScriptTag(html, fallbackScriptPath)
+        } else {
+            html
+        }
+        web.loadDataWithBaseURL(base.ifEmpty { null }, content, "text/html", "utf-8", null)
+    }
+
+    /**
+     * Injects user scripts (and Schemes.bodyScript for app pages) when the
+     * system WebView lacks DOCUMENT_START_SCRIPT (WebView < 87, e.g. stock
+     * Android 8's WebView 69). Guarded per document so running from both the
+     * HTML <script> tag and onPageStarted/onPageFinished executes once.
+     */
+    private fun injectFallbackScripts(view: WebView, url: String) {
+        if (documentStartSupported) return
+        val includeBody = schemes.isNotEmpty() && appHost(Uri.parse(url))
+        val js = fallbackInitBundle(fallbackScripts, includeBody)
+        if (js.isNotEmpty()) view.evaluateJavascript(js, null)
+    }
+
+    private fun fallbackScriptResponse(): WebResourceResponse {
+        val bytes = fallbackInitBundle(fallbackScripts, schemes.isNotEmpty()).toByteArray(Charsets.UTF_8)
+        return WebResourceResponse(
+            "text/javascript",
+            "utf-8",
+            200,
+            "OK",
+            mapOf("Cache-Control" to "no-store", "Content-Length" to bytes.size.toString()),
+            bytes.inputStream(),
+        )
     }
 
     // The body is compiled as part of the script evaluateJavascript runs, which the page's Content Security
@@ -346,6 +382,7 @@ class WebWindow(context: Context, c: CreateWindowCall) : HostWindow(context, c.i
             Go.send(Event.navigationStarted(id, url))
             Go.send(Event.navigationCommitted(id, url))
             reportState()
+            injectFallbackScripts(view, url)
         }
 
         override fun onPageCommitVisible(view: WebView, url: String) {
@@ -354,6 +391,7 @@ class WebWindow(context: Context, c: CreateWindowCall) : HostWindow(context, c.i
         }
 
         override fun onPageFinished(view: WebView, url: String) {
+            injectFallbackScripts(view, url)
             reportState()
             Go.send(Event.loadFinished(id))
         }
@@ -371,7 +409,27 @@ class WebWindow(context: Context, c: CreateWindowCall) : HostWindow(context, c.i
 
         override fun shouldInterceptRequest(view: WebView, r: WebResourceRequest): WebResourceResponse? {
             if (!appHost(r.url)) return null
-            return Schemes.request(id, r)
+            if (!documentStartSupported && r.method.equals("GET", ignoreCase = true) && r.url.path == fallbackScriptPath) {
+                return fallbackScriptResponse()
+            }
+            val resp = Schemes.request(id, r)
+            if (documentStartSupported) return resp
+            if (fallbackScripts.isEmpty() && schemes.isEmpty()) return resp
+            if (!canInjectHtmlResponse(r.method, r.isForMainFrame, resp.statusCode, resp.mimeType, resp.encoding, resp.responseHeaders)) {
+                return resp
+            }
+            val stream = resp.data ?: return resp
+            val html = stream.use { it.readBytes() }
+            val injected = injectScriptTag(html, fallbackScriptPath)
+            val headers = injectedHtmlHeaders(resp.responseHeaders, injected.size)
+            return WebResourceResponse(
+                resp.mimeType,
+                resp.encoding,
+                resp.statusCode,
+                resp.reasonPhrase ?: "OK",
+                headers,
+                injected.inputStream(),
+            )
         }
     }
 
@@ -496,6 +554,109 @@ class WebWindow(context: Context, c: CreateWindowCall) : HostWindow(context, c.i
             if (results.isNotEmpty() && results.all { it == PackageManager.PERMISSION_GRANTED }) r.grant(r.resources) else r.deny()
         }
     }
+}
+
+/** Wraps a user script according to its flags: 'e' for DOMContentLoaded, 'a' for all frames. */
+internal fun wrapUserScript(source: String, flags: String): String {
+    var js = source
+    if (flags.contains('e')) {
+        js = "document.readyState==='loading'?document.addEventListener('DOMContentLoaded',function(){$js},{once:true}):(function(){$js})();"
+    }
+    if (!flags.contains('a')) {
+        js = "if(window===window.top){$js}"
+    }
+    return js
+}
+
+/**
+ * Combines wrapped user scripts (and Schemes.bodyScript on app hosts) into a
+ * single idempotent bundle for WebViews that lack DOCUMENT_START_SCRIPT.
+ */
+internal fun fallbackInitBundle(scripts: List<String>, includeBodyScript: Boolean): String {
+    if (scripts.isEmpty() && !includeBodyScript) return ""
+    return buildString {
+        append("if(!window[Symbol.for('mygo.android.init')]){\n")
+        append("window[Symbol.for('mygo.android.init')]=1;\n")
+        if (includeBodyScript) {
+            append("{\n")
+            append(Schemes.bodyScript)
+            append("\n}\n")
+        }
+        for (s in scripts) {
+            append("{\n")
+            append(s)
+            append("\n}\n")
+        }
+        append("}\n")
+    }
+}
+
+private val fallbackHeadTag = Regex("""<head(?:\s[^>]*)?>""", RegexOption.IGNORE_CASE)
+private val fallbackHtmlTag = Regex("""<html(?:\s[^>]*)?>""", RegexOption.IGNORE_CASE)
+private val fallbackDoctypeTag = Regex("""<!doctype\s[^>]*>""", RegexOption.IGNORE_CASE)
+
+/** Inserts a classic <script src="..."> tag at the start of an HTML document's head. */
+internal fun injectScriptTag(html: String, scriptSrc: String): String {
+    val tag = """<script src="$scriptSrc"></script>"""
+    val at = fallbackHeadTag.find(html)?.range?.last?.plus(1)
+        ?: fallbackHtmlTag.find(html)?.range?.last?.plus(1)
+        ?: fallbackDoctypeTag.find(html)?.range?.last?.plus(1)
+        ?: if (html.startsWith('\uFEFF')) 1 else 0
+    return html.substring(0, at) + tag + html.substring(at)
+}
+
+/** Byte-preserving variant of [injectScriptTag] for UTF-8 and ASCII-superset HTML responses. */
+internal fun injectScriptTag(html: ByteArray, scriptSrc: String): ByteArray {
+    val tag = """<script src="$scriptSrc"></script>""".toByteArray(Charsets.US_ASCII)
+    val text = String(html, Charsets.ISO_8859_1)
+    val at = fallbackHeadTag.find(text)?.range?.last?.plus(1)
+        ?: fallbackHtmlTag.find(text)?.range?.last?.plus(1)
+        ?: fallbackDoctypeTag.find(text)?.range?.last?.plus(1)
+        ?: if (html.size >= 3 && html[0] == 0xEF.toByte() && html[1] == 0xBB.toByte() && html[2] == 0xBF.toByte()) 3 else 0
+    val out = ByteArray(html.size + tag.size)
+    System.arraycopy(html, 0, out, 0, at)
+    System.arraycopy(tag, 0, out, at, tag.size)
+    System.arraycopy(html, at, out, at + tag.size, html.size - at)
+    return out
+}
+
+/** Whether a scheme response is an uncompressed main-frame HTML document safe to inject into. */
+internal fun canInjectHtmlResponse(
+    method: String?,
+    isForMainFrame: Boolean,
+    statusCode: Int,
+    mimeType: String?,
+    encoding: String?,
+    headers: Map<String, String>?,
+): Boolean {
+    if (!isForMainFrame) return false
+    if (statusCode != 200) return false
+    if (method != null && !method.equals("GET", ignoreCase = true) && !method.equals("POST", ignoreCase = true)) return false
+    if (mimeType == null || !mimeType.equals("text/html", ignoreCase = true)) return false
+    if (!encoding.isNullOrBlank()) {
+        val enc = encoding.trim().lowercase(java.util.Locale.ROOT)
+        if (enc != "utf-8" && enc != "utf8" && enc != "us-ascii" && enc != "ascii" &&
+            enc != "iso-8859-1" && enc != "latin1" && enc != "windows-1252"
+        ) {
+            return false
+        }
+    }
+    val ce = headers?.entries?.firstOrNull { it.key.equals("Content-Encoding", ignoreCase = true) }?.value
+    if (!ce.isNullOrBlank() && !ce.equals("identity", ignoreCase = true)) return false
+    return true
+}
+
+/** Copies response headers for an injected HTML response, dropping ETag and updating Content-Length. */
+internal fun injectedHtmlHeaders(headers: Map<String, String>?, contentLength: Int): Map<String, String> {
+    val out = HashMap<String, String>()
+    if (headers != null) {
+        for ((k, v) in headers) {
+            if (k.equals("Content-Length", ignoreCase = true) || k.equals("ETag", ignoreCase = true)) continue
+            out[k] = v
+        }
+    }
+    out["Content-Length"] = contentLength.toString()
+    return out
 }
 
 /**

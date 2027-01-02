@@ -14,8 +14,12 @@ const VOID_ELEMENTS = new Set(["area", "base", "br", "col", "embed", "hr", "img"
 
 /** Text of at most max UTF-16 code units, and the marker of a cut. */
 class Out {
-  s = "";
-  constructor(readonly max: number) {}
+  declare readonly max: number;
+  declare s: string;
+  constructor(max: number) {
+    this.max = max;
+    this.s = "";
+  }
   get full(): boolean {
     return this.s.length >= this.max;
   }
@@ -143,7 +147,8 @@ function object(v: object, out: Out, depth: number, ancestors: object[], top: bo
     out.add(nodeText(v));
     return;
   }
-  if (v === globalThis) {
+  const globalObj = typeof globalThis !== "undefined" ? globalThis : typeof window !== "undefined" ? window : null;
+  if (v === globalObj) {
     out.add("Window");
     return;
   }
@@ -225,7 +230,7 @@ function object(v: object, out: Out, depth: number, ancestors: object[], top: bo
     if (d && (d.get || d.set)) {
       out.add(d.get && d.set ? "[Getter/Setter]" : d.get ? "[Getter]" : "[Setter]");
     } else {
-      inspect(d?.value, out, depth + 1, ancestors, false);
+      inspect(d ? d.value : undefined, out, depth + 1, ancestors, false);
     }
   }
   out.add("}");
@@ -250,7 +255,8 @@ function nextIndex(a: ArrayLike<unknown>, from: number): number {
 function constructorName(v: object): string {
   const proto = Object.getPrototypeOf(v);
   if (!proto) return "";
-  const ctor = Object.getOwnPropertyDescriptor(proto, "constructor")?.value;
+  const desc = Object.getOwnPropertyDescriptor(proto, "constructor");
+  const ctor = desc ? desc.value : undefined;
   return typeof ctor === "function" && typeof ctor.name === "string" ? ctor.name : "";
 }
 

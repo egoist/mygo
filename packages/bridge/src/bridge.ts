@@ -30,7 +30,9 @@ let rootStyle: HTMLStyleElement | null = null;
   const endpoint = __MYGO_CONFIG__.endpoint;
   // A browser tab of `mygo dev` posts over HTTP (browser-tab.ts).
   const raw: Transport | null = endpoint
-    ? (w[BROWSER_TRANSPORT]?.(endpoint, __MYGO_CONFIG__.secret) ?? null)
+    ? w[BROWSER_TRANSPORT]
+      ? w[BROWSER_TRANSPORT](endpoint, __MYGO_CONFIG__.secret)
+      : null
     : transport(w, __MYGO_CONFIG__.ipc);
   if (!raw) return;
   // Only this closure knows the secret: the handler is also reachable from
@@ -123,7 +125,7 @@ let rootStyle: HTMLStyleElement | null = null;
   // page tells them again, whatever it told before.
   w.addEventListener("pageshow", (e: PageTransitionEvent) => {
     if (!e.persisted) return;
-    raw.show?.();
+    if (raw.show) raw.show();
     restored();
     themeColorReady(true);
     if (fit) fit.again();
@@ -136,7 +138,9 @@ let rootStyle: HTMLStyleElement | null = null;
   // in its back/forward cache, and the eval answers only if Back shows the
   // page again. Listening has it run as the page is left. The listener
   // also has the transport post at once what the page posts from then on.
-  w.addEventListener("pagehide", () => raw.hide?.());
+  w.addEventListener("pagehide", () => {
+    if (raw.hide) raw.hide();
+  });
 
   const nativeRegion = typeof CSS !== "undefined" && CSS.supports("-webkit-app-region", "drag");
   const appRegion = (el: Element): string => {
@@ -158,7 +162,7 @@ let rootStyle: HTMLStyleElement | null = null;
   let inPage = false; // a drag started in this page: none of our business
   w.addEventListener("dragstart", () => (inPage = true), true);
   w.addEventListener("dragend", () => (inPage = false), true);
-  const types = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []);
+  const types = (e: DragEvent) => Array.from(e.dataTransfer && e.dataTransfer.types ? e.dataTransfer.types : []);
   // WebKitGTK since 2.50.3 hides the files dragged from pages, "Files" and
   // all (https://bugs.webkit.org/show_bug.cgi?id=323277): a URI list is
   // left, without the plain text that links come with.
@@ -168,7 +172,7 @@ let rootStyle: HTMLStyleElement | null = null;
   w.addEventListener(
     "drop",
     (e: DragEvent) => {
-      const files = e.dataTransfer?.files;
+      const files = e.dataTransfer ? e.dataTransfer.files : null;
       if (inPage || !files || !(files.length || hidden(e))) return;
       const m = __MYGO_CONFIG__.secret + JSON.stringify({ t: "drop", x: Math.round(e.clientX), y: Math.round(e.clientY) });
       try {
@@ -208,7 +212,8 @@ let rootStyle: HTMLStyleElement | null = null;
     "contextmenu",
     (e: MouseEvent) => {
       const el = e.composedPath()[0];
-      const target = contextTarget(el instanceof Element ? el : null, getSelection()?.toString() ?? "");
+      const sel = getSelection();
+      const target = contextTarget(el instanceof Element ? el : null, sel ? sel.toString() : "");
       try {
         post(JSON.stringify({ t: "context-menu", x: e.clientX, y: e.clientY, ...target }), true);
       } catch {
@@ -274,10 +279,11 @@ function setRootStyle(css: string): void {
     rootSheet.replaceSync(css);
     return;
   }
-  const style = (rootStyle ??= document.createElement("style"));
+  const style = rootStyle || (rootStyle = document.createElement("style"));
   style.textContent = css;
   const attach = () => {
-    if (!style.isConnected) (document.head ?? document.documentElement)?.append(style);
+    const parent = document.head || document.documentElement;
+    if (!style.isConnected && parent) parent.append(style);
   };
   if (document.documentElement) attach();
   else document.addEventListener("DOMContentLoaded", attach, { once: true });

@@ -51,7 +51,9 @@ export function ipcURL(cfg: IPCConfig, location: { protocol: string; origin: str
 export function fetchTransport(
   url: string,
   fallback: (message: string) => void,
-  doFetch: (url: string, init: RequestInit) => Promise<unknown> = fetch.bind(globalThis),
+  doFetch: (url: string, init: RequestInit) => Promise<unknown> = fetch.bind(
+    typeof globalThis !== "undefined" ? globalThis : window,
+  ),
 ): IPCTransport & { /** The page is left: post at once. */ hide(): void; /** The page shows again. */ show(): void } {
   let queue: string[] = [];
   let busy = false;

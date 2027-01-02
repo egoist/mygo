@@ -19,7 +19,7 @@ export const BROWSER_TRANSPORT = Symbol.for("mygo.browser");
 /** The page's way to Go, or null outside a MyGo window. With ipc, WebKit's
  * messages go with fetch (ipc.ts), as the bridge's do on older WebKit. */
 export function transport(w: any, ipc?: IPCConfig): Transport | null {
-  const handler = w.webkit?.messageHandlers?.mygo;
+  const handler = w.webkit && w.webkit.messageHandlers && w.webkit.messageHandlers.mygo;
   if (handler) {
     const post = (m: string) => handler.postMessage(m);
     const url = ipc && typeof fetch === "function" ? ipcURL(ipc, w.location) : null;
@@ -28,7 +28,7 @@ export function transport(w: any, ipc?: IPCConfig): Transport | null {
   // Android's web view: the host's JavaScript interface.
   const android = w.mygoAndroid;
   if (android) return { post: (m) => android.postMessage(m) };
-  const webview = w.chrome?.webview;
+  const webview = w.chrome && w.chrome.webview;
   if (!webview) return null;
   return {
     post: (m) => webview.postMessage(m),

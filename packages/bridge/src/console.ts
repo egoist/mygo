@@ -102,7 +102,7 @@ function call(name: string, level: ConsoleLevel, args: unknown[], stack: string 
   } else {
     text = formatArgs(args, max);
     if (name === "trace") {
-      text ||= "console.trace";
+      if (!text) text = "console.trace";
       frames = stackFrames(stack, "Error").split("\n").slice(1).join("\n");
     }
   }

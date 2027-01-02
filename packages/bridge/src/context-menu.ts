@@ -43,16 +43,16 @@ const NOT_TEXT = new Set(["button", "checkbox", "color", "file", "hidden", "imag
  * selected in the document. */
 export function contextTarget(el: TargetElement | null, selection: string): ContextTarget {
   const t: ContextTarget = {};
-  const field = el?.closest("input,textarea") ?? null;
+  const field = el ? el.closest("input,textarea") : null;
   const text = field && !(field.type && NOT_TEXT.has(field.type.toLowerCase()));
   if (text && !field.readOnly && !field.disabled) t.e = true;
-  else if (el?.isContentEditable) t.e = true;
+  else if (el && el.isContentEditable) t.e = true;
   // A text field's selection is not the document's. A password's is
   // nobody's business.
-  if (text && field.type?.toLowerCase() !== "password") {
-    const start = field.selectionStart ?? 0;
-    const end = field.selectionEnd ?? 0;
-    if (end > start) selection = (field.value ?? "").slice(start, end);
+  if (text && (!field.type || field.type.toLowerCase() !== "password")) {
+    const start = field.selectionStart != null ? field.selectionStart : 0;
+    const end = field.selectionEnd != null ? field.selectionEnd : 0;
+    if (end > start) selection = (field.value != null ? field.value : "").slice(start, end);
   } else if (text) {
     selection = "";
   }
@@ -60,9 +60,10 @@ export function contextTarget(el: TargetElement | null, selection: string): Cont
   if (!el) return t;
   const link = el.closest("a[href],area[href]");
   if (link) {
-    const href = typeof link.href === "string" ? link.href : (link.href?.baseVal ?? "");
+    const href = typeof link.href === "string" ? link.href : link.href && link.href.baseVal ? link.href.baseVal : "";
     if (href) t.l = href;
-    const label = (link.innerText ?? link.textContent ?? "").trim();
+    const rawLabel = link.innerText != null ? link.innerText : link.textContent != null ? link.textContent : "";
+    const label = rawLabel.trim();
     if (label) t.lt = label;
   }
   const img = el.closest("img");

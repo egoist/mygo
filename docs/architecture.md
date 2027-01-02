@@ -1378,9 +1378,14 @@ exclude `ios` and `android`, which their constraints otherwise include.
   androidx.webkit that tells the frame and origin of each message (see
   "Trust"), or, on WebViews without one, a JavaScript interface; Eval's
   results and the bodies go through it too, after a NUL (`Posted`).
-  Document-start scripts come from androidx.webkit. Android starts a
-  page as it commits it (`onPageStarted`), when the core takes its URL to
-  trust it, before its scripts run. Embedded web views with
+  Document-start scripts come from androidx.webkit; on WebViews without
+  `DOCUMENT_START_SCRIPT` (such as Android 8's stock WebView 69),
+  `WebWindow` falls back to injecting a same-origin `<script>` tag into
+  main-frame HTML served by the app's schemes and evaluating the same
+  per-document-guarded bundle in `onPageStarted`/`onPageFinished`, with
+  `bridge.js` kept free of post-ES2018 syntax so it parses there too.
+  Android starts a page as it commits it (`onPageStarted`), when the
+  core takes its URL to trust it, before its scripts run. Embedded web views with
   `ScrollToContainer` disable their own vertical scroll and forward
   single-finger vertical drags and pointer scroll wheels to their host
   `SurfaceWindow`, leaving taps, long-press selection, horizontal drags

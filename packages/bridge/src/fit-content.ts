@@ -68,7 +68,7 @@ export function fitContent(
   const measure = (fromObserver: boolean) => {
     const root = document.documentElement;
     if (!root) return;
-    const viewport = document.scrollingElement ?? root;
+    const viewport = document.scrollingElement || root;
     const sw = Math.max(innerWidth - viewport.clientWidth, 0);
     const sh = Math.max(innerHeight - viewport.clientHeight, 0);
     let r = root.getBoundingClientRect();
