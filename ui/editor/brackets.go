@@ -503,6 +503,11 @@ func touchesBracketOnLine(line string, lineStart, off int, toks []Token, opens, 
 // [editOldA, editNewZ), with no code-token brackets inside the deleted or
 // inserted text.
 func sameLineCodeBrackets(oldLine string, oldToks []Token, newLine string, newToks []Token, editOldA, editOldZ, editNewZ int, opens, closes string) bool {
+	// A lookup per bracket walks the token list from its start. On token-
+	// dense lines, advance through the old and new tokens just once.
+	if len(oldToks)+len(newToks) > 64 {
+		return sameLineCodeBracketsMany(oldLine, oldToks, newLine, newToks, editOldA, editOldZ, editNewZ, opens, closes)
+	}
 	if !hasAnyByte(oldLine, opens, closes) && !hasAnyByte(newLine, opens, closes) {
 		return true
 	}
@@ -536,6 +541,59 @@ func sameLineCodeBrackets(oldLine string, oldToks []Token, newLine string, newTo
 		}
 	}
 	return true
+}
+
+func sameLineCodeBracketsMany(oldLine string, oldToks []Token, newLine string, newToks []Token, editOldA, editOldZ, editNewZ int, opens, closes string) bool {
+	// Membership is byte-based, just as indexByte is in the small path.
+	var brackets [256]bool
+	for i := range len(opens) {
+		brackets[opens[i]] = true
+	}
+	for i := range len(closes) {
+		brackets[closes[i]] = true
+	}
+	for col := range editOldA {
+		c := oldLine[col]
+		if brackets[c] {
+			if bracketToken(kindAtNext(&oldToks, col)) != bracketToken(kindAtNext(&newToks, col)) {
+				return false
+			}
+		}
+	}
+	for col := editOldA; col < editOldZ; col++ {
+		c := oldLine[col]
+		if brackets[c] && bracketToken(kindAtNext(&oldToks, col)) {
+			return false
+		}
+	}
+	for col := editOldA; col < editNewZ; col++ {
+		c := newLine[col]
+		if brackets[c] && bracketToken(kindAtNext(&newToks, col)) {
+			return false
+		}
+	}
+	delta := editNewZ - editOldZ
+	for col := editOldZ; col < len(oldLine); col++ {
+		c := oldLine[col]
+		if brackets[c] {
+			if bracketToken(kindAtNext(&oldToks, col)) != bracketToken(kindAtNext(&newToks, col+delta)) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// kindAtNext finds the token at increasing byte positions, dropping only
+// tokens that cannot contain a later position. The slice is local to the scan.
+func kindAtNext(toks *[]Token, col int) TokenKind {
+	for len(*toks) > 0 && (*toks)[0].End <= col {
+		*toks = (*toks)[1:]
+	}
+	if len(*toks) > 0 {
+		return (*toks)[0].Kind
+	}
+	return TokenText
 }
 
 // unmatchedOpener scans back from off for an opening bracket the closing
