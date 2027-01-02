@@ -2763,7 +2763,8 @@ func mergeRects(rs []ui.Rect) []ui.Rect {
 
 // styleOf returns the text system's style of a font.
 func styleOf(f Font) text.Style {
-	return text.Style{Family: f.Family, Size: f.Size, Weight: f.Weight, Italic: f.Italic, Features: f.Features}
+	return text.Style{Family: f.Family, Size: f.Size, Weight: f.Weight, Italic: f.Italic, Features: f.Features,
+		LetterSpacing: f.LetterSpacing}
 }
 
 func isWordRune(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) }

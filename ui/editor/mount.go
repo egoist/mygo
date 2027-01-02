@@ -675,6 +675,7 @@ func (ed *editor) optionsKey() uint64 {
 	h.int(o.font.Weight)
 	h.bool(o.font.Italic)
 	h.str(o.font.Features)
+	h.f32(o.font.LetterSpacing)
 	h.f32(o.lineHeight)
 	h.int(o.tabSize)
 	h.int(int(o.indent))
