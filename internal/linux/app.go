@@ -98,6 +98,11 @@ type Backend struct {
 	// the pointer, receiving zwp_relative_pointer_v1 deltas (layer.go).
 	layerMoving *window
 
+	// bounced tells that Bounce asked for attention and no window has
+	// taken the keyboard since. The X11 urgency hint stays on the windows
+	// until the client clears it.
+	bounced bool
+
 	// What the launcher entry shows (Window.SetProgressBar, badges).
 	launcher struct {
 		badge    string
@@ -362,14 +367,33 @@ func (a appController) SetBadge(label string) {
 func (a appController) Badge() string { return a.b.launcher.badge }
 
 func (a appController) Bounce(critical bool) int {
+	if a.IsActive() {
+		return 1
+	}
 	for _, w := range a.b.windows {
 		w.setUrgent(true)
 	}
+	a.b.bounced = true
 	return 1
 }
 
 func (a appController) CancelBounce(int) {
+	a.b.bounced = false
 	for _, w := range a.b.windows {
+		w.setUrgent(false)
+	}
+}
+
+// clearBounce clears the urgency Bounce set when a window takes the
+// keyboard. X11 keeps the urgent bit on the window until its client clears
+// it: KWin hides the demands-attention state while the window is focused,
+// and raises it again on blur while WM_HINTS still has the bit.
+func (b *Backend) clearBounce() {
+	if !b.bounced {
+		return
+	}
+	b.bounced = false
+	for _, w := range b.windows {
 		w.setUrgent(false)
 	}
 }
