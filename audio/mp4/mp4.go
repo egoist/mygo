@@ -1,12 +1,13 @@
 // Package mp4 decodes the sound of MP4 files for package audio: .m4a and
 // .mp4, whole or cut into fragments as a stream for DASH is (.m4s). It
 // reads the container, and a codec registered with RegisterCodec decodes
-// its packets. Apple Lossless (ALAC) is built in; import package
-// audio/aac for AAC, and audio/flac for FLAC in MP4:
+// its packets. Apple Lossless (ALAC) is built in. Import the package
+// for each other codec you need.
 //
 //	import (
 //		_ "github.com/egoist/mygo/audio/aac"  // AAC, in MP4 too
 //		_ "github.com/egoist/mygo/audio/flac" // FLAC, in MP4 too
+//		_ "github.com/egoist/mygo/audio/opus" // Ogg Opus and Opus in MP4
 //	)
 //
 // Each imports this package, which registers the format with package

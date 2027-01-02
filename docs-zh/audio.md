@@ -97,6 +97,7 @@ WAV（8 到 32 位整数 PCM，32 或 64 位浮点）开箱即支持。要启用
 |---|---|---|
 | `audio` | WAV | 内置 |
 | `audio/vorbis` | Ogg Vorbis | [jfreymuth/oggvorbis](https://github.com/jfreymuth/oggvorbis) |
+| `audio/opus` | Ogg Opus（.opus）和 MP4 中的 Opus | [tphakala/go-opus](https://github.com/tphakala/go-opus) |
 | `audio/mp3` | MP3 | [tphakala/go-mp3](https://github.com/tphakala/go-mp3) |
 | `audio/aiff` | AIFF 和未压缩 AIFF-C | 内置 |
 | `audio/flac` | FLAC，也支持 MP4 容器中的 FLAC | [mewkiz/flac](https://github.com/mewkiz/flac) |
@@ -104,6 +105,8 @@ WAV（8 到 32 位整数 PCM，32 或 64 位浮点）开箱即支持。要启用
 | `audio/mp4` | MP4（.m4a、.mp4、.m4s），含 Apple Lossless（ALAC） | 内置 |
 
 以 ID3 标签开头的文件（MP3 如此，部分 FLAC 和 AAC 文件也如此），按标签之后的格式处理。
+
+同时导入 `audio/opus` 和 `audio/vorbis` 就能播放这两种 Ogg 文件。解码器通过第一个数据包区分它们。Opus 以 48 kHz 解码。对于 Ogg Opus，`Seek` 和 `Position` 从跳过预填充后的第一个采样点开始计时，末页的粒度位置（granule position）决定播放终点。
 
 循环播放的音乐最好用 Ogg Vorbis：MP3 文件的开头和结尾带有编码器的填充，即几毫秒静音；除非用 `SetLoopRange` 排除，否则循环时也会播放这段静音。
 
@@ -170,7 +173,7 @@ music.Play()
 
 ### MP4
 
-`audio/mp4` 包负责读取容器，既支持完整的 .m4a 文件，也支持 DASH 流所用的分片文件（.m4s）；分片文件在全局媒体头之后，使用独立的分片头描述各个数据包。数据包由相应的编解码器解码：内置支持 Apple Lossless，导入 `audio/aac` 或 `audio/flac` 可为 MP4 添加 AAC 或 FLAC 支持，这两个包会自动导入 `audio/mp4`：
+`audio/mp4` 包负责读取容器，既支持完整的 .m4a 文件，也支持 DASH 流所用的分片文件（.m4s）。分片文件在全局媒体头之后，使用独立的分片头描述各个数据包。包内已支持 Apple Lossless。要播放 AAC、FLAC 或 Opus，分别导入 `audio/aac`、`audio/flac` 或 `audio/opus` 即可，它们都会自动导入 `audio/mp4`。
 
 ```go
 import _ "github.com/egoist/mygo/audio/aac" // .m4a of AAC, and .aac
@@ -181,12 +184,10 @@ music, err := audio.OpenStream(f)
 
 它边播放边读取数据包，因此仍在传输中的文件（比如网络流）也能随到随播，前提是读取器会等待所需的字节到达：分片文件从第一个分片开始播放，时长取自片段索引（`sidx`）；没有索引的文件则在打开时通读一遍以确定时长。编辑列表指定跳过的编码器预填充和最后一个包的尾部填充都会被跳过，因此音轨时长与编码前一致。跳转会落在所请求的帧上；AAC 还会解码前一个包，因为它的声音与该帧重叠。
 
-`mp4.ReadTrack` 无需解码即可从全局媒体头读取音轨信息，适合音乐库扫描文件时使用：包括音轨的编解码器、配置、时长，以及已注册的编解码器是否支持解码（`Decodable`）。`mp4.RegisterCodec` 可按采样条目类型注册自定义编解码器：
+`mp4.ReadTrack` 无需解码即可从全局媒体头读取音轨信息，适合音乐库扫描文件时使用：包括音轨的编解码器、配置、时长，以及已注册的编解码器是否支持解码（`Decodable`）。`mp4.RegisterCodec` 按采样条目类型注册编解码器。下面是 `audio/opus` 注册解码器的方式。
 
 ```go
-mp4.RegisterCodec("Opus", func(config []byte) (mp4.Codec, error) {
-	return newOpusCodec(config) // config is the boxes within the sample entry: dOps
-})
+mp4.RegisterCodec("Opus", opus.NewCodec) // reads dOps from the sample entry
 ```
 
 不支持解码 HE-AAC（AAC+，带 SBR）：这类文件打开会失败，`Decodable` 也会这样表明。macOS 和 Windows 通过纯 Go 调用系统的 AudioToolbox 或 Media Foundation，因此这两个平台不会链接 LGPL 编解码库。Linux、iOS 和其他平台使用 [tphakala/go-aac](https://github.com/tphakala/go-aac)，该库采用 LGPL 2.1 或更高版本许可。
