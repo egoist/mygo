@@ -466,7 +466,7 @@ func (s *surface) RequestFrame() {
 	if s.w.closed {
 		return
 	}
-	if !s.drawn && !s.hiddenFrame && !s.w.IsVisible() {
+	if !s.drawn && !s.hiddenFrame && !gtkWidgetGetVisible(s.w.win) {
 		s.hiddenFrame = true
 		gIdleAddFull(0, cbDrawHidden, ptr(s.w.id), 0)
 	}
@@ -494,7 +494,7 @@ var (
 // showing it, gives the surface its scale.
 func (s *surface) drawHidden() {
 	s.hiddenFrame = false
-	if s.drawn || s.w.closed || s.w.IsVisible() {
+	if s.drawn || s.w.closed || gtkWidgetGetVisible(s.w.win) {
 		return
 	}
 	if !s.w.popover {

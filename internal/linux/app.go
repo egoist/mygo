@@ -332,6 +332,10 @@ func (a appController) Hide() {
 		if w.closed {
 			continue
 		}
+		if w.popover {
+			w.unwaitFlyout()
+		}
+		w.flyoutsWait()
 		gtkWidgetSetVisible(w.win, false)
 		w.clearInitialMinimize()
 	}

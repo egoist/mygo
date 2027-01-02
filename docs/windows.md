@@ -469,6 +469,9 @@ has no room for it there, the flyout flips to the other side, or the other
 end, if that has room, then slides back into the work area, then shrinks
 to fit it, as GTK places menus and Wayland compositors place popups. It
 stays above its parent, follows it as it moves and closes with it.
+On Wayland it shows once its parent does: one made as its window is shows
+after the window's first frame, as GDK waits for the compositor to
+configure a popup until the window is on screen.
 `SetAnchor` places it against another rectangle, and `SetSize` resizes it
 where it goes; `IsFlyout` tells a flyout from other windows.
 

@@ -449,3 +449,43 @@ func TestFlyoutFitNativeContentShownAtOnce(t *testing.T) {
 		t.Errorf("shown with a frame of %v pixels, want %v", drawn, want)
 	}
 }
+
+// A deferred Wayland popover presentation invokes WillShowFlyout right
+// before presenting, so content that changed while waiting sizes the
+// flyout before it appears.
+func TestFlyoutFitNativeContentDeferredShow(t *testing.T) {
+	parent, _ := testWindow(t, WindowOptions{X: 100, Y: 100, Width: 400, Height: 300})
+	rows, width := ui.NewSignal(2), ui.NewSignal(float32(100))
+	fl, fw := testFlyout(t, FlyoutOptions{
+		Parent:     parent,
+		Anchor:     Rectangle{Y: 200},
+		Width:      150,
+		Height:     120,
+		FitContent: true,
+		MinWidth:   100,
+		MinHeight:  40,
+		Content:    ui.View(fitView(rows, width, nil)),
+	})
+	s := fw.FakeSurface()
+	settleFit(t, fl, s)
+	if b := fl.Bounds(); b.Width != 120 || b.Height != 65 {
+		t.Fatalf("initial fit = %+v, want 120x65", b)
+	}
+
+	// Content grows while a backend defers presenting the popover (no frame
+	// drawn yet); WillShowFlyout fits it to the new content before popup.
+	fl.Update(func() { rows.Set(4) })
+	onMain(func() {
+		h, ok := fw.H.(platform.FlyoutShowHandler)
+		if !ok {
+			t.Fatal("windowHandler does not implement platform.FlyoutShowHandler")
+		}
+		h.WillShowFlyout()
+	})
+	if b := fl.Bounds(); b.Width != 120 || b.Height != 115 {
+		t.Fatalf("after WillShowFlyout = %+v, want 120x115", b)
+	}
+	if gotW, gotH := s.FrameSize(); gotW != int(120*s.Scale) || gotH != int(115*s.Scale) {
+		t.Errorf("frame drawn at %dx%d, want %dx%d", gotW, gotH, int(120*s.Scale), int(115*s.Scale))
+	}
+}

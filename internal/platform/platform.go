@@ -1207,6 +1207,14 @@ type WindowHandler interface {
 	SurfaceEvent(ev SurfaceEvent) bool
 }
 
+// FlyoutShowHandler is an optional interface on WindowHandler that lets a
+// backend ask the core to size a FitContent flyout right before a deferred
+// presentation (for example, a Wayland popover that waited for its parent
+// to paint).
+type FlyoutShowHandler interface {
+	WillShowFlyout()
+}
+
 // Navigation describes a pending navigation.
 type Navigation struct {
 	URL           string
